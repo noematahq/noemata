@@ -1,0 +1,216 @@
+{
+  "title": "{{ServiceName}}",
+  "routes": {
+    "default": "overview",
+    "children": {
+      "overview": {
+        "title": "Overview",
+        "@block/case": {
+          "lookup": {
+            "from": { "@expr/get": "kind" },
+            "cases": {
+              "backend": {
+                "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_overview"
+              },
+              "browser": {
+                "@block/use": "@frames/@opentelemetry/services/{ServiceName}/browser.templates.json#/block/browser_overview"
+              },
+              "metrics_only": {
+                "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/metrics_only_overview"
+              }
+            }
+          }
+        }
+      },
+      "operations": {
+        "title": "Operations",
+        "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_operations"
+      },
+      "dependencies": {
+        "title": "Dependencies",
+        "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_dependencies"
+      },
+      "reliability": {
+        "title": "Reliability",
+        "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_reliability"
+      },
+      "traces": {
+        "title": "Traces",
+        "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_traces"
+      },
+      "logs": {
+        "title": "Logs",
+        "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_logs"
+      },
+      "infrastructure": {
+        "title": "Infrastructure",
+        "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_infrastructure"
+      },
+      "pages": {
+        "title": "Pages",
+        "@block/use": "@frames/@opentelemetry/services/{ServiceName}/browser.templates.json#/block/browser_pages"
+      },
+      "vitals": {
+        "title": "Vitals",
+        "@block/use": "@frames/@opentelemetry/services/{ServiceName}/browser.templates.json#/block/browser_vitals"
+      },
+      "requests": {
+        "title": "Requests",
+        "@block/use": "@frames/@opentelemetry/services/{ServiceName}/browser.templates.json#/block/browser_requests"
+      },
+      "errors": {
+        "title": "Errors",
+        "@block/use": "@frames/@opentelemetry/services/{ServiceName}/browser.templates.json#/block/browser_errors"
+      },
+      "sessions": {
+        "title": "Sessions",
+        "@block/use": "@frames/@opentelemetry/services/{ServiceName}/browser.templates.json#/block/browser_sessions"
+      }
+    }
+  },
+  "page": {
+    "@block/page": {
+      "title": {
+        "@expr/handlebars": "{{ServiceName}}"
+      },
+      "@block/context": {
+        "extend": {
+          "kind_hint": {
+            "@expr/url_state": {
+              "key": "kind",
+              "schema": {
+                "type": "string"
+              },
+              "defaults": ""
+            }
+          },
+          "facts": {
+            "@expr/query": {
+              "from": "traces",
+              "select": [
+                {
+                  "as": {
+                    "Environment": "arrayStringConcat(arraySort(groupUniqArrayIf(DeploymentEnvironment, DeploymentEnvironment != '')), ', ')"
+                  }
+                },
+                "ServiceVersions",
+                {
+                  "as": {
+                    "Language": "anyIf(TelemetrySdkLanguage, TelemetrySdkLanguage != '')"
+                  }
+                },
+                "ServiceKind",
+                "ServiceConsumerKind"
+              ]
+            }
+          },
+          "kind": {
+            "@expr/case": {
+              "lookup": {
+                "from": { "@expr/get": "kind_hint" },
+                "cases": {
+                  "backend": "backend",
+                  "browser": "browser",
+                  "metrics_only": "metrics_only"
+                },
+                "default": { "@expr/get": "facts.ServiceKind" }
+              }
+            }
+          }
+        },
+        "@block/column": {
+          "items": [
+            {
+              "@block/row": [
+                {
+                  "@block/field_filter": {
+                    "placeholder": "Environment",
+                    "field": "DeploymentEnvironment"
+                  }
+                },
+                {
+                  "@block/field_filter": {
+                    "placeholder": "Version",
+                    "field": "ServiceVersion"
+                  }
+                },
+                {
+                  "@block/field_filter": {
+                    "placeholder": "Instance",
+                    "field": "ServiceInstanceId"
+                  }
+                },
+                {
+                  "@block/query_bar": { "comparison": true }
+                }
+              ]
+            },
+            {
+              "@block/kv": {
+                "id": "service_facts",
+                "from": "facts",
+                "direction": "row",
+                "empty": "Nothing reported for this service in the window — no spans, and no metrics either.",
+                "columns": [
+                  {
+                    "title": "Environment",
+                    "value": "Environment",
+                    "column": "DeploymentEnvironment"
+                  },
+                  {
+                    "title": "Version",
+                    "value": "ServiceVersions",
+                    "column": "ServiceVersion"
+                  },
+                  {
+                    "title": "Language",
+                    "value": "Language",
+                    "column": "TelemetrySdkLanguage"
+                  }
+                ],
+                "chrome": false
+              }
+            },
+            {
+              "@block/case": {
+                "lookup": {
+                  "from": { "@expr/get": "kind" },
+                  "cases": {
+                    "backend": {
+                      "@block/tabs": {
+                        "children": [
+                          "overview",
+                          "operations",
+                          "dependencies",
+                          "reliability",
+                          "traces",
+                          "logs",
+                          "infrastructure"
+                        ]
+                      }
+                    },
+                    "browser": {
+                      "@block/tabs": {
+                        "children": [
+                          "overview",
+                          "pages",
+                          "vitals",
+                          "requests",
+                          "errors",
+                          "sessions"
+                        ]
+                      }
+                    },
+                    "metrics_only": {
+                      "@block/tabs": { "children": ["overview", "logs", "infrastructure"] }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

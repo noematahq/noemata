@@ -1,0 +1,366 @@
+{
+  "templates": {
+    "expressions": {
+      "host_facts": {
+        "reference": {
+          "@expr/query": {
+            "from": "hostmetrics",
+            "select": [
+              "CoresLogical",
+              "MemBytes",
+              {
+                "as": {
+                  "Platform": "if(anyIf(HostType, HostType != '') != '', concat(anyIf(HostType, HostType != ''), ' · ', anyIf(CloudAvailabilityZone, CloudAvailabilityZone != '')), concat(anyIf(OsType, OsType != ''), ' · ', anyIf(HostArch, HostArch != '')))",
+                  "Sections": "multiIf(countIf(MetricName = 'system.network.io') > 0 AND countIf(MetricName = 'system.processes.count') > 0, 'all', countIf(MetricName = 'system.network.io') > 0, 'network', countIf(MetricName = 'system.processes.count') > 0, 'processes', 'core')",
+                  "Detail": "multiIf(anyIf(K8sNodeName, K8sNodeName != '') != '', 'node', countIf(MetricName = 'system.processes.count') > 0, 'processes', 'plain')"
+                }
+              }
+            ],
+            "where": "MetricName IN ('system.cpu.logical.count', 'system.memory.usage', 'system.network.io', 'system.processes.count')"
+          }
+        }
+      },
+      "host_uptime": {
+        "reference": {
+          "@expr/query": {
+            "from": "hostmetrics_gauges",
+            "select": [
+              "Uptime",
+              {
+                "as": {
+                  "Seen": "toDateTime64(maxOrNull(TimeUnix), 3)"
+                }
+              }
+            ],
+            "where": "MetricName = 'system.uptime'"
+          }
+        }
+      }
+    },
+    "blocks": {
+      "identity": {
+        "reference": {
+          "@block/row": {
+            "items": [
+              {
+                "@block/kv": {
+                  "id": "host_identity",
+                  "from": "host_facts",
+                  "direction": "row",
+                  "empty": "No host metrics for this host in the window.",
+                  "columns": [
+                    {
+                      "title": "Platform",
+                      "value": "Platform"
+                    },
+                    {
+                      "title": "Cores",
+                      "value": "CoresLogical"
+                    },
+                    {
+                      "title": "Memory",
+                      "value": "MemBytes",
+                      "format": "bytes"
+                    }
+                  ],
+                  "chrome": false
+                }
+              },
+              {
+                "@block/kv": {
+                  "id": "host_uptime",
+                  "from": "host_uptime",
+                  "direction": "row",
+                  "columns": [
+                    {
+                      "title": "Uptime",
+                      "value": "Uptime"
+                    },
+                    {
+                      "title": "Last seen",
+                      "value": "Seen",
+                      "format": "relative"
+                    }
+                  ],
+                  "chrome": false
+                }
+              }
+            ]
+          }
+        }
+      },
+      "rail": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "entity_frame": {
+                "@expr/handlebars": "@opentelemetry/hosts/{{HostName}}"
+              }
+            },
+            "@block/use": "@frames/@opentelemetry/detections.templates.json#/block/entity_detections"
+          }
+        }
+      },
+      "node_facts": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "node_facts": {
+                "@expr/query": {
+                  "from": "k8s_node_status",
+                  "select": [
+                    {
+                      "as": {
+                        "NodeReady": "multiIf(countIf(MetricName = 'k8s.node.condition_ready') = 0, NULL, NodeConditionReady = 1, 'Ready', 'Not ready')",
+                        "Pressure": "multiIf(countIf(MetricName IN ('k8s.node.condition_disk_pressure', 'k8s.node.condition_memory_pressure', 'k8s.node.condition_pid_pressure')) = 0, NULL, NodeDiskPressure + NodeMemoryPressure + NodePidPressure = 0, 'none', arrayStringConcat(arrayFilter(x -> x != '', [if(NodeDiskPressure > 0, 'disk', ''), if(NodeMemoryPressure > 0, 'memory', ''), if(NodePidPressure > 0, 'pid', '')]), ', '))",
+                        "Cluster": "anyIf(K8sClusterName, K8sClusterName != '')",
+                        "AllocatablePods": "toUInt32(NodeAllocatablePods)",
+                        "Node": "anyIf(K8sNodeName, K8sNodeName != '')"
+                      }
+                    },
+                    "NodeAllocatableCpu",
+                    "NodeAllocatableMemory"
+                  ],
+                  "where": "ServiceName = ''"
+                }
+              }
+            },
+            "@block/kv": {
+              "id": "node_kv",
+              "from": "node_facts",
+              "direction": "row",
+              "empty": "The cluster receiver reported nothing for this node in the window.",
+              "columns": [
+                {
+                  "title": "Cluster",
+                  "column": "Cluster",
+                  "@block/link": {
+                    "route": {
+                      "route": "@opentelemetry/k8s/{K8sClusterName}",
+                      "params": {
+                        "K8sClusterName": {
+                          "@expr/get": "Cluster"
+                        }
+                      },
+                      "text": {
+                        "@expr/get": "Cluster"
+                      }
+                    }
+                  }
+                },
+                {
+                  "title": "Node",
+                  "column": "Node",
+                  "@block/link": {
+                    "route": {
+                      "route": "@opentelemetry/k8s/{K8sClusterName}/nodes/{K8sNodeName}",
+                      "params": {
+                        "K8sClusterName": {
+                          "@expr/get": "Cluster"
+                        },
+                        "K8sNodeName": {
+                          "@expr/get": "Node"
+                        }
+                      },
+                      "text": {
+                        "@expr/get": "Node"
+                      }
+                    }
+                  }
+                },
+                {
+                  "title": "Status",
+                  "value": "NodeReady"
+                },
+                {
+                  "title": "Pressure",
+                  "value": "Pressure"
+                },
+                {
+                  "title": "Allocatable CPU",
+                  "value": "NodeAllocatableCpu",
+                  "format": {
+                    "number": {
+                      "decimals": 2
+                    }
+                  }
+                },
+                {
+                  "title": "Allocatable memory",
+                  "value": "NodeAllocatableMemory",
+                  "format": "bytes"
+                },
+                {
+                  "title": "Pod capacity",
+                  "value": "AllocatablePods"
+                }
+              ],
+              "title": "Kubernetes node",
+              "description": "Conditions and allocatable capacity from the cluster receiver. `Pressure` lists the pressure conditions that are set."
+            }
+          }
+        }
+      },
+      "node_pods": {
+        "reference": {
+          "@block/table": {
+            "id": "node_pods",
+            "empty": "No kubelet pod samples for this node in the window.",
+            "from": {
+              "@expr/query": {
+                "from": "k8s_pod_usage",
+                "select": [
+                  "K8sPodName",
+                  "K8sClusterName",
+                  "K8sNamespaceName",
+                  "K8sWorkloadName",
+                  "PodCpuUsage",
+                  "PodMemoryWorkingSet"
+                ],
+                "where": "ServiceName = '' AND K8sPodName != '' AND MetricName IN ('k8s.pod.cpu.usage', 'k8s.pod.memory.working_set')",
+                "group_by": ["K8sPodName", "K8sClusterName", "K8sNamespaceName", "K8sWorkloadName"],
+                "order_by": {
+                  "by": {
+                    "PodCpuUsage": "desc"
+                  }
+                },
+                "limit": 200
+              }
+            },
+            "columns": [
+              {
+                "title": "Pod",
+                "column": "K8sPodName",
+                "@block/link": {
+                  "route": {
+                    "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/pods/{K8sPodName}",
+                    "params": {
+                      "K8sClusterName": {
+                        "@expr/get": "K8sClusterName"
+                      },
+                      "K8sNamespaceName": {
+                        "@expr/get": "K8sNamespaceName"
+                      },
+                      "K8sPodName": {
+                        "@expr/get": "K8sPodName"
+                      }
+                    },
+                    "text": {
+                      "@expr/get": "K8sPodName"
+                    }
+                  }
+                }
+              },
+              {
+                "title": "Namespace",
+                "column": "K8sNamespaceName",
+                "@block/link": {
+                  "route": {
+                    "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}",
+                    "params": {
+                      "K8sClusterName": {
+                        "@expr/get": "K8sClusterName"
+                      },
+                      "K8sNamespaceName": {
+                        "@expr/get": "K8sNamespaceName"
+                      }
+                    },
+                    "text": {
+                      "@expr/get": "K8sNamespaceName"
+                    }
+                  }
+                }
+              },
+              {
+                "title": "CPU (cores)",
+                "value": "PodCpuUsage",
+                "format": {
+                  "number": {
+                    "decimals": 2
+                  }
+                }
+              },
+              {
+                "title": "Memory",
+                "value": "PodMemoryWorkingSet",
+                "format": "bytes"
+              }
+            ],
+            "overflow": {
+              "pagination": {
+                "page_size": 5
+              }
+            },
+            "compact": true,
+            "title": "Pods on this node",
+            "description": "Current usage per pod, from kubelet, busiest first. A row names a pod and its namespace, so each opens from its own column."
+          }
+        }
+      },
+      "services_here": {
+        "reference": {
+          "@block/table": {
+            "id": "host_services",
+            "empty": "No spans carried this host's identity in the selected window.",
+            "from": {
+              "@expr/use": {
+                "ref": "@frames/@opentelemetry/relations.templates.json#/expr/service_hosts",
+                "params": {
+                  "order_by": {
+                    "by": {
+                      "RequestCount": "desc"
+                    }
+                  },
+                  "limit": 50
+                }
+              }
+            },
+            "row_trigger": {
+              "link": {
+                "route": {
+                  "route": "@opentelemetry/services/{ServiceName}",
+                  "params": {
+                    "ServiceName": {
+                      "@expr/get": "ServiceName"
+                    }
+                  },
+                  "label": {
+                    "@expr/handlebars": "Open service {{ServiceName}}"
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Service",
+                "value": "ServiceName"
+              },
+              {
+                "title": "Spans",
+                "value": "RequestCount",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
+                "title": "Last seen",
+                "value": "LastSeen",
+                "format": "relative"
+              }
+            ],
+            "compact": true,
+            "overflow": {
+              "pagination": {
+                "page_size": 5
+              }
+            },
+            "title": "Services running here",
+            "description": "Services that emitted spans from this host. A host-scoped span scan reads every span in the window, so a wider window costs proportionally more here."
+          }
+        }
+      }
+    }
+  }
+}

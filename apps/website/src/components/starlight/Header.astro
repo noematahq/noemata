@@ -1,0 +1,36 @@
+---
+// Docs top bar, matched to the marketing header (Logo + nav on the left;
+// search, the run-command pill, and GitHub on the right). Reuses the marketing
+// components so the two surfaces stay visually identical; Starlight provides the
+// bar chrome (height, sticky positioning, bottom border) around this content.
+import Search from '@astrojs/starlight/components/Search.astro';
+import GithubButton from '../GithubButton.astro';
+import Logo from '../Logo.astro';
+import Nav from '../Nav.astro';
+import RunCommand from '../RunCommand.astro';
+---
+
+<div
+  class="nm-docs-header mx-auto flex w-full max-w-[1280px] items-center justify-between gap-x-6 px-6 font-mono sm:gap-x-10 lg:px-10"
+>
+  <div class="flex items-center gap-6 sm:gap-10">
+    <Logo />
+    <Nav class="hidden sm:flex" />
+  </div>
+
+  <div class="flex items-center gap-3 sm:gap-4">
+    <div class="w-40 max-w-[40vw] sm:w-56"><Search /></div>
+    <div class="hidden lg:block">
+      <RunCommand variant="subtle" size="sm" />
+    </div>
+    <GithubButton labelClass="hidden sm:inline" />
+  </div>
+</div>
+
+<style>
+  /* Marketing header links carry no underline; Starlight's link styling would
+     otherwise bleed onto them (including the reused Logo in a child scope). */
+  .nm-docs-header :global(a) {
+    text-decoration: none;
+  }
+</style>

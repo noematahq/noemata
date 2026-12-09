@@ -1,0 +1,137 @@
+{
+  "scope": {
+    "params": ["K8sWorkloadKind", "K8sWorkloadName"]
+  },
+  "view": {
+    "imports": {
+      "@opentelemetry/views/combined": {
+        "tables": [
+          "traces",
+          "entry_requests",
+          "outbound_calls",
+          "db_calls",
+          "web_vitals",
+          "browser_errors",
+          "app_logs",
+          "k8s_events",
+          "metrics_sum",
+          "network_flows",
+          "tcp_connections",
+          "k8s_pod_usage",
+          "k8s_node_usage",
+          "k8s_node_status",
+          "k8s_pod_phase",
+          "k8s_container_status",
+          "k8s_workloads",
+          "k8s_service_endpoints",
+          "k8s_hpa",
+          "k8s_volumes",
+          "k8s_resource_quota",
+          "k8s_jobs",
+          "k8s_cronjobs",
+          "alerts",
+          "alert_readings",
+          "workflow_readings"
+        ]
+      },
+      "@core/views/detections": {
+        "tables": {
+          "detections": {
+            "from": "all_frame_detections",
+            "params": {
+              "frames": {
+                "array": [
+                  {
+                    "literal": ""
+                  }
+                ]
+              }
+            },
+            "disable_auto_scope": true
+          }
+        }
+      }
+    },
+    "tables": {
+      "k8s_workload_pod_phase": {
+        "timeseries": {
+          "from": {
+            "extend": "k8s_pod_phase"
+          }
+        }
+      },
+      "k8s_container_restarts": {
+        "timeseries": {
+          "from": {
+            "extend": "k8s_container_status"
+          },
+          "with": {
+            "WindowRestarts": {
+              "counter": {
+                "value": "Value",
+                "temporality": "cumulative",
+                "nullable": false,
+                "where": "MetricName = 'k8s.container.restarts'",
+                "title": "Restarts"
+              }
+            }
+          }
+        }
+      },
+      "owned_pod_phase": {
+        "timeseries": {
+          "from": {
+            "extend": "k8s_pod_phase"
+          },
+          "disable_auto_scope": true,
+          "where": "K8sClusterName = {K8sClusterName:String} AND K8sNamespaceName = {K8sNamespaceName:String} AND (({K8sWorkloadKind:String} = 'CronJob' AND K8sCronJobName = {K8sWorkloadName:String}) OR ({K8sWorkloadKind:String} = 'Job' AND K8sJobName = {K8sWorkloadName:String}))"
+        }
+      },
+      "owned_container_restarts": {
+        "timeseries": {
+          "from": {
+            "extend": "k8s_container_status"
+          },
+          "disable_auto_scope": true,
+          "where": "K8sClusterName = {K8sClusterName:String} AND K8sNamespaceName = {K8sNamespaceName:String} AND (({K8sWorkloadKind:String} = 'CronJob' AND K8sCronJobName = {K8sWorkloadName:String}) OR ({K8sWorkloadKind:String} = 'Job' AND K8sJobName = {K8sWorkloadName:String}))",
+          "with": {
+            "WindowRestarts": {
+              "counter": {
+                "value": "Value",
+                "temporality": "cumulative",
+                "nullable": false,
+                "where": "MetricName = 'k8s.container.restarts'",
+                "title": "Restarts"
+              }
+            }
+          }
+        }
+      },
+      "k8s_object_events": {
+        "table": {
+          "from": "k8s_events",
+          "disable_auto_scope": true,
+          "where": "K8sClusterName = {K8sClusterName:String} AND ObjectNamespace = {K8sNamespaceName:String} AND ((ObjectKind = {K8sWorkloadKind:String} AND ObjectName = {K8sWorkloadName:String}) OR (ObjectKind IN ('ReplicaSet', 'Job', 'Pod') AND match(ObjectName, concat('^', {K8sWorkloadName:String}, '-[a-z0-9]+(-[a-z0-9]+)?$'))))"
+        }
+      },
+      "workload_flows": {
+        "timeseries": {
+          "from": {
+            "extend": "network_flows"
+          },
+          "disable_auto_scope": true,
+          "where": "K8sClusterName = {K8sClusterName:String} AND ((K8sSrcNamespace = {K8sNamespaceName:String} AND K8sSrcOwnerType = {K8sWorkloadKind:String} AND K8sSrcOwnerName = {K8sWorkloadName:String}) OR (K8sDstNamespace = {K8sNamespaceName:String} AND K8sDstOwnerType = {K8sWorkloadKind:String} AND K8sDstOwnerName = {K8sWorkloadName:String}))"
+        }
+      },
+      "workload_tcp": {
+        "timeseries": {
+          "from": {
+            "extend": "tcp_connections"
+          },
+          "disable_auto_scope": true,
+          "where": "K8sClusterName = {K8sClusterName:String} AND ((K8sSrcNamespace = {K8sNamespaceName:String} AND K8sSrcOwnerType = {K8sWorkloadKind:String} AND K8sSrcOwnerName = {K8sWorkloadName:String}) OR (K8sDstNamespace = {K8sNamespaceName:String} AND K8sDstOwnerType = {K8sWorkloadKind:String} AND K8sDstOwnerName = {K8sWorkloadName:String}))"
+        }
+      }
+    }
+  }
+}

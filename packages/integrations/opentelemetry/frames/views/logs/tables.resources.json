@@ -1,0 +1,143 @@
+{
+  "resources": {
+    "otel_logs": {
+      "enabled": {
+        "@expr/use": "@frames/@opentelemetry/collector_tables.templates.json#/expr/enabled"
+      },
+      "table": {
+        "managed": true,
+        "columns": {
+          "Timestamp": {
+            "type": "DateTime64(9)",
+            "comment": "Event timestamp with nanosecond precision",
+            "codec": "Delta(8), ZSTD(1)"
+          },
+          "TraceId": {
+            "type": "String",
+            "comment": "W3C trace identifier",
+            "codec": "ZSTD(1)"
+          },
+          "SpanId": {
+            "type": "String",
+            "comment": "W3C span identifier",
+            "codec": "ZSTD(1)"
+          },
+          "TraceFlags": {
+            "type": "UInt8",
+            "comment": "W3C trace flags"
+          },
+          "SeverityText": {
+            "type": "LowCardinality(String)",
+            "comment": "Log severity as text",
+            "codec": "ZSTD(1)"
+          },
+          "SeverityNumber": {
+            "type": "UInt8",
+            "comment": "Log severity as number (1-24)"
+          },
+          "ServiceName": {
+            "type": "LowCardinality(String)",
+            "comment": "Service that emitted the log",
+            "codec": "ZSTD(1)"
+          },
+          "Body": {
+            "type": "String",
+            "comment": "Log message body",
+            "codec": "ZSTD(1)"
+          },
+          "ResourceSchemaUrl": {
+            "type": "LowCardinality(String)",
+            "comment": "Schema URL for the resource",
+            "codec": "ZSTD(1)"
+          },
+          "ResourceAttributes": {
+            "type": "Map(LowCardinality(String), String)",
+            "comment": "Resource attributes as key-value pairs",
+            "codec": "ZSTD(1)"
+          },
+          "ScopeSchemaUrl": {
+            "type": "LowCardinality(String)",
+            "comment": "Schema URL for the instrumentation scope",
+            "codec": "ZSTD(1)"
+          },
+          "ScopeName": {
+            "type": "String",
+            "comment": "Instrumentation scope name",
+            "codec": "ZSTD(1)"
+          },
+          "ScopeVersion": {
+            "type": "LowCardinality(String)",
+            "comment": "Instrumentation scope version",
+            "codec": "ZSTD(1)"
+          },
+          "ScopeAttributes": {
+            "type": "Map(LowCardinality(String), String)",
+            "comment": "Instrumentation scope attributes",
+            "codec": "ZSTD(1)"
+          },
+          "LogAttributes": {
+            "type": "Map(LowCardinality(String), String)",
+            "comment": "Log record attributes",
+            "codec": "ZSTD(1)"
+          },
+          "EventName": {
+            "type": "String",
+            "comment": "Event name for log records representing events",
+            "codec": "ZSTD(1)"
+          }
+        },
+        "engine": {
+          "merge_tree": {}
+        },
+        "partition_by": "toDate(Timestamp)",
+        "order_by": ["toStartOfFiveMinutes(Timestamp)", "ServiceName", "Timestamp"],
+        "retention": {
+          "@expr/use": {
+            "ref": "@frames/@opentelemetry/collector_tables.templates.json#/expr/retention",
+            "params": {
+              "column": "Timestamp"
+            }
+          }
+        },
+        "indexes": {
+          "idx_trace_id": {
+            "expression": "TraceId",
+            "type": "text(tokenizer = 'array')"
+          },
+          "idx_res_attr_key": {
+            "expression": "mapKeys(ResourceAttributes)",
+            "type": "text(tokenizer = 'array')"
+          },
+          "idx_res_attr_value": {
+            "expression": "mapValues(ResourceAttributes)",
+            "type": "text(tokenizer = 'array')"
+          },
+          "idx_scope_attr_key": {
+            "expression": "mapKeys(ScopeAttributes)",
+            "type": "text(tokenizer = 'array')"
+          },
+          "idx_scope_attr_value": {
+            "expression": "mapValues(ScopeAttributes)",
+            "type": "text(tokenizer = 'array')"
+          },
+          "idx_log_attr_key": {
+            "expression": "mapKeys(LogAttributes)",
+            "type": "text(tokenizer = 'array')"
+          },
+          "idx_log_attr_value": {
+            "expression": "mapValues(LogAttributes)",
+            "type": "text(tokenizer = 'array')"
+          },
+          "idx_lower_body": {
+            "expression": "lower(Body)",
+            "type": "text(tokenizer = 'splitByNonAlpha')"
+          }
+        },
+        "settings": {
+          "index_granularity": 8192,
+          "ttl_only_drop_parts": 1
+        }
+      }
+    }
+  }
+}

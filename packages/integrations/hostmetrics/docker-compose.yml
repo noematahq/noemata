@@ -1,0 +1,45 @@
+name: ${CONTAINER_PREFIX:-noemata-test-hostmetrics}
+
+# Integration-test harness for the `hostmetricsreceiver` integration.
+#
+# The collector scrapes the container VM (not the macOS host) — sufficient to
+# prove the config is wired correctly and that every scraper emits records.
+# A `workload` container drives non-zero deltas so metric streams have
+# movement.
+#
+# On macOS (Docker Desktop / OrbStack / Colima / Rancher), the Linux VM
+# underneath is what gets scraped. For a true native-host run, use the
+# collector binary directly — not in scope for this test.
+
+services:
+  otelcol:
+    image: otel/opentelemetry-collector-contrib:${OTELCOL_IMAGE_VERSION:-0.120.0}
+    container_name: ${CONTAINER_PREFIX:-noemata-test-hostmetrics}-otelcol
+    command: ['--config=/etc/otelcol/config.yaml']
+    pid: host
+    privileged: true
+    user: '0:0'
+    ports:
+      # Host-exposed health check — the collector image is distroless so we
+      # can't run a `docker exec` probe from inside.
+      - '${OTELCOL_HEALTH_HOST_PORT:-13133}:13133'
+    volumes:
+      # `ro` (no `rslave`) for portability — rslave works on bare-metal
+      # Linux but Docker Desktop / OrbStack on macOS reject non-shared mounts.
+      - /:/hostfs:ro
+      - ./otelcol.yaml:/etc/otelcol/config.yaml:ro
+      - ${OTELCOL_OUT_DIR}:/out
+
+  workload:
+    image: alpine:3.20
+    container_name: ${CONTAINER_PREFIX:-noemata-test-hostmetrics}-workload
+    restart: unless-stopped
+    entrypoint: ['sh', '-c']
+    command:
+      - |
+        while true; do
+          dd if=/dev/zero of=/tmp/ballast bs=1M count=16 2>/dev/null
+          sync
+          rm -f /tmp/ballast
+          sleep 1
+        done

@@ -1,0 +1,1797 @@
+{
+  "templates": {
+    "blocks": {
+      "conversation": {
+        "reference": {
+          "@block/panel": {
+            "title": "Conversation",
+            "description": "The transcript, reconstructed from the on-disk session logs.",
+            "height": "auto",
+            "@block/use": "@frames/@claude_code/sessions/session.templates.json#/block/thread"
+          }
+        }
+      },
+      "usage_kpis": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "usage_totals": {
+                "@expr/unbound_query": {
+                  "from": "metrics_sum",
+                  "select": [
+                    "CostOrNull",
+                    "TokensOrNull",
+                    "CacheWriteShare",
+                    "CostPerMTok",
+                    {
+                      "as": {
+                        "ActiveSeconds": "nullif(CliActiveSeconds, 0)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "api_time": {
+                "@expr/unbound_query": {
+                  "from": "llm_requests",
+                  "select": ["ApiSeconds"]
+                }
+              },
+              "compaction_totals": {
+                "@expr/unbound_query": {
+                  "from": "system_notices",
+                  "select": [
+                    {
+                      "as": {
+                        "CompactionCount": "count()"
+                      }
+                    }
+                  ],
+                  "where": "Subtype = 'compact_boundary'"
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 3,
+              "default_rows": 3,
+              "items": [
+                {
+                  "@block/kv": {
+                    "id": "session_usage_totals",
+                    "from": "usage_totals",
+                    "title": "Session totals",
+                    "columns": [
+                      {
+                        "title": "Cache-write share",
+                        "value": {
+                          "@expr/get": "usage_totals.CacheWriteShare"
+                        },
+                        "format": "percent"
+                      },
+                      {
+                        "title": "$ / 1M tokens",
+                        "value": {
+                          "@expr/get": "usage_totals.CostPerMTok"
+                        },
+                        "format": {
+                          "currency": "USD"
+                        }
+                      },
+                      {
+                        "title": "Agent active time",
+                        "value": {
+                          "@expr/get": "usage_totals.ActiveSeconds"
+                        },
+                        "format": {
+                          "duration": {
+                            "input": "seconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "API time",
+                        "value": {
+                          "@expr/get": "api_time.ApiSeconds"
+                        },
+                        "format": {
+                          "duration": {
+                            "input": "seconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "Context compactions",
+                        "value": {
+                          "@expr/get": "compaction_totals.CompactionCount"
+                        },
+                        "format": {
+                          "number": {}
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/context": {
+                    "extend": {
+                      "share_view": {
+                        "@expr/local_state": {
+                          "key": "session_usage_share_view",
+                          "schema": {
+                            "type": "string",
+                            "enum": ["Pie", "Treemap"]
+                          },
+                          "defaults": "Pie"
+                        }
+                      }
+                    },
+                    "@block/case": {
+                      "lookup": {
+                        "from": { "@expr/get": "share_view" },
+                        "cases": {
+                          "Treemap": {
+                            "@block/treemap": {
+                              "from": { "@expr/use": "#/expr/token_breakdown" },
+                              "group": "Kind",
+                              "value": "Tokens",
+                              "scales": {
+                                "value": { "format": { "number": { "compact": true } } }
+                              },
+                              "title": "Token breakdown",
+                              "description": "Where the tokens went — cache reads dominate healthy long sessions.",
+                              "id": "session_token_breakdown_treemap",
+                              "aside": {
+                                "@block/switch": {
+                                  "share_view": { "Pie": "Pie", "Treemap": "Treemap" }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "default": {
+                          "@block/arc": {
+                            "donut": {
+                              "id": "session_token_breakdown_donut",
+                              "from": { "@expr/use": "#/expr/token_breakdown" },
+                              "group": "Kind",
+                              "value": "Tokens",
+                              "scales": {
+                                "value": { "format": { "number": { "compact": true } } }
+                              },
+                              "title": "Token breakdown",
+                              "description": "Where the tokens went — cache reads dominate healthy long sessions.",
+                              "aside": {
+                                "@block/switch": {
+                                  "share_view": { "Pie": "Pie", "Treemap": "Treemap" }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "@block/context": {
+                    "extend": {
+                      "share_view": {
+                        "@expr/local_state": {
+                          "key": "session_usage_share_view",
+                          "schema": {
+                            "type": "string",
+                            "enum": ["Pie", "Treemap"]
+                          },
+                          "defaults": "Pie"
+                        }
+                      }
+                    },
+                    "@block/case": {
+                      "lookup": {
+                        "from": { "@expr/get": "share_view" },
+                        "cases": {
+                          "Treemap": {
+                            "@block/treemap": {
+                              "from": { "@expr/use": "#/expr/model_cost_breakdown" },
+                              "group": "ModelShort",
+                              "value": "Cost",
+                              "scales": {
+                                "color": { "share": "model" },
+                                "value": { "format": { "currency": "USD" } }
+                              },
+                              "title": "Cost by model",
+                              "description": "Share of spend per model in this session.",
+                              "id": "session_model_cost_treemap",
+                              "aside": {
+                                "@block/switch": {
+                                  "share_view": { "Pie": "Pie", "Treemap": "Treemap" }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "default": {
+                          "@block/arc": {
+                            "donut": {
+                              "id": "session_model_cost_donut",
+                              "from": { "@expr/use": "#/expr/model_cost_breakdown" },
+                              "group": "ModelShort",
+                              "value": "Cost",
+                              "scales": {
+                                "color": { "share": "model" },
+                                "value": { "format": { "currency": "USD" } }
+                              },
+                              "title": "Cost by model",
+                              "description": "Share of spend per model in this session.",
+                              "aside": {
+                                "@block/switch": {
+                                  "share_view": { "Pie": "Pie", "Treemap": "Treemap" }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "cumulative_cost": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "trajectory_x": {
+                "@expr/local_state": {
+                  "key": "session_trajectory_x",
+                  "schema": {
+                    "type": "string",
+                    "enum": ["Over time", "Per turn"]
+                  },
+                  "defaults": "Over time"
+                }
+              }
+            },
+            "@block/case": {
+              "lookup": {
+                "from": { "@expr/get": "trajectory_x" },
+                "cases": {
+                  "Per turn": {
+                    "@block/plot": {
+                      "line_y": {
+                        "id": "session_cumulative_cost_per_turn",
+                        "from": {
+                          "@expr/unbound_query": {
+                            "from": {
+                              "unbound_query": {
+                                "from": "llm_requests",
+                                "select": [
+                                  "PromptId",
+                                  {
+                                    "as": {
+                                      "TurnStart": "min(Timestamp)",
+                                      "TurnCost": "sum(ApiCost)",
+                                      "PeakContext": "max(coalesce(ApiInputTokens, 0) + coalesce(ApiCacheReadTokens, 0) + coalesce(ApiCacheCreationTokens, 0))"
+                                    }
+                                  }
+                                ],
+                                "where": "SessionId = {SessionId:String} AND PromptId != ''",
+                                "group_by": "PromptId"
+                              }
+                            },
+                            "select": [
+                              "TurnStart",
+                              {
+                                "as": {
+                                  "Turn": "toFloat64(row_number() OVER (ORDER BY TurnStart ASC))",
+                                  "CumulativeCost": [
+                                    "sum(TurnCost)",
+                                    { "over": { "order_by": { "by": { "TurnStart": "asc" } } } }
+                                  ]
+                                }
+                              }
+                            ],
+                            "order_by": { "by": { "TurnStart": "asc" } }
+                          }
+                        },
+                        "x": "Turn",
+                        "y": "CumulativeCost",
+                        "curve": "step-after",
+                        "scales": {
+                          "y": { "label": "Cost", "format": { "currency": "USD" } },
+                          "x": { "label": "Turn", "format": { "number": {} }, "interval": 1 }
+                        },
+                        "title": "Cumulative cost",
+                        "description": "Cumulative API spend after each user prompt, from `api_request` events.",
+                        "aside": {
+                          "@block/switch": {
+                            "trajectory_x": { "Over time": "Over time", "Per turn": "Per turn" }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "default": {
+                  "@block/plot": {
+                    "line_y": {
+                      "id": "session_cumulative_cost",
+                      "from": {
+                        "@expr/unbound_query": {
+                          "from": "llm_requests",
+                          "select": [
+                            "Timestamp",
+                            {
+                              "as": {
+                                "CumulativeCost": [
+                                  "sum(ApiCost)",
+                                  { "over": { "order_by": { "by": { "Timestamp": "asc" } } } }
+                                ]
+                              }
+                            }
+                          ],
+                          "where": "SessionId = {SessionId:String}",
+                          "order_by": { "by": { "Timestamp": "asc" } },
+                          "limit": 5000
+                        }
+                      },
+                      "x": "Timestamp",
+                      "y": "CumulativeCost",
+                      "curve": "step-after",
+                      "scales": { "y": { "label": "Cost", "format": { "currency": "USD" } } },
+                      "title": "Cumulative cost",
+                      "description": "Cumulative API spend across the session, calculated from `api_request` events.",
+                      "aside": {
+                        "@block/switch": {
+                          "trajectory_x": { "Over time": "Over time", "Per turn": "Per turn" }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "usage_trajectory": {
+        "reference": {
+          "@block/grid": {
+            "cols": 2,
+            "default_rows": 3,
+            "items": [
+              {
+                "@block/use": "@frames/@claude_code/sessions/session.templates.json#/block/cumulative_cost"
+              },
+              {
+                "@block/context": {
+                  "extend": {
+                    "trajectory_x": {
+                      "@expr/local_state": {
+                        "key": "session_trajectory_x",
+                        "schema": {
+                          "type": "string",
+                          "enum": ["Over time", "Per turn"]
+                        },
+                        "defaults": "Over time"
+                      }
+                    }
+                  },
+                  "@block/case": {
+                    "lookup": {
+                      "from": { "@expr/get": "trajectory_x" },
+                      "cases": {
+                        "Per turn": {
+                          "@block/plot": {
+                            "line_y": {
+                              "id": "session_context_per_request_per_turn",
+                              "from": {
+                                "@expr/unbound_query": {
+                                  "from": {
+                                    "unbound_query": {
+                                      "from": "llm_requests",
+                                      "select": [
+                                        "PromptId",
+                                        {
+                                          "as": {
+                                            "TurnStart": "min(Timestamp)",
+                                            "TurnCost": "sum(ApiCost)",
+                                            "PeakContext": "max(coalesce(ApiInputTokens, 0) + coalesce(ApiCacheReadTokens, 0) + coalesce(ApiCacheCreationTokens, 0))"
+                                          }
+                                        }
+                                      ],
+                                      "where": "SessionId = {SessionId:String} AND PromptId != ''",
+                                      "group_by": "PromptId"
+                                    }
+                                  },
+                                  "select": [
+                                    "TurnStart",
+                                    {
+                                      "as": {
+                                        "Turn": "toFloat64(row_number() OVER (ORDER BY TurnStart ASC))",
+                                        "PeakContext": "PeakContext"
+                                      }
+                                    }
+                                  ],
+                                  "order_by": { "by": { "TurnStart": "asc" } }
+                                }
+                              },
+                              "x": "Turn",
+                              "y": "PeakContext",
+                              "curve": "step-after",
+                              "scales": {
+                                "y": {
+                                  "label": "Context tokens",
+                                  "format": { "number": { "compact": true } }
+                                },
+                                "x": { "label": "Turn", "format": { "number": {} }, "interval": 1 }
+                              },
+                              "title": "Context per turn",
+                              "description": "Largest prompt-side context (input + cache read + cache write) carried by a request during each user prompt.",
+                              "aside": {
+                                "@block/switch": {
+                                  "trajectory_x": {
+                                    "Over time": "Over time",
+                                    "Per turn": "Per turn"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "default": {
+                        "@block/plot": {
+                          "line_y": {
+                            "id": "session_context_per_request",
+                            "from": {
+                              "@expr/unbound_query": {
+                                "from": "llm_requests",
+                                "select": [
+                                  "Timestamp",
+                                  {
+                                    "as": {
+                                      "ContextTokens": "coalesce(ApiInputTokens, 0) + coalesce(ApiCacheReadTokens, 0) + coalesce(ApiCacheCreationTokens, 0)"
+                                    }
+                                  },
+                                  "QuerySource"
+                                ],
+                                "order_by": { "by": { "Timestamp": "asc" } },
+                                "limit": 5000
+                              }
+                            },
+                            "x": "Timestamp",
+                            "y": "ContextTokens",
+                            "curve": "step-after",
+                            "color": "QuerySource",
+                            "scales": {
+                              "y": {
+                                "label": "Context tokens",
+                                "format": { "number": { "compact": true } }
+                              }
+                            },
+                            "title": "Context per request",
+                            "description": "Prompt-side tokens (input + cache read + cache write) carried by each API call. Cliffs mark compaction or a fresh start.",
+                            "aside": {
+                              "@block/switch": {
+                                "trajectory_x": { "Over time": "Over time", "Per turn": "Per turn" }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "usage_attribution": {
+        "reference": {
+          "@block/table": {
+            "id": "session_attribution_table",
+            "from": {
+              "unbound_query": {
+                "from": {
+                  "unbound_query": {
+                    "from": {
+                      "unbound_query": {
+                        "from": "llm_requests",
+                        "select": [
+                          {
+                            "as": {
+                              "Source": "multiIf(SkillName != '' AND AgentName != '', concat('skill: ', SkillName, ' › agent: ', AgentName), SkillName != '', concat('skill: ', SkillName), AgentName != '', concat('agent: ', AgentName), McpServerName != '', concat('mcp: ', McpServerName), QuerySource != '', QuerySource, 'other')",
+                              "RequestCount": "toUInt32(count())",
+                              "SourceCost": "sum(ApiCost)",
+                              "SourceTokens": "sum(coalesce(ApiInputTokens, 0) + coalesce(ApiOutputTokens, 0) + coalesce(ApiCacheReadTokens, 0) + coalesce(ApiCacheCreationTokens, 0))"
+                            }
+                          }
+                        ],
+                        "group_by": "Source"
+                      }
+                    },
+                    "select": [
+                      "*",
+                      {
+                        "as": {
+                          "TotalCost": [
+                            "sum(SourceCost)",
+                            {
+                              "over": {}
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                },
+                "select": [
+                  "Source",
+                  "RequestCount",
+                  "SourceCost",
+                  "SourceTokens",
+                  {
+                    "as": {
+                      "CostShare": "SourceCost / nullif(TotalCost, 0)"
+                    }
+                  }
+                ],
+                "order_by": {
+                  "by": {
+                    "SourceCost": "desc"
+                  }
+                },
+                "limit": 25
+              }
+            },
+            "columns": [
+              {
+                "title": "Source",
+                "value": "Source"
+              },
+              {
+                "title": "Requests",
+                "value": "RequestCount",
+                "format": {
+                  "number": {}
+                }
+              },
+              {
+                "title": "Cost",
+                "value": "SourceCost",
+                "format": {
+                  "currency": "USD"
+                }
+              },
+              {
+                "title": "Tokens",
+                "value": "SourceTokens",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
+                "title": "Cost share",
+                "value": "CostShare",
+                "format": "percent"
+              }
+            ],
+            "compact": true,
+            "title": "What used this session",
+            "description": "API spend by source, from `api_request` events. A skill label applies to requests after the skill is invoked, until another skill is invoked or the turn ends. A sub-agent keeps the skill label that was active when it started."
+          }
+        }
+      },
+      "usage_models": {
+        "reference": {
+          "@block/table": {
+            "id": "session_model_breakdown_table",
+            "from": {
+              "unbound_query": {
+                "from": {
+                  "unbound_query": {
+                    "from": "token_usage",
+                    "where": "Model != ''",
+                    "select": ["ModelLabel", "Tokens", "CacheWriteShare"],
+                    "group_by": "ModelLabel"
+                  }
+                },
+                "as": "tk",
+                "left_join": {
+                  "from": {
+                    "unbound_query": {
+                      "from": "cost_usage",
+                      "where": "Model != ''",
+                      "select": ["ModelLabel", "Cost"],
+                      "group_by": "ModelLabel"
+                    }
+                  },
+                  "as": "co",
+                  "on": "tk.ModelLabel = co.ModelLabel"
+                },
+                "select": [
+                  {
+                    "as": {
+                      "ModelShort": "tk.ModelLabel",
+                      "Cost": "co.Cost",
+                      "Tokens": "tk.Tokens",
+                      "CacheWriteShare": "tk.CacheWriteShare",
+                      "ModelCostPerMTok": "co.Cost / nullif(tk.Tokens / 1e6, 0)"
+                    }
+                  }
+                ],
+                "order_by": {
+                  "by": {
+                    "Cost": "desc"
+                  }
+                },
+                "limit": 10
+              }
+            },
+            "columns": [
+              {
+                "title": "Model",
+                "value": "ModelShort"
+              },
+              {
+                "title": "Cost",
+                "value": "Cost",
+                "format": {
+                  "currency": "USD"
+                }
+              },
+              {
+                "title": "Tokens",
+                "value": "Tokens",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
+                "title": "Cache-write share",
+                "value": "CacheWriteShare",
+                "format": "percent"
+              },
+              {
+                "title": "$ / 1M tokens",
+                "value": "ModelCostPerMTok",
+                "format": {
+                  "currency": "USD"
+                }
+              }
+            ],
+            "compact": true,
+            "title": "Models",
+            "description": "Cost, tokens, and cache efficiency per model."
+          }
+        }
+      },
+      "usage_body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": {
+                  "ref": "@frames/@claude_code/sessions/session.templates.json#/block/usage_kpis",
+                  "id": "usage_kpis"
+                }
+              },
+              {
+                "@block/use": {
+                  "ref": "@frames/@claude_code/sessions/session.templates.json#/block/usage_trajectory",
+                  "id": "usage_trajectory"
+                }
+              },
+              {
+                "@block/grid": {
+                  "cols": 2,
+                  "default_rows": 3,
+                  "items": [
+                    {
+                      "@block/use": {
+                        "ref": "@frames/@claude_code/sessions/session.templates.json#/block/usage_attribution",
+                        "id": "usage_attribution"
+                      }
+                    },
+                    {
+                      "@block/use": {
+                        "ref": "@frames/@claude_code/sessions/session.templates.json#/block/usage_models",
+                        "id": "usage_models"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "tools_body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": {
+                  "ref": "@frames/@claude_code/claude_code.templates.json#/block/tool_kpis",
+                  "id": "tool_kpis"
+                }
+              },
+              {
+                "@block/grid": {
+                  "cols": 1,
+                  "items": [
+                    {
+                      "rows": 6,
+                      "@block/table": {
+                        "id": "session_tools_table",
+                        "from": {
+                          "unbound_query": {
+                            "from": "tool_spans",
+                            "select": [
+                              "Timestamp",
+                              "SpanId",
+                              "ToolName",
+                              {
+                                "as": {
+                                  "IsMcp": "IsMcpTool"
+                                }
+                              },
+                              "DurationMs",
+                              {
+                                "as": {
+                                  "Detail": "coalesce(nullif(ToolCommand, ''), nullif(ToolFilePath, ''), ToolInput)"
+                                }
+                              }
+                            ],
+                            "order_by": {
+                              "by": {
+                                "Timestamp": "desc"
+                              }
+                            },
+                            "limit": 300
+                          }
+                        },
+                        "row_trigger": {
+                          "click": {
+                            "@block/drawer": {
+                              "title": "Tool call",
+                              "size": "lg",
+                              "@block/use": {
+                                "ref": "@frames/@claude_code/sessions/session.templates.json#/block/tool_call_peek",
+                                "id": "tool_call_peek"
+                              }
+                            }
+                          }
+                        },
+                        "columns": [
+                          {
+                            "title": "Time",
+                            "value": "Timestamp",
+                            "format": "relative"
+                          },
+                          {
+                            "title": "Tool",
+                            "value": "ToolName"
+                          },
+                          {
+                            "title": "Kind",
+                            "@block/use": "@frames/@claude_code/claude_code.templates.json#/block/tool_kind_badge"
+                          },
+                          {
+                            "title": "Duration",
+                            "value": "DurationMs",
+                            "format": {
+                              "duration": {
+                                "input": "milliseconds"
+                              }
+                            }
+                          },
+                          {
+                            "title": "Input",
+                            "value": "Detail"
+                          }
+                        ],
+                        "compact": true,
+                        "title": "Tool calls",
+                        "description": "Every tool dispatched in this session. Commands and file paths appear when OTEL_LOG_TOOL_DETAILS is enabled; click a row for the full input and result."
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "@block/grid": {
+                  "cols": 2,
+                  "default_rows": 3,
+                  "items": [
+                    {
+                      "@block/table": {
+                        "id": "session_subagents_table",
+                        "from": {
+                          "unbound_query": {
+                            "from": "subagent_runs",
+                            "select": [
+                              "Timestamp",
+                              "AgentName",
+                              "AgentSource",
+                              "ModelLabel",
+                              "DurationMs",
+                              "AgentTotalTokens",
+                              "AgentToolUses"
+                            ],
+                            "order_by": {
+                              "by": {
+                                "Timestamp": "desc"
+                              }
+                            },
+                            "limit": 100
+                          }
+                        },
+                        "columns": [
+                          {
+                            "title": "Time",
+                            "value": "Timestamp",
+                            "format": "relative"
+                          },
+                          {
+                            "title": "Agent",
+                            "value": "AgentName"
+                          },
+                          {
+                            "title": "Source",
+                            "value": "AgentSource"
+                          },
+                          {
+                            "title": "Model",
+                            "value": "ModelLabel"
+                          },
+                          {
+                            "title": "Duration",
+                            "value": "DurationMs",
+                            "format": {
+                              "duration": {
+                                "input": "milliseconds"
+                              }
+                            }
+                          },
+                          {
+                            "title": "Tokens",
+                            "value": "AgentTotalTokens",
+                            "format": {
+                              "number": {
+                                "compact": true
+                              }
+                            }
+                          },
+                          {
+                            "title": "Tool uses",
+                            "value": "AgentToolUses",
+                            "format": {
+                              "number": {}
+                            }
+                          }
+                        ],
+                        "compact": true,
+                        "title": "Sub-agents",
+                        "description": "Sub-agent runs in this session, from subagent_completed events."
+                      }
+                    },
+                    {
+                      "@block/table": {
+                        "id": "session_skills_table",
+                        "from": {
+                          "unbound_query": {
+                            "from": "skill_activations",
+                            "select": ["Timestamp", "SkillName", "SkillSource", "SkillTrigger"],
+                            "order_by": {
+                              "by": {
+                                "Timestamp": "desc"
+                              }
+                            },
+                            "limit": 100
+                          }
+                        },
+                        "columns": [
+                          {
+                            "title": "Time",
+                            "value": "Timestamp",
+                            "format": "relative"
+                          },
+                          {
+                            "title": "Skill",
+                            "value": "SkillName"
+                          },
+                          {
+                            "title": "Source",
+                            "value": "SkillSource"
+                          },
+                          {
+                            "title": "Trigger",
+                            "value": "SkillTrigger"
+                          }
+                        ],
+                        "compact": true,
+                        "title": "Skills",
+                        "description": "Skill activations in this session, from skill_activated events."
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "reliability_body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": {
+                  "ref": "@frames/@claude_code/tabs/reliability.templates.json#/block/kpis",
+                  "id": "reliability_kpis"
+                }
+              },
+              {
+                "@block/grid": {
+                  "cols": 1,
+                  "items": [
+                    {
+                      "rows": 6,
+                      "@block/table": {
+                        "id": "session_api_table",
+                        "from": {
+                          "unbound_query": {
+                            "from": "llm_request_spans",
+                            "select": [
+                              "Timestamp",
+                              "SpanId",
+                              "ModelLabel",
+                              "QuerySource",
+                              "DurationMs",
+                              "TtftMs",
+                              "SpanInputTokens",
+                              "SpanOutputTokens",
+                              "SpanCacheReadTokens",
+                              "Attempt",
+                              "StopReason",
+                              {
+                                "as": {
+                                  "Failed": "IsFailure"
+                                }
+                              }
+                            ],
+                            "order_by": {
+                              "by": {
+                                "Timestamp": "desc"
+                              }
+                            },
+                            "limit": 300
+                          }
+                        },
+                        "row_trigger": {
+                          "click": {
+                            "@block/drawer": {
+                              "title": "Model call",
+                              "size": "lg",
+                              "@block/use": {
+                                "ref": "@frames/@claude_code/sessions/session.templates.json#/block/request_peek",
+                                "id": "request_peek"
+                              }
+                            }
+                          }
+                        },
+                        "columns": [
+                          {
+                            "title": "Time",
+                            "value": "Timestamp",
+                            "format": "relative"
+                          },
+                          {
+                            "title": "Model",
+                            "value": "ModelLabel"
+                          },
+                          {
+                            "title": "Source",
+                            "value": "QuerySource"
+                          },
+                          {
+                            "title": "Duration",
+                            "value": "DurationMs",
+                            "format": {
+                              "duration": {
+                                "input": "milliseconds"
+                              }
+                            }
+                          },
+                          {
+                            "title": "TTFT",
+                            "value": "TtftMs",
+                            "format": {
+                              "duration": {
+                                "input": "milliseconds"
+                              }
+                            }
+                          },
+                          {
+                            "title": "In",
+                            "value": "SpanInputTokens",
+                            "format": {
+                              "number": {
+                                "compact": true
+                              }
+                            }
+                          },
+                          {
+                            "title": "Out",
+                            "value": "SpanOutputTokens",
+                            "format": {
+                              "number": {
+                                "compact": true
+                              }
+                            }
+                          },
+                          {
+                            "title": "Cache read",
+                            "value": "SpanCacheReadTokens",
+                            "format": {
+                              "number": {
+                                "compact": true
+                              }
+                            }
+                          },
+                          {
+                            "title": "Attempt",
+                            "value": "Attempt"
+                          },
+                          {
+                            "title": "Stop",
+                            "value": "StopReason"
+                          }
+                        ],
+                        "compact": true,
+                        "title": "Model calls",
+                        "description": "Every llm_request span in this session (requires the traces beta): latency, first-token time, tokens, and retries. Click a row for the prompt context and the model's reply."
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "request_peek": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "request": {
+                "@expr/unbound_query": {
+                  "from": "llm_request_spans",
+                  "select": [
+                    "NewContext",
+                    "SystemReminders",
+                    "ModelOutput",
+                    "SystemPromptPreview",
+                    "UserSystemPrompt"
+                  ],
+                  "where": "SpanId = {SpanId:String}"
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "lg",
+              "items": [
+                {
+                  "@block/kv": {
+                    "id": "request_peek_header",
+                    "from": {
+                      "@expr/unbound_query": {
+                        "from": "llm_request_spans",
+                        "select": [
+                          "ModelLabel",
+                          "QuerySource",
+                          "LlmContext",
+                          "DurationMs",
+                          "TtftMs",
+                          "StopReason",
+                          "ToolsCount",
+                          "SystemPromptHash",
+                          "SystemPromptLength",
+                          "NewContextMessages",
+                          "SystemReminderCount"
+                        ],
+                        "where": "SpanId = {SpanId:String}"
+                      }
+                    },
+                    "direction": "row",
+                    "empty": "No llm_request span for this row.",
+                    "columns": [
+                      {
+                        "title": "Model",
+                        "value": "ModelLabel",
+                        "column": "Model"
+                      },
+                      {
+                        "title": "Source",
+                        "value": "QuerySource"
+                      },
+                      {
+                        "title": "Context",
+                        "value": "LlmContext"
+                      },
+                      {
+                        "title": "Duration",
+                        "value": "DurationMs",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "TTFT",
+                        "value": "TtftMs",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "Stop",
+                        "value": "StopReason"
+                      },
+                      {
+                        "title": "Tools offered",
+                        "value": "ToolsCount",
+                        "format": {
+                          "number": {}
+                        }
+                      },
+                      {
+                        "title": "System prompt",
+                        "value": "SystemPromptHash"
+                      },
+                      {
+                        "title": "System prompt size",
+                        "value": "SystemPromptLength",
+                        "format": {
+                          "number": {
+                            "compact": true
+                          }
+                        }
+                      },
+                      {
+                        "title": "New messages",
+                        "value": "NewContextMessages",
+                        "format": {
+                          "number": {}
+                        }
+                      },
+                      {
+                        "title": "System reminders",
+                        "value": "SystemReminderCount",
+                        "format": {
+                          "number": {}
+                        }
+                      }
+                    ],
+                    "chrome": false
+                  }
+                },
+                {
+                  "@block/panel": {
+                    "title": "New context",
+                    "description": "What this call added to the conversation since the previous one — the user turn or the tool results feeding it.",
+                    "@block/md": {
+                      "text": {
+                        "@expr/get": "request.NewContext"
+                      },
+                      "size": "sm"
+                    }
+                  }
+                },
+                {
+                  "@block/panel": {
+                    "title": "Model output",
+                    "description": "The assistant text this call produced. Empty when the turn ended in a tool call.",
+                    "@block/md": {
+                      "text": {
+                        "@expr/get": "request.ModelOutput"
+                      },
+                      "size": "sm"
+                    }
+                  }
+                },
+                {
+                  "@block/panel": {
+                    "title": "System reminders",
+                    "description": "Injected reminders the harness added to this turn.",
+                    "@block/md": {
+                      "text": {
+                        "@expr/get": "request.SystemReminders"
+                      },
+                      "size": "sm"
+                    }
+                  }
+                },
+                {
+                  "@block/panel": {
+                    "title": "System prompt",
+                    "description": "First 500 characters of the system prompt, plus the caller-supplied prompt on SDK sessions. The full text is on the system_prompt event, keyed by hash.",
+                    "@block/column": {
+                      "items": [
+                        {
+                          "@block/md": {
+                            "text": {
+                              "@expr/get": "request.SystemPromptPreview"
+                            },
+                            "size": "sm"
+                          }
+                        },
+                        {
+                          "@block/md": {
+                            "text": {
+                              "@expr/get": "request.UserSystemPrompt"
+                            },
+                            "size": "sm"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "tool_call_peek": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "call": {
+                "@expr/unbound_query": {
+                  "from": "tool_spans",
+                  "select": ["ToolInput", "ToolResult"],
+                  "where": "SpanId = {SpanId:String}"
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "lg",
+              "items": [
+                {
+                  "@block/kv": {
+                    "id": "tool_peek_header",
+                    "from": {
+                      "@expr/unbound_query": {
+                        "from": "tool_spans",
+                        "select": [
+                          "ToolName",
+                          "McpServerName",
+                          "DurationMs",
+                          "ToolUseId",
+                          "SkillName",
+                          "AgentName"
+                        ],
+                        "where": "SpanId = {SpanId:String}"
+                      }
+                    },
+                    "direction": "row",
+                    "empty": "No tool span for this row.",
+                    "columns": [
+                      {
+                        "title": "Tool",
+                        "value": "ToolName"
+                      },
+                      {
+                        "title": "MCP server",
+                        "value": "McpServerName"
+                      },
+                      {
+                        "title": "Duration",
+                        "value": "DurationMs",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "Skill",
+                        "value": "SkillName"
+                      },
+                      {
+                        "title": "Sub-agent",
+                        "value": "AgentName"
+                      },
+                      {
+                        "title": "Tool use id",
+                        "value": "ToolUseId"
+                      }
+                    ],
+                    "chrome": false
+                  }
+                },
+                {
+                  "@block/panel": {
+                    "title": "Input",
+                    "description": "The arguments the model passed. Needs detailed tracing with OTEL_LOG_TOOL_DETAILS.",
+                    "@block/md": {
+                      "text": {
+                        "@expr/get": "call.ToolInput"
+                      },
+                      "size": "sm"
+                    }
+                  }
+                },
+                {
+                  "@block/panel": {
+                    "title": "Result",
+                    "description": "What the tool returned to the model. Needs detailed tracing with OTEL_LOG_TOOL_CONTENT.",
+                    "@block/md": {
+                      "text": {
+                        "@expr/get": "call.ToolResult"
+                      },
+                      "size": "sm"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "thread": {
+        "reference": {
+          "@block/session": {
+            "from": {
+              "@expr/unnest": {
+                "column": "Content",
+                "from": {
+                  "@expr/map": {
+                    "from": {
+                      "@expr/unbound_query": {
+                        "from": {
+                          "unbound_query": {
+                            "from": {
+                              "unbound_query": {
+                                "from": "messages",
+                                "where": "MessageRole IN ('user', 'assistant') AND SessionId = {SessionId:String}",
+                                "select": [
+                                  "MessageUuid",
+                                  "SessionId",
+                                  "RequestId",
+                                  "ParentUuid",
+                                  "MessageRole",
+                                  "StopReason",
+                                  "MessageContent",
+                                  "MessageInputTokens",
+                                  "MessageOutputTokens",
+                                  "MessageCacheReadTokens",
+                                  {
+                                    "as": {
+                                      "MessageTime": "coalesce(OriginalTimestamp, Timestamp)",
+                                      "is_boundary_user": "MessageRole = 'user' AND if(startsWith(MessageContent, '['), arrayExists(x -> JSONExtractString(x, 'type') != 'tool_result', JSONExtractArrayRaw(MessageContent)), MessageContent != '' AND MessageContent != '\"\"')"
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            "select": [
+                              "*",
+                              {
+                                "as": {
+                                  "rn": [
+                                    "row_number()",
+                                    {
+                                      "over": {
+                                        "partition_by": "if(RequestId != '', RequestId, MessageUuid)",
+                                        "order_by": {
+                                          "by": {
+                                            "MessageTime": "asc",
+                                            "MessageUuid": "asc"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  ],
+                                  "reply_id": [
+                                    "sum(is_boundary_user)",
+                                    {
+                                      "over": {
+                                        "order_by": {
+                                          "by": {
+                                            "MessageTime": "asc",
+                                            "MessageUuid": "asc"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "order_by": {
+                          "by": {
+                            "MessageTime": "asc",
+                            "MessageUuid": "asc"
+                          }
+                        },
+                        "select": [
+                          "SessionId",
+                          "MessageUuid",
+                          "RequestId",
+                          {
+                            "as": {
+                              "ParentMessageUuid": "ParentUuid",
+                              "Timestamp": "MessageTime",
+                              "SessionRole": "MessageRole"
+                            }
+                          },
+                          "StopReason",
+                          {
+                            "as": {
+                              "Content": "MessageContent",
+                              "ReplyInputTokens": [
+                                "sum(if(MessageRole = 'assistant' AND rn = 1, MessageInputTokens, 0))",
+                                {
+                                  "over": {
+                                    "partition_by": "reply_id"
+                                  }
+                                }
+                              ],
+                              "ReplyOutputTokens": [
+                                "sum(if(MessageRole = 'assistant' AND rn = 1, MessageOutputTokens, 0))",
+                                {
+                                  "over": {
+                                    "partition_by": "reply_id"
+                                  }
+                                }
+                              ],
+                              "ReplyCacheTokens": [
+                                "max(if(MessageRole = 'assistant' AND rn = 1, MessageCacheReadTokens, 0))",
+                                {
+                                  "over": {
+                                    "partition_by": "reply_id"
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "as": {
+                      "Content": {
+                        "@expr/json_parse": {}
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "timeline": {
+        "reference": {
+          "@block/grid": {
+            "cols": 1,
+            "default_rows": 12,
+            "items": [
+              {
+                "@block/panel": {
+                  "title": "Trace",
+                  "description": "Span waterfall of prompts, model calls, tools, hooks, and permission checks, colored by kind. Failed spans are red. Select a span to view its status, timing, and attributes. Requires the traces beta.",
+                  "@block/waterfall": {
+                    "id": "session_timeline",
+                    "from": {
+                      "@expr/unbound_query": {
+                        "from": "traces",
+                        "select": [
+                          "SpanId",
+                          "ParentSpanId",
+                          "SpanName",
+                          {
+                            "as": {
+                              "Start": "toUnixTimestamp64Milli(Timestamp)",
+                              "End": "toUnixTimestamp64Milli(Timestamp) + intDiv(Duration, 1000000)",
+                              "Kind": "multiIf(StatusCode = 'Error', 'Error', SpanName = 'claude_code.interaction', 'Prompt', SpanName = 'claude_code.llm_request', 'Model', SpanName IN ('claude_code.tool', 'claude_code.tool.execution'), 'Tool', SpanName = 'claude_code.hook', 'Hook', SpanName = 'claude_code.tool.blocked_on_user', 'Permission', 'Other')",
+                              "Label": "multiIf(SpanName = 'claude_code.interaction', concat('Turn ', SpanAttributes['interaction.sequence']), SpanName = 'claude_code.llm_request', if(SpanAttributes['model'] = '', 'Model call', replaceRegexpOne(replaceRegexpOne(replaceAll(SpanAttributes['model'], '[1m]', ''), '^claude-', ''), '-[0-9]{8}$', '')), SpanName = 'claude_code.tool', SpanAttributes['tool_name'], SpanName = 'claude_code.hook', concat(SpanAttributes['hook_event'], ' hook'), SpanName = 'claude_code.tool.blocked_on_user', multiIf(SpanAttributes['decision'] = 'reject', 'Permission denied', SpanAttributes['source'] = 'config', 'Permission granted by config', 'Waiting for permission'), SpanName = 'claude_code.tool.execution', if(StatusCode = 'Error', 'Run failed', 'Run'), replaceRegexpOne(SpanName, '^claude_code[.]', ''))",
+                              "Detail": "multiIf(SpanName = 'claude_code.interaction', leftUTF8(trimBoth(replaceRegexpAll(replaceRegexpAll(SpanAttributes['user_prompt'], '(?s)<system-reminder>.*?</system-reminder>', ''), '\\\\s+', ' ')), 120), SpanName = 'claude_code.tool', multiIf(SpanAttributes['full_command'] != '', leftUTF8(replaceRegexpAll(SpanAttributes['full_command'], '\\\\s+', ' '), 160), SpanAttributes['file_path'] != '', SpanAttributes['file_path'], SpanAttributes['subagent_type'] != '', SpanAttributes['subagent_type'], SpanAttributes['skill_name']), SpanName = 'claude_code.hook', concat('for ', replaceRegexpOne(SpanAttributes['hook_name'], '^[^:]*:', '')), SpanName = 'claude_code.tool.blocked_on_user', concat(SpanAttributes['decision'], ' · ', SpanAttributes['source']), SpanName = 'claude_code.tool.execution' AND StatusCode = 'Error', SpanAttributes['error'], '')"
+                            }
+                          }
+                        ],
+                        "order_by": {
+                          "by": {
+                            "Timestamp": "asc"
+                          }
+                        },
+                        "limit": 500,
+                        "timerange": {
+                          "transform": {
+                            "expand": {
+                              "unit": "hours",
+                              "value": 4
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "y": "SpanId",
+                    "label": "Label",
+                    "subtitle": "Detail",
+                    "color": "Kind",
+                    "scales": {
+                      "color": {
+                        "domain": ["Prompt", "Model", "Tool", "Hook", "Permission", "Error"],
+                        "range": [
+                          "var(--chakra-colors-purple-500)",
+                          "var(--chakra-colors-blue-500)",
+                          "var(--chakra-colors-teal-500)",
+                          "var(--chakra-colors-gray-500)",
+                          "var(--chakra-colors-chart-severity-warn)",
+                          "var(--chakra-colors-chart-outcome-error)"
+                        ]
+                      }
+                    },
+                    "parent_id": "ParentSpanId",
+                    "click": {
+                      "@block/drawer": {
+                        "title": {
+                          "@expr/handlebars": "{{Label}}"
+                        },
+                        "size": "lg",
+                        "@block/context": {
+                          "extend": {
+                            "span": {
+                              "@expr/unbound_query": {
+                                "from": "traces",
+                                "select": [
+                                  "SpanId",
+                                  "ParentSpanId",
+                                  "SpanName",
+                                  "StatusCode",
+                                  {
+                                    "as": {
+                                      "Started": "Timestamp",
+                                      "DurationMs": "Duration / 1000000",
+                                      "Attributes": "mapFilter((key, value) -> NOT match(key, '^(app|host|os|user|organization|process|service|claude)[.]') AND key NOT IN ('session.id', 'terminal.type', 'span.type'), SpanAttributes)"
+                                    }
+                                  }
+                                ],
+                                "where": "SpanId = {SpanId:String}",
+                                "limit": 1
+                              }
+                            }
+                          },
+                          "@block/column": {
+                            "items": [
+                              {
+                                "@block/kv": {
+                                  "from": "span",
+                                  "empty": "No record for this span in the trace window.",
+                                  "columns": [
+                                    {
+                                      "title": "Started",
+                                      "value": "Started",
+                                      "format": {
+                                        "date": {
+                                          "absolute": "MMM d, HH:mm:ss"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "Duration",
+                                      "value": "DurationMs",
+                                      "format": {
+                                        "duration": {
+                                          "input": "milliseconds"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "Status",
+                                      "value": "StatusCode"
+                                    },
+                                    {
+                                      "title": "Span ID",
+                                      "value": "SpanId"
+                                    },
+                                    {
+                                      "title": "Parent span ID",
+                                      "value": "ParentSpanId"
+                                    }
+                                  ],
+                                  "chrome": false
+                                }
+                              },
+                              {
+                                "@block/text": {
+                                  "text": "Attributes",
+                                  "size": "lg"
+                                }
+                              },
+                              {
+                                "@block/code": {
+                                  "code": {
+                                    "@expr/get": "span.Attributes"
+                                  },
+                                  "language": "json"
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "linked_spans": {
+        "reference": {
+          "@block/grid": {
+            "cols": 1,
+            "default_rows": 8,
+            "items": [
+              {
+                "@block/table": {
+                  "id": "session_linked_spans",
+                  "from": {
+                    "unbound_query": {
+                      "from": "linked_spans",
+                      "select": [
+                        "Timestamp",
+                        "ServiceName",
+                        "SpanName",
+                        "StatusCode",
+                        "DurationMs",
+                        "TraceId",
+                        "SpanId",
+                        "ToolExecutionSpanId"
+                      ],
+                      "order_by": {
+                        "by": {
+                          "Timestamp": "desc"
+                        }
+                      },
+                      "limit": 300
+                    }
+                  },
+                  "defer": {
+                    "tool_call": {
+                      "from": {
+                        "@expr/unbound_query": "SELECT e.SpanId AS ToolExecutionSpanId, t.ToolName AS ToolName, coalesce(nullif(t.ToolCommand, ''), nullif(t.ToolFilePath, ''), t.ToolInput) AS ToolDetail FROM tool_execution_spans AS e INNER JOIN tool_spans AS t ON t.ToolUseId = e.ToolUseId WHERE e.SpanId IN (SELECT ToolExecutionSpanId FROM visible)"
+                      },
+                      "on": "ToolExecutionSpanId"
+                    }
+                  },
+                  "row_trigger": {
+                    "link": {
+                      "route": {
+                        "route": "@opentelemetry/traces/{TraceId}",
+                        "params": {
+                          "TraceId": {
+                            "@expr/get": "TraceId"
+                          }
+                        },
+                        "label": {
+                          "@expr/handlebars": "Open the {{ServiceName}} trace"
+                        }
+                      }
+                    }
+                  },
+                  "columns": [
+                    {
+                      "title": "Time",
+                      "value": "Timestamp",
+                      "format": "relative"
+                    },
+                    {
+                      "title": "Service",
+                      "value": "ServiceName"
+                    },
+                    {
+                      "title": "Span",
+                      "value": "SpanName"
+                    },
+                    {
+                      "title": "Status",
+                      "value": "StatusCode"
+                    },
+                    {
+                      "title": "Duration",
+                      "value": "DurationMs",
+                      "format": {
+                        "duration": {
+                          "input": "milliseconds"
+                        }
+                      }
+                    },
+                    {
+                      "title": "Tool",
+                      "value": "ToolName"
+                    },
+                    {
+                      "title": "Input",
+                      "value": "ToolDetail"
+                    }
+                  ],
+                  "compact": true,
+                  "title": "Linked spans",
+                  "description": "Spans from other services that link to this session's tool calls. Tool and Input identify the call that started each span. Click a row to open its trace.",
+                  "empty": "No span from another service links to a tool call of this session."
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "expressions": {
+      "token_breakdown": {
+        "reference": {
+          "@expr/unbound_query": {
+            "from": "token_usage",
+            "select": [
+              {
+                "as": {
+                  "Kind": "multiIf(TokenType = 'input', 'Input', TokenType = 'output', 'Output', TokenType = 'cacheRead', 'Cache read', TokenType = 'cacheCreation', 'Cache write', TokenType)"
+                }
+              },
+              "Tokens"
+            ],
+            "group_by": "Kind",
+            "order_by": {
+              "by": {
+                "Tokens": "desc"
+              }
+            }
+          }
+        }
+      },
+      "model_cost_breakdown": {
+        "reference": {
+          "@expr/unbound_query": {
+            "from": "cost_usage",
+            "where": "Model != ''",
+            "select": [
+              {
+                "as": {
+                  "ModelShort": "ModelLabel"
+                }
+              },
+              "Cost"
+            ],
+            "group_by": "ModelShort",
+            "order_by": {
+              "by": {
+                "Cost": "desc"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

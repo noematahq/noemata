@@ -1,0 +1,79 @@
+{
+  "title": "Service {{K8sServiceName}}",
+  "page": {
+    "@block/page": {
+      "title": {
+        "@expr/handlebars": "{{K8sServiceName}}"
+      },
+      "@block/column": {
+        "items": [
+          {
+            "@block/query_bar": { "comparison": true }
+          },
+          {
+            "@block/context": {
+              "extend": {
+                "entity_frame": {
+                  "@expr/handlebars": "@opentelemetry/k8s/{{K8sClusterName}}/namespaces/{{K8sNamespaceName}}/services/{{K8sServiceName}}"
+                }
+              },
+              "@block/use": "@frames/@opentelemetry/detections.templates.json#/block/k8s_entity_detections"
+            }
+          },
+          {
+            "@block/table": {
+              "id": "service_endpoints",
+              "from": {
+                "@expr/query": {
+                  "from": "k8s_service_endpoints",
+                  "select": [
+                    "K8sServiceType",
+                    "K8sServiceEndpointCondition",
+                    "ServiceEndpoints",
+                    {
+                      "as": {
+                        "ServiceUid": "anyIf(K8sServiceUid, K8sServiceUid != '')"
+                      }
+                    }
+                  ],
+                  "where": "ServiceName = ''",
+                  "group_by": ["K8sServiceType", "K8sServiceEndpointCondition"],
+                  "order_by": {
+                    "by": {
+                      "K8sServiceEndpointCondition": "asc"
+                    }
+                  }
+                }
+              },
+              "sort": {},
+              "content_height": "auto",
+              "empty": "No cluster-receiver endpoint metrics for this service in the window.",
+              "columns": [
+                {
+                  "title": "Type",
+                  "value": "K8sServiceType"
+                },
+                {
+                  "title": "Endpoint condition",
+                  "value": "K8sServiceEndpointCondition"
+                },
+                {
+                  "title": "Endpoints",
+                  "value": "ServiceEndpoints"
+                },
+                {
+                  "title": "UID",
+                  "value": "ServiceUid"
+                }
+              ],
+              "title": "Endpoints"
+            }
+          },
+          {
+            "@block/use": "@frames/@opentelemetry/k8s/events.templates.json#/block/object_events"
+          }
+        ]
+      }
+    }
+  }
+}

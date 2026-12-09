@@ -1,0 +1,134 @@
+{
+  "templates": {
+    "blocks": {
+      "kpis": {
+        "reference": {
+          "@block/grid": {
+            "cols": 4,
+            "default_rows": 1,
+            "items": [
+              {
+                "@block/stat": {
+                  "id": "skill_stat_calls",
+                  "title": "Invocations",
+                  "description": "Calls of the `Skill` tool that loaded this skill.",
+                  "from": "facts",
+                  "value": "CallCount",
+                  "format": {
+                    "number": {
+                      "compact": true
+                    }
+                  }
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "skill_stat_sessions",
+                  "title": "Sessions",
+                  "from": "facts",
+                  "value": "SpanSessionCount"
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "skill_stat_cost",
+                  "title": "Attributed cost",
+                  "from": "spend",
+                  "value": "Cost",
+                  "format": {
+                    "currency": "USD"
+                  }
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "skill_stat_last",
+                  "title": "Last used",
+                  "from": "facts",
+                  "value": "LastActive",
+                  "format": "relative"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "skill_calls_ts": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "id": "skill_calls_ts",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "tool_spans",
+                  "select": ["ToolCallCount"]
+                }
+              },
+              "y": "ToolCallCount",
+              "scales": {
+                "y": {
+                  "label": "Invocations"
+                }
+              },
+              "title": "Invocations",
+              "description": "Calls of the `Skill` tool that loaded this skill. Tool calls made while the skill was active don't carry the skill name, so this chart doesn't show them."
+            }
+          }
+        }
+      },
+      "skill_sessions": {
+        "reference": {
+          "@block/table": {
+            "id": "skill_sessions",
+            "from": {
+              "@expr/query": {
+                "from": "tool_spans",
+                "select": [
+                  "SessionId",
+                  {
+                    "as": {
+                      "CallCount": "toUInt32(count())"
+                    }
+                  },
+                  "LastActive"
+                ],
+                "group_by": "SessionId",
+                "order_by": {
+                  "by": {
+                    "LastActive": "desc"
+                  }
+                },
+                "limit": 200
+              }
+            },
+            "sort": {},
+            "overflow": {
+              "pagination": {
+                "page_size": 10
+              }
+            },
+            "empty": "No invocations of this skill in the window.",
+            "columns": [
+              {
+                "title": "Session",
+                "column": "SessionId",
+                "@block/use": "@frames/@claude_code/claude_code.templates.json#/block/session_link"
+              },
+              {
+                "title": "Invocations",
+                "value": "CallCount"
+              },
+              {
+                "title": "Last used",
+                "value": "LastActive",
+                "format": "relative"
+              }
+            ],
+            "title": "Sessions that used it",
+            "description": "Sessions that invoked this skill, newest first. Only sessions with the traces exporter enabled appear, because the skill name is recorded on spans."
+          }
+        }
+      }
+    }
+  }
+}

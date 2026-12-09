@@ -1,0 +1,119 @@
+{
+  "view": {
+    "imports": {
+      "@opentelemetry/views/metrics_histogram": {
+        "tables": {
+          "durations": {
+            "from": "metrics_histogram"
+          }
+        },
+        "where": "ServiceName = 'vitest' AND AggregationTemporality = 1",
+        "with": {
+          "Branch": {
+            "value": {
+              "expression": "ResourceAttributes['vcs.ref.head.name']",
+              "title": "Branch"
+            }
+          },
+          "VitestRoot": {
+            "value": {
+              "expression": "ResourceAttributes['vitest.root']",
+              "title": "Root"
+            }
+          },
+          "Checkout": {
+            "value": {
+              "expression": "coalesce(nullif(arrayElement(splitByChar('/', trimRight(VitestRoot, '/')), -1), ''), VitestRoot)",
+              "title": "Checkout"
+            }
+          },
+          "ProjectName": {
+            "value": {
+              "expression": "Attributes['vitest.project.name']",
+              "title": "Project"
+            }
+          },
+          "ProjectLabel": {
+            "value": {
+              "expression": "coalesce(nullif(ProjectName, ''), '(unnamed)')",
+              "title": "Project"
+            }
+          },
+          "ModulePath": {
+            "value": {
+              "expression": "Attributes['test.suite.name']",
+              "title": "Module"
+            }
+          },
+          "TestDuration": {
+            "distribution": {
+              "buckets": "BucketCounts",
+              "bounds": "ExplicitBounds",
+              "sum": "Sum",
+              "min": "Min",
+              "max": "Max",
+              "temporality": "delta",
+              "where": "MetricName = 'vitest.test.duration'"
+            }
+          },
+          "TestDurationP95": {
+            "quantile": {
+              "of": "TestDuration",
+              "at": 0.95,
+              "title": "Test p95",
+              "format": {
+                "duration": {
+                  "input": "seconds"
+                }
+              }
+            }
+          },
+          "TestObservationCount": {
+            "observations": {
+              "of": "TestDuration",
+              "title": "Tests run"
+            }
+          },
+          "TestTimeSecs": {
+            "counter": {
+              "value": "Sum",
+              "temporality": "delta",
+              "nullable": false,
+              "where": "MetricName = 'vitest.test.duration'",
+              "title": "Test time",
+              "format": {
+                "duration": {
+                  "input": "seconds"
+                }
+              }
+            }
+          },
+          "ModuleDuration": {
+            "distribution": {
+              "buckets": "BucketCounts",
+              "bounds": "ExplicitBounds",
+              "sum": "Sum",
+              "min": "Min",
+              "max": "Max",
+              "temporality": "delta",
+              "where": "MetricName = 'vitest.module.duration'"
+            }
+          },
+          "ModuleDurationP95": {
+            "quantile": {
+              "of": "ModuleDuration",
+              "at": 0.95,
+              "title": "Module p95",
+              "format": {
+                "duration": {
+                  "input": "seconds"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "tables": {}
+  }
+}

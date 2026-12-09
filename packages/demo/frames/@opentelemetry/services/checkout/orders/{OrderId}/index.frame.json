@@ -1,0 +1,84 @@
+{
+  "$schema": "../../../../../../.data/schemas/frame.json",
+  "view": {
+    "imports": {
+      "@opentelemetry/views/traces": {
+        "tables": [
+          "traces",
+          "entry_requests",
+          "outbound_calls",
+          "db_calls",
+          "web_vitals",
+          "browser_errors"
+        ]
+      }
+    },
+    "tables": {
+      "journey_spans": {
+        "table": {
+          "from": "traces",
+          "disable_auto_scope": true
+        }
+      },
+      "place_orders": {
+        "table": {
+          "from": "entry_requests",
+          "where": "ServiceName = 'checkout' AND Operation = 'oteldemo.CheckoutService/PlaceOrder'",
+          "with": {
+            "OrderId": {
+              "value": {
+                "expression": "SpanAttributes['demo.order.id']",
+                "title": "Order"
+              }
+            },
+            "OrderAmount": {
+              "value": {
+                "expression": "toFloat64OrNull(SpanAttributes['demo.order.amount']) / 100",
+                "title": "Order value",
+                "format": {
+                  "currency": "USD"
+                }
+              }
+            },
+            "ShippingAmount": {
+              "value": {
+                "expression": "toFloat64OrNull(SpanAttributes['demo.shipping.amount']) / 100",
+                "title": "Shipping",
+                "format": {
+                  "currency": "USD"
+                }
+              }
+            },
+            "OrderItemCount": {
+              "value": {
+                "expression": "toInt32OrNull(SpanAttributes['demo.order.items.count'])",
+                "title": "Line items"
+              }
+            },
+            "CartSize": {
+              "value": {
+                "expression": "toInt32OrNull(SpanAttributes['demo.cart.items.count'])",
+                "title": "Cart size"
+              }
+            },
+            "UserCurrency": {
+              "value": {
+                "expression": "SpanAttributes['demo.user_context.selected_currency']",
+                "title": "Currency"
+              }
+            },
+            "TrackingId": {
+              "value": {
+                "expression": "SpanAttributes['demo.shipping.tracking.id']",
+                "title": "Tracking id"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "scope": {
+    "params": ["OrderId"]
+  }
+}

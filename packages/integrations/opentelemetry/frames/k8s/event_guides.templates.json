@@ -1,0 +1,277 @@
+{
+  "templates": {
+    "blocks": {
+      "reason_guide": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "description": "What a Kubernetes event reason means and what to do about it. Renders in the event drawer and in the `kubernetes_warning_events` guide.",
+            "properties": {
+              "reason": {
+                "type": "string",
+                "description": "The event's `k8s.event.reason`, such as `OOMKilling` or `BackOff`."
+              }
+            },
+            "required": ["reason"],
+            "additionalProperties": false
+          },
+          "template": {
+            "@block/case": {
+              "lookup": {
+                "from": { "@expr/get": "reason" },
+                "cases": {
+                  "OOMKilling": {
+                    "@block/md": "**The kernel killed a process because a memory cgroup ran out of memory.** The kubelet reports this event against the node; the message names the killed process and its resident set. When the cgroup is a container, the container exits with code 137 and its status reason is `OOMKilled`; the `container_oom_killed` rule records that per container.\n\n**What to do.** Find the pod whose container runs the named process (the pod page's Containers table shows the last terminated reason). Compare its memory working set with the container's limit. Raise the limit when usage follows load, or look for a leak when usage climbs at constant load. A kill without a container limit means the node itself ran out of memory; `node_memory_available_low` and `node_pressure` cover that."
+                  },
+                  "OOMKilled": {
+                    "@block/md": "**A container reached its memory limit and the kernel killed it.** The container exits with code 137 and the kubelet restarts it under its restart policy.\n\n**What to do.** Compare the container's memory working set with its limit on the pod page. Raise the limit when usage follows load, or look for a leak when usage climbs at constant load. Repeated kills show up as restarts in `pod_crash_looping`."
+                  },
+                  "BackOff": {
+                    "@block/md": "**The kubelet is waiting before it restarts a container that keeps exiting (`CrashLoopBackOff`), or before it retries a failed image pull.** The delay doubles after each failure up to five minutes.\n\n**What to do.** Read the container's output from before the exit: the pod page's Logs tab, or `kubectl logs --previous`. `kubectl describe pod` shows the last termination reason and exit code. A pull back-off follows an `ErrImagePull` or `Failed` event with the registry's error."
+                  },
+                  "Unhealthy": {
+                    "@block/md": "**A liveness, readiness or startup probe failed.** The message names the probe and the failure: a connection refused, a non-2xx status, or a timeout. A failing readiness probe removes the pod from its Service endpoints; a failing liveness probe restarts the container; a failing startup probe keeps the other probes from starting.\n\n**What to do.** Check that the probed port and path respond inside the probe's timeout while the container is under load. Raise `initialDelaySeconds` or `failureThreshold` when the container needs longer to start. `probe_failures` alerts when a pod fails probes repeatedly."
+                  },
+                  "FailedScheduling": {
+                    "@block/md": "**No node can take the pod.** The message lists why each node was ruled out: insufficient CPU or memory, taints the pod does not tolerate, unsatisfied affinity or anti-affinity, a volume that cannot attach to the node, or a port in use.\n\n**What to do.** Compare the pod's requests with the nodes' allocatable resources on the cluster page. Add a toleration or node selector when the message names taints or affinity, or add nodes. A cluster autoscaler that cannot help records `NotTriggerScaleUp`."
+                  },
+                  "NotTriggerScaleUp": {
+                    "@block/md": "**The cluster autoscaler found no node group whose new node would fit the pod.** The message lists the node groups it skipped and why: the pod's requests exceed the node size, a taint or affinity rules the group out, or the group is at its maximum.\n\n**What to do.** Raise the node group's maximum, add a node group whose nodes fit the pod, or lower the pod's requests. The pending pod records `FailedScheduling` until a node fits."
+                  },
+                  "FailedMount": {
+                    "@block/md": "**A volume could not be mounted into the pod.** Common causes are a missing Secret or ConfigMap named in the pod, a PersistentVolumeClaim that is not bound, or a volume still attached to another node.\n\n**What to do.** Read the message for the volume name and error. Create the missing Secret or ConfigMap, bind the claim (`pvc_not_bound`), or wait for the previous node to detach the volume. The pod stays in `ContainerCreating` until the mount succeeds."
+                  },
+                  "FailedAttachVolume": {
+                    "@block/md": "**The storage controller could not attach a volume to the node.** The volume is usually still attached to another node after that node failed or the pod moved, or the node reached its attachable-volume limit.\n\n**What to do.** Read the message for the volume and the cloud error. Wait for the detach from the old node, or force-detach it in the cloud console when the old node is gone. Pods on the new node record `FailedMount` until the attach succeeds."
+                  },
+                  "FailedCreate": {
+                    "@block/md": "**A controller could not create a pod or job.** The message carries the API error: a ResourceQuota that is exhausted, a LimitRange the pod violates, a missing ServiceAccount, or an admission webhook that rejected it.\n\n**What to do.** Fix what the message names. For quotas, raise the namespace quota or free resources; `quota_near_limit` tracks usage against the quota."
+                  },
+                  "Failed": {
+                    "@block/md": "**A container operation failed.** For a pull failure the message carries the registry error: an unknown tag, missing credentials, or a registry that is unreachable. For a start failure it carries the runtime error, such as a missing command.\n\n**What to do.** Check the image reference and tag, the `imagePullSecrets` on the pod, and the registry's availability. A start failure usually needs a fix to the container's command or entrypoint. Repeated failures record `BackOff`."
+                  },
+                  "ErrImagePull": {
+                    "@block/md": "**The image could not be pulled.** The message carries the registry error: an unknown tag or repository, missing or expired credentials, or a registry that is unreachable from the node.\n\n**What to do.** Check the image reference, the `imagePullSecrets` on the pod, and that the node can reach the registry. The kubelet retries with `BackOff` and the pod shows `ImagePullBackOff`."
+                  },
+                  "ImagePullBackOff": {
+                    "@block/md": "**The kubelet is waiting before it retries a failed image pull.** The earlier `ErrImagePull` or `Failed` event carries the registry error.\n\n**What to do.** Fix the image reference, the pull secret or the registry access, then delete the pod or wait for the next retry."
+                  },
+                  "Evicted": {
+                    "@block/md": "**The kubelet evicted the pod to reclaim a node resource.** The message names the resource: memory, ephemeral storage, inodes or process IDs. Under pressure the kubelet first evicts pods whose usage exceeds their requests.\n\n**What to do.** Set memory and ephemeral-storage requests that match usage, or add node capacity. `node_pressure` reports the node condition; `pod_evicted` records each eviction. Evicted pods stay in the Failed phase until they are deleted."
+                  },
+                  "NodeNotReady": {
+                    "@block/md": "**The node's Ready condition turned false.** The control plane taints the node and, after the pods' toleration period (300 seconds by default), evicts them.\n\n**What to do.** `node_not_ready` alerts on the condition; its guide covers a stopped kubelet or runtime, lost connectivity to the control plane, and resource exhaustion. The host page shows the node's CPU, memory and disk."
+                  },
+                  "VolumeResizeFailed": {
+                    "@block/md": "**A PersistentVolumeClaim asked for more space and the storage controller could not expand the volume.** The message carries the storage error: a storage class that does not allow expansion, a cloud quota, or a volume type that cannot grow online.\n\n**What to do.** Read the message for the volume and error. Allow expansion on the storage class (`allowVolumeExpansion: true`), raise the cloud quota, or expand the volume offline. The claim keeps the `Resizing` condition until the expansion succeeds, and the event recurs on every retry."
+                  },
+                  "Resizing": {
+                    "@block/md": "**The storage controller is expanding a PersistentVolume for a claim that asked for more space.** A `VolumeResizeFailed` event follows when the expansion fails; the claim's capacity rises when it succeeds."
+                  },
+                  "ExternalExpanding": {
+                    "@block/md": "**The external storage provisioner is expanding a volume.** The claim reports `Resizing` while it waits, and `VolumeResizeFailed` when the provisioner reports an error."
+                  },
+                  "Killing": {
+                    "@block/md": "**The kubelet is stopping a container.** This follows a pod deletion, a rollout that replaced the pod, a failed liveness probe, or an eviction. The container receives SIGTERM and, after the pod's termination grace period, SIGKILL.\n\n**What to do.** Nothing when a rollout or scale-down caused it. A kill after an `Unhealthy` liveness event is a probe failure; see that event."
+                  },
+                  "Scheduled": {
+                    "@block/md": "**The scheduler assigned the pod to a node.** The message names the node."
+                  },
+                  "Pulling": {
+                    "@block/md": "**The kubelet started pulling the container image.**"
+                  },
+                  "Pulled": {
+                    "@block/md": "**The kubelet pulled the container image, or found it on the node.** The message gives the pull time and the image size."
+                  },
+                  "Created": { "@block/md": "**The container runtime created the container.**" },
+                  "Started": { "@block/md": "**The container runtime started the container.**" },
+                  "SuccessfulCreate": {
+                    "@block/md": "**A controller created a pod or job.** The message names the created object."
+                  },
+                  "SuccessfulDelete": {
+                    "@block/md": "**A controller deleted a pod or job**, for a scale-down, a rollout, or job history cleanup."
+                  },
+                  "ScalingReplicaSet": {
+                    "@block/md": "**A Deployment scaled a ReplicaSet.** A rollout scales the new ReplicaSet up and the old one down; `workload_scaled` records changes to the desired count."
+                  },
+                  "Completed": {
+                    "@block/md": "**A Job finished with every completion succeeded.**"
+                  },
+                  "SawCompletedJob": {
+                    "@block/md": "**A CronJob controller noticed that one of its Jobs completed.**"
+                  },
+                  "LeaderElection": {
+                    "@block/md": "**A controller instance acquired or lost the leader lease.** A change in leader follows a restart of the previous leader."
+                  },
+                  "RegisteredNode": {
+                    "@block/md": "**The node controller registered a node.** `new_node` records nodes that join the cluster."
+                  },
+                  "NoPods": {
+                    "@block/md": "**A PodDisruptionBudget selects no pods.** Its selector matches nothing, so it protects nothing."
+                  }
+                },
+                "default": {
+                  "@block/md": {
+                    "text": {
+                      "@expr/handlebars": "**{{reason}}** is a reason this pack has no guide for. The message carries the controller's own explanation."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "event_drawer": {
+        "reference": {
+          "@block/column": {
+            "gap": "md",
+            "items": [
+              {
+                "@block/md": {
+                  "text": {
+                    "@expr/handlebars": "{{EventType}} event reported {{Count}}× about {{ObjectKind}} **{{ObjectName}}**{{#if ObjectNamespace}} in namespace {{ObjectNamespace}}{{/if}}.\n\n> {{Message}}"
+                  }
+                }
+              },
+              {
+                "@block/use": {
+                  "ref": "#/block/reason_guide",
+                  "params": {
+                    "reason": {
+                      "@expr/get": "EventReason"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "warning_event_instance": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "reason_row": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                  "params": {
+                    "name": "EventReason"
+                  }
+                }
+              },
+              "kind_row": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                  "params": {
+                    "name": "ObjectKind"
+                  }
+                }
+              },
+              "name_row": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                  "params": {
+                    "name": "ObjectName"
+                  }
+                }
+              },
+              "namespace_row": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                  "params": {
+                    "name": "ObjectNamespace"
+                  }
+                }
+              },
+              "event_reason": {
+                "@expr/get": "reason_row.Value"
+              },
+              "object_kind": {
+                "@expr/get": "kind_row.Value"
+              },
+              "object_name": {
+                "@expr/get": "name_row.Value"
+              },
+              "object_namespace": {
+                "@expr/get": "namespace_row.Value"
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/use": {
+                    "ref": "#/block/reason_guide",
+                    "params": {
+                      "reason": {
+                        "@expr/get": "event_reason"
+                      }
+                    }
+                  }
+                },
+                {
+                  "@block/context": {
+                    "frame": "@opentelemetry/k8s",
+                    "@block/table": {
+                      "from": {
+                        "@expr/query": {
+                          "from": "k8s_events",
+                          "where": "ObjectKind = {object_kind:String} AND ObjectName = {object_name:String} AND ObjectNamespace = {object_namespace:String}",
+                          "select": [
+                            "Timestamp",
+                            "EventReason",
+                            {
+                              "as": {
+                                "EventType": "if(IsWarn, 'Warning', 'Normal')",
+                                "Count": "toUInt32(ifNull(EventOccurrences, 1))",
+                                "Message": "substring(Body, 1, 300)"
+                              }
+                            }
+                          ],
+                          "order_by": {
+                            "by": {
+                              "Timestamp": "desc"
+                            }
+                          },
+                          "limit": 50
+                        }
+                      },
+                      "title": "Events",
+                      "description": "Kubernetes events about this object in the selected range, latest first. The count is how many times the event recurred.",
+                      "empty": "No event about this object in the selected range.",
+                      "content_height": "auto",
+                      "columns": [
+                        {
+                          "title": "Time",
+                          "value": "Timestamp",
+                          "format": "relative"
+                        },
+                        {
+                          "title": "Type",
+                          "value": "EventType"
+                        },
+                        {
+                          "title": "Reason",
+                          "value": "EventReason"
+                        },
+                        {
+                          "title": "Count",
+                          "value": "Count"
+                        },
+                        {
+                          "title": "Message",
+                          "value": "Message"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

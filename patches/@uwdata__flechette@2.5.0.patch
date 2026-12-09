@@ -1,0 +1,368 @@
+diff --git a/dist/flechette.cjs b/dist/flechette.cjs
+index 164ca79c3a813d2ab85f409c1e01e6796f210615..f7af75aab98e55fe604ba0f8f72341cf4e92451e 100644
+--- a/dist/flechette.cjs
++++ b/dist/flechette.cjs
+@@ -1941,14 +1941,6 @@ class Batch {
+     this.offsets = offsets;
+     this.sizes = sizes;
+     this.children = children;
+-
+-    // optimize access if this batch has no null values
+-    // some types (like union) may have null values in
+-    // child batches, but no top-level validity buffer
+-    if (!nullCount || !this.validity) {
+-      /** @type {(index: number) => T | null} */
+-      this.at = index => this.value(index);
+-    }
+   }
+ 
+   /**
+@@ -1964,7 +1956,12 @@ class Batch {
+    * @returns {T | null} The value.
+    */
+   at(index) {
+-    return this.isValid(index) ? this.value(index) : null;
++    // optimize access if this batch has no null values
++    // some types (like union) may have null values in
++    // child batches, but no top-level validity buffer
++    return !this.nullCount || !this.validity || this.isValid(index)
++      ? this.value(index)
++      : null;
+   }
+ 
+   /**
+@@ -2825,26 +2822,25 @@ class Column {
+      */
+     this.data = data;
+ 
+-    const n = data.length;
+-    const offsets = new Int32Array(n + 1);
+-    if (n === 1) {
+-      const [ batch ] = data;
+-      offsets[1] = batch.length;
+-      // optimize access to single batch
+-      this.at = index => batch.at(index);
+-    } else {
+-      for (let i = 0, s = 0; i < n; ++i) {
++    /** @private @type {Int32Array | null} */
++    this._offsets = null;
++  }
++
++  /**
++   * Cumulative row offsets for data batches, computed on first use.
++   * Used to map a column row index to its batch and batch-local index.
++   * @type {Int32Array}
++   */
++  get offsets() {
++    if (this._offsets === null) {
++      const data = this.data;
++      const offsets = new Int32Array(data.length + 1);
++      for (let i = 0, s = 0; i < data.length; ++i) {
+         offsets[i + 1] = (s += data[i].length);
+       }
++      this._offsets = offsets;
+     }
+-
+-    /**
+-     * Index offsets for data batches.
+-     * Used to map a column row index to a batch-specific index.
+-     * @type {Int32Array}
+-     * @readonly
+-     */
+-    this.offsets = offsets;
++    return this._offsets;
+   }
+ 
+   /**
+@@ -2876,9 +2872,10 @@ class Column {
+    * @returns {T | null} The value.
+    */
+   at(index) {
+-    // NOTE: if there is only one batch, this method is replaced with an
+-    // optimized version in the Column constructor.
+-    const { data, offsets } = this;
++    const data = this.data;
++    // optimize access to single batch
++    if (data.length === 1) return data[0].at(index);
++    const offsets = this.offsets;
+     const i = bisect(offsets, index) - 1;
+     return data[i]?.at(index - offsets[i]); // undefined if out of range
+   }
+@@ -3001,18 +2998,24 @@ class Table {
+      */
+     this.factory = useProxy ? proxyFactory : objectFactory;
+ 
+-    // lazily created row object generators
+-    const gen = [];
+-
+     /**
+-     * Returns a row object generator for the given batch index.
++     * Row object generators, created on first access for each batch index.
+      * @private
+-     * @readonly
+-     * @param {number} b The batch index.
+-     * @returns {(index: number) => { [P in keyof T]: T[P] }}
++     * @type {((index: number) => { [P in keyof T]: T[P] })[] | null}
+      */
+-    this.getFactory = b => gen[b]
+-      ?? (gen[b] = this.factory(names, children.map(c => c.data[b])));
++    this._gen = null;
++  }
++
++  /**
++   * Returns a row object generator for the given batch index.
++   * @private
++   * @param {number} b The batch index.
++   * @returns {(index: number) => { [P in keyof T]: T[P] }}
++   */
++  getFactory(b) {
++    const gen = (this._gen ??= []);
++    return gen[b]
++      ?? (gen[b] = this.factory(this.names, this.children.map(c => c.data[b])));
+   }
+ 
+   /**
+@@ -3113,11 +3116,11 @@ class Table {
+    * @returns {{ [P in keyof T]: T[P] }[]}
+    */
+   toArray() {
+-    const { children, getFactory, numRows } = this;
++    const { children, numRows } = this;
+     const data = children[0]?.data ?? [];
+     const output = Array(numRows);
+     for (let b = 0, row = -1; b < data.length; ++b) {
+-      const f = getFactory(b);
++      const f = this.getFactory(b);
+       for (let i = 0; i < data[b].length; ++i) {
+         output[++row] = f(i);
+       }
+@@ -3130,10 +3133,10 @@ class Table {
+    * @returns {Generator<{ [P in keyof T]: T[P] }, any, any>}
+    */
+   *[Symbol.iterator]() {
+-    const { children, getFactory } = this;
++    const { children } = this;
+     const data = children[0]?.data ?? [];
+     for (let b = 0; b < data.length; ++b) {
+-      const f = getFactory(b);
++      const f = this.getFactory(b);
+       for (let i = 0; i < data[b].length; ++i) {
+         yield f(i);
+       }
+@@ -3146,11 +3149,11 @@ class Table {
+    * @returns {{ [P in keyof T]: T[P] }} The row object.
+    */
+   at(index) {
+-    const { children, getFactory, numRows } = this;
++    const { children, numRows } = this;
+     if (index < 0 || index >= numRows) return null;
+     const [{ offsets }] = children;
+     const b = bisect(offsets, index) - 1;
+-    return getFactory(b)(index - offsets[b]);
++    return this.getFactory(b)(index - offsets[b]);
+   }
+ 
+   /**
+diff --git a/dist/types/util/read.d.ts b/dist/types/util/read.d.ts
+index 4e7749a137f50252a84949de3258e9eaa53bc1ec..dbe55ca963813a6d47a4cfb5e16329b38c18064b 100644
+--- a/dist/types/util/read.d.ts
++++ b/dist/types/util/read.d.ts
+@@ -10,7 +10,7 @@ export function decodeBit(bitmap: Uint8Array, index: number): boolean;
+  * @param {Uint8Array} buf The byte buffer.
+  * @param {number} index The base index of the object.
+  */
+-export function readObject(buf: Uint8Array, index: number): (index: number, read: (buf: Uint8Array, offset: number) => T, fallback?: T) => T;
++export function readObject(buf: Uint8Array, index: number): <T>(index: number, read: (buf: Uint8Array, offset: number) => T, fallback?: T) => T;
+ /**
+  * Return a buffer offset value.
+  * @param {Uint8Array} buf
+diff --git a/package.json b/package.json
+index c5b9f81f81a6bfc28f91968b52d1e9278d01dfef..64d45a1d81b904d6cb9861c46cd9b44c964e5332 100644
+--- a/package.json
++++ b/package.json
+@@ -46,5 +46,12 @@
+     "typescript": "^6.0.3",
+     "vitest": "^4.1.5",
+     "zstd-codec": "0.1.5"
++  },
++  "typesVersions": {
++    "*": {
++      "src/*": [
++        "dist/types/*"
++      ]
++    }
+   }
+ }
+diff --git a/src/batch.js b/src/batch.js
+index e9b160e6acc20d4deb589000f13c91c6745e2ee7..060bf4bfb7cac347c7445e39f30d5b3cc35e9b13 100644
+--- a/src/batch.js
++++ b/src/batch.js
+@@ -62,14 +62,6 @@ export class Batch {
+     this.offsets = offsets;
+     this.sizes = sizes;
+     this.children = children;
+-
+-    // optimize access if this batch has no null values
+-    // some types (like union) may have null values in
+-    // child batches, but no top-level validity buffer
+-    if (!nullCount || !this.validity) {
+-      /** @type {(index: number) => T | null} */
+-      this.at = index => this.value(index);
+-    }
+   }
+ 
+   /**
+@@ -85,7 +77,12 @@ export class Batch {
+    * @returns {T | null} The value.
+    */
+   at(index) {
+-    return this.isValid(index) ? this.value(index) : null;
++    // optimize access if this batch has no null values
++    // some types (like union) may have null values in
++    // child batches, but no top-level validity buffer
++    return !this.nullCount || !this.validity || this.isValid(index)
++      ? this.value(index)
++      : null;
+   }
+ 
+   /**
+diff --git a/src/column.js b/src/column.js
+index 6a8e1bf1d13cc6a35e6db9343737843699517129..61eaf8b88b0cdc8332c1b358ac178ee62379546f 100644
+--- a/src/column.js
++++ b/src/column.js
+@@ -58,26 +58,25 @@ export class Column {
+      */
+     this.data = data;
+ 
+-    const n = data.length;
+-    const offsets = new Int32Array(n + 1);
+-    if (n === 1) {
+-      const [ batch ] = data;
+-      offsets[1] = batch.length;
+-      // optimize access to single batch
+-      this.at = index => batch.at(index);
+-    } else {
+-      for (let i = 0, s = 0; i < n; ++i) {
++    /** @private @type {Int32Array | null} */
++    this._offsets = null;
++  }
++
++  /**
++   * Cumulative row offsets for data batches, computed on first use.
++   * Used to map a column row index to its batch and batch-local index.
++   * @type {Int32Array}
++   */
++  get offsets() {
++    if (this._offsets === null) {
++      const data = this.data;
++      const offsets = new Int32Array(data.length + 1);
++      for (let i = 0, s = 0; i < data.length; ++i) {
+         offsets[i + 1] = (s += data[i].length);
+       }
++      this._offsets = offsets;
+     }
+-
+-    /**
+-     * Index offsets for data batches.
+-     * Used to map a column row index to a batch-specific index.
+-     * @type {Int32Array}
+-     * @readonly
+-     */
+-    this.offsets = offsets;
++    return this._offsets;
+   }
+ 
+   /**
+@@ -109,9 +108,10 @@ export class Column {
+    * @returns {T | null} The value.
+    */
+   at(index) {
+-    // NOTE: if there is only one batch, this method is replaced with an
+-    // optimized version in the Column constructor.
+-    const { data, offsets } = this;
++    const data = this.data;
++    // optimize access to single batch
++    if (data.length === 1) return data[0].at(index);
++    const offsets = this.offsets;
+     const i = bisect(offsets, index) - 1;
+     return data[i]?.at(index - offsets[i]); // undefined if out of range
+   }
+diff --git a/src/table.js b/src/table.js
+index 6f5e9e3844409c456337dbccf902f0875f164339..efe8ac98573823f580c1641f49641562feefa138 100644
+--- a/src/table.js
++++ b/src/table.js
+@@ -45,18 +45,24 @@ export class Table {
+      */
+     this.factory = useProxy ? proxyFactory : objectFactory;
+ 
+-    // lazily created row object generators
+-    const gen = [];
+-
+     /**
+-     * Returns a row object generator for the given batch index.
++     * Row object generators, created on first access for each batch index.
+      * @private
+-     * @readonly
+-     * @param {number} b The batch index.
+-     * @returns {(index: number) => { [P in keyof T]: T[P] }}
++     * @type {((index: number) => { [P in keyof T]: T[P] })[] | null}
+      */
+-    this.getFactory = b => gen[b]
+-      ?? (gen[b] = this.factory(names, children.map(c => c.data[b])));
++    this._gen = null;
++  }
++
++  /**
++   * Returns a row object generator for the given batch index.
++   * @private
++   * @param {number} b The batch index.
++   * @returns {(index: number) => { [P in keyof T]: T[P] }}
++   */
++  getFactory(b) {
++    const gen = (this._gen ??= []);
++    return gen[b]
++      ?? (gen[b] = this.factory(this.names, this.children.map(c => c.data[b])));
+   }
+ 
+   /**
+@@ -157,11 +163,11 @@ export class Table {
+    * @returns {{ [P in keyof T]: T[P] }[]}
+    */
+   toArray() {
+-    const { children, getFactory, numRows } = this;
++    const { children, numRows } = this;
+     const data = children[0]?.data ?? [];
+     const output = Array(numRows);
+     for (let b = 0, row = -1; b < data.length; ++b) {
+-      const f = getFactory(b);
++      const f = this.getFactory(b);
+       for (let i = 0; i < data[b].length; ++i) {
+         output[++row] = f(i);
+       }
+@@ -174,10 +180,10 @@ export class Table {
+    * @returns {Generator<{ [P in keyof T]: T[P] }, any, any>}
+    */
+   *[Symbol.iterator]() {
+-    const { children, getFactory } = this;
++    const { children } = this;
+     const data = children[0]?.data ?? [];
+     for (let b = 0; b < data.length; ++b) {
+-      const f = getFactory(b);
++      const f = this.getFactory(b);
+       for (let i = 0; i < data[b].length; ++i) {
+         yield f(i);
+       }
+@@ -190,11 +196,11 @@ export class Table {
+    * @returns {{ [P in keyof T]: T[P] }} The row object.
+    */
+   at(index) {
+-    const { children, getFactory, numRows } = this;
++    const { children, numRows } = this;
+     if (index < 0 || index >= numRows) return null;
+     const [{ offsets }] = children;
+     const b = bisect(offsets, index) - 1;
+-    return getFactory(b)(index - offsets[b]);
++    return this.getFactory(b)(index - offsets[b]);
+   }
+ 
+   /**

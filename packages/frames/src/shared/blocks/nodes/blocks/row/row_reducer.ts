@@ -1,0 +1,59 @@
+import type { BlockStack } from '@noemata/frames-schema/blocks/nodes/blocks/stack/stack_schema.ts';
+import type {
+  BlockRowInput,
+  BlockRowProps,
+} from '@noemata/frames-schema/blocks/nodes/blocks/row/row_schema.ts';
+import { createBlockToBlockReducer } from '../../../util/reducer_helpers.ts';
+import { useMemo } from '../../../runtime/hooks/use_memo.ts';
+
+function normalizeProps(props: BlockRowInput): BlockRowProps {
+  if (Array.isArray(props)) {
+    return { items: props };
+  }
+  return props;
+}
+
+/** Reducer for `@block/row`. Delegates to `@block/stack` with `direction: 'row'`. */
+export default createBlockToBlockReducer<BlockRowInput, BlockStack>((input) => {
+  const {
+    gap,
+    items,
+    align_items: alignItems,
+    justify_content: justifyContent,
+    width,
+    height,
+    padding,
+    divider,
+    color,
+    background_color: backgroundColor,
+  } = normalizeProps(input);
+
+  return useMemo(() => {
+    return {
+      '@block/stack': {
+        direction: 'row',
+        ...(gap !== undefined && { gap }),
+        ...(alignItems !== undefined && { align_items: alignItems }),
+        ...(justifyContent !== undefined && { justify_content: justifyContent }),
+        ...(width !== undefined && { width }),
+        ...(height !== undefined && { height }),
+        ...(padding !== undefined && { padding }),
+        ...(divider !== undefined && { divider }),
+        ...(color !== undefined && { color }),
+        ...(backgroundColor !== undefined && { background_color: backgroundColor }),
+        items,
+      },
+    };
+  }, [
+    items,
+    gap,
+    alignItems,
+    justifyContent,
+    width,
+    height,
+    padding,
+    divider,
+    color,
+    backgroundColor,
+  ]);
+});

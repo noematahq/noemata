@@ -1,0 +1,113 @@
+{
+  "resources": {
+    "statements_by_frame": {
+      "enabled": false,
+      "rollup": {
+        "from": "db_statements",
+        "dimensions": [
+          "IsClientService",
+          "IsHeadless",
+          "SpanName",
+          "IsCancelled",
+          "Route",
+          "NodeId"
+        ],
+        "measures": [
+          "StatementCount",
+          "CancelledStatementCount",
+          "ClientTimeTotal",
+          "CancelledTimeTotal",
+          "ServerElapsedTotal",
+          "ProxyQueueWaitTotal",
+          "ReadBytesOrZeroTotal"
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "statement_plans": {
+      "enabled": false,
+      "rollup": {
+        "from": "db_statements",
+        "where": "IsEngineStatement AND IsExecuted AND IsReplannable",
+        "dimensions": ["Plan", "DeploymentName"],
+        "measures": [
+          {
+            "as": {
+              "LatestStatement": "argMax(SemanticStatement, Timestamp)",
+              "LatestParameters": "argMax(SemanticParameters, Timestamp)",
+              "LatestFilters": "argMax(Filters, Timestamp)",
+              "LatestTimerangeStart": "argMax(TimerangeStart, Timestamp)",
+              "LatestTimerangeEnd": "argMax(TimerangeEnd, Timestamp)",
+              "LatestSelectedEnd": "argMax(SelectedEnd, Timestamp)",
+              "LatestResolution": "argMax(Resolution, Timestamp)",
+              "LatestTimezone": "argMax(Timezone, Timestamp)",
+              "LatestTransform": "argMax(Transform, Timestamp)",
+              "LatestInterval": "argMax(Interval, Timestamp)",
+              "LatestLevels": "argMax(SemanticLevels, Timestamp)"
+            }
+          }
+        ],
+        "variants": {
+          "1h": {
+            "grain": "1h",
+            "retention": "2d"
+          }
+        }
+      }
+    },
+    "statement_costs": {
+      "enabled": false,
+      "rollup": {
+        "from": "statement_costs",
+        "dimensions": [
+          "DeploymentName",
+          "Plan",
+          "FrameId",
+          "QueryFrameId",
+          "Route",
+          "PageId",
+          "WorkflowRef",
+          "BucketSeconds",
+          "WindowSeconds",
+          "ResourceRefs"
+        ],
+        "measures": [
+          "StatementCount",
+          "ReadRowsTotal",
+          "ReadBytesTotal",
+          "ServerMsTotal",
+          "MemoryTotal",
+          "PeakMemory",
+          "LastAt"
+        ],
+        "variants": {
+          "5m": {
+            "grain": "5m",
+            "retention": "7d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "90d"
+          }
+        }
+      }
+    }
+  }
+}

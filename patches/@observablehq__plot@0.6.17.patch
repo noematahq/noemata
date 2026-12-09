@@ -1,0 +1,45 @@
+diff --git a/src/marks/difference.js b/src/marks/difference.js
+index 9e8bdb42c3a9ffdb5cf66ffc03ea8cc41defa3ed..661f746c6c8543a61ee037acc7bd3c9eca2a7751 100644
+--- a/src/marks/difference.js
++++ b/src/marks/difference.js
+@@ -130,12 +130,36 @@ function clipDifference(k, positive) {
+   const k2 = `${k}2`;
+   return (index, scales, channels, dimensions, context, next) => {
+     const {[f1]: F1, [f2]: F2} = channels;
+-    const K1 = new Float32Array(F1.length);
+-    const K2 = new Float32Array(F2.length);
++    // Equalize defined-ness across all four data channels (x1/x2/y1/y2)
++    // so the two render passes below split into the same number of
++    // subpaths. Without this, divergent null/NaN patterns between
++    // any pair of the channels cause oc and og to diverge, and the
++    // parallel walk over c/g below falls off the end of g.childNodes
++    // (TypeError: Cannot read properties of undefined).
++    const Ka = channels[k1];
++    const Kb = channels[k2];
++    const n = F1.length;
++    const isInv = (v) => v == null || (typeof v === "number" && isNaN(v));
++    let F1e = F1, F2e = F2, Kae = Ka, Kbe = Kb, copied = false;
++    for (let i = 0; i < n; i++) {
++      const inv = isInv(F1[i]) || isInv(F2[i]) || isInv(Ka[i]) || isInv(Kb[i]);
++      const allInv = isInv(F1[i]) && isInv(F2[i]) && isInv(Ka[i]) && isInv(Kb[i]);
++      if (inv && !allInv) {
++        if (!copied) {
++          const dup = (a) => Array.isArray(a) ? a.slice() : Float64Array.from(a);
++          F1e = dup(F1); F2e = dup(F2); Kae = dup(Ka); Kbe = dup(Kb);
++          copied = true;
++        }
++        F1e[i] = NaN; F2e[i] = NaN; Kae[i] = NaN; Kbe[i] = NaN;
++      }
++    }
++    const channelsEq = copied ? {...channels, [f1]: F1e, [f2]: F2e, [k1]: Kae, [k2]: Kbe} : channels;
++    const K1 = new Float32Array(n);
++    const K2 = new Float32Array(n);
+     const m = dimensions[k === "y" ? "height" : "width"];
+     (positive === inferScaleOrder(scales[k]) < 0 ? K1 : K2).fill(m);
+-    const oc = next(index, scales, {...channels, [f2]: F1, [k2]: K2}, dimensions, context);
+-    const og = next(index, scales, {...channels, [f1]: F2, [k1]: K1}, dimensions, context);
++    const oc = next(index, scales, {...channelsEq, [f2]: F1e, [k2]: K2}, dimensions, context);
++    const og = next(index, scales, {...channelsEq, [f1]: F2e, [k1]: K1}, dimensions, context);
+     const c = oc.querySelector("g") ?? oc; // applyClip
+     const g = og.querySelector("g") ?? og; // applyClip
+     for (let i = 0; c.firstChild; i += 2) {

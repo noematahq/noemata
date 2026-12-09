@@ -1,0 +1,52 @@
+{
+  "title": "Explore",
+  "icon": "search",
+  "page": {
+    "@block/page": {
+      "title": "Explore",
+      "@block/context": {
+        "extend": {
+          "route": {
+            "@expr/query": {
+              "from": {
+                "@expr/data_table": {
+                  "Row": [1]
+                }
+              },
+              "select": {
+                "as": {
+                  "MetricsId": "if(_host_frame_id = '', '+/explore/metrics', concat(_host_frame_id, '/+/explore/metrics'))"
+                }
+              }
+            }
+          }
+        },
+        "@block/grid": {
+          "cols": 3,
+          "gap": "sm",
+          "items": [
+            {
+              "@block/panel": {
+                "title": {
+                  "text": "Metrics",
+                  "icon": "chart-line"
+                },
+                "link": {
+                  "frame_id": {
+                    "frame_id": {
+                      "@expr/get": "route.MetricsId"
+                    }
+                  }
+                },
+                "@block/text": {
+                  "text": "Charts every readable measure of this route's view.",
+                  "color": "muted"
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

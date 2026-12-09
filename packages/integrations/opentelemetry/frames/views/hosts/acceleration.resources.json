@@ -1,0 +1,177 @@
+{
+  "resources": {
+    "host_filesystem_trend": {
+      "enabled": false,
+      "rollup": {
+        "from": "hostmetrics",
+        "dimensions": ["HostName", "MetricName", "Attributes"],
+        "measures": [
+          "FsUsedBytes",
+          "FsFreeBytes",
+          {
+            "as": {
+              "UsedThen": "argMinIf(Value, TimeUnix, MetricName = 'system.filesystem.usage' AND FsState = 'used')",
+              "FirstAt": "min(TimeUnix)",
+              "LastAt": "max(TimeUnix)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "host_gauges": {
+      "enabled": false,
+      "rollup": {
+        "from": "hostmetrics_gauges",
+        "dimensions": ["HostName", "MetricName", "Attributes"],
+        "measures": [
+          "Load1",
+          "Load5",
+          "Load15",
+          "Uptime",
+          "CpuFrequency",
+          "MemoryPageSize",
+          {
+            "as": {
+              "LastSampleAt": "maxOrNull(TimeUnix)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "host_levels": {
+      "enabled": false,
+      "rollup": {
+        "from": "hostmetrics",
+        "dimensions": ["HostName", "MetricName", "Attributes"],
+        "measures": [
+          "MemBytes",
+          "MemUsedBytes",
+          "SwapBytes",
+          "SwapUsedBytes",
+          "FsBytes",
+          "FsUsedBytes",
+          "FsInodes",
+          "FsInodesUsed",
+          "CoresLogical",
+          "CoresPhysical",
+          "DiskPendingOps",
+          "TcpConnections",
+          "TcpListening",
+          "ProcessesTotal",
+          {
+            "as": {
+              "SampleCount": "count()",
+              "OsName": "anyIf(OsType, OsType != '')",
+              "Arch": "anyIf(HostArch, HostArch != '')"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "host_process_levels": {
+      "enabled": false,
+      "rollup": {
+        "from": "host_processes",
+        "dimensions": [
+          "HostName",
+          "ProcessPid",
+          "MetricName",
+          "Attributes",
+          "ProcessName",
+          "ProcessParentPid"
+        ],
+        "measures": ["ProcVirtualBytes", "ProcessInstanceCount"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "host_process_peaks": {
+      "enabled": false,
+      "rollup": {
+        "from": "host_processes",
+        "dimensions": ["HostName", "ProcessName", "MetricName"],
+        "measures": ["ProcRssBytes", "ProcThreads", "ProcOpenFds"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          }
+        }
+      }
+    }
+  }
+}

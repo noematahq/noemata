@@ -1,0 +1,2677 @@
+{
+  "templates": {
+    "blocks": {
+      "overview": {
+        "reference": {
+          "@block/context": {
+            "id": "sv_overview_context",
+            "extend": {
+              "caption_events": {
+                "@expr/query": {
+                  "from": "detection_records",
+                  "where": "RuleName IN ('server_api_errors', 'api_latency_change', 'clickhouse_proxy_slow', 'server_log_errors', 'slo_api_success')",
+                  "select": [
+                    {
+                      "as": {
+                        "at": "Timestamp",
+                        "rule": "RuleName",
+                        "event": "Label",
+                        "kind": "Transition",
+                        "rank": "LevelRank",
+                        "detail": "Detail",
+                        "severity": "DisplaySeverity",
+                        "before_value": "DisplayBefore",
+                        "after_value": "DisplayAfter",
+                        "is_window": "Transition = 'fired' AND State = 'firing'",
+                        "resolved_at": "anyIf(toNullable(Timestamp), Transition IN ('resolved', 'retired')) OVER (PARTITION BY DetectionName, InstanceKey, FiredAt)",
+                        "owner_frame_id": "OwnerFrameId",
+                        "target_workflow": "WorkflowName",
+                        "target_key": "InstanceRouteKey",
+                        "shown_at": "greatest(at, fromUnixTimestamp64Milli(_time_start))"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "at": "desc"
+                    }
+                  },
+                  "limit": 500
+                }
+              },
+              "sv_verdict": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": "detection_records",
+                      "where": "RuleName IN ('server_api_errors', 'api_latency_change', 'clickhouse_proxy_slow', 'server_log_errors', 'slo_api_success') AND Transition != ''",
+                      "select": [
+                        "DetectionName",
+                        "InstanceKey",
+                        {
+                          "as": {
+                            "LastState": "argMax(State, (Timestamp, EventId))",
+                            "Advice": "max(RecommendationName != '')"
+                          }
+                        }
+                      ],
+                      "group_by": ["DetectionName", "InstanceKey"]
+                    }
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "Firing": "toUInt32(countIf(LastState = 'firing' AND NOT Advice))",
+                        "Open": "toUInt32(countIf(LastState = 'firing' AND Advice))"
+                      }
+                    }
+                  ],
+                  "settings": {
+                    "clickhouse": {
+                      "query_plan_direct_read_from_text_index": 0
+                    }
+                  }
+                }
+              },
+              "sv_slo": {
+                "@expr/query": {
+                  "from": "alerts",
+                  "where": "RuleName = 'slo_api_success'",
+                  "select": [
+                    {
+                      "as": {
+                        "Budget": "greatest(ifNull(argMax(BudgetRemaining, Timestamp), 0), 0)",
+                        "Slo": "if(BudgetReadingCount > 0, 'budget', 'none')",
+                        "BudgetLabel": "concat(toString(round(100 * ifNull(argMax(BudgetRemaining, Timestamp), 0), 1)), '% left')"
+                      }
+                    }
+                  ],
+                  "timerange": {
+                    "transform": {
+                      "expand": {
+                        "unit": "days",
+                        "value": 7
+                      }
+                    }
+                  },
+                  "settings": {
+                    "clickhouse": {
+                      "query_plan_direct_read_from_text_index": 0
+                    }
+                  }
+                }
+              },
+              "sv_totals": {
+                "@expr/query": {
+                  "from": "traces",
+                  "where": "IsApiServerService AND IsApiCall",
+                  "select": [
+                    "ApiRequestCount",
+                    "ApiDurationP95",
+                    {
+                      "as": {
+                        "PerMinute": "round(count() / nullif(_time_range / 60000.0, 0), 1)",
+                        "ServerErrorShare": "countIf(HttpStatusClass = '5xx') / nullif(count(), 0)",
+                        "ServerErrorLabel": "concat(toString(countIf(HttpStatusClass = '5xx')), ' of ', toString(count()))",
+                        "AbortedShare": "countIf(IsAbortedRequest) / nullif(count(), 0)",
+                        "AbortedLabel": "concat(toString(countIf(IsAbortedRequest)), ' of ', toString(count()))"
+                      }
+                    }
+                  ]
+                }
+              },
+              "sv_outcomes": {
+                "@expr/timeseries_query": {
+                  "from": "traces",
+                  "where": "IsApiServerService AND IsApiCall",
+                  "select": [
+                    {
+                      "as": {
+                        "Outcome": "multiIf(IsAbortedRequest, 'aborted by the caller', HttpStatusClass = '5xx', '5xx', HttpStatusClass = '4xx', '4xx', 'answered')"
+                      }
+                    },
+                    "RequestCount"
+                  ],
+                  "group_by": "Outcome"
+                }
+              },
+              "sv_latency": {
+                "@expr/timeseries_query": {
+                  "from": "traces",
+                  "where": "IsApiServerService AND IsApiCall",
+                  "select": ["ApiDurationP95"]
+                }
+              },
+              "sv_time": {
+                "@expr/query": {
+                  "from": "traces",
+                  "where": "IsApiServerService AND (IsDbProxyRequest OR IsDbProxy OR IsDbQueue)",
+                  "select": [
+                    {
+                      "as": {
+                        "QueueShare": "sumIf(DurationMs, IsDbQueue) / nullif(sumIf(DurationMs, IsDbProxyRequest), 0)",
+                        "UpstreamShare": "greatest(0, sumIf(DurationMs, IsDbProxy) - sumIf(DurationMs, IsDbQueue)) / nullif(sumIf(DurationMs, IsDbProxyRequest), 0)",
+                        "ServerShare": "greatest(0, sumIf(DurationMs, IsDbProxyRequest) - sumIf(DurationMs, IsDbProxy)) / nullif(sumIf(DurationMs, IsDbProxyRequest), 0)",
+                        "QueueLabel": "concat(concat(toString(round(100 * sumIf(DurationMs, IsDbQueue) / nullif(sumIf(DurationMs, IsDbProxyRequest), 0))), '%'), ' · p95 ', toString(round(quantileIf(0.95)(DurationMs, IsDbQueue) / 1000, 1)), ' s')",
+                        "UpstreamLabel": "concat(concat(toString(round(100 * greatest(0, sumIf(DurationMs, IsDbProxy) - sumIf(DurationMs, IsDbQueue)) / nullif(sumIf(DurationMs, IsDbProxyRequest), 0))), '%'), ' · proxy p95 ', toString(round(quantileIf(0.95)(DurationMs, IsDbProxy) / 1000, 1)), ' s')",
+                        "ServerLabel2": "concat(toString(round(100 * greatest(0, sumIf(DurationMs, IsDbProxyRequest) - sumIf(DurationMs, IsDbProxy)) / nullif(sumIf(DurationMs, IsDbProxyRequest), 0))), '%')"
+                      }
+                    }
+                  ]
+                }
+              },
+              "sv_classes": {
+                "@expr/query": {
+                  "from": "traces",
+                  "where": "IsApiServerService AND IsDbProxy",
+                  "select": [
+                    {
+                      "as": {
+                        "Class": "if(WorkClass = '', 'no work class', WorkClass)"
+                      }
+                    },
+                    "RequestCount",
+                    {
+                      "as": {
+                        "ClassP50": "quantile(0.5)(DurationMs)",
+                        "ClassP95": "quantile(0.95)(DurationMs)"
+                      }
+                    }
+                  ],
+                  "group_by": "Class",
+                  "order_by": {
+                    "by": {
+                      "RequestCount": "desc"
+                    }
+                  }
+                }
+              },
+              "sv_endpoints": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": "traces",
+                      "where": "IsApiServerService AND IsApiCall",
+                      "select": [
+                        "ApiRoute",
+                        "RequestCount",
+                        {
+                          "as": {
+                            "P50": "quantile(0.5)(DurationMs)",
+                            "P95": "quantile(0.95)(DurationMs)",
+                            "TotalMs": "sum(DurationMs)",
+                            "ServerErrorCount": "toUInt32(countIf(HttpStatusClass = '5xx'))",
+                            "Aborted": "toUInt32(countIf(IsAbortedRequest))"
+                          }
+                        }
+                      ],
+                      "group_by": "ApiRoute"
+                    }
+                  },
+                  "select": [
+                    "ApiRoute",
+                    "RequestCount",
+                    "P50",
+                    "P95",
+                    "ServerErrorCount",
+                    "Aborted",
+                    {
+                      "as": {
+                        "TimeShare": "TotalMs / nullif(max(TotalMs) OVER (), 0)",
+                        "TimeLabel": "if(TotalMs >= 60000, concat(toString(round(TotalMs / 60000, 1)), ' min'), concat(toString(round(TotalMs / 1000, 1)), ' s'))",
+                        "Rank": "TotalMs"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "Rank": "desc"
+                    }
+                  },
+                  "limit": 30
+                }
+              },
+              "sv_servers": {
+                "@expr/query": {
+                  "from": "traces",
+                  "where": "IsApiServerService AND IsApiCall",
+                  "select": [
+                    "InstanceId",
+                    "ServerLabel",
+                    "Role",
+                    {
+                      "as": {
+                        "Server": "if(length(ServerLabel) = 36 AND countSubstrings(ServerLabel, '-') = 4, substring(ServerLabel, 1, 8), ServerLabel)"
+                      }
+                    },
+                    "RequestCount",
+                    {
+                      "as": {
+                        "ServerP95": "quantile(0.95)(DurationMs)",
+                        "ServerErrorCount": "toUInt32(countIf(HttpStatusClass = '5xx'))",
+                        "LastAt": "max(Timestamp)"
+                      }
+                    }
+                  ],
+                  "group_by": ["InstanceId", "ServerLabel", "Role"],
+                  "order_by": {
+                    "by": {
+                      "RequestCount": "desc"
+                    }
+                  },
+                  "limit": 30
+                }
+              },
+              "sv_logs": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": "logs",
+                      "where": "IsApiServerService",
+                      "select": [
+                        "LogCause",
+                        "ProblemRecordCount",
+                        {
+                          "as": {
+                            "ErrorRecords2": "ErrorRecordCount",
+                            "LastAt": "maxIf(Timestamp, SeverityNumber >= 13)"
+                          }
+                        }
+                      ],
+                      "group_by": "LogCause"
+                    }
+                  },
+                  "where": "ProblemRecordCount > 0",
+                  "select": [
+                    "ProblemRecordCount",
+                    "LastAt",
+                    {
+                      "as": {
+                        "CauseShort": "if(lengthUTF8(LogCause) > 64, concat(substringUTF8(LogCause, 1, 63), '…'), LogCause)",
+                        "Level": "if(ErrorRecords2 > 0, 'error', 'warning')"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "ProblemRecordCount": "desc"
+                    }
+                  },
+                  "limit": 30
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/timeline": {
+                    "rail": {
+                      "id": "sv_ov_changes",
+                      "title": "What changed?",
+                      "description": "Shows alert transitions from API server rules for error rate, latency, proxied queries, logs, and the API-success SLO. Spans show alert firing periods; markers show one-off events. Select a rule to open a drawer with workflow facts, instances, and the guide. Select a marker to open its instance.",
+                      "height": "43r",
+                      "empty": "No server detection in this window.",
+                      "from": "caption_events",
+                      "x1": "at",
+                      "x2": "resolved_at",
+                      "window": "is_window",
+                      "label": "event",
+                      "detail": "detail",
+                      "severity": "severity",
+                      "before": "before_value",
+                      "after": "after_value",
+                      "labels": {
+                        "pipeline": [
+                          {
+                            "@expr/query": {
+                              "select": [
+                                "rule",
+                                {
+                                  "as": {
+                                    "fires": "count()",
+                                    "first_at": "min(at)",
+                                    "last_at": "max(at)",
+                                    "peak": "max(rank)",
+                                    "rule_name": "any(target_workflow)",
+                                    "owner_frame_id": "any(owner_frame_id)",
+                                    "label_at": "min(shown_at)",
+                                    "has_workflow": "ifNull(rule_name, '') != ''"
+                                  }
+                                }
+                              ],
+                              "where": "kind IN ('fired', 'escalated')",
+                              "group_by": "rule",
+                              "order_by": {
+                                "by": {
+                                  "peak": "desc",
+                                  "fires": "desc"
+                                }
+                              }
+                            }
+                          }
+                        ],
+                        "text": "rule",
+                        "count": "fires",
+                        "x": "label_at",
+                        "on": "rule",
+                        "x1": "first_at",
+                        "x2": "last_at",
+                        "trigger": {
+                          "peek": {
+                            "click": {
+                              "@block/drawer": {
+                                "title": {
+                                  "@expr/handlebars": "{{rule}} in this window"
+                                },
+                                "size": "xl",
+                                "@block/use": "@frames/@core/detections.templates.json#/block/rule_drawer"
+                              }
+                            },
+                            "link": {
+                              "route": {
+                                "route": {
+                                  "@expr/handlebars": "{{#if owner_frame_id}}{{owner_frame_id}}/{{/if}}+/detections/workflows/{WorkflowName}"
+                                },
+                                "params": {
+                                  "WorkflowName": {
+                                    "@expr/get": "rule_name"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "event_trigger": {
+                        "link": {
+                          "route": {
+                            "route": {
+                              "@expr/handlebars": "{{#if owner_frame_id}}{{owner_frame_id}}/{{/if}}+/detections/workflows/{WorkflowName}/instances/{InstanceKey}"
+                            },
+                            "params": {
+                              "WorkflowName": {
+                                "@expr/get": "target_workflow"
+                              },
+                              "InstanceKey": {
+                                "@expr/get": "target_key"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "83r",
+                    "gap": "md",
+                    "items": [
+                      {
+                        "cols": 8,
+                        "@block/panel": {
+                          "title": "Is the API answering?",
+                          "description": "API requests by outcome and latency p95 over the selected range. Caller-aborted requests are separate from errors. Long-poll change-feed requests are excluded.",
+                          "@block/column": {
+                            "gap": "xs",
+                            "items": [
+                              {
+                                "@block/plot": {
+                                  "bar_y": {
+                                    "id": "sv_ov_outcomes",
+                                    "chrome": false,
+                                    "height": "38r",
+                                    "from": "sv_outcomes",
+                                    "y": "RequestCount",
+                                    "color": "Outcome",
+                                    "scales": {
+                                      "y": {
+                                        "label": "Requests"
+                                      }
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "@block/plot": {
+                                  "line_y": {
+                                    "id": "sv_ov_latency",
+                                    "chrome": false,
+                                    "height": "20r",
+                                    "from": "sv_latency",
+                                    "y": "ApiDurationP95",
+                                    "scales": {
+                                      "y": {
+                                        "label": "Latency p95",
+                                        "format": {
+                                          "duration": {
+                                            "input": "milliseconds"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "label": "Latency p95"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "cols": 4,
+                        "@block/panel": {
+                          "title": "Verdict",
+                          "description": "API requests over the selected range with server-rule alert counts. The API-success budget uses the latest reading from the selected range plus seven days on each side.",
+                          "aside": {
+                            "@block/badge": {
+                              "variant": "status",
+                              "color": {
+                                "@expr/case": {
+                                  "lookup": {
+                                    "from": { "@expr/get": "sv_verdict.Firing" },
+                                    "cases": { "0": "success" },
+                                    "default": "error"
+                                  }
+                                }
+                              },
+                              "title": {
+                                "@expr/handlebars": "{{sv_verdict.Firing}} firing · {{sv_verdict.Open}} open"
+                              }
+                            }
+                          },
+                          "@block/column": {
+                            "gap": "sm",
+                            "divider": true,
+                            "items": [
+                              {
+                                "@block/kv": {
+                                  "id": "sv_ov_verdict",
+                                  "chrome": false,
+                                  "from": "sv_totals",
+                                  "direction": "column",
+                                  "columns": [
+                                    {
+                                      "title": "Requests",
+                                      "value": "ApiRequestCount",
+                                      "format": "number"
+                                    },
+                                    {
+                                      "title": "Requests / minute",
+                                      "value": "PerMinute",
+                                      "format": "number"
+                                    },
+                                    {
+                                      "title": "Latency p95",
+                                      "value": "ApiDurationP95",
+                                      "format": {
+                                        "duration": {
+                                          "input": "milliseconds"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "5xx responses",
+                                      "@block/progress": {
+                                        "size": "sm",
+                                        "value": {
+                                          "@expr/get": "sv_totals.ServerErrorShare"
+                                        },
+                                        "append": {
+                                          "@expr/get": "sv_totals.ServerErrorLabel"
+                                        },
+                                        "color": "error"
+                                      }
+                                    },
+                                    {
+                                      "title": "Aborted by the caller",
+                                      "@block/progress": {
+                                        "size": "sm",
+                                        "value": {
+                                          "@expr/get": "sv_totals.AbortedShare"
+                                        },
+                                        "append": {
+                                          "@expr/get": "sv_totals.AbortedLabel"
+                                        },
+                                        "color": "warning"
+                                      }
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "@block/case": {
+                                  "lookup": {
+                                    "from": { "@expr/get": "sv_slo.Slo" },
+                                    "cases": {
+                                      "budget": {
+                                        "@block/tooltip": {
+                                          "content": "Error budget left on the API-success SLO: API success above 99.5%, over 7 days.",
+                                          "@block/progress": {
+                                            "size": "sm",
+                                            "prepend": "API-success budget",
+                                            "value": { "@expr/get": "sv_slo.Budget" },
+                                            "append": {
+                                              "@expr/handlebars": "{{sv_slo.BudgetLabel}}"
+                                            }
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "default": {
+                                      "@block/text": {
+                                        "text": "The API-success SLO has not produced a budget yet.",
+                                        "size": "xs",
+                                        "color": "muted"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "93r",
+                    "gap": "md",
+                    "items": [
+                      {
+                        "cols": 5,
+                        "@block/panel": {
+                          "title": "Where does a query request's time go?",
+                          "description": "Duration of query-proxy requests, split into permit wait, ClickHouse execution and result transfer, and server work. The query breakdown below is grouped by work class.",
+                          "@block/column": {
+                            "gap": "sm",
+                            "items": [
+                              {
+                                "@block/kv": {
+                                  "id": "sv_ov_time",
+                                  "chrome": false,
+                                  "from": "sv_time",
+                                  "direction": "column",
+                                  "columns": [
+                                    {
+                                      "title": "Waiting for a concurrency permit",
+                                      "@block/progress": {
+                                        "size": "sm",
+                                        "value": {
+                                          "@expr/get": "sv_time.QueueShare"
+                                        },
+                                        "append": {
+                                          "@expr/get": "sv_time.QueueLabel"
+                                        },
+                                        "color": "warning"
+                                      }
+                                    },
+                                    {
+                                      "title": "ClickHouse and result transfer",
+                                      "@block/progress": {
+                                        "size": "sm",
+                                        "value": {
+                                          "@expr/get": "sv_time.UpstreamShare"
+                                        },
+                                        "append": {
+                                          "@expr/get": "sv_time.UpstreamLabel"
+                                        },
+                                        "color": "info"
+                                      }
+                                    },
+                                    {
+                                      "title": "The server itself",
+                                      "@block/progress": {
+                                        "size": "sm",
+                                        "value": {
+                                          "@expr/get": "sv_time.ServerShare"
+                                        },
+                                        "append": {
+                                          "@expr/get": "sv_time.ServerLabel2"
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "@block/table": {
+                                  "id": "sv_ov_classes",
+                                  "chrome": false,
+                                  "compact": true,
+                                  "empty": "No proxied query in this range.",
+                                  "from": "sv_classes",
+                                  "overflow": {
+                                    "scroll": {}
+                                  },
+                                  "height": "33r",
+                                  "columns": [
+                                    {
+                                      "title": "Work class",
+                                      "value": "Class"
+                                    },
+                                    {
+                                      "title": "Queries",
+                                      "value": "RequestCount",
+                                      "format": "number"
+                                    },
+                                    {
+                                      "title": "p50",
+                                      "value": "ClassP50",
+                                      "format": {
+                                        "duration": {
+                                          "input": "milliseconds"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "p95",
+                                      "value": "ClassP95",
+                                      "format": {
+                                        "duration": {
+                                          "input": "milliseconds"
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "cols": 7,
+                        "@block/panel": {
+                          "title": "Which endpoints take the time?",
+                          "description": "API endpoints ranked by total request time, with p50 and p95 latency, 5xx responses and caller-aborted requests.",
+                          "@block/table": {
+                            "id": "sv_ov_endpoints",
+                            "chrome": false,
+                            "compact": true,
+                            "empty": "No API request in this range.",
+                            "from": "sv_endpoints",
+                            "overflow": {
+                              "scroll": {}
+                            },
+                            "height": "73r",
+                            "columns": [
+                              {
+                                "title": "Endpoint",
+                                "value": "ApiRoute"
+                              },
+                              {
+                                "title": "Requests",
+                                "value": "RequestCount",
+                                "format": "number"
+                              },
+                              {
+                                "title": "p50",
+                                "value": "P50",
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "p95",
+                                "value": "P95",
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Total time",
+                                "column": "TimeShare",
+                                "@block/progress": {
+                                  "size": "sm",
+                                  "value": {
+                                    "@expr/get": "TimeShare"
+                                  },
+                                  "append": {
+                                    "@expr/get": "TimeLabel"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "5xx",
+                                "value": "ServerErrorCount",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Aborted",
+                                "value": "Aborted",
+                                "format": "number"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "75r",
+                    "gap": "md",
+                    "items": [
+                      {
+                        "cols": 6,
+                        "@block/panel": {
+                          "title": "Which servers answer?",
+                          "description": "API requests by instance, with role, p95 latency and 5xx responses. Select a row to open the instance page.",
+                          "@block/table": {
+                            "id": "sv_ov_servers",
+                            "chrome": false,
+                            "compact": true,
+                            "empty": "No API request in this range.",
+                            "from": "sv_servers",
+                            "overflow": {
+                              "scroll": {}
+                            },
+                            "height": "55r",
+                            "columns": [
+                              {
+                                "title": "Instance",
+                                "value": "Server",
+                                "subtitle": "Role"
+                              },
+                              {
+                                "title": "Requests",
+                                "value": "RequestCount",
+                                "format": "number"
+                              },
+                              {
+                                "title": "p95",
+                                "value": "ServerP95",
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "5xx",
+                                "value": "ServerErrorCount",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Last",
+                                "value": "LastAt",
+                                "format": "relative"
+                              }
+                            ],
+                            "row_trigger": {
+                              "link": {
+                                "route": {
+                                  "route": "@noemata/instances/{InstanceId}",
+                                  "params": {
+                                    "InstanceId": {
+                                      "@expr/get": "InstanceId"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "cols": 6,
+                        "@block/panel": {
+                          "title": "What is the server logging?",
+                          "description": "API server warning and error records grouped by message over the selected range.",
+                          "@block/table": {
+                            "id": "sv_ov_logs",
+                            "chrome": false,
+                            "compact": true,
+                            "empty": "No warning or error in this range.",
+                            "from": "sv_logs",
+                            "overflow": {
+                              "scroll": {}
+                            },
+                            "height": "55r",
+                            "columns": [
+                              {
+                                "title": "Message",
+                                "value": "CauseShort",
+                                "subtitle": "Level"
+                              },
+                              {
+                                "title": "Records",
+                                "value": "ProblemRecordCount",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Last",
+                                "value": "LastAt",
+                                "format": "relative"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "request_waterfall": {
+        "reference": {
+          "@block/waterfall": {
+            "id": "sv_request_waterfall",
+            "title": "The request's spans",
+            "description": "Spans nested under this API request, including proxy calls, permit waits, file-store calls and database statements. The lookup covers the selected range plus one hour on each side.",
+            "from": {
+              "@expr/use": "@frames/@noemata/spans.templates.json#/expr/subtree_spans"
+            },
+            "x1": "Start",
+            "x2": "End",
+            "y": "SpanId",
+            "label": "SpanName",
+            "parent_id": "ParentSpanId"
+          }
+        }
+      },
+      "endpoints": {
+        "reference": {
+          "@block/context": {
+            "id": "sv_endpoints_context",
+            "extend": {
+              "ep_filter": {
+                "@expr/url_state": {
+                  "key": "endpoint",
+                  "schema": {
+                    "type": "string"
+                  },
+                  "defaults": ""
+                }
+              },
+              "ep_rows": {
+                "@expr/query": {
+                  "from": "traces",
+                  "where": "IsApiServerService AND IsApiCall",
+                  "select": [
+                    "ApiRoute",
+                    "RequestCount",
+                    {
+                      "as": {
+                        "P50": "quantile(0.5)(DurationMs)",
+                        "P95": "quantile(0.95)(DurationMs)",
+                        "P99": "quantile(0.99)(DurationMs)",
+                        "ClientErrorCount": "toUInt32(countIf(HttpStatusClass = '4xx'))",
+                        "ServerErrorCount": "toUInt32(countIf(HttpStatusClass = '5xx'))",
+                        "Aborted": "toUInt32(countIf(IsAbortedRequest))",
+                        "LastAt": "max(Timestamp)"
+                      }
+                    }
+                  ],
+                  "group_by": "ApiRoute",
+                  "order_by": {
+                    "by": {
+                      "RequestCount": "desc"
+                    }
+                  }
+                }
+              },
+              "ep_options": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "ep_rows"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "value": "ApiRoute"
+                      }
+                    },
+                    "RequestCount"
+                  ],
+                  "order_by": {
+                    "by": {
+                      "RequestCount": "desc"
+                    }
+                  },
+                  "limit": 40
+                }
+              },
+              "ep_totals": {
+                "@expr/query": {
+                  "from": "traces",
+                  "where": {
+                    "@expr/case": {
+                      "lookup": {
+                        "from": { "@expr/get": "ep_filter" },
+                        "cases": { "": "IsApiServerService AND IsApiCall" },
+                        "default": "IsApiServerService AND IsApiCall AND ApiRoute = {ep_filter:String}"
+                      }
+                    }
+                  },
+                  "select": [
+                    "RequestCount",
+                    {
+                      "as": {
+                        "P50": "quantile(0.5)(DurationMs)",
+                        "P95": "quantile(0.95)(DurationMs)",
+                        "P99": "quantile(0.99)(DurationMs)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "ep_heat": {
+                "@expr/timeseries_query": {
+                  "from": "traces",
+                  "where": {
+                    "@expr/case": {
+                      "lookup": {
+                        "from": { "@expr/get": "ep_filter" },
+                        "cases": {
+                          "": "IsApiServerService AND IsApiCall AND NOT IsAbortedRequest"
+                        },
+                        "default": "IsApiServerService AND IsApiCall AND NOT IsAbortedRequest AND ApiRoute = {ep_filter:String}"
+                      }
+                    }
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "Band": "roundDown(DurationMs, [0, 10, 30, 100, 300, 1000, 3000, 10000])"
+                      }
+                    },
+                    "RequestCount"
+                  ],
+                  "group_by": "Band"
+                }
+              },
+              "ep_status": {
+                "@expr/query": {
+                  "from": "traces",
+                  "where": {
+                    "@expr/case": {
+                      "lookup": {
+                        "from": { "@expr/get": "ep_filter" },
+                        "cases": { "": "IsApiServerService AND IsApiCall" },
+                        "default": "IsApiServerService AND IsApiCall AND ApiRoute = {ep_filter:String}"
+                      }
+                    }
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "Method": "SpanAttributes['http.request.method']",
+                        "Status": "multiIf(IsAbortedRequest, 'aborted by the caller', HttpStatusCode IS NULL, 'no status', toString(HttpStatusCode))"
+                      }
+                    },
+                    "RequestCount",
+                    {
+                      "as": {
+                        "StatusP95": "quantile(0.95)(DurationMs)"
+                      }
+                    }
+                  ],
+                  "group_by": ["Method", "Status"],
+                  "order_by": {
+                    "by": {
+                      "RequestCount": "desc"
+                    }
+                  },
+                  "limit": 30
+                }
+              },
+              "ep_callers": {
+                "@expr/query": {
+                  "from": "traces",
+                  "where": {
+                    "@expr/case": {
+                      "lookup": {
+                        "from": { "@expr/get": "ep_filter" },
+                        "cases": { "": "IsApiServerService AND IsApiCall" },
+                        "default": "IsApiServerService AND IsApiCall AND ApiRoute = {ep_filter:String}"
+                      }
+                    }
+                  },
+                  "select": [
+                    "CallerKind",
+                    "RequestCount",
+                    {
+                      "as": {
+                        "CallerP95": "quantile(0.95)(DurationMs)",
+                        "Aborted": "toUInt32(countIf(IsAbortedRequest))",
+                        "BodyBytes": "toFloat64(RequestBodyBytesTotal)"
+                      }
+                    }
+                  ],
+                  "group_by": "CallerKind",
+                  "order_by": {
+                    "by": {
+                      "RequestCount": "desc"
+                    }
+                  }
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "88r",
+                    "gap": "md",
+                    "items": [
+                      {
+                        "cols": 5,
+                        "@block/panel": {
+                          "title": "How long do requests take?",
+                          "description": "Answered API requests by latency band and time bucket. Select a chart area to filter by time and latency. Caller-aborted and change-feed requests are excluded.",
+                          "@block/column": {
+                            "gap": "xs",
+                            "items": [
+                              {
+                                "@block/kv": {
+                                  "id": "sv_ep_totals",
+                                  "chrome": false,
+                                  "direction": "row",
+                                  "from": "ep_totals",
+                                  "columns": [
+                                    {
+                                      "title": "Requests",
+                                      "value": "RequestCount",
+                                      "format": "number"
+                                    },
+                                    {
+                                      "title": "p50",
+                                      "value": "P50",
+                                      "format": {
+                                        "duration": {
+                                          "input": "milliseconds"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "p95",
+                                      "value": "P95",
+                                      "format": {
+                                        "duration": {
+                                          "input": "milliseconds"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "p99",
+                                      "value": "P99",
+                                      "format": {
+                                        "duration": {
+                                          "input": "milliseconds"
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "@block/plot": {
+                                  "cell": {
+                                    "id": "sv_ep_heat",
+                                    "chrome": false,
+                                    "height": "55r",
+                                    "from": "ep_heat",
+                                    "y": "Band",
+                                    "color": "RequestCount",
+                                    "border_radius": 0,
+                                    "empty": "No API request in this range.",
+                                    "scales": {
+                                      "y": {
+                                        "label": "Latency (ms)",
+                                        "domain": [0, 10, 30, 100, 300, 1000, 3000, 10000],
+                                        "reverse": true,
+                                        "brush": {
+                                          "filter": {
+                                            "field": "DurationMs",
+                                            "tables": ["traces"]
+                                          }
+                                        }
+                                      },
+                                      "color": {
+                                        "type": "quantile",
+                                        "scheme": "blues",
+                                        "unknown": "transparent",
+                                        "legend": true
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "cols": 3,
+                        "@block/panel": {
+                          "title": "How do they end?",
+                          "description": "API requests by method and HTTP status, with p95 latency. Change-feed requests are excluded.",
+                          "@block/table": {
+                            "id": "sv_ep_status",
+                            "chrome": false,
+                            "compact": true,
+                            "empty": "No API request in this range.",
+                            "from": "ep_status",
+                            "overflow": {
+                              "scroll": {}
+                            },
+                            "height": "68r",
+                            "columns": [
+                              {
+                                "title": "Status",
+                                "value": "Status",
+                                "subtitle": "Method"
+                              },
+                              {
+                                "title": "Requests",
+                                "value": "RequestCount",
+                                "format": "number"
+                              },
+                              {
+                                "title": "p95",
+                                "value": "StatusP95",
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "cols": 4,
+                        "@block/panel": {
+                          "title": "Who calls?",
+                          "description": "API requests grouped by caller type: browser, headless capture, Claude desktop browser pane or another client. Change-feed requests are excluded.",
+                          "@block/table": {
+                            "id": "sv_ep_callers",
+                            "chrome": false,
+                            "compact": true,
+                            "empty": "No API request in this range.",
+                            "from": "ep_callers",
+                            "overflow": {
+                              "scroll": {}
+                            },
+                            "height": "68r",
+                            "columns": [
+                              {
+                                "title": "Caller",
+                                "value": "CallerKind"
+                              },
+                              {
+                                "title": "Requests",
+                                "value": "RequestCount",
+                                "format": "number"
+                              },
+                              {
+                                "title": "p95",
+                                "value": "CallerP95",
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Aborted",
+                                "value": "Aborted",
+                                "format": "number"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/panel": {
+                    "title": "How is each endpoint doing?",
+                    "description": "API endpoints with request count, activity, latency percentiles, 4xx and 5xx responses plus caller-aborted requests. Select a row to view its slowest requests and spans.",
+                    "aside": {
+                      "@block/option": {
+                        "single": {
+                          "clearable": { "empty_label": "All endpoints" },
+                          "options": {
+                            "@expr/get": "ep_options"
+                          },
+                          "selected": {
+                            "@expr/context_state": "ep_filter"
+                          },
+                          "width": "65c"
+                        }
+                      }
+                    },
+                    "@block/table": {
+                      "id": "sv_ep_table",
+                      "chrome": false,
+                      "compact": true,
+                      "empty": "No API request in this range.",
+                      "from": "ep_rows",
+                      "defer": {
+                        "spark": {
+                          "from": {
+                            "@expr/nest": [
+                              {
+                                "@expr/timeseries_query": {
+                                  "from": "traces",
+                                  "where": "IsApiServerService AND IsApiCall AND ApiRoute IN (SELECT ApiRoute FROM visible)",
+                                  "select": [
+                                    "ApiRoute",
+                                    {
+                                      "as": {
+                                        "BucketRequestCount": "count()"
+                                      }
+                                    }
+                                  ],
+                                  "group_by": "ApiRoute",
+                                  "resolution": "low"
+                                }
+                              },
+                              {
+                                "by": "ApiRoute",
+                                "into": "ep_series"
+                              }
+                            ]
+                          },
+                          "on": "ApiRoute"
+                        }
+                      },
+                      "columns": [
+                        {
+                          "title": "Endpoint",
+                          "value": "ApiRoute"
+                        },
+                        {
+                          "title": "Requests",
+                          "value": "RequestCount",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Activity",
+                          "@block/plot": {
+                            "bar_y": {
+                              "compact": true,
+                              "content_width": "23c",
+                              "from": "ep_series",
+                              "y": "BucketRequestCount",
+                              "chrome": false
+                            }
+                          }
+                        },
+                        {
+                          "title": "p50",
+                          "value": "P50",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        },
+                        {
+                          "title": "p95",
+                          "value": "P95",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        },
+                        {
+                          "title": "p99",
+                          "value": "P99",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        },
+                        {
+                          "title": "4xx",
+                          "value": "ClientErrorCount",
+                          "format": "number"
+                        },
+                        {
+                          "title": "5xx",
+                          "value": "ServerErrorCount",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Aborted",
+                          "value": "Aborted",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Last",
+                          "value": "LastAt",
+                          "format": "relative"
+                        }
+                      ],
+                      "as": {
+                        "selected": "ep"
+                      },
+                      "row_trigger": {
+                        "click": {
+                          "@block/drawer": {
+                            "title": {
+                              "@expr/handlebars": "{{ep.ApiRoute}}"
+                            },
+                            "size": "lg",
+                            "@block/context": {
+                              "extend": {
+                                "ep_slowest": {
+                                  "@expr/query": {
+                                    "from": "traces",
+                                    "where": "IsApiServerService AND IsApiCall AND NOT IsAbortedRequest AND ApiRoute = {ApiRoute:String}",
+                                    "select": [
+                                      "TraceId",
+                                      "SpanId",
+                                      "DurationMs",
+                                      {
+                                        "as": {
+                                          "SlowLabel": "concat(toString(round(DurationMs / 1000, 2)), ' s · ', formatDateTime(Timestamp, '%b %e %H:%i'))"
+                                        }
+                                      }
+                                    ],
+                                    "order_by": {
+                                      "by": {
+                                        "DurationMs": "desc"
+                                      }
+                                    },
+                                    "limit": 1
+                                  }
+                                },
+                                "RunTrace": {
+                                  "@expr/get": "ep_slowest.TraceId"
+                                },
+                                "RunSpan": {
+                                  "@expr/get": "ep_slowest.SpanId"
+                                }
+                              },
+                              "@block/column": {
+                                "gap": "md",
+                                "items": [
+                                  {
+                                    "@block/table": {
+                                      "id": "sv_ep_drawer_slowest",
+                                      "title": "Slowest requests",
+                                      "description": "Ten slowest answered requests to this endpoint in the selected range.",
+                                      "compact": true,
+                                      "empty": "No request in this range.",
+                                      "overflow": {
+                                        "scroll": {}
+                                      },
+                                      "from": {
+                                        "@expr/query": {
+                                          "from": "traces",
+                                          "where": "IsApiServerService AND IsApiCall AND NOT IsAbortedRequest AND ApiRoute = {ApiRoute:String}",
+                                          "select": [
+                                            "Timestamp",
+                                            "TraceId",
+                                            "DurationMs",
+                                            "CallerKind",
+                                            {
+                                              "as": {
+                                                "Server": "if(length(ServerLabel) = 36 AND countSubstrings(ServerLabel, '-') = 4, substring(ServerLabel, 1, 8), ServerLabel)",
+                                                "Status": "if(HttpStatusCode IS NULL, 'no status', toString(HttpStatusCode))"
+                                              }
+                                            }
+                                          ],
+                                          "order_by": {
+                                            "by": {
+                                              "DurationMs": "desc"
+                                            }
+                                          },
+                                          "limit": 10
+                                        }
+                                      },
+                                      "columns": [
+                                        {
+                                          "title": "Time",
+                                          "value": "Timestamp",
+                                          "format": "date"
+                                        },
+                                        {
+                                          "title": "Duration",
+                                          "value": "DurationMs",
+                                          "format": {
+                                            "duration": {
+                                              "input": "milliseconds"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "title": "Status",
+                                          "value": "Status"
+                                        },
+                                        {
+                                          "title": "Caller",
+                                          "value": "CallerKind"
+                                        },
+                                        {
+                                          "title": "Server",
+                                          "value": "Server"
+                                        },
+                                        {
+                                          "title": "Trace",
+                                          "@block/link": {
+                                            "route": {
+                                              "route": "@opentelemetry/traces/{TraceId}",
+                                              "params": {
+                                                "TraceId": {
+                                                  "@expr/get": "TraceId"
+                                                }
+                                              },
+                                              "size": "xs",
+                                              "text": "Open"
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "@block/text": {
+                                      "text": {
+                                        "@expr/handlebars": "The slowest request in the selected range: {{ep_slowest.SlowLabel}}"
+                                      },
+                                      "size": "sm",
+                                      "color": "muted"
+                                    }
+                                  },
+                                  {
+                                    "@block/case": {
+                                      "when": {
+                                        "from": {
+                                          "@expr/get": "ep_slowest"
+                                        },
+                                        "branches": [
+                                          {
+                                            "is": {
+                                              "empty": {}
+                                            },
+                                            "then": {
+                                              "@block/text": {
+                                                "text": "No request to this endpoint in the selected range.",
+                                                "size": "sm",
+                                                "color": "muted"
+                                              }
+                                            }
+                                          }
+                                        ],
+                                        "else": {
+                                          "@block/use": "#/block/request_waterfall"
+                                        }
+                                      }
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "queries": {
+        "reference": {
+          "@block/context": {
+            "id": "sv_queries_context",
+            "extend": {
+              "pq_series": {
+                "@expr/timeseries_query": {
+                  "from": "traces",
+                  "where": "IsApiServerService AND IsDbProxy",
+                  "select": [
+                    {
+                      "as": {
+                        "Ending": "multiIf(IsCancelled, 'cancelled', lower(StatusCode) = 'error', 'failed', 'completed')"
+                      }
+                    },
+                    "RequestCount"
+                  ],
+                  "group_by": "Ending"
+                }
+              },
+              "pq_latency": {
+                "@expr/timeseries_query": {
+                  "from": "traces",
+                  "where": "IsApiServerService AND IsDbProxy AND NOT IsCancelled",
+                  "select": [
+                    {
+                      "as": {
+                        "ProxyP95": "quantile(0.95)(DurationMs)",
+                        "QueueWaitP95": "DbQueueWaitP95 * 1000"
+                      }
+                    },
+                    "DbQueueDepthMax"
+                  ]
+                }
+              },
+              "pq_totals": {
+                "@expr/query": {
+                  "from": "traces",
+                  "where": "IsApiServerService AND IsDbProxy",
+                  "select": [
+                    "RequestCount",
+                    {
+                      "as": {
+                        "ProxyP95": "quantileIf(0.95)(DurationMs, NOT IsCancelled)",
+                        "QueueWaitP95": "quantileIf(0.95)(DbQueueWaitS, NOT IsCancelled) * 1000"
+                      }
+                    },
+                    "DbQueueDepthMax",
+                    {
+                      "as": {
+                        "WaitedShare": "DbQueuedCount / nullif(count(), 0)",
+                        "WaitedLabel": "concat(toString(DbQueuedCount), ' of ', toString(count()))",
+                        "CancelledShare": "countIf(IsCancelled) / nullif(count(), 0)",
+                        "CancelledLabel": "concat(toString(countIf(IsCancelled)), ' of ', toString(count()))",
+                        "CancelledTimeShare": "sumIf(DurationMs, IsCancelled) / nullif(sum(DurationMs), 0)",
+                        "CancelledTimeLabel": "concat(toString(round(sumIf(DurationMs, IsCancelled) / 60000, 1)), ' of ', toString(round(sum(DurationMs) / 60000, 1)), ' min')",
+                        "ReusedShare": "countIf(ProxySocketReused) / nullif(count(), 0)",
+                        "ReusedLabel": "concat(toString(round(100 * countIf(ProxySocketReused) / nullif(count(), 0))), '%')",
+                        "SocketWaitP95": "ProxySocketWaitP95 * 1000"
+                      }
+                    }
+                  ]
+                }
+              },
+              "pq_kinds": {
+                "@expr/query": {
+                  "from": "traces",
+                  "where": "IsApiServerService AND IsDbProxy",
+                  "select": [
+                    {
+                      "as": {
+                        "Kind": "if(QueryKind = '', 'no kind', QueryKind)",
+                        "Class": "if(WorkClass = '', 'no work class', WorkClass)"
+                      }
+                    },
+                    "RequestCount",
+                    {
+                      "as": {
+                        "KindP50": "quantileIf(0.5)(DurationMs, NOT IsCancelled)",
+                        "KindP95": "quantileIf(0.95)(DurationMs, NOT IsCancelled)",
+                        "KindWaitP95": "quantileIf(0.95)(DbQueueWaitS, NOT IsCancelled) * 1000",
+                        "Cancelled": "toUInt32(countIf(IsCancelled))",
+                        "CancelledMs": "sumIf(DurationMs, IsCancelled)"
+                      }
+                    }
+                  ],
+                  "group_by": ["Kind", "Class"],
+                  "order_by": {
+                    "by": {
+                      "RequestCount": "desc"
+                    }
+                  }
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "95r",
+                    "gap": "md",
+                    "items": [
+                      {
+                        "cols": 8,
+                        "@block/panel": {
+                          "title": "Are proxied queries keeping up?",
+                          "description": "Browser queries relayed to ClickHouse by outcome, with p95 proxy latency and permit wait. Percentiles include queries that were not cancelled.",
+                          "@block/column": {
+                            "gap": "xs",
+                            "items": [
+                              {
+                                "@block/plot": {
+                                  "bar_y": {
+                                    "id": "sv_pq_series",
+                                    "chrome": false,
+                                    "height": "35r",
+                                    "from": "pq_series",
+                                    "y": "RequestCount",
+                                    "color": "Ending",
+                                    "scales": {
+                                      "y": {
+                                        "label": "Queries"
+                                      }
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "@block/plot": {
+                                  "multi": {
+                                    "id": "sv_pq_latency",
+                                    "chrome": false,
+                                    "height": "28r",
+                                    "from": "pq_latency",
+                                    "marks": [
+                                      {
+                                        "line_y": {
+                                          "y": "ProxyP95",
+                                          "label": "Proxy p95"
+                                        }
+                                      },
+                                      {
+                                        "line_y": {
+                                          "y": "QueueWaitP95",
+                                          "label": "Permit wait p95"
+                                        }
+                                      }
+                                    ],
+                                    "scales": {
+                                      "y": {
+                                        "label": "p95",
+                                        "format": {
+                                          "duration": {
+                                            "input": "milliseconds"
+                                          }
+                                        },
+                                        "type": "log"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "cols": 4,
+                        "@block/panel": {
+                          "title": "How long is the queue?",
+                          "description": "Permit wait, queue depth, cancellation and connection reuse for browser queries relayed to ClickHouse over the selected range.",
+                          "@block/kv": {
+                            "id": "sv_pq_totals",
+                            "chrome": false,
+                            "from": "pq_totals",
+                            "direction": "column",
+                            "columns": [
+                              {
+                                "title": "Proxied queries",
+                                "value": "RequestCount",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Proxy p95",
+                                "value": "ProxyP95",
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Waited for a permit",
+                                "@block/progress": {
+                                  "size": "sm",
+                                  "value": {
+                                    "@expr/get": "pq_totals.WaitedShare"
+                                  },
+                                  "append": {
+                                    "@expr/get": "pq_totals.WaitedLabel"
+                                  },
+                                  "color": "warning"
+                                }
+                              },
+                              {
+                                "title": "Permit wait p95",
+                                "value": "QueueWaitP95",
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Deepest queue",
+                                "value": "DbQueueDepthMax",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Cancelled",
+                                "@block/progress": {
+                                  "size": "sm",
+                                  "value": {
+                                    "@expr/get": "pq_totals.CancelledShare"
+                                  },
+                                  "append": {
+                                    "@expr/get": "pq_totals.CancelledLabel"
+                                  },
+                                  "color": "error"
+                                }
+                              },
+                              {
+                                "title": "Proxy time held by cancelled queries",
+                                "@block/progress": {
+                                  "size": "sm",
+                                  "value": {
+                                    "@expr/get": "pq_totals.CancelledTimeShare"
+                                  },
+                                  "append": {
+                                    "@expr/get": "pq_totals.CancelledTimeLabel"
+                                  },
+                                  "color": "error"
+                                }
+                              },
+                              {
+                                "title": "Connection reused",
+                                "@block/progress": {
+                                  "size": "sm",
+                                  "value": {
+                                    "@expr/get": "pq_totals.ReusedShare"
+                                  },
+                                  "append": {
+                                    "@expr/get": "pq_totals.ReusedLabel"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Socket wait p95",
+                                "value": "SocketWaitP95",
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/panel": {
+                    "title": "What kind of query waits?",
+                    "description": "Browser queries relayed to ClickHouse by query kind and work class. Percentiles exclude cancelled queries; time before cancellation shows how long they held the proxy.",
+                    "@block/table": {
+                      "id": "sv_pq_kinds",
+                      "chrome": false,
+                      "compact": true,
+                      "empty": "No proxied query in this range.",
+                      "from": "pq_kinds",
+                      "overflow": {
+                        "scroll": {}
+                      },
+                      "height": "50r",
+                      "columns": [
+                        {
+                          "title": "Kind",
+                          "value": "Kind",
+                          "subtitle": "Class"
+                        },
+                        {
+                          "title": "Queries",
+                          "value": "RequestCount",
+                          "format": "number"
+                        },
+                        {
+                          "title": "p50",
+                          "value": "KindP50",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        },
+                        {
+                          "title": "p95",
+                          "value": "KindP95",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        },
+                        {
+                          "title": "Permit wait p95",
+                          "value": "KindWaitP95",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        },
+                        {
+                          "title": "Cancelled",
+                          "value": "Cancelled",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Time before cancel",
+                          "value": "CancelledMs",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "@block/panel": {
+                    "title": "The slowest proxied queries",
+                    "description": "Non-cancelled browser queries relayed to ClickHouse, slowest first. Select a row to view the proxy spans.",
+                    "@block/table": {
+                      "id": "sv_pq_log",
+                      "chrome": false,
+                      "compact": true,
+                      "empty": "No proxied query in this range.",
+                      "from": {
+                        "query": {
+                          "from": "traces",
+                          "where": "IsApiServerService AND IsDbProxy AND NOT IsCancelled",
+                          "select": [
+                            "Timestamp",
+                            "TraceId",
+                            "SpanId",
+                            "QueryKind",
+                            "WorkClass",
+                            "DbQueueDepth",
+                            {
+                              "as": {
+                                "ProxyMs": "toFloat64(DurationMs)",
+                                "WaitMs": "DbQueueWaitS * 1000",
+                                "Ending": "multiIf(IsCancelled, 'cancelled', lower(StatusCode) = 'error', 'failed', 'completed')",
+                                "Server": "if(length(ServerLabel) = 36 AND countSubstrings(ServerLabel, '-') = 4, substring(ServerLabel, 1, 8), ServerLabel)"
+                              }
+                            }
+                          ],
+                          "order_by": {
+                            "by": {
+                              "ProxyMs": "desc"
+                            }
+                          }
+                        }
+                      },
+                      "columns": [
+                        {
+                          "title": "Time",
+                          "value": "Timestamp",
+                          "format": "date"
+                        },
+                        {
+                          "title": "Kind",
+                          "value": "QueryKind",
+                          "subtitle": "WorkClass"
+                        },
+                        {
+                          "title": "Duration",
+                          "value": "ProxyMs",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        },
+                        {
+                          "title": "Permit wait",
+                          "value": "WaitMs",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        },
+                        {
+                          "title": "Queue depth",
+                          "value": "DbQueueDepth",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Ended",
+                          "value": "Ending"
+                        },
+                        {
+                          "title": "Server",
+                          "value": "Server"
+                        }
+                      ],
+                      "as": {
+                        "selected": "pq"
+                      },
+                      "row_trigger": {
+                        "click": {
+                          "@block/drawer": {
+                            "title": {
+                              "@expr/handlebars": "{{pq.QueryKind}} query · {{pq.Ending}}"
+                            },
+                            "size": "lg",
+                            "@block/context": {
+                              "extend": {
+                                "RunTrace": {
+                                  "@expr/get": "TraceId"
+                                },
+                                "RunSpan": {
+                                  "@expr/get": "SpanId"
+                                }
+                              },
+                              "@block/column": {
+                                "gap": "md",
+                                "items": [
+                                  {
+                                    "@block/use": "#/block/request_waterfall"
+                                  },
+                                  {
+                                    "@block/link": {
+                                      "route": {
+                                        "route": "@opentelemetry/traces/{TraceId}",
+                                        "params": {
+                                          "TraceId": {
+                                            "@expr/get": "TraceId"
+                                          }
+                                        },
+                                        "size": "xs",
+                                        "text": "Open the full trace"
+                                      }
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "errors": {
+        "reference": {
+          "@block/context": {
+            "id": "sv_errors_context",
+            "extend": {
+              "se_series": {
+                "@expr/timeseries_query": {
+                  "from": "logs",
+                  "where": "IsApiServerService AND SeverityNumber >= 13",
+                  "select": [
+                    {
+                      "as": {
+                        "Level": "if(IsError, 'error', 'warning')"
+                      }
+                    },
+                    "ProblemRecordCount"
+                  ],
+                  "group_by": "Level"
+                }
+              },
+              "se_log_totals": {
+                "@expr/query": {
+                  "from": "logs",
+                  "where": "IsApiServerService",
+                  "select": [
+                    "ErrorRecordCount",
+                    "WarningRecordCount",
+                    {
+                      "as": {
+                        "CauseCount": "uniqIf(LogCause, SeverityNumber >= 13)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "se_request_totals": {
+                "@expr/query": {
+                  "from": "traces",
+                  "where": "IsApiServerService AND (IsApiCall OR IsDbProxy)",
+                  "select": [
+                    {
+                      "as": {
+                        "ServerErrorCount": "toUInt32(countIf(IsApiCall AND HttpStatusClass = '5xx'))",
+                        "ClientErrorCount": "toUInt32(countIf(IsApiCall AND HttpStatusClass = '4xx'))",
+                        "FailedProxied": "toUInt32(countIf(IsDbProxy AND lower(StatusCode) = 'error' AND NOT IsCancelled))",
+                        "ServerErrorShare": "countIf(IsApiCall AND HttpStatusClass = '5xx') / nullif(countIf(IsApiCall), 0)",
+                        "ServerErrorLabel": "concat(toString(countIf(IsApiCall AND HttpStatusClass = '5xx')), ' of ', toString(countIf(IsApiCall)), ' requests')"
+                      }
+                    }
+                  ]
+                }
+              },
+              "se_requests": {
+                "@expr/query": {
+                  "from": "traces",
+                  "where": "IsApiServerService AND IsApiCall AND HttpStatusCode >= 400",
+                  "select": [
+                    "ApiRoute",
+                    {
+                      "as": {
+                        "Status": "toString(HttpStatusCode)",
+                        "Failed": "RequestCount",
+                        "LastAt": "max(Timestamp)",
+                        "LastTrace": "argMax(TraceId, Timestamp)",
+                        "LastSpan": "argMax(SpanId, Timestamp)",
+                        "Message": "argMax(substring(splitByChar('\\n', StatusMessage)[1], 1, 160), Timestamp)"
+                      }
+                    }
+                  ],
+                  "group_by": ["ApiRoute", "Status"],
+                  "order_by": {
+                    "by": {
+                      "Failed": "desc"
+                    }
+                  },
+                  "limit": 50
+                }
+              },
+              "se_proxied": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": "traces",
+                      "where": "IsApiServerService AND IsDbProxy AND lower(StatusCode) = 'error' AND NOT IsCancelled",
+                      "select": [
+                        "StatusMessageLine",
+                        {
+                          "as": {
+                            "Failed": "RequestCount",
+                            "LastAt": "max(Timestamp)",
+                            "LastTrace": "argMax(TraceId, Timestamp)",
+                            "LastSpan": "argMax(SpanId, Timestamp)",
+                            "LongestMs": "max(DurationMs)"
+                          }
+                        }
+                      ],
+                      "group_by": "StatusMessageLine"
+                    }
+                  },
+                  "select": [
+                    "StatusMessageLine",
+                    "Failed",
+                    "LastAt",
+                    "LastTrace",
+                    "LastSpan",
+                    "LongestMs",
+                    {
+                      "as": {
+                        "FailureShort": "if(lengthUTF8(if(StatusMessageLine = '', 'no message', StatusMessageLine)) > 70, concat(substringUTF8(if(StatusMessageLine = '', 'no message', StatusMessageLine), 1, 69), '…'), if(StatusMessageLine = '', 'no message', StatusMessageLine))"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "Failed": "desc"
+                    }
+                  },
+                  "limit": 30
+                }
+              },
+              "se_causes": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": "logs",
+                      "where": "IsApiServerService",
+                      "select": [
+                        "LogCause",
+                        {
+                          "as": {
+                            "Type": "anyIf(ExceptionType, SeverityNumber >= 13)"
+                          }
+                        },
+                        "ProblemRecordCount",
+                        {
+                          "as": {
+                            "ErrorRecords2": "ErrorRecordCount",
+                            "ServerCount": "uniqIf(InstanceId, SeverityNumber >= 13)",
+                            "FirstAt": "minIf(Timestamp, SeverityNumber >= 13)",
+                            "LastAt": "maxIf(Timestamp, SeverityNumber >= 13)"
+                          }
+                        }
+                      ],
+                      "group_by": "LogCause"
+                    }
+                  },
+                  "where": "ProblemRecordCount > 0",
+                  "select": [
+                    "LogCause",
+                    "ProblemRecordCount",
+                    "ServerCount",
+                    "FirstAt",
+                    "LastAt",
+                    {
+                      "as": {
+                        "CauseShort": "if(lengthUTF8(LogCause) > 90, concat(substringUTF8(LogCause, 1, 89), '…'), LogCause)",
+                        "LevelType": "concat(if(ErrorRecords2 > 0, 'error', 'warning'), if(Type = '', '', concat(' · ', Type)))",
+                        "Tone": "if(ErrorRecords2 > 0, 'error', 'warning')"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "ProblemRecordCount": "desc"
+                    }
+                  },
+                  "limit": 200
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "73r",
+                    "gap": "md",
+                    "items": [
+                      {
+                        "cols": 8,
+                        "@block/panel": {
+                          "title": "When does the server complain?",
+                          "description": "API server warning and error records by time bucket and severity. Select a chart range to filter the page.",
+                          "@block/plot": {
+                            "bar_y": {
+                              "id": "sv_er_series",
+                              "chrome": false,
+                              "height": "53r",
+                              "from": "se_series",
+                              "y": "ProblemRecordCount",
+                              "color": "Level",
+                              "scales": {
+                                "y": {
+                                  "label": "Log records"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "cols": 4,
+                        "@block/panel": {
+                          "title": "What failed?",
+                          "description": "API 4xx and 5xx responses, failed non-cancelled proxy queries plus server warning and error records over the selected range.",
+                          "@block/kv": {
+                            "id": "sv_er_totals",
+                            "chrome": false,
+                            "from": "se_request_totals",
+                            "direction": "column",
+                            "columns": [
+                              {
+                                "title": "5xx responses",
+                                "@block/progress": {
+                                  "size": "sm",
+                                  "value": {
+                                    "@expr/get": "se_request_totals.ServerErrorShare"
+                                  },
+                                  "append": {
+                                    "@expr/get": "se_request_totals.ServerErrorLabel"
+                                  },
+                                  "color": "error"
+                                }
+                              },
+                              {
+                                "title": "4xx responses",
+                                "value": "ClientErrorCount",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Failed proxied queries",
+                                "value": "FailedProxied",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Error records",
+                                "@block/text": {
+                                  "text": {
+                                    "@expr/handlebars": "{{se_log_totals.ErrorRecordCount}}"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Warning records",
+                                "@block/text": {
+                                  "text": {
+                                    "@expr/handlebars": "{{se_log_totals.WarningRecordCount}}"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Distinct messages",
+                                "@block/text": {
+                                  "text": {
+                                    "@expr/handlebars": "{{se_log_totals.CauseCount}}"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/panel": {
+                    "title": "What is it logging?",
+                    "description": "Server warning and error records grouped by message, with the servers that logged each message. Select a row to view recent stack traces and request spans.",
+                    "@block/table": {
+                      "id": "sv_er_causes",
+                      "chrome": false,
+                      "compact": true,
+                      "empty": "No warning or error in this range.",
+                      "from": "se_causes",
+                      "columns": [
+                        {
+                          "title": "Message",
+                          "value": "CauseShort",
+                          "subtitle": "LevelType"
+                        },
+                        {
+                          "title": "Records",
+                          "value": "ProblemRecordCount",
+                          "format": "number",
+                          "background_color": {
+                            "@expr/get": "Tone"
+                          }
+                        },
+                        {
+                          "title": "Servers",
+                          "value": "ServerCount",
+                          "format": "number"
+                        },
+                        {
+                          "title": "First",
+                          "value": "FirstAt",
+                          "format": "relative"
+                        },
+                        {
+                          "title": "Last",
+                          "value": "LastAt",
+                          "format": "relative"
+                        }
+                      ],
+                      "as": {
+                        "selected": "sc"
+                      },
+                      "row_trigger": {
+                        "click": {
+                          "@block/drawer": {
+                            "title": {
+                              "@expr/handlebars": "{{{sc.LevelType}}}"
+                            },
+                            "size": "lg",
+                            "@block/column": {
+                              "gap": "md",
+                              "items": [
+                                {
+                                  "@block/code": {
+                                    "code": {
+                                      "@expr/handlebars": "{{{sc.LogCause}}}"
+                                    },
+                                    "language": "text"
+                                  }
+                                },
+                                {
+                                  "@block/table": {
+                                    "id": "sv_er_drawer_latest",
+                                    "title": "Latest occurrences",
+                                    "description": "Five latest records of this message in the selected range.",
+                                    "compact": true,
+                                    "empty": "No record in this range.",
+                                    "overflow": {
+                                      "scroll": {}
+                                    },
+                                    "from": {
+                                      "@expr/query": {
+                                        "from": "logs",
+                                        "where": "IsApiServerService AND SeverityNumber >= 13 AND LogCause = {LogCause:String}",
+                                        "select": [
+                                          "Timestamp",
+                                          "ServerLabel",
+                                          "SeverityText",
+                                          {
+                                            "as": {
+                                              "Stack": "substring(if(ExceptionStacktrace = '', Body, ExceptionStacktrace), 1, 1200)"
+                                            }
+                                          }
+                                        ],
+                                        "order_by": {
+                                          "by": {
+                                            "Timestamp": "desc"
+                                          }
+                                        },
+                                        "limit": 5,
+                                        "settings": {
+                                          "clickhouse": {
+                                            "query_plan_direct_read_from_text_index": 0
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "columns": [
+                                      {
+                                        "title": "Time",
+                                        "value": "Timestamp",
+                                        "format": "date"
+                                      },
+                                      {
+                                        "title": "Server",
+                                        "value": "ServerLabel",
+                                        "subtitle": "SeverityText"
+                                      },
+                                      {
+                                        "title": "Record",
+                                        "value": "Stack"
+                                      }
+                                    ]
+                                  }
+                                },
+                                {
+                                  "@block/context": {
+                                    "extend": {
+                                      "sc_latest": {
+                                        "@expr/query": {
+                                          "from": "logs",
+                                          "where": "IsApiServerService AND SeverityNumber >= 13 AND LogCause = {LogCause:String} AND SpanId != ''",
+                                          "select": [
+                                            "TraceId",
+                                            "SpanId",
+                                            {
+                                              "as": {
+                                                "When": "formatDateTime(Timestamp, '%b %e %H:%i')"
+                                              }
+                                            }
+                                          ],
+                                          "order_by": {
+                                            "by": {
+                                              "Timestamp": "desc"
+                                            }
+                                          },
+                                          "limit": 1,
+                                          "settings": {
+                                            "clickhouse": {
+                                              "query_plan_direct_read_from_text_index": 0
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "RunTrace": {
+                                        "@expr/get": "sc_latest.TraceId"
+                                      },
+                                      "RunSpan": {
+                                        "@expr/get": "sc_latest.SpanId"
+                                      }
+                                    },
+                                    "@block/column": {
+                                      "gap": "xs",
+                                      "items": [
+                                        {
+                                          "@block/text": {
+                                            "text": {
+                                              "@expr/handlebars": "The spans under the span the latest traced occurrence was logged in ({{sc_latest.When}}). A record logged outside a span has none."
+                                            },
+                                            "size": "sm",
+                                            "color": "muted"
+                                          }
+                                        },
+                                        {
+                                          "@block/case": {
+                                            "when": {
+                                              "from": {
+                                                "@expr/get": "sc_latest"
+                                              },
+                                              "branches": [
+                                                {
+                                                  "is": {
+                                                    "empty": {}
+                                                  },
+                                                  "then": {
+                                                    "@block/text": {
+                                                      "text": "No traced occurrence in the selected range.",
+                                                      "size": "sm",
+                                                      "color": "muted"
+                                                    }
+                                                  }
+                                                }
+                                              ],
+                                              "else": {
+                                                "@block/use": "#/block/request_waterfall"
+                                              }
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "83r",
+                    "gap": "md",
+                    "items": [
+                      {
+                        "cols": 6,
+                        "@block/panel": {
+                          "title": "Which requests fail?",
+                          "description": "API requests with 4xx or 5xx responses, grouped by endpoint and status. Select a row to view the latest request spans.",
+                          "@block/table": {
+                            "id": "sv_er_requests",
+                            "chrome": false,
+                            "compact": true,
+                            "empty": "No failed request in this range.",
+                            "from": "se_requests",
+                            "overflow": {
+                              "scroll": {}
+                            },
+                            "height": "63r",
+                            "columns": [
+                              {
+                                "title": "Endpoint",
+                                "value": "ApiRoute",
+                                "subtitle": "Status"
+                              },
+                              {
+                                "title": "Requests",
+                                "value": "Failed",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Last",
+                                "value": "LastAt",
+                                "format": "relative"
+                              }
+                            ],
+                            "as": {
+                              "selected": "rq"
+                            },
+                            "row_trigger": {
+                              "click": {
+                                "@block/drawer": {
+                                  "title": {
+                                    "@expr/handlebars": "{{rq.ApiRoute}} · {{rq.Status}}"
+                                  },
+                                  "size": "lg",
+                                  "@block/context": {
+                                    "extend": {
+                                      "RunTrace": {
+                                        "@expr/get": "LastTrace"
+                                      },
+                                      "RunSpan": {
+                                        "@expr/get": "LastSpan"
+                                      }
+                                    },
+                                    "@block/column": {
+                                      "gap": "md",
+                                      "items": [
+                                        {
+                                          "@block/code": {
+                                            "code": {
+                                              "@expr/handlebars": "{{{rq.Message}}}"
+                                            },
+                                            "language": "text"
+                                          }
+                                        },
+                                        {
+                                          "@block/text": {
+                                            "text": "The latest request that ended this way in the selected range.",
+                                            "size": "sm",
+                                            "color": "muted"
+                                          }
+                                        },
+                                        {
+                                          "@block/use": "#/block/request_waterfall"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "cols": 6,
+                        "@block/panel": {
+                          "title": "Which proxied queries fail?",
+                          "description": "Failed, non-cancelled queries relayed to ClickHouse, grouped by error message. Select a row to view the latest query spans.",
+                          "@block/table": {
+                            "id": "sv_er_proxied",
+                            "chrome": false,
+                            "compact": true,
+                            "empty": "No failed proxied query in this range.",
+                            "from": "se_proxied",
+                            "overflow": {
+                              "scroll": {}
+                            },
+                            "height": "63r",
+                            "columns": [
+                              {
+                                "title": "Failure",
+                                "value": "FailureShort"
+                              },
+                              {
+                                "title": "Queries",
+                                "value": "Failed",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Longest",
+                                "value": "LongestMs",
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Last",
+                                "value": "LastAt",
+                                "format": "relative"
+                              }
+                            ],
+                            "as": {
+                              "selected": "pf"
+                            },
+                            "row_trigger": {
+                              "click": {
+                                "@block/drawer": {
+                                  "title": "Failed proxied query",
+                                  "size": "lg",
+                                  "@block/context": {
+                                    "extend": {
+                                      "RunTrace": {
+                                        "@expr/get": "LastTrace"
+                                      },
+                                      "RunSpan": {
+                                        "@expr/get": "LastSpan"
+                                      }
+                                    },
+                                    "@block/column": {
+                                      "gap": "md",
+                                      "items": [
+                                        {
+                                          "@block/code": {
+                                            "code": {
+                                              "@expr/handlebars": "{{{pf.StatusMessageLine}}}"
+                                            },
+                                            "language": "text"
+                                          }
+                                        },
+                                        {
+                                          "@block/text": {
+                                            "text": "The latest query that failed this way in the selected range.",
+                                            "size": "sm",
+                                            "color": "muted"
+                                          }
+                                        },
+                                        {
+                                          "@block/use": "#/block/request_waterfall"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

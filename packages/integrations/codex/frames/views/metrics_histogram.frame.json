@@ -1,0 +1,633 @@
+{
+  "view": {
+    "imports": {
+      "@opentelemetry/views/metrics_histogram": {
+        "tables": ["metrics_histogram"]
+      }
+    },
+    "tables": {
+      "codex_histograms": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_histogram"
+          },
+          "where": "ServiceName = 'codex'",
+          "with": {
+            "Originator": "Attributes['originator']",
+            "Surface": {
+              "value": {
+                "expression": "coalesce(nullif(ResourceAttributes['codex.surface'], ''), multiIf(lower(Originator) = 'codex_desktop', 'desktop', Originator = 'codex_vscode', 'ide', Originator IN ('codex-tui', 'codex_cli_rs', 'codex-cli'), 'cli', Originator = 'codex_exec', 'exec', Originator IN ('codex_sdk_ts', 'codex-app-server-sdk'), 'sdk', Originator))",
+                "title": "Surface"
+              }
+            },
+            "SessionSource": "Attributes['session_source']",
+            "Model": "Attributes['model']",
+            "AppVersion": "coalesce(nullif(Attributes['app.version'], ''), ResourceAttributes['service.version'])",
+            "AuthMode": "Attributes['auth_mode']",
+            "TokenType": "Attributes['token_type']",
+            "ToolName": "Attributes['tool']",
+            "ToolSuccess": "Attributes['success'] = 'true'",
+            "CommandCategory": "Attributes['command_category']",
+            "Sandbox": "Attributes['sandbox']",
+            "SandboxPolicy": "Attributes['sandbox_policy']",
+            "McpServerName": "Attributes['server']",
+            "McpToolName": "Attributes['tool']",
+            "MetricStatus": "Attributes['status']",
+            "GuardianAction": "Attributes['action']",
+            "GuardianDecision": "Attributes['decision']",
+            "GuardianOutcome": "Attributes['outcome']",
+            "GuardianRiskLevel": "Attributes['risk_level']",
+            "GuardianModel": "Attributes['guardian_model']",
+            "GuardianReasoningEffort": "Attributes['guardian_reasoning_effort']",
+            "ApprovalRequestSource": "Attributes['approval_request_source']",
+            "UserAuthorization": "Attributes['user_authorization']",
+            "SelectionMethod": "Attributes['method']",
+            "SelectionStatus": "Attributes['status']",
+            "StartupPhase": "Attributes['phase']",
+            "StartupStatus": "Attributes['status']",
+            "AppOperationOutcome": "Attributes['outcome']",
+            "AppOperationTrigger": "Attributes['trigger']",
+            "TokenUsage": {
+              "distribution": {
+                "buckets": "BucketCounts",
+                "bounds": "ExplicitBounds",
+                "sum": "Sum",
+                "min": "Min",
+                "max": "Max",
+                "temporality": "delta",
+                "where": "MetricName = 'codex.turn.token_usage' AND Attributes['token_type'] = 'total'",
+                "title": "Total token usage"
+              }
+            },
+            "TokenSampleCount": {
+              "observations": {
+                "of": "TokenUsage",
+                "title": "Token samples"
+              }
+            },
+            "TokensPerTurn": {
+              "mean": {
+                "of": "TokenUsage",
+                "title": "Tokens per turn"
+              }
+            },
+            "Tokens": {
+              "value": {
+                "expression": "TokenSampleCount * TokensPerTurn",
+                "title": "Tokens"
+              }
+            },
+            "TurnUncachedInputTokens": {
+              "value": {
+                "expression": "sumIf(Sum, MetricName = 'codex.turn.token_usage' AND TokenType = 'input') - sumIf(Sum, MetricName = 'codex.turn.token_usage' AND TokenType = 'cached_input')",
+                "title": "Uncached input"
+              }
+            },
+            "TurnCachedInputTokens": {
+              "value": {
+                "expression": "sumIf(Sum, MetricName = 'codex.turn.token_usage' AND TokenType = 'cached_input')",
+                "title": "Cached input"
+              }
+            },
+            "TurnNonReasoningOutputTokens": {
+              "value": {
+                "expression": "sumIf(Sum, MetricName = 'codex.turn.token_usage' AND TokenType = 'output') - sumIf(Sum, MetricName = 'codex.turn.token_usage' AND TokenType = 'reasoning_output')",
+                "title": "Output excluding reasoning"
+              }
+            },
+            "TurnReasoningOutputTokens": {
+              "value": {
+                "expression": "sumIf(Sum, MetricName = 'codex.turn.token_usage' AND TokenType = 'reasoning_output')",
+                "title": "Reasoning output"
+              }
+            },
+            "TurnDuration": {
+              "distribution": {
+                "buckets": "BucketCounts",
+                "bounds": "ExplicitBounds",
+                "sum": "Sum",
+                "min": "Min",
+                "max": "Max",
+                "temporality": "delta",
+                "where": "MetricName = 'codex.turn.e2e_duration_ms'",
+                "title": "Turn duration"
+              }
+            },
+            "TurnCount": {
+              "observations": {
+                "of": "TurnDuration",
+                "title": "Turns"
+              }
+            },
+            "TurnDurationMean": {
+              "mean": {
+                "of": "TurnDuration",
+                "title": "Mean turn duration",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "TurnDurationP50": {
+              "quantile": {
+                "of": "TurnDuration",
+                "at": 0.5,
+                "title": "Turn duration p50",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "TurnDurationP95": {
+              "quantile": {
+                "of": "TurnDuration",
+                "at": 0.95,
+                "title": "Turn duration p95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "TurnTtft": {
+              "distribution": {
+                "buckets": "BucketCounts",
+                "bounds": "ExplicitBounds",
+                "sum": "Sum",
+                "min": "Min",
+                "max": "Max",
+                "temporality": "delta",
+                "where": "MetricName = 'codex.turn.ttft.duration_ms'",
+                "title": "Time to first token"
+              }
+            },
+            "TurnTtftP50": {
+              "quantile": {
+                "of": "TurnTtft",
+                "at": 0.5,
+                "title": "Time to first token p50",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "TurnTtftP95": {
+              "quantile": {
+                "of": "TurnTtft",
+                "at": 0.95,
+                "title": "Time to first token p95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "TurnTtfm": {
+              "distribution": {
+                "buckets": "BucketCounts",
+                "bounds": "ExplicitBounds",
+                "sum": "Sum",
+                "min": "Min",
+                "max": "Max",
+                "temporality": "delta",
+                "where": "MetricName = 'codex.turn.ttfm.duration_ms'",
+                "title": "Time to first message"
+              }
+            },
+            "TurnTtfmP50": {
+              "quantile": {
+                "of": "TurnTtfm",
+                "at": 0.5,
+                "title": "Time to first message p50",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ToolDuration": {
+              "distribution": {
+                "buckets": "BucketCounts",
+                "bounds": "ExplicitBounds",
+                "sum": "Sum",
+                "min": "Min",
+                "max": "Max",
+                "temporality": "delta",
+                "where": "MetricName = 'codex.tool.call.duration_ms'",
+                "title": "Tool duration"
+              }
+            },
+            "ToolDurationMean": {
+              "mean": {
+                "of": "ToolDuration",
+                "title": "Mean tool duration",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ToolDurationP50": {
+              "quantile": {
+                "of": "ToolDuration",
+                "at": 0.5,
+                "title": "Tool duration p50",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ToolDurationP95": {
+              "quantile": {
+                "of": "ToolDuration",
+                "at": 0.95,
+                "title": "Tool duration p95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "McpDuration": {
+              "distribution": {
+                "buckets": "BucketCounts",
+                "bounds": "ExplicitBounds",
+                "sum": "Sum",
+                "min": "Min",
+                "max": "Max",
+                "temporality": "delta",
+                "where": "MetricName = 'codex.mcp.call.duration_ms'",
+                "title": "MCP duration"
+              }
+            },
+            "McpDurationP50": {
+              "quantile": {
+                "of": "McpDuration",
+                "at": 0.5,
+                "title": "MCP duration p50",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "McpDurationP95": {
+              "quantile": {
+                "of": "McpDuration",
+                "at": 0.95,
+                "title": "MCP duration p95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ModelInferenceDuration": {
+              "distribution": {
+                "buckets": "BucketCounts",
+                "bounds": "ExplicitBounds",
+                "sum": "Sum",
+                "min": "Min",
+                "max": "Max",
+                "temporality": "delta",
+                "where": "MetricName = 'codex.responses_api_inference_time.duration_ms'",
+                "title": "Model inference duration"
+              }
+            },
+            "ModelInferenceP50": {
+              "quantile": {
+                "of": "ModelInferenceDuration",
+                "at": 0.5,
+                "title": "Model inference p50",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ModelInferenceP95": {
+              "quantile": {
+                "of": "ModelInferenceDuration",
+                "at": 0.95,
+                "title": "Model inference p95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ModelOverheadDuration": {
+              "distribution": {
+                "buckets": "BucketCounts",
+                "bounds": "ExplicitBounds",
+                "sum": "Sum",
+                "min": "Min",
+                "max": "Max",
+                "temporality": "delta",
+                "where": "MetricName = 'codex.responses_api_overhead.duration_ms'",
+                "title": "Model overhead"
+              }
+            },
+            "ModelOverheadP50": {
+              "quantile": {
+                "of": "ModelOverheadDuration",
+                "at": 0.5,
+                "title": "Model overhead p50",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "GuardianReviewDuration": {
+              "distribution": {
+                "buckets": "BucketCounts",
+                "bounds": "ExplicitBounds",
+                "sum": "Sum",
+                "min": "Min",
+                "max": "Max",
+                "temporality": "delta",
+                "where": "MetricName = 'codex.guardian.review.duration_ms'",
+                "title": "Reviewer duration"
+              }
+            },
+            "GuardianReviewP50": {
+              "quantile": {
+                "of": "GuardianReviewDuration",
+                "at": 0.5,
+                "title": "Reviewer duration p50",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "GuardianReviewP95": {
+              "quantile": {
+                "of": "GuardianReviewDuration",
+                "at": 0.95,
+                "title": "Reviewer duration p95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "GuardianTokenUsage": {
+              "distribution": {
+                "buckets": "BucketCounts",
+                "bounds": "ExplicitBounds",
+                "sum": "Sum",
+                "min": "Min",
+                "max": "Max",
+                "temporality": "delta",
+                "where": "MetricName = 'codex.guardian.review.token_usage'",
+                "title": "Reviewer token usage"
+              }
+            },
+            "GuardianTokenSampleCount": {
+              "observations": {
+                "of": "GuardianTokenUsage",
+                "title": "Reviewer token samples"
+              }
+            },
+            "GuardianTokensPerReview": {
+              "mean": {
+                "of": "GuardianTokenUsage",
+                "title": "Reviewer tokens per review"
+              }
+            },
+            "GuardianTokens": {
+              "value": {
+                "expression": "GuardianTokenSampleCount * GuardianTokensPerReview",
+                "title": "Reviewer tokens"
+              }
+            },
+            "StartupDuration": {
+              "distribution": {
+                "buckets": "BucketCounts",
+                "bounds": "ExplicitBounds",
+                "sum": "Sum",
+                "min": "Min",
+                "max": "Max",
+                "temporality": "delta",
+                "where": "MetricName = 'codex.startup.phase.duration_ms'",
+                "title": "Startup phase duration"
+              }
+            },
+            "StartupDurationP50": {
+              "quantile": {
+                "of": "StartupDuration",
+                "at": 0.5,
+                "title": "Startup phase duration p50",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "StartupDurationP95": {
+              "quantile": {
+                "of": "StartupDuration",
+                "at": 0.95,
+                "title": "Startup phase duration p95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "SkillSelectionDuration": {
+              "distribution": {
+                "buckets": "BucketCounts",
+                "bounds": "ExplicitBounds",
+                "sum": "Sum",
+                "min": "Min",
+                "max": "Max",
+                "temporality": "delta",
+                "where": "MetricName = 'codex.skills.shadow_selection.duration_ms'",
+                "title": "Skill selection duration"
+              }
+            },
+            "SkillSelectionDurationP50": {
+              "quantile": {
+                "of": "SkillSelectionDuration",
+                "at": 0.5,
+                "title": "Skill selection duration p50",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "SkillCatalogEntries": {
+              "distribution": {
+                "buckets": "BucketCounts",
+                "bounds": "ExplicitBounds",
+                "sum": "Sum",
+                "temporality": "delta",
+                "where": "MetricName = 'codex.skills.shadow_selection.catalog_entries'",
+                "title": "Skill catalog entries"
+              }
+            },
+            "MeanSkillCatalogEntries": {
+              "mean": {
+                "of": "SkillCatalogEntries",
+                "title": "Mean skill catalog entries"
+              }
+            },
+            "SkillSelectedEntries": {
+              "distribution": {
+                "buckets": "BucketCounts",
+                "bounds": "ExplicitBounds",
+                "sum": "Sum",
+                "temporality": "delta",
+                "where": "MetricName = 'codex.skills.shadow_selection.selected_entries'",
+                "title": "Selected skills"
+              }
+            },
+            "MeanSelectedSkills": {
+              "mean": {
+                "of": "SkillSelectedEntries",
+                "title": "Mean selected skills"
+              }
+            },
+            "AppInstallDuration": {
+              "distribution": {
+                "buckets": "BucketCounts",
+                "bounds": "ExplicitBounds",
+                "sum": "Sum",
+                "min": "Min",
+                "max": "Max",
+                "temporality": "delta",
+                "where": "MetricName = 'codex.apps.installed.duration_ms'",
+                "title": "App installation refresh duration"
+              }
+            },
+            "AppInstallDurationP95": {
+              "quantile": {
+                "of": "AppInstallDuration",
+                "at": 0.95,
+                "title": "App installation refresh p95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "AppConnectorCount": {
+              "distribution": {
+                "buckets": "BucketCounts",
+                "bounds": "ExplicitBounds",
+                "sum": "Sum",
+                "temporality": "delta",
+                "where": "MetricName = 'codex.apps.installed.connector_count'",
+                "title": "Installed connectors"
+              }
+            },
+            "MeanInstalledConnectors": {
+              "mean": {
+                "of": "AppConnectorCount",
+                "title": "Mean installed connectors"
+              }
+            },
+            "AppToolCount": {
+              "distribution": {
+                "buckets": "BucketCounts",
+                "bounds": "ExplicitBounds",
+                "sum": "Sum",
+                "temporality": "delta",
+                "where": "MetricName = 'codex.apps.installed.tool_count'",
+                "title": "Installed app tools"
+              }
+            },
+            "MeanInstalledAppTools": {
+              "mean": {
+                "of": "AppToolCount",
+                "title": "Mean installed app tools"
+              }
+            }
+          }
+        }
+      },
+      "token_usage": {
+        "table": {
+          "from": "codex_histograms",
+          "where": "MetricName = 'codex.turn.token_usage'"
+        }
+      },
+      "turn_performance": {
+        "table": {
+          "from": "codex_histograms",
+          "where": "MetricName IN ('codex.turn.e2e_duration_ms', 'codex.turn.ttft.duration_ms', 'codex.turn.ttfm.duration_ms')"
+        }
+      },
+      "tool_performance": {
+        "table": {
+          "from": "codex_histograms",
+          "where": "MetricName = 'codex.tool.call.duration_ms'"
+        }
+      },
+      "model_performance": {
+        "table": {
+          "from": "codex_histograms",
+          "where": "MetricName IN ('codex.responses_api_inference_time.duration_ms', 'codex.responses_api_overhead.duration_ms')"
+        }
+      },
+      "mcp_performance": {
+        "table": {
+          "from": "codex_histograms",
+          "where": "MetricName = 'codex.mcp.call.duration_ms'"
+        }
+      },
+      "review_performance": {
+        "table": {
+          "from": "codex_histograms",
+          "where": "MetricName IN ('codex.guardian.review.duration_ms', 'codex.guardian.review.token_usage')"
+        }
+      },
+      "skill_selection": {
+        "table": {
+          "from": "codex_histograms",
+          "where": "MetricName IN ('codex.skills.shadow_selection.duration_ms', 'codex.skills.shadow_selection.catalog_entries', 'codex.skills.shadow_selection.selected_entries')"
+        }
+      },
+      "startup_performance": {
+        "table": {
+          "from": "codex_histograms",
+          "where": "MetricName = 'codex.startup.phase.duration_ms'"
+        }
+      },
+      "app_performance": {
+        "table": {
+          "from": "codex_histograms",
+          "where": "MetricName IN ('codex.apps.installed.duration_ms', 'codex.apps.installed.connector_count', 'codex.apps.installed.tool_count')"
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,497 @@
+{
+  "view": {
+    "tables": {
+      "tables": {
+        "table": {
+          "from": "system.tables",
+          "where": "is_temporary = 0",
+          "with": {
+            "Database": {
+              "value": {
+                "expression": "database",
+                "title": "Database"
+              }
+            },
+            "Table": {
+              "value": {
+                "expression": "name",
+                "title": "Table"
+              }
+            },
+            "Engine": {
+              "value": {
+                "expression": "engine",
+                "title": "Engine"
+              }
+            },
+            "HasTtl": {
+              "value": {
+                "expression": "position(engine_full, ' TTL ') > 0",
+                "title": "Has TTL"
+              }
+            },
+            "PartitionKey": {
+              "value": {
+                "expression": "partition_key",
+                "title": "Partition key"
+              }
+            },
+            "SortingKey": {
+              "value": {
+                "expression": "sorting_key",
+                "title": "Sorting key"
+              }
+            },
+            "PrimaryKey": {
+              "value": {
+                "expression": "primary_key",
+                "title": "Primary key"
+              }
+            },
+            "TableComment": {
+              "value": {
+                "expression": "comment",
+                "title": "Comment"
+              }
+            },
+            "TableRows": {
+              "value": {
+                "expression": "total_rows",
+                "title": "Rows"
+              }
+            },
+            "TableBytes": {
+              "value": {
+                "expression": "total_bytes",
+                "title": "Size",
+                "format": "bytes"
+              }
+            },
+            "IsSystemTable": {
+              "value": {
+                "expression": "database IN ('system', 'INFORMATION_SCHEMA', 'information_schema')",
+                "title": "System table"
+              }
+            },
+            "DefinedTableCount": {
+              "value": {
+                "expression": "count()",
+                "title": "Tables defined"
+              }
+            },
+            "DependentViewCount": {
+              "value": {
+                "expression": "length(dependencies_table)",
+                "title": "Dependent views"
+              }
+            }
+          }
+        }
+      },
+      "columns": {
+        "table": {
+          "from": "system.columns",
+          "with": {
+            "Database": {
+              "value": {
+                "expression": "database",
+                "title": "Database"
+              }
+            },
+            "Table": {
+              "value": {
+                "expression": "table",
+                "title": "Table"
+              }
+            },
+            "IsSystemTable": {
+              "value": {
+                "expression": "database IN ('system', 'INFORMATION_SCHEMA', 'information_schema')",
+                "title": "System table"
+              }
+            },
+            "ColumnName": {
+              "value": {
+                "expression": "name",
+                "title": "Column"
+              }
+            },
+            "ColumnType": {
+              "value": {
+                "expression": "type",
+                "title": "Type"
+              }
+            },
+            "ColumnsHash": {
+              "value": {
+                "expression": "cityHash64(arraySort(groupArray(tuple(name, type))))",
+                "title": "Columns hash"
+              }
+            },
+            "ColumnCompressedBytes": {
+              "value": {
+                "expression": "data_compressed_bytes",
+                "title": "Compressed size",
+                "format": "bytes"
+              }
+            },
+            "ColumnUncompressedBytes": {
+              "value": {
+                "expression": "data_uncompressed_bytes",
+                "title": "Uncompressed size",
+                "format": "bytes"
+              }
+            }
+          }
+        }
+      },
+      "disks": {
+        "table": {
+          "from": "disks_by_host",
+          "with": {
+            "Host": { "value": { "expression": "host", "title": "Host" } },
+            "DiskName": {
+              "value": {
+                "expression": "name",
+                "title": "Disk"
+              }
+            },
+            "DiskType": {
+              "value": {
+                "expression": "type",
+                "title": "Disk type"
+              }
+            },
+            "FreeBytes": {
+              "value": {
+                "expression": "free_space",
+                "title": "Free space",
+                "format": "bytes"
+              }
+            },
+            "UnreservedBytes": {
+              "value": {
+                "expression": "unreserved_space",
+                "title": "Unreserved space",
+                "format": "bytes"
+              }
+            },
+            "TotalSpaceBytes": {
+              "value": {
+                "expression": "total_space",
+                "title": "Total space",
+                "format": "bytes"
+              }
+            },
+            "UsedBytes": {
+              "value": {
+                "expression": "total_space - free_space",
+                "title": "Used space",
+                "format": "bytes"
+              }
+            },
+            "FreeRatio": {
+              "value": {
+                "expression": "free_space / nullif(total_space, 0)",
+                "title": "Free",
+                "format": "percent"
+              }
+            },
+            "IsReadOnlyDisk": {
+              "value": {
+                "expression": "is_read_only = 1",
+                "title": "Read-only"
+              }
+            },
+            "IsBrokenDisk": {
+              "value": {
+                "expression": "is_broken = 1",
+                "title": "Broken"
+              }
+            },
+            "IsRemoteDisk": {
+              "value": {
+                "expression": "is_remote = 1",
+                "title": "Remote"
+              }
+            },
+            "DiskMinFreeRatio": {
+              "value": {
+                "expression": "minOrNull(FreeRatio)",
+                "title": "Min disk free",
+                "format": "percent"
+              }
+            }
+          }
+        }
+      },
+      "settings": {
+        "table": {
+          "from": "system.settings",
+          "with": {
+            "SettingName": {
+              "value": {
+                "expression": "name",
+                "title": "Setting"
+              }
+            },
+            "SettingValue": {
+              "value": {
+                "expression": "value",
+                "title": "Value"
+              }
+            },
+            "SettingDefault": {
+              "value": {
+                "expression": "default",
+                "title": "Default"
+              }
+            },
+            "SettingType": {
+              "value": {
+                "expression": "type",
+                "title": "Type"
+              }
+            },
+            "IsChanged": {
+              "value": {
+                "expression": "changed = 1",
+                "title": "Changed"
+              }
+            },
+            "IsSettingReadonly": {
+              "value": {
+                "expression": "readonly != 0",
+                "title": "Read-only"
+              }
+            }
+          }
+        }
+      },
+      "server_settings": {
+        "table": {
+          "from": "system.server_settings",
+          "with": {
+            "SettingName": {
+              "value": {
+                "expression": "name",
+                "title": "Setting"
+              }
+            },
+            "SettingValue": {
+              "value": {
+                "expression": "value",
+                "title": "Value"
+              }
+            },
+            "SettingDefault": {
+              "value": {
+                "expression": "default",
+                "title": "Default"
+              }
+            },
+            "IsChanged": {
+              "value": {
+                "expression": "changed = 1",
+                "title": "Changed"
+              }
+            }
+          }
+        }
+      },
+      "merge_tree_settings": {
+        "table": {
+          "from": "system.merge_tree_settings",
+          "with": {
+            "SettingName": {
+              "value": {
+                "expression": "name",
+                "title": "Setting"
+              }
+            },
+            "SettingValue": {
+              "value": {
+                "expression": "value",
+                "title": "Value"
+              }
+            },
+            "SettingDefault": {
+              "value": {
+                "expression": "default",
+                "title": "Default"
+              }
+            },
+            "IsChanged": {
+              "value": {
+                "expression": "changed = 1",
+                "title": "Changed"
+              }
+            },
+            "PartsToDelayInsert": {
+              "value": {
+                "expression": "toUInt64OrNull(anyIf(value, name = 'parts_to_delay_insert'))",
+                "title": "Parts to delay inserts"
+              }
+            },
+            "PartsToThrowInsert": {
+              "value": {
+                "expression": "toUInt64OrNull(anyIf(value, name = 'parts_to_throw_insert'))",
+                "title": "Parts to reject inserts"
+              }
+            }
+          }
+        }
+      },
+      "host_server_settings": {
+        "table": {
+          "from": "server_settings_by_host",
+          "with": {
+            "Host": { "value": { "expression": "host", "title": "Host" } },
+            "SettingName": { "value": { "expression": "name", "title": "Setting" } },
+            "SettingValue": { "value": { "expression": "value", "title": "Value" } },
+            "SettingDefault": { "value": { "expression": "default", "title": "Default" } },
+            "IsChanged": { "value": { "expression": "changed = 1", "title": "Changed" } }
+          }
+        }
+      },
+      "replicas": {
+        "table": {
+          "from": "replicas_by_host",
+          "with": {
+            "Host": { "value": { "expression": "host", "title": "Host" } },
+            "Database": {
+              "value": {
+                "expression": "database",
+                "title": "Database"
+              }
+            },
+            "Table": {
+              "value": {
+                "expression": "table",
+                "title": "Table"
+              }
+            },
+            "ReplicaName": {
+              "value": {
+                "expression": "replica_name",
+                "title": "Replica"
+              }
+            },
+            "IsLeader": {
+              "value": {
+                "expression": "is_leader",
+                "title": "Leader"
+              }
+            },
+            "IsReadonly": {
+              "value": {
+                "expression": "is_readonly",
+                "title": "Read-only"
+              }
+            },
+            "IsSessionExpired": {
+              "value": {
+                "expression": "is_session_expired",
+                "title": "Session expired"
+              }
+            },
+            "FutureParts": {
+              "value": {
+                "expression": "future_parts",
+                "title": "Future parts"
+              }
+            },
+            "PartsToCheck": {
+              "value": {
+                "expression": "parts_to_check",
+                "title": "Parts to check"
+              }
+            },
+            "QueueSize": {
+              "value": {
+                "expression": "queue_size",
+                "title": "Queue size"
+              }
+            },
+            "InsertsInQueue": {
+              "value": {
+                "expression": "inserts_in_queue",
+                "title": "Inserts in queue"
+              }
+            },
+            "MergesInQueue": {
+              "value": {
+                "expression": "merges_in_queue",
+                "title": "Merges in queue"
+              }
+            },
+            "AbsoluteDelaySec": {
+              "value": {
+                "expression": "absolute_delay",
+                "title": "Delay",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "TotalReplicas": {
+              "value": {
+                "expression": "total_replicas",
+                "title": "Total replicas"
+              }
+            },
+            "ActiveReplicas": {
+              "value": {
+                "expression": "active_replicas",
+                "title": "Active replicas"
+              }
+            },
+            "LostPartCount": {
+              "value": {
+                "expression": "lost_part_count",
+                "title": "Lost parts"
+              }
+            },
+            "ReplicatedTableCount": {
+              "value": {
+                "expression": "uniqExact(Database, Table)",
+                "title": "Replicated tables"
+              }
+            },
+            "ReadonlyReplicaCount": {
+              "value": {
+                "expression": "countIf(IsReadonly)",
+                "title": "Read-only replicas"
+              }
+            },
+            "ExpiredSessionCount": {
+              "value": {
+                "expression": "countIf(IsSessionExpired)",
+                "title": "Expired sessions"
+              }
+            },
+            "MaxDelaySec": {
+              "value": {
+                "expression": "maxOrNull(AbsoluteDelaySec)",
+                "title": "Max replication delay",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "QueuedOperations": {
+              "value": {
+                "expression": "sum(QueueSize)",
+                "title": "Queued operations"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

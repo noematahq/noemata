@@ -1,0 +1,3546 @@
+{
+  "templates": {
+    "blocks": {
+      "backend_overview": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "svc_entry_sets": {
+                "@expr/query": {
+                  "from": "entry_requests",
+                  "resolution": "high",
+                  "select": [
+                    "_time_bucket",
+                    "ServiceVersion",
+                    "Operation",
+                    {
+                      "as": {
+                        "grouping": {
+                          "grouping": {}
+                        },
+                        "Outcome": "if(IsError, 'Error', 'Ok')",
+                        "Transport": "multiIf(countIf(RpcSystem != '') > 0, anyIf(RpcSystem, RpcSystem != ''), countIf(HttpMethod != '') > 0, 'http', lower(any(SpanKind)))",
+                        "OperationLabel": "any(substring(Operation, 1, 56))"
+                      }
+                    },
+                    "FirstSeen",
+                    "LastSeen",
+                    "DurationP50",
+                    "DurationP95",
+                    "DurationP99",
+                    "EntryRequestCount",
+                    "ErrorRate",
+                    "TotalDuration"
+                  ],
+                  "group_by": {
+                    "grouping_sets": {
+                      "percentiles": ["_time_bucket"],
+                      "outcomes": ["_time_bucket", "Outcome"],
+                      "versions": ["ServiceVersion"],
+                      "operations": ["Operation"]
+                    }
+                  }
+                }
+              },
+              "svc_percentiles": {
+                "@expr/grouping_set": {
+                  "from": {
+                    "@expr/get_context": "svc_entry_sets"
+                  },
+                  "set": "percentiles"
+                }
+              },
+              "svc_outcomes": {
+                "@expr/grouping_set": {
+                  "from": {
+                    "@expr/get_context": "svc_entry_sets"
+                  },
+                  "set": "outcomes"
+                }
+              },
+              "svc_versions": {
+                "@expr/grouping_set": {
+                  "from": {
+                    "@expr/get_context": "svc_entry_sets"
+                  },
+                  "set": "versions",
+                  "select": ["ServiceVersion", "FirstSeen"],
+                  "where": "ServiceVersion != ''",
+                  "order_by": {
+                    "by": {
+                      "FirstSeen": "asc"
+                    }
+                  },
+                  "limit": 20
+                }
+              },
+              "svc_top_operations": {
+                "@expr/grouping_set": {
+                  "from": {
+                    "@expr/get_context": "svc_entry_sets"
+                  },
+                  "set": "operations",
+                  "select": [
+                    "Operation",
+                    "OperationLabel",
+                    "Transport",
+                    "EntryRequestCount",
+                    "TotalDuration",
+                    "DurationP95",
+                    "ErrorRate"
+                  ],
+                  "order_by": {
+                    "by": {
+                      "TotalDuration": "desc"
+                    }
+                  },
+                  "limit": 5
+                }
+              },
+              "svc_pods": {
+                "@expr/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/expr/backend_pods"
+              }
+            },
+            "block": {
+              "@block/context": {
+                "extend": {
+                  "saturation_probe": {
+                    "@expr/query": {
+                      "from": "svc_pods",
+                      "select": {
+                        "as": {
+                          "Arm": "if(countIf(CpuBand != 'none' OR MemoryBand != 'none') > 0, 'pods', 'none')"
+                        }
+                      }
+                    }
+                  },
+                  "saturation_arm": {
+                    "@expr/case": {
+                      "lookup": {
+                        "from": { "@expr/get": "saturation_probe.Arm" },
+                        "cases": {
+                          "pods": {
+                            "@expr/case": {
+                              "lookup": {
+                                "from": { "@expr/get": "facts.ServiceConsumerKind" },
+                                "cases": { "consumer": "pods_consumer" },
+                                "default": "pods"
+                              }
+                            }
+                          }
+                        },
+                        "default": { "@expr/get": "facts.ServiceConsumerKind" }
+                      }
+                    }
+                  }
+                },
+                "@block/column": {
+                  "items": [
+                    {
+                      "@block/use": "@frames/@opentelemetry/detections.templates.json#/block/service_detections"
+                    },
+                    {
+                      "@block/grid": {
+                        "cols": 2,
+                        "default_rows": 1,
+                        "row_height": "56r",
+                        "items": [
+                          {
+                            "@block/plot": {
+                              "multi": {
+                                "id": "backend_latency_percentiles",
+                                "scales": {
+                                  "y": {
+                                    "label": "Latency",
+                                    "format": {
+                                      "duration": {
+                                        "input": "milliseconds"
+                                      }
+                                    }
+                                  }
+                                },
+                                "marks": [
+                                  {
+                                    "line_y": {
+                                      "from": "svc_percentiles",
+                                      "y": "DurationP50",
+                                      "label": "p50"
+                                    }
+                                  },
+                                  {
+                                    "line_y": {
+                                      "from": "svc_percentiles",
+                                      "y": "DurationP95",
+                                      "label": "p95",
+                                      "changes": true
+                                    }
+                                  },
+                                  {
+                                    "line_y": {
+                                      "from": "svc_percentiles",
+                                      "y": "DurationP99",
+                                      "label": "p99"
+                                    }
+                                  },
+                                  {
+                                    "rule_x": {
+                                      "from": "svc_versions",
+                                      "x": "FirstSeen",
+                                      "color": {
+                                        "literal": "#9ca3af"
+                                      },
+                                      "stroke_dasharray": "3,3"
+                                    }
+                                  }
+                                ],
+                                "title": "Latency percentiles",
+                                "description": "p50, p95 and p99 of handled requests. Change markers are on p95 only. A dashed rule marks the first time a service.version appeared inside the window."
+                              }
+                            }
+                          },
+                          {
+                            "@block/plot": {
+                              "bar_y": {
+                                "id": "backend_outcomes",
+                                "from": "svc_outcomes",
+                                "y": "EntryRequestCount",
+                                "color": "Outcome",
+                                "empty": "No handled requests in the window.",
+                                "scales": {
+                                  "y": {
+                                    "label": "Requests / bucket"
+                                  },
+                                  "color": {
+                                    "domain": ["Ok", "Error"],
+                                    "range": {
+                                      "palette": "outcome"
+                                    }
+                                  }
+                                },
+                                "title": "Requests by outcome",
+                                "description": "Handled requests per bucket, stacked by span status. A request is an entry span: a server span, a consumer span, or a root span of any kind, so background jobs and scheduled work that start their own trace count too. A drop in volume with no error band usually points at a caller or an upstream."
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "@block/case": {
+                        "lookup": {
+                          "from": { "@expr/get": "saturation_arm" },
+                          "cases": {
+                            "pods": {
+                              "@block/row": {
+                                "items": [
+                                  {
+                                    "@block/table": {
+                                      "id": "backend_saturation_pods",
+                                      "from": "svc_pods",
+                                      "sort": {},
+                                      "compact": true,
+                                      "content_height": "auto",
+                                      "overflow": { "pagination": { "page_size": 5 } },
+                                      "empty": "No kubeletstats pod metrics match this service.",
+                                      "columns": [
+                                        {
+                                          "title": "Pod",
+                                          "column": "K8sPodName",
+                                          "@block/link": {
+                                            "route": {
+                                              "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/pods/{K8sPodName}",
+                                              "params": {
+                                                "K8sClusterName": { "@expr/get": "K8sClusterName" },
+                                                "K8sNamespaceName": {
+                                                  "@expr/get": "K8sNamespaceName"
+                                                },
+                                                "K8sPodName": { "@expr/get": "K8sPodName" }
+                                              },
+                                              "text": { "@expr/get": "K8sPodName" }
+                                            }
+                                          }
+                                        },
+                                        { "title": "Workload", "value": "Workload" },
+                                        {
+                                          "title": "CPU",
+                                          "value": "PodCpuUsageAvg",
+                                          "format": {
+                                            "number": { "decimals": 2, "compact": false }
+                                          }
+                                        },
+                                        {
+                                          "title": "CPU vs limit",
+                                          "@block/case": {
+                                            "lookup": {
+                                              "from": { "@expr/get": "CpuBand" },
+                                              "cases": {
+                                                "none": {
+                                                  "@block/text": { "color": "muted", "text": "—" }
+                                                }
+                                              },
+                                              "default": {
+                                                "@block/progress": {
+                                                  "value": { "@expr/get": "CpuSaturation" },
+                                                  "size": "sm",
+                                                  "color": {
+                                                    "@expr/case": {
+                                                      "lookup": {
+                                                        "from": { "@expr/get": "CpuBand" },
+                                                        "cases": {
+                                                          "over": "error",
+                                                          "near": "warning"
+                                                        },
+                                                        "default": "default"
+                                                      }
+                                                    }
+                                                  },
+                                                  "append": { "@expr/get": "CpuLabel" }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "title": "Memory",
+                                          "value": "PodMemoryWorkingSet",
+                                          "format": "bytes"
+                                        },
+                                        {
+                                          "title": "Memory vs limit",
+                                          "@block/case": {
+                                            "lookup": {
+                                              "from": { "@expr/get": "MemoryBand" },
+                                              "cases": {
+                                                "none": {
+                                                  "@block/text": { "color": "muted", "text": "—" }
+                                                }
+                                              },
+                                              "default": {
+                                                "@block/progress": {
+                                                  "value": { "@expr/get": "MemorySaturation" },
+                                                  "size": "sm",
+                                                  "color": {
+                                                    "@expr/case": {
+                                                      "lookup": {
+                                                        "from": { "@expr/get": "MemoryBand" },
+                                                        "cases": {
+                                                          "over": "error",
+                                                          "near": "warning"
+                                                        },
+                                                        "default": "default"
+                                                      }
+                                                    }
+                                                  },
+                                                  "append": { "@expr/get": "MemoryLabel" }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      ],
+                                      "row_trigger": {
+                                        "link": {
+                                          "route": {
+                                            "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/pods/{K8sPodName}",
+                                            "params": {
+                                              "K8sClusterName": { "@expr/get": "K8sClusterName" },
+                                              "K8sNamespaceName": {
+                                                "@expr/get": "K8sNamespaceName"
+                                              },
+                                              "K8sPodName": { "@expr/get": "K8sPodName" }
+                                            },
+                                            "label": { "@expr/handlebars": "Open {{K8sPodName}}" }
+                                          }
+                                        }
+                                      },
+                                      "title": "Saturation",
+                                      "description": "Average CPU in cores and memory working set for each pod this service runs in, against the limits its containers declare. Amber from 80 %, red at 100 %. A pod has a ceiling only when every container in it declares one; a pod without one shows a dash.",
+                                      "width": "fill"
+                                    }
+                                  },
+                                  {
+                                    "@block/table": {
+                                      "id": "backend_top_operations",
+                                      "from": "svc_top_operations",
+                                      "sort": {},
+                                      "columns": [
+                                        {
+                                          "title": "Operation",
+                                          "column": "Operation",
+                                          "value": "OperationLabel",
+                                          "subtitle": "Transport"
+                                        },
+                                        { "title": "Total time", "value": "TotalDuration" },
+                                        { "title": "p95", "value": "DurationP95" },
+                                        { "title": "Error rate", "value": "ErrorRate" }
+                                      ],
+                                      "row_trigger": {
+                                        "link": {
+                                          "route": {
+                                            "route": "@opentelemetry/services/{ServiceName}/operations/{Operation}",
+                                            "params": {
+                                              "ServiceName": { "@expr/get_context": "ServiceName" },
+                                              "Operation": { "@expr/get": "Operation" }
+                                            },
+                                            "label": { "@expr/handlebars": "Open {{Operation}}" }
+                                          }
+                                        }
+                                      },
+                                      "compact": true,
+                                      "content_height": "auto",
+                                      "empty": "No handled requests in the window.",
+                                      "overflow": { "pagination": { "page_size": 5 } },
+                                      "title": "Where the time goes",
+                                      "description": "The five operations that consumed the most time in the window, names cut at 56 characters. The Operations section lists every operation with traffic, error and latency sparks.",
+                                      "width": "fill"
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            "consumer": {
+                              "@block/column": {
+                                "items": [
+                                  {
+                                    "@block/table": {
+                                      "id": "backend_top_operations",
+                                      "from": "svc_top_operations",
+                                      "sort": {},
+                                      "columns": [
+                                        {
+                                          "title": "Operation",
+                                          "column": "Operation",
+                                          "value": "OperationLabel",
+                                          "subtitle": "Transport"
+                                        },
+                                        { "title": "Total time", "value": "TotalDuration" },
+                                        { "title": "p95", "value": "DurationP95" },
+                                        { "title": "Error rate", "value": "ErrorRate" }
+                                      ],
+                                      "row_trigger": {
+                                        "link": {
+                                          "route": {
+                                            "route": "@opentelemetry/services/{ServiceName}/operations/{Operation}",
+                                            "params": {
+                                              "ServiceName": { "@expr/get_context": "ServiceName" },
+                                              "Operation": { "@expr/get": "Operation" }
+                                            },
+                                            "label": { "@expr/handlebars": "Open {{Operation}}" }
+                                          }
+                                        }
+                                      },
+                                      "compact": true,
+                                      "content_height": "auto",
+                                      "empty": "No handled requests in the window.",
+                                      "overflow": { "pagination": { "page_size": 5 } },
+                                      "title": "Where the time goes",
+                                      "description": "The five operations that consumed the most time in the window, names cut at 56 characters. The Operations section lists every operation with traffic, error and latency sparks.",
+                                      "width": "fill"
+                                    }
+                                  },
+                                  {
+                                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_consumer_lag"
+                                  }
+                                ]
+                              }
+                            },
+                            "pods_consumer": {
+                              "@block/column": {
+                                "items": [
+                                  {
+                                    "@block/row": {
+                                      "items": [
+                                        {
+                                          "@block/table": {
+                                            "id": "backend_saturation_pods",
+                                            "from": "svc_pods",
+                                            "sort": {},
+                                            "compact": true,
+                                            "content_height": "auto",
+                                            "overflow": { "pagination": { "page_size": 5 } },
+                                            "empty": "No kubeletstats pod metrics match this service.",
+                                            "columns": [
+                                              {
+                                                "title": "Pod",
+                                                "column": "K8sPodName",
+                                                "@block/link": {
+                                                  "route": {
+                                                    "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/pods/{K8sPodName}",
+                                                    "params": {
+                                                      "K8sClusterName": {
+                                                        "@expr/get": "K8sClusterName"
+                                                      },
+                                                      "K8sNamespaceName": {
+                                                        "@expr/get": "K8sNamespaceName"
+                                                      },
+                                                      "K8sPodName": { "@expr/get": "K8sPodName" }
+                                                    },
+                                                    "text": { "@expr/get": "K8sPodName" }
+                                                  }
+                                                }
+                                              },
+                                              { "title": "Workload", "value": "Workload" },
+                                              {
+                                                "title": "CPU",
+                                                "value": "PodCpuUsageAvg",
+                                                "format": {
+                                                  "number": { "decimals": 2, "compact": false }
+                                                }
+                                              },
+                                              {
+                                                "title": "CPU vs limit",
+                                                "@block/case": {
+                                                  "lookup": {
+                                                    "from": { "@expr/get": "CpuBand" },
+                                                    "cases": {
+                                                      "none": {
+                                                        "@block/text": {
+                                                          "color": "muted",
+                                                          "text": "—"
+                                                        }
+                                                      }
+                                                    },
+                                                    "default": {
+                                                      "@block/progress": {
+                                                        "value": { "@expr/get": "CpuSaturation" },
+                                                        "size": "sm",
+                                                        "color": {
+                                                          "@expr/case": {
+                                                            "lookup": {
+                                                              "from": { "@expr/get": "CpuBand" },
+                                                              "cases": {
+                                                                "over": "error",
+                                                                "near": "warning"
+                                                              },
+                                                              "default": "default"
+                                                            }
+                                                          }
+                                                        },
+                                                        "append": { "@expr/get": "CpuLabel" }
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              },
+                                              {
+                                                "title": "Memory",
+                                                "value": "PodMemoryWorkingSet",
+                                                "format": "bytes"
+                                              },
+                                              {
+                                                "title": "Memory vs limit",
+                                                "@block/case": {
+                                                  "lookup": {
+                                                    "from": { "@expr/get": "MemoryBand" },
+                                                    "cases": {
+                                                      "none": {
+                                                        "@block/text": {
+                                                          "color": "muted",
+                                                          "text": "—"
+                                                        }
+                                                      }
+                                                    },
+                                                    "default": {
+                                                      "@block/progress": {
+                                                        "value": {
+                                                          "@expr/get": "MemorySaturation"
+                                                        },
+                                                        "size": "sm",
+                                                        "color": {
+                                                          "@expr/case": {
+                                                            "lookup": {
+                                                              "from": { "@expr/get": "MemoryBand" },
+                                                              "cases": {
+                                                                "over": "error",
+                                                                "near": "warning"
+                                                              },
+                                                              "default": "default"
+                                                            }
+                                                          }
+                                                        },
+                                                        "append": { "@expr/get": "MemoryLabel" }
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            ],
+                                            "row_trigger": {
+                                              "link": {
+                                                "route": {
+                                                  "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/pods/{K8sPodName}",
+                                                  "params": {
+                                                    "K8sClusterName": {
+                                                      "@expr/get": "K8sClusterName"
+                                                    },
+                                                    "K8sNamespaceName": {
+                                                      "@expr/get": "K8sNamespaceName"
+                                                    },
+                                                    "K8sPodName": { "@expr/get": "K8sPodName" }
+                                                  },
+                                                  "label": {
+                                                    "@expr/handlebars": "Open {{K8sPodName}}"
+                                                  }
+                                                }
+                                              }
+                                            },
+                                            "title": "Saturation",
+                                            "description": "Average CPU in cores and memory working set for each pod this service runs in, against the limits its containers declare. Amber from 80 %, red at 100 %. A pod has a ceiling only when every container in it declares one; a pod without one shows a dash.",
+                                            "width": "fill"
+                                          }
+                                        },
+                                        {
+                                          "@block/table": {
+                                            "id": "backend_top_operations",
+                                            "from": "svc_top_operations",
+                                            "sort": {},
+                                            "columns": [
+                                              {
+                                                "title": "Operation",
+                                                "column": "Operation",
+                                                "value": "OperationLabel",
+                                                "subtitle": "Transport"
+                                              },
+                                              { "title": "Total time", "value": "TotalDuration" },
+                                              { "title": "p95", "value": "DurationP95" },
+                                              { "title": "Error rate", "value": "ErrorRate" }
+                                            ],
+                                            "row_trigger": {
+                                              "link": {
+                                                "route": {
+                                                  "route": "@opentelemetry/services/{ServiceName}/operations/{Operation}",
+                                                  "params": {
+                                                    "ServiceName": {
+                                                      "@expr/get_context": "ServiceName"
+                                                    },
+                                                    "Operation": { "@expr/get": "Operation" }
+                                                  },
+                                                  "label": {
+                                                    "@expr/handlebars": "Open {{Operation}}"
+                                                  }
+                                                }
+                                              }
+                                            },
+                                            "compact": true,
+                                            "content_height": "auto",
+                                            "empty": "No handled requests in the window.",
+                                            "overflow": { "pagination": { "page_size": 5 } },
+                                            "title": "Where the time goes",
+                                            "description": "The five operations that consumed the most time in the window, names cut at 56 characters. The Operations section lists every operation with traffic, error and latency sparks.",
+                                            "width": "fill"
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_consumer_lag"
+                                  }
+                                ]
+                              }
+                            }
+                          },
+                          "default": {
+                            "@block/table": {
+                              "id": "backend_top_operations",
+                              "from": "svc_top_operations",
+                              "sort": {},
+                              "columns": [
+                                {
+                                  "title": "Operation",
+                                  "column": "Operation",
+                                  "value": "OperationLabel",
+                                  "subtitle": "Transport"
+                                },
+                                { "title": "Total time", "value": "TotalDuration" },
+                                { "title": "p95", "value": "DurationP95" },
+                                { "title": "Error rate", "value": "ErrorRate" }
+                              ],
+                              "row_trigger": {
+                                "link": {
+                                  "route": {
+                                    "route": "@opentelemetry/services/{ServiceName}/operations/{Operation}",
+                                    "params": {
+                                      "ServiceName": { "@expr/get_context": "ServiceName" },
+                                      "Operation": { "@expr/get": "Operation" }
+                                    },
+                                    "label": { "@expr/handlebars": "Open {{Operation}}" }
+                                  }
+                                }
+                              },
+                              "compact": true,
+                              "content_height": "auto",
+                              "empty": "No handled requests in the window.",
+                              "overflow": { "pagination": { "page_size": 5 } },
+                              "title": "Where the time goes",
+                              "description": "The five operations that consumed the most time in the window, names cut at 56 characters. The Operations section lists every operation with traffic, error and latency sparks.",
+                              "width": "fill"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "backend_operations": {
+        "reference": {
+          "@block/table": {
+            "id": "backend_operations_table",
+            "from": {
+              "@expr/query": {
+                "from": "entry_requests",
+                "select": [
+                  "Operation",
+                  "EntryRequestCount",
+                  "Throughput",
+                  "DurationP50",
+                  "DurationP95",
+                  "DurationP99",
+                  "TotalDuration",
+                  "ErrorCount",
+                  "ErrorRate"
+                ],
+                "group_by": "Operation",
+                "order_by": {
+                  "by": {
+                    "TotalDuration": "desc"
+                  }
+                },
+                "limit": 200
+              }
+            },
+            "sort": {},
+            "defer": {
+              "trend": {
+                "from": {
+                  "@expr/nest": [
+                    {
+                      "@expr/timeseries_query": {
+                        "from": "entry_requests",
+                        "select": [
+                          "Operation",
+                          "Throughput",
+                          "ErrorCount",
+                          "DurationP95",
+                          {
+                            "as": {
+                              "Outcome": "'Error'"
+                            }
+                          }
+                        ],
+                        "where": "Operation IN (SELECT Operation FROM visible)",
+                        "group_by": "Operation",
+                        "resolution": "low"
+                      }
+                    },
+                    {
+                      "by": "Operation",
+                      "into": "operation_series"
+                    }
+                  ]
+                },
+                "on": "Operation"
+              }
+            },
+            "columns": [
+              {
+                "title": "Operation",
+                "value": "Operation"
+              },
+              {
+                "title": "Requests",
+                "value": "EntryRequestCount",
+                "format": "number",
+                "description": "Entry spans: server spans, consumer spans, and root spans of any kind."
+              },
+              {
+                "title": "Traffic",
+                "@block/plot": {
+                  "bar_y": {
+                    "compact": true,
+                    "content_width": "35c",
+                    "from": "operation_series",
+                    "y": "Throughput",
+                    "chrome": false
+                  }
+                }
+              },
+              {
+                "title": "Errors",
+                "@block/plot": {
+                  "bar_y": {
+                    "compact": true,
+                    "content_width": "35c",
+                    "from": "operation_series",
+                    "y": "ErrorCount",
+                    "color": "Outcome",
+                    "scales": {
+                      "color": {
+                        "domain": ["Error"],
+                        "range": {
+                          "palette": "outcome"
+                        }
+                      }
+                    },
+                    "chrome": false
+                  }
+                }
+              },
+              {
+                "title": "Latency",
+                "@block/plot": {
+                  "line_y": {
+                    "compact": true,
+                    "content_width": "35c",
+                    "from": "operation_series",
+                    "y": "DurationP95",
+                    "chrome": false
+                  }
+                }
+              },
+              {
+                "title": "p95",
+                "value": "DurationP95"
+              },
+              {
+                "title": "Total time",
+                "value": "TotalDuration"
+              },
+              {
+                "title": "Error rate",
+                "value": "ErrorRate"
+              }
+            ],
+            "row_trigger": {
+              "link": {
+                "route": {
+                  "route": "@opentelemetry/services/{ServiceName}/operations/{Operation}",
+                  "params": {
+                    "ServiceName": {
+                      "@expr/get_context": "ServiceName"
+                    },
+                    "Operation": {
+                      "@expr/get": "Operation"
+                    }
+                  },
+                  "label": {
+                    "@expr/handlebars": "Open {{Operation}}"
+                  }
+                }
+              }
+            },
+            "compact": true,
+            "content_height": "auto",
+            "empty": "No handled requests in the window.",
+            "overflow": {
+              "pagination": {
+                "page_size": 25
+              }
+            },
+            "title": "Operations",
+            "description": "Every operation this service handles, ranked by the time it consumed. The sparks show requests per bucket, failed requests per bucket, and p95 latency over the window. Open a row for callers, the latency distribution and example requests."
+          }
+        }
+      },
+      "backend_dependencies": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/row": {
+                  "items": [
+                    {
+                      "@block/table": {
+                        "id": "backend_outbound",
+                        "from": {
+                          "@expr/query": {
+                            "from": "outbound_calls",
+                            "select": [
+                              "PeerService",
+                              "PeerKind",
+                              "RequestCount",
+                              "Throughput",
+                              "DurationP50",
+                              "DurationP95",
+                              "DurationP99",
+                              "ErrorRate"
+                            ],
+                            "where": "PeerService != ''",
+                            "group_by": "PeerService",
+                            "order_by": {
+                              "by": {
+                                "TotalDuration": "desc"
+                              }
+                            },
+                            "limit": 100
+                          }
+                        },
+                        "sort": {},
+                        "columns": [
+                          {
+                            "title": "Dependency",
+                            "value": "PeerService",
+                            "subtitle": "PeerKind"
+                          },
+                          {
+                            "title": "Calls",
+                            "value": "RequestCount"
+                          },
+                          {
+                            "title": "Call rate",
+                            "value": "Throughput"
+                          },
+                          {
+                            "title": "p95",
+                            "value": "DurationP95"
+                          },
+                          {
+                            "title": "p99",
+                            "value": "DurationP99"
+                          },
+                          {
+                            "title": "Error rate",
+                            "value": "ErrorRate"
+                          }
+                        ],
+                        "empty": "This service makes no outbound calls in the window.",
+                        "row_trigger": {
+                          "click": {
+                            "@block/drawer": {
+                              "title": {
+                                "@expr/handlebars": "{{PeerService}}"
+                              },
+                              "description": "Health at a glance, if this peer reports its own telemetry.",
+                              "size": "lg",
+                              "@block/context": {
+                                "extend": {
+                                  "ServiceName": {
+                                    "@expr/get": "PeerService"
+                                  }
+                                },
+                                "@block/use": "@frames/@opentelemetry/opentelemetry.templates.json#/block/service_peek"
+                              }
+                            }
+                          }
+                        },
+                        "overflow": {
+                          "pagination": {
+                            "page_size": 5
+                          }
+                        },
+                        "compact": true,
+                        "title": "Outbound calls",
+                        "description": "Everything this service calls, from its own client and producer spans, ranked by the time it consumed. Select a row for the peer’s own health.",
+                        "content_height": "auto",
+                        "width": "fill"
+                      }
+                    },
+                    {
+                      "@block/table": {
+                        "id": "backend_inbound",
+                        "from": {
+                          "@expr/query": {
+                            "from": "all_spans",
+                            "as": "parent",
+                            "inner_join": {
+                              "from": "entry_requests",
+                              "as": "child",
+                              "on": "child.TraceId = parent.TraceId AND child.ParentSpanId = parent.SpanId"
+                            },
+                            "select": {
+                              "as": {
+                                "Caller": "parent.ServiceName",
+                                "CallerOperation": "parent.SpanName",
+                                "CallCount": "toUInt32(count())",
+                                "CallerP95": "quantileOrNull(0.95)(parent.Duration / 1e6)",
+                                "CallerErrorRate": "countIf(parent.StatusCode = 'STATUS_CODE_ERROR' OR lower(parent.StatusCode) = 'error') / nullif(count(), 0)",
+                                "ExampleTraceId": "argMax(child.TraceId, child.Timestamp)"
+                              }
+                            },
+                            "where": "child.ServiceName = {ServiceName:String} AND parent.ServiceName != '' AND parent.ServiceName != child.ServiceName AND (parent.IsClientSpan OR parent.IsProducerSpan)",
+                            "group_by": ["Caller", "CallerOperation"],
+                            "order_by": {
+                              "by": {
+                                "CallCount": "desc"
+                              }
+                            },
+                            "limit": 100
+                          }
+                        },
+                        "sort": {},
+                        "columns": [
+                          {
+                            "title": "Caller",
+                            "value": "Caller",
+                            "subtitle": "CallerOperation"
+                          },
+                          {
+                            "title": "Calls",
+                            "value": "CallCount"
+                          },
+                          {
+                            "title": "Error rate",
+                            "value": "CallerErrorRate",
+                            "format": "percent"
+                          },
+                          {
+                            "title": "",
+                            "@block/use": {
+                              "ref": "@frames/@opentelemetry/opentelemetry.templates.json#/block/trace_waterfall_hop",
+                              "params": {
+                                "trace_id": {
+                                  "@expr/get": "ExampleTraceId"
+                                }
+                              }
+                            }
+                          }
+                        ],
+                        "empty": "No instrumented caller reaches this service in the window — it may be an entry point.",
+                        "overflow": {
+                          "pagination": {
+                            "page_size": 5
+                          }
+                        },
+                        "compact": true,
+                        "title": "Inbound callers",
+                        "description": "The client and producer spans that are the parents of this service’s handled requests, with the caller’s operation beneath the caller. A row opens the caller’s page; the waterfall opens one of these calls. Requests that entered at the trace root have no caller.",
+                        "row_trigger": {
+                          "link": {
+                            "route": {
+                              "route": "@opentelemetry/services/{ServiceName}",
+                              "params": {
+                                "ServiceName": {
+                                  "@expr/get": "Caller"
+                                }
+                              },
+                              "label": {
+                                "@expr/handlebars": "Open {{Caller}}"
+                              }
+                            }
+                          }
+                        },
+                        "content_height": "auto",
+                        "width": "fill"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "@block/row": {
+                  "items": [
+                    {
+                      "@block/table": {
+                        "id": "backend_db_legs",
+                        "from": {
+                          "@expr/query": {
+                            "from": "db_calls",
+                            "select": [
+                              "DbSystem",
+                              "DbNamespace",
+                              "DbOperation",
+                              "DbCollection",
+                              {
+                                "as": {
+                                  "Target": "concat(DbSystem, if(DbCollection != '', concat(' · ', DbCollection), ''))"
+                                }
+                              },
+                              "RequestCount",
+                              "Throughput",
+                              "DurationP95",
+                              "DurationP99",
+                              "ErrorRate"
+                            ],
+                            "group_by": ["DbSystem", "DbNamespace", "DbOperation", "DbCollection"],
+                            "order_by": {
+                              "by": {
+                                "TotalDuration": "desc"
+                              }
+                            },
+                            "limit": 100
+                          }
+                        },
+                        "sort": {},
+                        "columns": [
+                          {
+                            "title": "Operation",
+                            "value": "DbOperation",
+                            "subtitle": "Target"
+                          },
+                          {
+                            "title": "Calls",
+                            "value": "RequestCount"
+                          },
+                          {
+                            "title": "p95",
+                            "value": "DurationP95"
+                          },
+                          {
+                            "title": "Error rate",
+                            "value": "ErrorRate"
+                          }
+                        ],
+                        "compact": true,
+                        "empty": "This service emits no database spans in the window.",
+                        "overflow": {
+                          "pagination": {
+                            "page_size": 4
+                          }
+                        },
+                        "title": "Database calls",
+                        "description": "This service’s own database spans by operation, with the system and table beneath.",
+                        "content_height": "auto",
+                        "width": "fill"
+                      }
+                    },
+                    {
+                      "@block/table": {
+                        "id": "backend_messaging_produced",
+                        "from": {
+                          "@expr/query": {
+                            "from": "messaging_publishes",
+                            "select": [
+                              "MessagingSystem",
+                              "MessagingDestination",
+                              "RequestCount",
+                              "Throughput",
+                              "DurationP95",
+                              "ErrorRate"
+                            ],
+                            "group_by": ["MessagingSystem", "MessagingDestination"],
+                            "order_by": {
+                              "by": {
+                                "RequestCount": "desc"
+                              }
+                            },
+                            "limit": 50
+                          }
+                        },
+                        "columns": [
+                          {
+                            "title": "Topic",
+                            "value": "MessagingDestination",
+                            "subtitle": "MessagingSystem"
+                          },
+                          {
+                            "title": "Messages",
+                            "value": "RequestCount"
+                          },
+                          {
+                            "title": "Rate",
+                            "value": "Throughput"
+                          },
+                          {
+                            "title": "Error rate",
+                            "value": "ErrorRate"
+                          }
+                        ],
+                        "compact": true,
+                        "empty": "This service publishes no messages in the window.",
+                        "overflow": {
+                          "pagination": {
+                            "page_size": 4
+                          }
+                        },
+                        "title": "Topics produced to",
+                        "description": "Producer spans that carry a messaging system, by destination.",
+                        "content_height": "auto",
+                        "width": "fill"
+                      }
+                    },
+                    {
+                      "@block/table": {
+                        "id": "backend_messaging_consumed",
+                        "from": {
+                          "@expr/query": {
+                            "from": "messaging_receives",
+                            "select": [
+                              "MessagingSystem",
+                              "MessagingDestination",
+                              "RequestCount",
+                              "Throughput",
+                              "DurationP95",
+                              "ErrorRate"
+                            ],
+                            "group_by": ["MessagingSystem", "MessagingDestination"],
+                            "order_by": {
+                              "by": {
+                                "RequestCount": "desc"
+                              }
+                            },
+                            "limit": 50
+                          }
+                        },
+                        "columns": [
+                          {
+                            "title": "Topic",
+                            "value": "MessagingDestination",
+                            "subtitle": "MessagingSystem"
+                          },
+                          {
+                            "title": "Messages",
+                            "value": "RequestCount"
+                          },
+                          {
+                            "title": "Rate",
+                            "value": "Throughput"
+                          },
+                          {
+                            "title": "Error rate",
+                            "value": "ErrorRate"
+                          }
+                        ],
+                        "compact": true,
+                        "empty": "This service consumes no messages in the window.",
+                        "overflow": {
+                          "pagination": {
+                            "page_size": 4
+                          }
+                        },
+                        "title": "Topics consumed from",
+                        "description": "Consumer spans that carry a messaging system, by destination.",
+                        "content_height": "auto",
+                        "width": "fill"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "backend_reliability": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/grid": {
+                  "cols": 12,
+                  "default_rows": 1,
+                  "items": [
+                    {
+                      "cols": 7,
+                      "@block/context": {
+                        "extend": {
+                          "rel_errors_by": {
+                            "@expr/url_state": {
+                              "key": "errors_by",
+                              "schema": {
+                                "type": "string"
+                              },
+                              "defaults": "None"
+                            }
+                          }
+                        },
+                        "@block/plot": {
+                          "line_y": {
+                            "id": "backend_error_trend",
+                            "from": {
+                              "@expr/timeseries_query": {
+                                "from": "entry_requests",
+                                "select": [
+                                  "ErrorRate",
+                                  {
+                                    "as": {
+                                      "Breakdown": {
+                                        "@expr/case": {
+                                          "lookup": {
+                                            "from": { "@expr/get": "rel_errors_by" },
+                                            "cases": {
+                                              "Operation": "Operation",
+                                              "Version": "if(ServiceVersion = '', '(unset)', ServiceVersion)",
+                                              "Instance": "if(InstanceId = '', '(unset)', InstanceId)"
+                                            },
+                                            "default": "'All requests'"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                ],
+                                "group_by": "Breakdown"
+                              }
+                            },
+                            "y": "ErrorRate",
+                            "color": "Breakdown",
+                            "empty": "No handled requests in the window.",
+                            "scales": {
+                              "y": {
+                                "format": "percent",
+                                "label": "Error rate"
+                              }
+                            },
+                            "title": "Error rate over time",
+                            "description": "Share of handled requests that failed, per bucket. Break it down by operation, version or instance to see where the failures come from.",
+                            "aside": {
+                              "@block/option": {
+                                "single": {
+                                  "placeholder": "Break down by",
+                                  "options": [
+                                    {
+                                      "value": "None"
+                                    },
+                                    {
+                                      "value": "Operation"
+                                    },
+                                    {
+                                      "value": "Version"
+                                    },
+                                    {
+                                      "value": "Instance"
+                                    }
+                                  ],
+                                  "selected": {
+                                    "@expr/context_state": "rel_errors_by"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "cols": 5,
+                      "@block/table": {
+                        "id": "backend_failing_operations",
+                        "from": {
+                          "@expr/query": {
+                            "from": "entry_requests",
+                            "select": [
+                              "Operation",
+                              "EntryRequestCount",
+                              "ErrorCount",
+                              "ErrorRate",
+                              "DurationP95",
+                              {
+                                "as": {
+                                  "ExampleTraceId": "ExampleErrorTraceId"
+                                }
+                              }
+                            ],
+                            "group_by": "Operation",
+                            "order_by": {
+                              "by": {
+                                "ErrorCount": "desc"
+                              }
+                            },
+                            "limit": 50
+                          }
+                        },
+                        "columns": [
+                          {
+                            "title": "Operation",
+                            "value": "Operation"
+                          },
+                          {
+                            "title": "Errors",
+                            "value": "ErrorCount"
+                          },
+                          {
+                            "title": "Error rate",
+                            "value": "ErrorRate"
+                          },
+                          {
+                            "title": "",
+                            "@block/case": {
+                              "lookup": {
+                                "from": { "@expr/get": "ExampleTraceId" },
+                                "cases": { "": { "@block/text": "" } },
+                                "default": {
+                                  "@block/use": {
+                                    "ref": "@frames/@opentelemetry/opentelemetry.templates.json#/block/trace_waterfall_hop",
+                                    "params": { "trace_id": { "@expr/get": "ExampleTraceId" } }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        ],
+                        "compact": true,
+                        "empty": "No handled requests in the window.",
+                        "overflow": {
+                          "pagination": {
+                            "page_size": 5
+                          }
+                        },
+                        "title": "Failing operations",
+                        "description": "Operations ranked by failed requests. A row opens the operation; the waterfall opens its latest failing trace.",
+                        "row_trigger": {
+                          "link": {
+                            "route": {
+                              "route": "@opentelemetry/services/{ServiceName}/operations/{Operation}",
+                              "params": {
+                                "ServiceName": {
+                                  "@expr/get_context": "ServiceName"
+                                },
+                                "Operation": {
+                                  "@expr/get": "Operation"
+                                }
+                              },
+                              "label": {
+                                "@expr/handlebars": "Open {{Operation}}"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "row_height": "78r"
+                }
+              },
+              {
+                "@block/table": {
+                  "id": "backend_failure_clusters",
+                  "as": "selected",
+                  "from": {
+                    "@expr/query": {
+                      "from": "entry_requests",
+                      "select": [
+                        "LastSeen",
+                        "ResponseStatus",
+                        "StatusMessagePattern",
+                        "RequestCount",
+                        {
+                          "as": {
+                            "AffectedTraceCount": "toUInt32(uniq(TraceId))",
+                            "OperationCount": "toUInt32(uniq(Operation))",
+                            "ExampleMessage": "substring(argMax(StatusMessage, Timestamp), 1, 120)",
+                            "ExampleTraceId": "argMax(TraceId, Timestamp)"
+                          }
+                        }
+                      ],
+                      "where": "IsError",
+                      "group_by": ["ResponseStatus", "StatusMessagePattern"],
+                      "order_by": {
+                        "by": {
+                          "RequestCount": "desc"
+                        }
+                      },
+                      "limit": 50
+                    }
+                  },
+                  "sort": {},
+                  "compact": true,
+                  "empty": "No request this service handled failed in the window.",
+                  "overflow": {
+                    "pagination": {
+                      "page_size": 10
+                    }
+                  },
+                  "columns": [
+                    {
+                      "title": "Response",
+                      "value": "ResponseStatus",
+                      "subtitle": "ExampleMessage"
+                    },
+                    {
+                      "title": "Operations",
+                      "value": "OperationCount"
+                    },
+                    {
+                      "title": "Failures",
+                      "value": "RequestCount"
+                    },
+                    {
+                      "title": "Traces",
+                      "value": "AffectedTraceCount"
+                    },
+                    {
+                      "title": "Last seen",
+                      "value": "LastSeen",
+                      "format": "relative"
+                    },
+                    {
+                      "title": "",
+                      "@block/use": {
+                        "ref": "@frames/@opentelemetry/opentelemetry.templates.json#/block/trace_waterfall_hop",
+                        "params": {
+                          "trace_id": {
+                            "@expr/get": "ExampleTraceId"
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "row_trigger": {
+                    "click": {
+                      "@block/drawer": {
+                        "title": {
+                          "@expr/handlebars": "{{ResponseStatus}}"
+                        },
+                        "description": "This failure cluster across every operation this service handles.",
+                        "size": "xl",
+                        "@block/use": "@frames/@opentelemetry/opentelemetry.templates.json#/block/failure_cluster_detail"
+                      }
+                    }
+                  },
+                  "title": "How it fails",
+                  "description": "Failed requests clustered by decoded response and by status message with digits masked, across every operation. The latest message in each cluster is shown beneath the response, cut at 120 characters. Select a cluster for what its requests share that the rest of the traffic does not.",
+                  "content_height": "auto"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "backend_traces": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "traces_mode": {
+                "@expr/url_state": {
+                  "key": "traces",
+                  "schema": {
+                    "type": "string"
+                  },
+                  "defaults": "Slowest"
+                }
+              },
+              "traces_errors_only": {
+                "@expr/case": {
+                  "lookup": {
+                    "from": { "@expr/get": "traces_mode" },
+                    "cases": { "ErrorCount": 1 },
+                    "default": 0
+                  }
+                }
+              },
+              "traces_latency": {
+                "@expr/timeseries_query": {
+                  "from": "entry_requests",
+                  "select": {
+                    "as": {
+                      "Bucket": "roundDown(DurationMs, [0, 1, 3, 10, 30, 100, 300, 1000, 3000, 10000, 30000])",
+                      "RequestCount": "RequestCount"
+                    }
+                  },
+                  "group_by": "Bucket"
+                }
+              }
+            },
+            "@block/column": {
+              "items": [
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "78r",
+                    "items": [
+                      {
+                        "cols": 8,
+                        "@block/plot": {
+                          "cell": {
+                            "id": "backend_latency_heatmap",
+                            "from": "traces_latency",
+                            "y": "Bucket",
+                            "color": "RequestCount",
+                            "border_radius": 0,
+                            "empty": "No handled requests in the window.",
+                            "scales": {
+                              "y": {
+                                "label": "Duration",
+                                "brush": {
+                                  "filter": {
+                                    "field": "DurationMs",
+                                    "tables": ["traces"]
+                                  }
+                                },
+                                "domain": [0, 1, 3, 10, 30, 100, 300, 1000, 3000, 10000, 30000],
+                                "reverse": true,
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              },
+                              "color": {
+                                "scheme": "blues",
+                                "unknown": "transparent",
+                                "legend": {
+                                  "position": "top"
+                                }
+                              }
+                            },
+                            "title": "Latency distribution",
+                            "description": "Where handled requests land over time, on a log-spaced grid. A dark band drifting upward is degradation; an isolated hot band up high is a tail problem worth a trace. The histogram beside it is the same data with time collapsed."
+                          }
+                        }
+                      },
+                      {
+                        "cols": 4,
+                        "@block/plot": {
+                          "bar_x": {
+                            "id": "backend_latency_histogram",
+                            "from": {
+                              "@expr/query": {
+                                "from": "traces_latency",
+                                "select": [
+                                  "Bucket",
+                                  {
+                                    "as": {
+                                      "RequestCount": "toUInt32(sum(RequestCount))"
+                                    }
+                                  }
+                                ],
+                                "group_by": "Bucket",
+                                "order_by": {
+                                  "by": {
+                                    "Bucket": "asc"
+                                  }
+                                }
+                              }
+                            },
+                            "x": "RequestCount",
+                            "y": "Bucket",
+                            "empty": "No handled requests in the window.",
+                            "scales": {
+                              "x": {
+                                "label": "Requests",
+                                "zero": true
+                              },
+                              "y": {
+                                "label": "Duration",
+                                "reverse": true,
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              }
+                            },
+                            "title": "Overall distribution",
+                            "description": "The same buckets summed over the whole window."
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/table": {
+                    "id": "backend_requests",
+                    "from": {
+                      "@expr/query": {
+                        "from": "entry_requests",
+                        "select": [
+                          "Timestamp",
+                          "TraceId",
+                          "Operation",
+                          {
+                            "as": {
+                              "Target": "coalesce(nullif(trim(concat(HttpMethod, ' ', HttpRoute)), ''), nullif(RpcService, ''), nullif(SpanAttributes['messaging.destination.name'], ''), '')",
+                              "OutcomeKind": "multiIf(IsError IS NULL, 'unset', IsError, 'error', 'ok')"
+                            }
+                          },
+                          "ResponseStatus",
+                          "DurationMs"
+                        ],
+                        "where": "{traces_errors_only:UInt8} = 0 OR IsError",
+                        "order_by": {
+                          "@expr/case": {
+                            "lookup": {
+                              "from": { "@expr/get": "traces_mode" },
+                              "cases": {
+                                "Recent": { "by": { "Timestamp": "desc" } },
+                                "ErrorCount": { "by": { "Timestamp": "desc" } }
+                              },
+                              "default": { "by": { "DurationMs": "desc" } }
+                            }
+                          }
+                        },
+                        "limit": 100
+                      }
+                    },
+                    "columns": [
+                      {
+                        "title": "Time",
+                        "value": "Timestamp",
+                        "format": "relative"
+                      },
+                      {
+                        "title": "Operation",
+                        "value": "Operation",
+                        "subtitle": "Target"
+                      },
+                      {
+                        "title": "Status",
+                        "column": "ResponseStatus",
+                        "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/services_outcome_badge"
+                      },
+                      {
+                        "title": "Duration",
+                        "value": "DurationMs",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "",
+                        "@block/use": {
+                          "ref": "@frames/@opentelemetry/opentelemetry.templates.json#/block/trace_waterfall_hop",
+                          "params": {
+                            "trace_id": {
+                              "@expr/get": "TraceId"
+                            }
+                          }
+                        }
+                      }
+                    ],
+                    "compact": true,
+                    "content_height": "auto",
+                    "empty": "No handled requests match in the window.",
+                    "overflow": {
+                      "pagination": {
+                        "page_size": 10
+                      }
+                    },
+                    "title": "Requests",
+                    "description": "Handled requests, slowest first by default. Switch to the most recent requests or to failed requests only. The waterfall opens the whole trace.",
+                    "aside": {
+                      "@block/switch": {
+                        "traces_mode": {
+                          "Slowest": "Slowest",
+                          "Recent": "Recent",
+                          "ErrorCount": "Errors"
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "backend_logs": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "log_kpi": {
+                "@expr/query": {
+                  "from": "app_logs",
+                  "select": ["LogRate", "LogErrorRate", "WarnCount"]
+                }
+              }
+            },
+            "@block/column": {
+              "items": [
+                {
+                  "@block/grid": {
+                    "cols": 3,
+                    "default_rows": 1,
+                    "items": [
+                      {
+                        "@block/stat": {
+                          "id": "backend_log_rate",
+                          "title": "Log rate",
+                          "format": {
+                            "rate": {
+                              "output": "seconds"
+                            }
+                          },
+                          "from": "log_kpi",
+                          "value": "LogRate",
+                          "empty": "No log lines from this service in the window."
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "id": "backend_log_error_rate",
+                          "title": "Error share",
+                          "format": "percent",
+                          "from": "log_kpi",
+                          "value": "LogErrorRate",
+                          "polarity": "negative"
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "id": "backend_log_warnings",
+                          "title": "Warnings",
+                          "from": "log_kpi",
+                          "value": "WarnCount",
+                          "polarity": "negative"
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/plot": {
+                    "bar_y": {
+                      "id": "backend_log_volume",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "app_logs",
+                          "select": ["LogCount", "SeverityRank"],
+                          "group_by": "SeverityRank"
+                        }
+                      },
+                      "y": "LogCount",
+                      "color": "SeverityRank",
+                      "empty": "No log lines from this service in the window.",
+                      "scales": {
+                        "y": {
+                          "label": "Logs"
+                        },
+                        "color": {
+                          "range": {
+                            "palette": "severity"
+                          }
+                        }
+                      },
+                      "title": "Log volume by severity",
+                      "description": "Application logs only, from the app_logs stream. Container stdout is not counted here.",
+                      "height": "48r"
+                    }
+                  }
+                },
+                {
+                  "@block/table": {
+                    "id": "backend_log_stream",
+                    "from": {
+                      "@expr/query": {
+                        "from": "app_logs",
+                        "select": [
+                          "Timestamp",
+                          "SeverityRank",
+                          "SeverityText",
+                          "Body",
+                          {
+                            "as": {
+                              "Message": "substring(Body, 1, 160)"
+                            }
+                          },
+                          "TraceId",
+                          "ScopeName",
+                          "InstanceId"
+                        ],
+                        "order_by": {
+                          "by": {
+                            "Timestamp": "desc"
+                          }
+                        },
+                        "limit": 200
+                      }
+                    },
+                    "columns": [
+                      {
+                        "title": "Time",
+                        "value": "Timestamp",
+                        "format": "relative"
+                      },
+                      {
+                        "title": "Severity",
+                        "@block/use": "@frames/@opentelemetry/badges.templates.json#/block/severity_badge"
+                      },
+                      {
+                        "title": "Message",
+                        "value": "Message",
+                        "subtitle": "ScopeName"
+                      },
+                      {
+                        "title": "",
+                        "@block/case": {
+                          "lookup": {
+                            "from": { "@expr/get": "TraceId" },
+                            "cases": { "": { "@block/text": "" } },
+                            "default": {
+                              "@block/use": {
+                                "ref": "@frames/@opentelemetry/opentelemetry.templates.json#/block/trace_waterfall_hop",
+                                "params": { "trace_id": { "@expr/get": "TraceId" } }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ],
+                    "empty": "No log lines from this service in the window.",
+                    "row_trigger": {
+                      "click": {
+                        "@block/drawer": {
+                          "title": "Log entry",
+                          "size": "lg",
+                          "@block/column": [
+                            {
+                              "@block/row": [
+                                {
+                                  "@block/use": "@frames/@opentelemetry/badges.templates.json#/block/severity_badge"
+                                },
+                                {
+                                  "@block/text": {
+                                    "color": "muted",
+                                    "text": {
+                                      "@expr/handlebars": "{{ScopeName}} · {{InstanceId}}"
+                                    }
+                                  }
+                                }
+                              ]
+                            },
+                            {
+                              "@block/code": {
+                                "language": "text",
+                                "code": {
+                                  "@expr/get": "Body"
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "overflow": {
+                      "pagination": {
+                        "page_size": 10
+                      }
+                    },
+                    "compact": true,
+                    "title": "Log stream",
+                    "description": "Newest first, cut at 160 characters with the scope beneath. Select a row for the full message and its instance.",
+                    "content_height": "auto"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "backend_infrastructure": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "svc_pods": {
+                "@expr/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/expr/backend_pods"
+              }
+            },
+            "@block/column": {
+              "items": [
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "78r",
+                    "items": [
+                      {
+                        "cols": 7,
+                        "@block/table": {
+                          "id": "backend_instances",
+                          "from": {
+                            "@expr/query": {
+                              "from": "traces",
+                              "select": [
+                                "InstanceId",
+                                {
+                                  "as": {
+                                    "Host": "anyIf(HostName, HostName != '')",
+                                    "Cluster": "anyIf(K8sClusterName, K8sClusterName != '')",
+                                    "Pod": "anyIf(K8sPodName, K8sPodName != '')",
+                                    "Namespace": "anyIf(K8sNamespaceName, K8sNamespaceName != '')",
+                                    "Version": "anyIf(ServiceVersion, ServiceVersion != '')"
+                                  }
+                                },
+                                "EntryThroughput",
+                                "EntryDurationP95",
+                                "EntryErrorRate",
+                                "LastSeen"
+                              ],
+                              "where": "InstanceId != ''",
+                              "group_by": "InstanceId",
+                              "order_by": {
+                                "by": {
+                                  "EntryThroughput": "desc"
+                                }
+                              },
+                              "limit": 100
+                            }
+                          },
+                          "sort": {},
+                          "columns": [
+                            {
+                              "title": "Instance",
+                              "value": "InstanceId",
+                              "subtitle": "Version"
+                            },
+                            {
+                              "title": "Pod",
+                              "column": "K8sPodName",
+                              "@block/link": {
+                                "route": {
+                                  "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/pods/{K8sPodName}",
+                                  "params": {
+                                    "K8sClusterName": {
+                                      "@expr/get": "Cluster"
+                                    },
+                                    "K8sNamespaceName": {
+                                      "@expr/get": "Namespace"
+                                    },
+                                    "K8sPodName": {
+                                      "@expr/get": "Pod"
+                                    }
+                                  },
+                                  "text": {
+                                    "@expr/get": "Pod"
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "title": "Request rate",
+                              "value": "EntryThroughput"
+                            },
+                            {
+                              "title": "p95",
+                              "value": "EntryDurationP95"
+                            },
+                            {
+                              "title": "Errors",
+                              "value": "EntryErrorRate"
+                            }
+                          ],
+                          "empty": "No instance identity on this service's telemetry in the window.",
+                          "overflow": {
+                            "pagination": {
+                              "page_size": 5
+                            }
+                          },
+                          "compact": true,
+                          "title": "Instances",
+                          "description": "Every instance this service reported from, with its version beneath and its own share of the traffic. An error rate that stands out on one instance points at that replica."
+                        }
+                      },
+                      {
+                        "cols": 5,
+                        "@block/table": {
+                          "id": "backend_versions",
+                          "from": {
+                            "@expr/query": {
+                              "from": "entry_requests",
+                              "select": [
+                                "ServiceVersion",
+                                "FirstSeen",
+                                "LastSeen",
+                                "EntryRequestCount",
+                                "ErrorRate",
+                                "DurationP95"
+                              ],
+                              "where": "ServiceVersion != ''",
+                              "group_by": "ServiceVersion",
+                              "order_by": {
+                                "by": {
+                                  "FirstSeen": "asc"
+                                }
+                              },
+                              "limit": 20
+                            }
+                          },
+                          "columns": [
+                            {
+                              "title": "Version",
+                              "value": "ServiceVersion"
+                            },
+                            {
+                              "title": "First seen",
+                              "value": "FirstSeen",
+                              "format": "relative"
+                            },
+                            {
+                              "title": "p95",
+                              "value": "DurationP95"
+                            },
+                            {
+                              "title": "Error rate",
+                              "value": "ErrorRate"
+                            }
+                          ],
+                          "compact": true,
+                          "empty": "No service.version reported on this service’s spans.",
+                          "overflow": {
+                            "pagination": {
+                              "page_size": 5
+                            }
+                          },
+                          "title": "Versions in this window",
+                          "description": "A version first seen at the start of the window was already running when the window opened. Only a version that appears later is a deploy inside the window."
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "78r",
+                    "items": [
+                      {
+                        "cols": 7,
+                        "@block/table": {
+                          "id": "backend_pods",
+                          "from": "svc_pods",
+                          "sort": {},
+                          "compact": true,
+                          "overflow": {
+                            "pagination": {
+                              "page_size": 5
+                            }
+                          },
+                          "empty": "No kubeletstats pod metrics match this service.",
+                          "columns": [
+                            {
+                              "title": "Pod",
+                              "column": "K8sPodName",
+                              "@block/link": {
+                                "route": {
+                                  "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/pods/{K8sPodName}",
+                                  "params": {
+                                    "K8sClusterName": {
+                                      "@expr/get": "K8sClusterName"
+                                    },
+                                    "K8sNamespaceName": {
+                                      "@expr/get": "K8sNamespaceName"
+                                    },
+                                    "K8sPodName": {
+                                      "@expr/get": "K8sPodName"
+                                    }
+                                  },
+                                  "text": {
+                                    "@expr/get": "K8sPodName"
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "title": "Workload",
+                              "value": "Workload"
+                            },
+                            {
+                              "title": "CPU",
+                              "value": "PodCpuUsageAvg",
+                              "format": {
+                                "number": {
+                                  "decimals": 2,
+                                  "compact": false
+                                }
+                              }
+                            },
+                            {
+                              "title": "CPU vs limit",
+                              "@block/case": {
+                                "lookup": {
+                                  "from": { "@expr/get": "CpuBand" },
+                                  "cases": {
+                                    "none": { "@block/text": { "color": "muted", "text": "—" } }
+                                  },
+                                  "default": {
+                                    "@block/progress": {
+                                      "value": { "@expr/get": "CpuSaturation" },
+                                      "size": "sm",
+                                      "color": {
+                                        "@expr/case": {
+                                          "lookup": {
+                                            "from": { "@expr/get": "CpuBand" },
+                                            "cases": { "over": "error", "near": "warning" },
+                                            "default": "default"
+                                          }
+                                        }
+                                      },
+                                      "append": { "@expr/get": "CpuLabel" }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "title": "Memory",
+                              "value": "PodMemoryWorkingSet",
+                              "format": "bytes"
+                            },
+                            {
+                              "title": "Memory vs limit",
+                              "@block/case": {
+                                "lookup": {
+                                  "from": { "@expr/get": "MemoryBand" },
+                                  "cases": {
+                                    "none": { "@block/text": { "color": "muted", "text": "—" } }
+                                  },
+                                  "default": {
+                                    "@block/progress": {
+                                      "value": { "@expr/get": "MemorySaturation" },
+                                      "size": "sm",
+                                      "color": {
+                                        "@expr/case": {
+                                          "lookup": {
+                                            "from": { "@expr/get": "MemoryBand" },
+                                            "cases": { "over": "error", "near": "warning" },
+                                            "default": "default"
+                                          }
+                                        }
+                                      },
+                                      "append": { "@expr/get": "MemoryLabel" }
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "title": "Restarts",
+                              "value": "Restarts"
+                            }
+                          ],
+                          "row_trigger": {
+                            "link": {
+                              "route": {
+                                "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/pods/{K8sPodName}",
+                                "params": {
+                                  "K8sClusterName": {
+                                    "@expr/get": "K8sClusterName"
+                                  },
+                                  "K8sNamespaceName": {
+                                    "@expr/get": "K8sNamespaceName"
+                                  },
+                                  "K8sPodName": {
+                                    "@expr/get": "K8sPodName"
+                                  }
+                                },
+                                "label": {
+                                  "@expr/handlebars": "Open {{K8sPodName}}"
+                                }
+                              }
+                            }
+                          },
+                          "title": "Pods",
+                          "description": "Average CPU in cores and memory working set for each pod this service runs in, against the limits its containers declare. Amber from 80 %, red at 100 %. A pod has a ceiling only when every container in it declares one; a pod without one shows a dash. Restarts is the container restart total, summed over the pod. Matched by the app.kubernetes.io/name pod label or by the pod names this service’s spans report; empty unless the collector runs the k8s receivers."
+                        }
+                      },
+                      {
+                        "cols": 5,
+                        "@block/table": {
+                          "id": "backend_hosts",
+                          "from": {
+                            "@expr/use": {
+                              "ref": "@frames/@opentelemetry/relations.templates.json#/expr/service_hosts",
+                              "params": {
+                                "order_by": {
+                                  "by": {
+                                    "RequestCount": "desc"
+                                  }
+                                },
+                                "limit": 50
+                              }
+                            }
+                          },
+                          "columns": [
+                            {
+                              "title": "Host",
+                              "column": "HostName",
+                              "@block/link": {
+                                "route": {
+                                  "route": "@opentelemetry/hosts/{HostName}",
+                                  "params": {
+                                    "HostName": {
+                                      "@expr/get": "HostName"
+                                    }
+                                  },
+                                  "text": {
+                                    "@expr/get": "HostName"
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "title": "Last seen",
+                              "value": "LastSeen",
+                              "format": "relative"
+                            }
+                          ],
+                          "compact": true,
+                          "empty": "No host identity on this service's telemetry — browser apps and some collectors report none.",
+                          "overflow": {
+                            "pagination": {
+                              "page_size": 5
+                            }
+                          },
+                          "title": "Hosts",
+                          "description": "Every machine this service reported from: the Kubernetes node where there is one, the plain host otherwise."
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/context": {
+                    "extend": {
+                      "runtime_probe": {
+                        "@expr/query": {
+                          "from": "metrics_sum",
+                          "select": {
+                            "as": {
+                              "Family": "multiIf(countIf(MetricName LIKE 'jvm.%') > 0, 'jvm', countIf(MetricName LIKE 'go.%') > 0, 'go', countIf(MetricName LIKE 'process.runtime.cpython.%') > 0, 'python', countIf(MetricName LIKE 'nodejs.%' OR MetricName LIKE 'v8js.%') > 0, 'nodejs', countIf(MetricName LIKE 'dotnet.%') > 0, 'dotnet', 'none')"
+                            }
+                          },
+                          "where": "MetricName LIKE 'jvm.%' OR MetricName LIKE 'go.%' OR MetricName LIKE 'process.runtime.cpython.%' OR MetricName LIKE 'nodejs.%' OR MetricName LIKE 'v8js.%' OR MetricName LIKE 'dotnet.%'"
+                        }
+                      },
+                      "runtime_family": {
+                        "@expr/case": {
+                          "lookup": {
+                            "from": { "@expr/get": "facts.Language" },
+                            "cases": {
+                              "java": "jvm",
+                              "kotlin": "jvm",
+                              "scala": "jvm",
+                              "go": "go",
+                              "python": "python",
+                              "nodejs": "nodejs",
+                              "dotnet": "dotnet",
+                              "csharp": "dotnet"
+                            },
+                            "default": { "@expr/get": "runtime_probe.Family" }
+                          }
+                        }
+                      }
+                    },
+                    "@block/case": {
+                      "lookup": {
+                        "from": { "@expr/get": "runtime_family" },
+                        "cases": {
+                          "jvm": {
+                            "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/runtime_jvm"
+                          },
+                          "go": {
+                            "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/runtime_go"
+                          },
+                          "python": {
+                            "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/runtime_python"
+                          },
+                          "nodejs": {
+                            "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/runtime_nodejs"
+                          },
+                          "dotnet": {
+                            "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/runtime_dotnet"
+                          }
+                        },
+                        "default": { "@block/text": "" }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "backend_runtime": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "runtime_probe": {
+                "@expr/query": {
+                  "from": "metrics_sum",
+                  "select": {
+                    "as": {
+                      "Family": "multiIf(countIf(MetricName LIKE 'jvm.%') > 0, 'jvm', countIf(MetricName LIKE 'go.%') > 0, 'go', countIf(MetricName LIKE 'process.runtime.cpython.%') > 0, 'python', countIf(MetricName LIKE 'nodejs.%' OR MetricName LIKE 'v8js.%') > 0, 'nodejs', countIf(MetricName LIKE 'dotnet.%') > 0, 'dotnet', 'none')"
+                    }
+                  },
+                  "where": "MetricName LIKE 'jvm.%' OR MetricName LIKE 'go.%' OR MetricName LIKE 'process.runtime.cpython.%' OR MetricName LIKE 'nodejs.%' OR MetricName LIKE 'v8js.%' OR MetricName LIKE 'dotnet.%'"
+                }
+              },
+              "runtime_family": {
+                "@expr/case": {
+                  "lookup": {
+                    "from": { "@expr/get": "facts.Language" },
+                    "cases": {
+                      "java": "jvm",
+                      "kotlin": "jvm",
+                      "scala": "jvm",
+                      "go": "go",
+                      "python": "python",
+                      "nodejs": "nodejs",
+                      "dotnet": "dotnet",
+                      "csharp": "dotnet"
+                    },
+                    "default": { "@expr/get": "runtime_probe.Family" }
+                  }
+                }
+              }
+            },
+            "@block/case": {
+              "lookup": {
+                "from": { "@expr/get": "runtime_family" },
+                "cases": {
+                  "jvm": {
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/runtime_jvm"
+                  },
+                  "go": {
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/runtime_go"
+                  },
+                  "python": {
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/runtime_python"
+                  },
+                  "nodejs": {
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/runtime_nodejs"
+                  },
+                  "dotnet": {
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/runtime_dotnet"
+                  }
+                },
+                "default": { "@block/text": "" }
+              }
+            }
+          }
+        }
+      },
+      "runtime_jvm": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "jvm_heap": {
+                "@expr/timeseries_query": {
+                  "from": "jvm",
+                  "select": ["JvmMemoryPool", "JvmHeapUsed", "JvmHeapLimit"],
+                  "where": "MetricName IN ('jvm.memory.used', 'jvm.memory.limit') AND JvmMemoryType = 'heap'",
+                  "group_by": "JvmMemoryPool"
+                }
+              },
+              "jvm_gc": {
+                "@expr/timeseries_query": {
+                  "from": "jvm_histograms",
+                  "select": ["JvmGcName", "JvmGcMeanPause", "JvmGcP95Pause"],
+                  "where": "MetricName = 'jvm.gc.duration'",
+                  "group_by": "JvmGcName"
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 12,
+              "default_rows": 1,
+              "items": [
+                {
+                  "@block/plot": {
+                    "multi": {
+                      "id": "runtime_jvm_heap",
+                      "scales": {
+                        "y": {
+                          "label": "Memory",
+                          "format": "bytes"
+                        }
+                      },
+                      "marks": [
+                        {
+                          "line_y": {
+                            "from": "jvm_heap",
+                            "y": "JvmHeapUsed",
+                            "color": "JvmMemoryPool"
+                          }
+                        },
+                        {
+                          "line_y": {
+                            "from": "jvm_heap",
+                            "y": "JvmHeapLimit",
+                            "color": "JvmMemoryPool",
+                            "stroke_dasharray": "3,3"
+                          }
+                        }
+                      ],
+                      "title": "Heap by pool",
+                      "description": "Bytes in use per heap pool (solid) against that pool's own limit (dashed) — a pool riding its limit is where the next GC pressure comes from. Cumulative-temporality counters that are really levels, so each point is the last reading in its bucket, per pool."
+                    }
+                  },
+                  "cols": 7
+                },
+                {
+                  "@block/plot": {
+                    "bar_y": {
+                      "id": "runtime_jvm_threads",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "jvm",
+                          "select": ["JvmThreadState", "JvmThreads"],
+                          "where": "MetricName = 'jvm.thread.count'",
+                          "group_by": "JvmThreadState"
+                        }
+                      },
+                      "y": "JvmThreads",
+                      "color": "JvmThreadState",
+                      "empty": "No jvm.thread.count reported in the window.",
+                      "scales": {
+                        "y": {
+                          "label": "Threads"
+                        }
+                      },
+                      "title": "Threads by state",
+                      "description": "Live threads, last reading per bucket per state. A runnable count pinned at the CPU count with a growing waiting count is saturation."
+                    }
+                  },
+                  "cols": 5
+                },
+                {
+                  "@block/plot": {
+                    "multi": {
+                      "id": "runtime_jvm_gc",
+                      "scales": {
+                        "y": {
+                          "label": "Pause",
+                          "format": {
+                            "duration": {
+                              "input": "seconds"
+                            }
+                          }
+                        }
+                      },
+                      "marks": [
+                        {
+                          "line_y": {
+                            "from": "jvm_gc",
+                            "y": "JvmGcMeanPause",
+                            "color": "JvmGcName"
+                          }
+                        },
+                        {
+                          "line_y": {
+                            "from": "jvm_gc",
+                            "y": "JvmGcP95Pause",
+                            "color": "JvmGcName",
+                            "stroke_dasharray": "3,3"
+                          }
+                        }
+                      ],
+                      "title": "Garbage collection",
+                      "description": "Mean pause (solid) against p95 (dashed) per collector, both read from the cumulative histogram's own increase inside each bucket — never its lifetime average.",
+                      "empty": "No `jvm.gc.duration` explicit-bucket histogram in the window. Exponential histograms are not displayed."
+                    }
+                  },
+                  "cols": 5
+                },
+                {
+                  "@block/plot": {
+                    "line_y": {
+                      "id": "runtime_jvm_cpu",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "jvm_gauges",
+                          "select": ["JvmCpuUtilization"],
+                          "where": "MetricName = 'jvm.cpu.recent_utilization'"
+                        }
+                      },
+                      "y": "JvmCpuUtilization",
+                      "empty": "No jvm.cpu.recent_utilization reported in the window.",
+                      "scales": {
+                        "y": {
+                          "label": "Utilization",
+                          "format": "percent"
+                        }
+                      },
+                      "title": "Process CPU",
+                      "description": "jvm.cpu.recent_utilization — the JVM's own view of the CPU share it uses (1.0 = one core saturated)."
+                    }
+                  },
+                  "cols": 7
+                }
+              ],
+              "row_height": "56r"
+            }
+          }
+        }
+      },
+      "runtime_go": {
+        "reference": {
+          "@block/grid": {
+            "cols": 12,
+            "default_rows": 1,
+            "items": [
+              {
+                "@block/plot": {
+                  "line_y": {
+                    "id": "runtime_go_goroutines",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "go_runtime",
+                        "select": ["GoGoroutines"],
+                        "where": "MetricName = 'go.goroutine.count'"
+                      }
+                    },
+                    "y": "GoGoroutines",
+                    "empty": "No go.goroutine.count reported in the window.",
+                    "scales": {
+                      "y": {
+                        "label": "Goroutines"
+                      }
+                    },
+                    "title": "Goroutines",
+                    "description": "Last reading per bucket. A monotonically climbing line is a goroutine leak."
+                  }
+                },
+                "cols": 7
+              },
+              {
+                "@block/plot": {
+                  "multi": {
+                    "id": "runtime_go_memory",
+                    "scales": {
+                      "y": {
+                        "label": "Memory",
+                        "format": "bytes"
+                      }
+                    },
+                    "marks": [
+                      {
+                        "area_y": {
+                          "from": {
+                            "@expr/timeseries_query": {
+                              "from": "go_runtime",
+                              "select": ["GoMemoryType", "GoMemoryUsed"],
+                              "where": "MetricName = 'go.memory.used'",
+                              "group_by": "GoMemoryType"
+                            }
+                          },
+                          "y": "GoMemoryUsed",
+                          "color": "GoMemoryType",
+                          "label": "In use"
+                        }
+                      },
+                      {
+                        "line_y": {
+                          "from": {
+                            "@expr/timeseries_query": {
+                              "from": "go_runtime",
+                              "select": ["GoMemoryLimit"],
+                              "where": "MetricName = 'go.memory.limit'"
+                            }
+                          },
+                          "y": "GoMemoryLimit",
+                          "label": "Limit",
+                          "stroke_dasharray": "3,3"
+                        }
+                      }
+                    ],
+                    "title": "Memory in use",
+                    "description": "Bytes reported by go.memory.used, split by go.memory.type (`stack` vs `other`). Dashed line is go.memory.limit (GOMEMLIMIT); absent when unset."
+                  }
+                },
+                "cols": 5
+              },
+              {
+                "@block/plot": {
+                  "line_y": {
+                    "id": "runtime_go_alloc_rate",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "go_runtime",
+                        "select": ["GoMemAllocated"],
+                        "where": "MetricName = 'go.memory.allocated'"
+                      }
+                    },
+                    "y": "GoMemAllocated",
+                    "empty": "No go.memory.allocated reported in the window.",
+                    "scales": {
+                      "y": {
+                        "label": "Allocation rate",
+                        "format": "bytes"
+                      }
+                    },
+                    "title": "Allocation rate",
+                    "description": "Bytes allocated to the heap per bucket, from the go.memory.allocated cumulative counter. Sustained allocation is the input to GC pacing."
+                  }
+                },
+                "cols": 5
+              },
+              {
+                "@block/plot": {
+                  "line_y": {
+                    "id": "runtime_go_gc_goal",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "go_runtime",
+                        "select": ["GoGcGoal"],
+                        "where": "MetricName = 'go.memory.gc.goal'"
+                      }
+                    },
+                    "y": "GoGcGoal",
+                    "empty": "No go.memory.gc.goal reported in the window.",
+                    "scales": {
+                      "y": {
+                        "label": "Heap goal",
+                        "format": "bytes"
+                      }
+                    },
+                    "title": "Next-GC heap goal",
+                    "description": "Target heap size for the end of the next GC cycle, driven by GOGC. A rising goal reflects heap expansion between cycles."
+                  }
+                },
+                "cols": 7
+              }
+            ],
+            "row_height": "56r"
+          }
+        }
+      },
+      "runtime_python": {
+        "reference": {
+          "@block/grid": {
+            "cols": 12,
+            "default_rows": 1,
+            "items": [
+              {
+                "@block/plot": {
+                  "line_y": {
+                    "id": "runtime_python_memory",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "python_runtime",
+                        "select": ["PythonMemoryType", "PythonMemory"],
+                        "where": "MetricName = 'process.runtime.cpython.memory'",
+                        "group_by": "PythonMemoryType"
+                      }
+                    },
+                    "y": "PythonMemory",
+                    "color": "PythonMemoryType",
+                    "empty": "No process.runtime.cpython.memory reported in the window.",
+                    "scales": {
+                      "y": {
+                        "label": "Memory",
+                        "format": "bytes"
+                      }
+                    },
+                    "title": "Process memory",
+                    "description": "Resident versus virtual bytes, last reading per bucket. RSS is the number the OOM killer looks at."
+                  }
+                },
+                "cols": 7
+              },
+              {
+                "@block/plot": {
+                  "line_y": {
+                    "id": "runtime_python_threads",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "python_runtime",
+                        "select": ["PythonThreads"],
+                        "where": "MetricName = 'process.runtime.cpython.thread_count'"
+                      }
+                    },
+                    "y": "PythonThreads",
+                    "empty": "No process.runtime.cpython.thread_count reported in the window.",
+                    "scales": {
+                      "y": {
+                        "label": "Threads"
+                      }
+                    },
+                    "title": "Threads",
+                    "description": "Last reading per bucket."
+                  }
+                },
+                "cols": 5
+              },
+              {
+                "@block/plot": {
+                  "bar_y": {
+                    "id": "runtime_python_gc",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "python_runtime",
+                        "select": ["PythonGcGeneration", "PythonPendingObjects"],
+                        "where": "MetricName = 'process.runtime.cpython.gc_count'",
+                        "group_by": "PythonGcGeneration"
+                      }
+                    },
+                    "y": "PythonPendingObjects",
+                    "color": "PythonGcGeneration",
+                    "empty": "No process.runtime.cpython.gc_count reported in the window.",
+                    "scales": {
+                      "y": {
+                        "label": "Objects"
+                      }
+                    },
+                    "title": "Objects awaiting collection",
+                    "description": "process.runtime.cpython.gc_count is gc.get_count() — the objects each generation currently has queued, not collections performed. Last reading per bucket."
+                  }
+                },
+                "cols": 5
+              },
+              {
+                "@block/plot": {
+                  "line_y": {
+                    "id": "runtime_python_cpu",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "python_runtime_gauges",
+                        "select": ["PythonCpuUtilization"],
+                        "where": "MetricName = 'process.runtime.cpython.cpu.utilization'"
+                      }
+                    },
+                    "y": "PythonCpuUtilization",
+                    "empty": "No process.runtime.cpython.cpu.utilization reported in the window.",
+                    "scales": {
+                      "y": {
+                        "label": "Utilization",
+                        "format": "percent"
+                      }
+                    },
+                    "title": "Process CPU",
+                    "description": "process.runtime.cpython.cpu.utilization — the interpreter's own view of its CPU share (1.0 = one core saturated)."
+                  }
+                },
+                "cols": 7
+              }
+            ],
+            "row_height": "56r"
+          }
+        }
+      },
+      "runtime_nodejs": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "v8_gc": {
+                "@expr/timeseries_query": {
+                  "from": "nodejs_runtime_histograms",
+                  "select": ["V8GcType", "V8GcMeanPause", "V8GcP95Pause"],
+                  "where": "MetricName = 'v8js.gc.duration'",
+                  "group_by": "V8GcType"
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 12,
+              "default_rows": 1,
+              "items": [
+                {
+                  "@block/plot": {
+                    "line_y": {
+                      "id": "runtime_node_eventloop_utilization",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "nodejs_runtime_gauges",
+                          "select": ["NodejsEventLoopUtilization"],
+                          "where": "MetricName IN ('nodejs.eventloop.utilization', 'nodejs.event_loop.utilization')"
+                        }
+                      },
+                      "y": "NodejsEventLoopUtilization",
+                      "empty": "No event-loop utilization reported in the window.",
+                      "scales": {
+                        "y": {
+                          "label": "Utilization",
+                          "format": "percent"
+                        }
+                      },
+                      "title": "Event-loop utilization",
+                      "description": "The share of wall time the loop spent working (1.0 = fully saturated, nothing else can run). Reads both metric spellings — nodejs.eventloop.utilization and the older nodejs.event_loop.utilization."
+                    }
+                  },
+                  "cols": 5
+                },
+                {
+                  "@block/plot": {
+                    "multi": {
+                      "id": "runtime_node_eventloop_delay",
+                      "scales": {
+                        "y": {
+                          "label": "Delay",
+                          "format": {
+                            "duration": {
+                              "input": "seconds"
+                            }
+                          }
+                        }
+                      },
+                      "marks": [
+                        {
+                          "line_y": {
+                            "from": {
+                              "@expr/timeseries_query": {
+                                "from": "nodejs_runtime_gauges",
+                                "select": ["NodejsEventLoopDelayMean"],
+                                "where": "MetricName = 'nodejs.eventloop.delay.mean'"
+                              }
+                            },
+                            "y": "NodejsEventLoopDelayMean",
+                            "label": "mean"
+                          }
+                        },
+                        {
+                          "line_y": {
+                            "from": {
+                              "@expr/timeseries_query": {
+                                "from": "nodejs_runtime_gauges",
+                                "select": ["NodejsEventLoopDelayP99"],
+                                "where": "MetricName = 'nodejs.eventloop.delay.p99'"
+                              }
+                            },
+                            "y": "NodejsEventLoopDelayP99",
+                            "label": "p99"
+                          }
+                        },
+                        {
+                          "line_y": {
+                            "from": {
+                              "@expr/timeseries_query": {
+                                "from": "nodejs_runtime_gauges",
+                                "select": ["NodejsEventLoopDelayMax"],
+                                "where": "MetricName = 'nodejs.eventloop.delay.max'"
+                              }
+                            },
+                            "y": "NodejsEventLoopDelayMax",
+                            "label": "max",
+                            "stroke_dasharray": "3,3"
+                          }
+                        }
+                      ],
+                      "title": "Event-loop delay",
+                      "description": "How late the loop is running its next tick, in seconds as the SDK reports it. The p99 is what a request waiting behind a blocked loop actually feels."
+                    }
+                  },
+                  "cols": 7
+                },
+                {
+                  "@block/plot": {
+                    "bar_y": {
+                      "id": "runtime_node_heap",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "nodejs_runtime_gauges",
+                          "select": ["V8HeapSpaceName", "V8HeapUsed"],
+                          "where": "MetricName = 'v8js.memory.heap.used'",
+                          "group_by": "V8HeapSpaceName"
+                        }
+                      },
+                      "y": "V8HeapUsed",
+                      "color": "V8HeapSpaceName",
+                      "empty": "No v8js.memory.heap.used reported in the window.",
+                      "scales": {
+                        "y": {
+                          "label": "Memory",
+                          "format": "bytes"
+                        }
+                      },
+                      "title": "V8 heap used by space",
+                      "description": "Last reading per bucket for each heap space, stacked — the total is the process heap. Spaces that stay at zero are simply unused by this workload."
+                    }
+                  },
+                  "cols": 7
+                },
+                {
+                  "@block/plot": {
+                    "multi": {
+                      "id": "runtime_node_gc",
+                      "scales": {
+                        "y": {
+                          "label": "Pause",
+                          "format": {
+                            "duration": {
+                              "input": "seconds"
+                            }
+                          }
+                        }
+                      },
+                      "marks": [
+                        {
+                          "line_y": {
+                            "from": "v8_gc",
+                            "y": "V8GcMeanPause",
+                            "color": "V8GcType"
+                          }
+                        },
+                        {
+                          "line_y": {
+                            "from": "v8_gc",
+                            "y": "V8GcP95Pause",
+                            "color": "V8GcType",
+                            "stroke_dasharray": "3,3"
+                          }
+                        }
+                      ],
+                      "title": "Garbage collection",
+                      "description": "Mean pause (solid) against p95 (dashed) per GC type, from the cumulative histogram's own increase — a scavenge is cheap, a mark-compact is not.",
+                      "empty": "No `v8js.gc.duration` explicit-bucket histogram in the window. Exponential histograms are not displayed."
+                    }
+                  },
+                  "cols": 5
+                }
+              ],
+              "row_height": "56r"
+            }
+          }
+        }
+      },
+      "runtime_dotnet": {
+        "reference": {
+          "@block/grid": {
+            "cols": 12,
+            "default_rows": 1,
+            "items": [
+              {
+                "@block/plot": {
+                  "multi": {
+                    "id": "runtime_dotnet_memory",
+                    "scales": {
+                      "y": {
+                        "label": "Memory",
+                        "format": "bytes"
+                      }
+                    },
+                    "marks": [
+                      {
+                        "area_y": {
+                          "from": {
+                            "@expr/timeseries_query": {
+                              "from": "dotnet_runtime",
+                              "select": ["DotnetGeneration", "DotnetGcHeapSize"],
+                              "where": "MetricName = 'dotnet.gc.last_collection.heap.size'",
+                              "group_by": "DotnetGeneration"
+                            }
+                          },
+                          "y": "DotnetGcHeapSize",
+                          "color": "DotnetGeneration",
+                          "label": "Heap"
+                        }
+                      },
+                      {
+                        "line_y": {
+                          "from": {
+                            "@expr/timeseries_query": {
+                              "from": "dotnet_runtime",
+                              "select": ["DotnetGcCommitted"],
+                              "where": "MetricName = 'dotnet.gc.last_collection.memory.committed_size'"
+                            }
+                          },
+                          "y": "DotnetGcCommitted",
+                          "label": "Committed",
+                          "stroke_dasharray": "3,3"
+                        }
+                      }
+                    ],
+                    "title": "Heap after last GC",
+                    "description": "Bytes each GC generation retained at the last collection, stacked, against total committed (dashed). The SDK samples these values only at the end of each collection, so the panel is flat between GC events."
+                  }
+                },
+                "cols": 7
+              },
+              {
+                "@block/plot": {
+                  "line_y": {
+                    "id": "runtime_dotnet_working_set",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "dotnet_runtime",
+                        "select": ["DotnetWorkingSet"],
+                        "where": "MetricName = 'dotnet.process.memory.working_set'"
+                      }
+                    },
+                    "y": "DotnetWorkingSet",
+                    "empty": "No dotnet.process.memory.working_set reported in the window.",
+                    "scales": {
+                      "y": {
+                        "label": "Working set",
+                        "format": "bytes"
+                      }
+                    },
+                    "title": "Working set",
+                    "description": "Resident bytes, summed across the service's instances."
+                  }
+                },
+                "cols": 5
+              },
+              {
+                "@block/plot": {
+                  "bar_y": {
+                    "id": "runtime_dotnet_gc_collections",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "dotnet_runtime",
+                        "select": ["DotnetGeneration", "DotnetGcCollectionCount"],
+                        "where": "MetricName = 'dotnet.gc.collections'",
+                        "group_by": "DotnetGeneration"
+                      }
+                    },
+                    "y": "DotnetGcCollectionCount",
+                    "color": "DotnetGeneration",
+                    "empty": "No dotnet.gc.collections reported in the window.",
+                    "scales": {
+                      "y": {
+                        "label": "Collections"
+                      }
+                    },
+                    "title": "GC collections",
+                    "description": "Per-bucket increase of the collections counter, split by generation. Gen0 collections are the common case; a rise in Gen2 collections indicates objects being promoted from earlier generations."
+                  }
+                },
+                "cols": 5
+              },
+              {
+                "@block/plot": {
+                  "line_y": {
+                    "id": "runtime_dotnet_alloc_rate",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "dotnet_runtime",
+                        "select": ["DotnetGcAllocated"],
+                        "where": "MetricName = 'dotnet.gc.heap.total_allocated'"
+                      }
+                    },
+                    "y": "DotnetGcAllocated",
+                    "empty": "No dotnet.gc.heap.total_allocated reported in the window.",
+                    "scales": {
+                      "y": {
+                        "label": "Allocation rate",
+                        "format": "bytes"
+                      }
+                    },
+                    "title": "Allocation rate",
+                    "description": "Bytes allocated to the heap per bucket, from the dotnet.gc.heap.total_allocated cumulative counter. Sustained pressure drives GC frequency."
+                  }
+                },
+                "cols": 7
+              },
+              {
+                "@block/plot": {
+                  "line_y": {
+                    "id": "runtime_dotnet_exceptions",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "dotnet_runtime",
+                        "select": ["DotnetExceptionCount"],
+                        "where": "MetricName = 'dotnet.exceptions'"
+                      }
+                    },
+                    "y": "DotnetExceptionCount",
+                    "empty": "No dotnet.exceptions reported in the window.",
+                    "scales": {
+                      "y": {
+                        "label": "Exceptions"
+                      }
+                    },
+                    "title": "Exceptions",
+                    "description": "Rate of exceptions thrown per second. High rates indicate control-flow-by-exception or a broken retry path."
+                  }
+                },
+                "cols": 5
+              },
+              {
+                "@block/plot": {
+                  "line_y": {
+                    "id": "runtime_dotnet_threads",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "dotnet_runtime",
+                        "select": ["DotnetThreadPoolThreads"],
+                        "where": "MetricName = 'dotnet.thread_pool.thread.count'"
+                      }
+                    },
+                    "y": "DotnetThreadPoolThreads",
+                    "empty": "No dotnet.thread_pool.thread.count reported in the window.",
+                    "scales": {
+                      "y": {
+                        "label": "Threads"
+                      }
+                    },
+                    "title": "Thread-pool threads",
+                    "description": "Live thread count in the CLR thread pool, last reading per bucket. A rising count reflects new threads added under queued work."
+                  }
+                },
+                "cols": 7
+              }
+            ],
+            "row_height": "56r"
+          }
+        }
+      },
+      "metrics_only_overview": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": "@frames/@opentelemetry/detections.templates.json#/block/service_detections"
+              },
+              {
+                "@block/md": "### Metrics only\n\nThis service reports metrics but no spans in the window, so there is no request rate, latency or dependency data. The metric families it reports are listed below; Logs and Infrastructure work as for any other service."
+              },
+              {
+                "@block/grid": {
+                  "cols": 12,
+                  "default_rows": 1,
+                  "items": [
+                    {
+                      "@block/table": {
+                        "id": "metrics_only_counters",
+                        "from": {
+                          "@expr/query": {
+                            "from": "metrics_sum",
+                            "select": [
+                              "MetricName",
+                              {
+                                "as": {
+                                  "SeriesCount": "toUInt32(uniqExact(ResourceAttributes, Attributes))",
+                                  "PointCount": "toUInt32(count())",
+                                  "LastSeen": "toDateTime64(maxOrNull(TimeUnix), 3)"
+                                }
+                              }
+                            ],
+                            "group_by": "MetricName",
+                            "order_by": {
+                              "by": {
+                                "MetricName": "asc"
+                              }
+                            },
+                            "limit": 200
+                          }
+                        },
+                        "sort": {},
+                        "columns": [
+                          {
+                            "title": "Metric",
+                            "value": "MetricName"
+                          },
+                          {
+                            "title": "Series",
+                            "value": "SeriesCount"
+                          },
+                          {
+                            "title": "Points",
+                            "value": "PointCount"
+                          },
+                          {
+                            "title": "Last seen",
+                            "value": "LastSeen",
+                            "format": "relative"
+                          }
+                        ],
+                        "compact": true,
+                        "empty": "This service reports no cumulative counters in the window.",
+                        "overflow": {
+                          "pagination": {
+                            "page_size": 10
+                          }
+                        },
+                        "title": "Counter families",
+                        "description": "Cumulative sums this service reports. Series counts distinct combinations of resource and data-point attributes, so each instance counts separately."
+                      },
+                      "cols": 7
+                    },
+                    {
+                      "@block/table": {
+                        "id": "metrics_only_gauges",
+                        "from": {
+                          "@expr/query": {
+                            "from": {
+                              "query": {
+                                "from": "metrics_gauge",
+                                "select": [
+                                  "MetricName",
+                                  "ResourceAttributes",
+                                  "Attributes",
+                                  {
+                                    "as": {
+                                      "SeriesPointCount": "count()",
+                                      "SeriesLatest": "argMax(Value, TimeUnix)",
+                                      "SeriesLastSeen": "toDateTime64(max(TimeUnix), 9)"
+                                    }
+                                  }
+                                ],
+                                "group_by": ["MetricName", "ResourceAttributes", "Attributes"]
+                              }
+                            },
+                            "select": [
+                              "MetricName",
+                              {
+                                "as": {
+                                  "SeriesCount": "toUInt32(count())",
+                                  "PointCount": "toUInt32(sum(SeriesPointCount))",
+                                  "LatestMin": "min(SeriesLatest)",
+                                  "LatestMax": "max(SeriesLatest)",
+                                  "LastSeen": "toDateTime64(maxOrNull(SeriesLastSeen), 3)"
+                                }
+                              }
+                            ],
+                            "group_by": "MetricName",
+                            "order_by": {
+                              "by": {
+                                "MetricName": "asc"
+                              }
+                            },
+                            "limit": 200
+                          }
+                        },
+                        "sort": {},
+                        "columns": [
+                          {
+                            "title": "Metric",
+                            "value": "MetricName"
+                          },
+                          {
+                            "title": "Series",
+                            "value": "SeriesCount"
+                          },
+                          {
+                            "title": "Points",
+                            "value": "PointCount"
+                          },
+                          {
+                            "title": "Lowest",
+                            "value": "LatestMin",
+                            "format": {
+                              "number": {
+                                "compact": true
+                              }
+                            }
+                          },
+                          {
+                            "title": "Highest",
+                            "value": "LatestMax",
+                            "format": {
+                              "number": {
+                                "compact": true
+                              }
+                            }
+                          },
+                          {
+                            "title": "Last seen",
+                            "value": "LastSeen",
+                            "format": "relative"
+                          }
+                        ],
+                        "compact": true,
+                        "empty": "This service reports no gauges in the window.",
+                        "overflow": {
+                          "pagination": {
+                            "page_size": 10
+                          }
+                        },
+                        "title": "Gauge families",
+                        "description": "Point-in-time readings this service reports. Series counts distinct combinations of resource and data-point attributes. Lowest and Highest give the range of the series' last readings in the window."
+                      },
+                      "cols": 5
+                    }
+                  ],
+                  "row_height": "118r"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "backend_consumer_lag": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "consumer_lag_now": {
+                "@expr/query": {
+                  "from": "kafka_consumer",
+                  "select": ["KafkaConsumerLagMax", "KafkaConsumerPartitions"],
+                  "where": "MetricName IN ('kafka.consumer.records_lag_max', 'kafka.consumer.assigned_partitions')"
+                }
+              },
+              "consumer_lag_series": {
+                "@expr/timeseries_query": {
+                  "from": "kafka_consumer",
+                  "select": "KafkaConsumerLagMax",
+                  "where": "MetricName = 'kafka.consumer.records_lag_max'",
+                  "resolution": "low"
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 12,
+              "default_rows": 2,
+              "items": [
+                {
+                  "cols": 3,
+                  "@block/grid": {
+                    "cols": 1,
+                    "default_rows": 1,
+                    "items": [
+                      {
+                        "@block/stat": {
+                          "id": "backend_consumer_lag_max",
+                          "title": "Worst lag",
+                          "from": "consumer_lag_now",
+                          "value": "KafkaConsumerLagMax",
+                          "format": {
+                            "number": {
+                              "compact": true
+                            }
+                          },
+                          "empty": "This consumer's client reports no lag metric.",
+                          "description": "The furthest behind the head of any partition this consumer is assigned, at its worst in the window. Untinted: nothing owns a threshold for lag — what is tolerable depends on the topic — so this is a level and a trend, and yours to judge."
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "id": "backend_consumer_partitions",
+                          "title": "Partitions assigned",
+                          "from": "consumer_lag_now",
+                          "value": "KafkaConsumerPartitions",
+                          "description": "How many partitions this consumer currently owns. A drop is a rebalance, which is worth knowing when lag climbs at the same moment."
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "cols": 9,
+                  "@block/plot": {
+                    "line_y": {
+                      "id": "backend_consumer_lag_trend",
+                      "from": "consumer_lag_series",
+                      "y": "KafkaConsumerLagMax",
+                      "empty": "No consumer lag reported in the window.",
+                      "scales": {
+                        "y": {
+                          "label": "Records behind"
+                        }
+                      },
+                      "title": "Consumer lag",
+                      "description": "Records behind the head, worst partition, over the window — the saturation signal for a consumer: it falls behind before it fails. The shape is the whole answer, since a flat non-zero lag is a steady backlog and a rising line is a consumer losing the race. Read across instances as the maximum, not the mean: the backlog a message waits in is the worst partition's, not the fleet's average."
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "services_outcome_badge": {
+        "reference": {
+          "@block/case": {
+            "lookup": {
+              "from": { "@expr/get": "OutcomeKind" },
+              "cases": {
+                "error": {
+                  "@block/badge": {
+                    "color": "error",
+                    "title": { "@expr/handlebars": "{{ResponseStatus}}" }
+                  }
+                },
+                "ok": {
+                  "@block/badge": {
+                    "color": "success",
+                    "title": { "@expr/handlebars": "{{ResponseStatus}}" }
+                  }
+                }
+              },
+              "default": {
+                "@block/badge": {
+                  "color": "muted",
+                  "title": { "@expr/handlebars": "{{ResponseStatus}}" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "expressions": {
+      "backend_pods": {
+        "reference": {
+          "@expr/query": {
+            "from": {
+              "query": {
+                "from": "k8s_pod_usage",
+                "select": [
+                  "K8sClusterName",
+                  "K8sNamespaceName",
+                  "K8sPodName",
+                  {
+                    "as": {
+                      "Workload": "anyIf(K8sWorkloadName, K8sWorkloadName != '')"
+                    }
+                  },
+                  "PodCpuUsageAvg",
+                  "PodMemoryWorkingSet"
+                ],
+                "where": "ServiceName = '' AND K8sNamespaceName != '' AND K8sPodName != '' AND MetricName IN ('k8s.pod.cpu.usage', 'k8s.pod.memory.working_set') AND (K8sPodAppName = {ServiceName:String} OR K8sPodName IN (SELECT K8sPodName FROM traces WHERE K8sPodName != ''))",
+                "group_by": ["K8sClusterName", "K8sNamespaceName", "K8sPodName"]
+              }
+            },
+            "as": "usage",
+            "left_join": {
+              "from": {
+                "query": {
+                  "from": {
+                    "query": {
+                      "from": "k8s_container_status",
+                      "select": [
+                        "K8sClusterName",
+                        "K8sNamespaceName",
+                        "K8sPodName",
+                        "K8sContainerName",
+                        {
+                          "as": {
+                            "CpuLimit": "nullIf(ContainerCpuLimitCores, 0)"
+                          }
+                        },
+                        "ContainerRestartCount",
+                        {
+                          "as": {
+                            "MemoryLimit": "nullIf(ContainerMemoryLimitBytes, 0)"
+                          }
+                        }
+                      ],
+                      "where": "ServiceName = '' AND K8sNamespaceName != '' AND K8sPodName != '' AND MetricName IN ('k8s.container.cpu_limit', 'k8s.container.memory_limit', 'k8s.container.restarts')",
+                      "group_by": [
+                        "K8sClusterName",
+                        "K8sNamespaceName",
+                        "K8sPodName",
+                        "K8sContainerName"
+                      ]
+                    }
+                  },
+                  "select": [
+                    "K8sClusterName",
+                    "K8sNamespaceName",
+                    "K8sPodName",
+                    {
+                      "as": {
+                        "PodCpuLimit": "if(countIf(CpuLimit IS NOT NULL) = count(), nullif(sum(CpuLimit), 0), NULL)",
+                        "PodMemoryLimit": "if(countIf(MemoryLimit IS NOT NULL) = count(), nullif(sum(MemoryLimit), 0), NULL)",
+                        "Restarts": "toUInt32(sum(ContainerRestartCount))"
+                      }
+                    }
+                  ],
+                  "group_by": ["K8sClusterName", "K8sNamespaceName", "K8sPodName"]
+                }
+              },
+              "as": "limits",
+              "using": ["K8sClusterName", "K8sNamespaceName", "K8sPodName"]
+            },
+            "select": [
+              "K8sClusterName",
+              "K8sNamespaceName",
+              "K8sPodName",
+              {
+                "as": {
+                  "Workload": "usage.Workload",
+                  "Restarts": "limits.Restarts",
+                  "PodCpuUsageAvg": "usage.PodCpuUsageAvg",
+                  "PodMemoryWorkingSet": "usage.PodMemoryWorkingSet",
+                  "CpuSaturation": "usage.PodCpuUsageAvg / limits.PodCpuLimit",
+                  "MemorySaturation": "usage.PodMemoryWorkingSet / limits.PodMemoryLimit",
+                  "CpuBand": "multiIf(limits.PodCpuLimit IS NULL, 'none', usage.PodCpuUsageAvg / limits.PodCpuLimit >= 1, 'over', usage.PodCpuUsageAvg / limits.PodCpuLimit >= 0.8, 'near', 'under')",
+                  "MemoryBand": "multiIf(limits.PodMemoryLimit IS NULL, 'none', usage.PodMemoryWorkingSet / limits.PodMemoryLimit >= 1, 'over', usage.PodMemoryWorkingSet / limits.PodMemoryLimit >= 0.8, 'near', 'under')",
+                  "CpuLabel": "concat(toString(round(usage.PodCpuUsageAvg / limits.PodCpuLimit * 100)), '%')",
+                  "MemoryLabel": "concat(toString(round(usage.PodMemoryWorkingSet / limits.PodMemoryLimit * 100)), '%')"
+                }
+              }
+            ],
+            "order_by": {
+              "by": {
+                "CpuSaturation": "desc"
+              }
+            },
+            "limit": 50
+          }
+        }
+      }
+    }
+  }
+}

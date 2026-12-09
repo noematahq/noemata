@@ -1,0 +1,65 @@
+diff --git a/packages/sql/src/shared/plan/in_memory_expression_identity.ts b/packages/sql/src/shared/plan/in_memory_expression_identity.ts
+index 37f143a468..f24465d9f8 100644
+--- a/packages/sql/src/shared/plan/in_memory_expression_identity.ts
++++ b/packages/sql/src/shared/plan/in_memory_expression_identity.ts
+@@ -11,33 +11,45 @@ export function createInMemoryExpressionIdentity<C>(): (
+ export function createInMemoryValueIdentity(): (value: object) => number {
+   const identities = new WeakMap<object, number>();
+   const interned = new Map<string, number>();
+-  function encode(value: unknown): unknown {
++  // Tags distinguish child IDs and numeric types from JSON-quoted strings and other scalars.
++  function encode(value: unknown): string {
+     if (typeof value === 'object' && value !== null) {
+-      return ['ref', identify(value)];
++      return `@${identify(value)}`;
+     }
+     if (typeof value === 'bigint') {
+-      return ['bigint', String(value)];
++      return `!${value}`;
+     }
+     if (typeof value === 'number') {
+-      return ['number', Object.is(value, -0) ? '-0' : String(value)];
++      return `#${Object.is(value, -0) ? '-0' : value}`;
+     }
+-    return value === undefined ? ['undefined'] : value;
++    return value === undefined ? 'undefined' : (JSON.stringify(value) ?? 'null');
+   }
+   function identify(value: object): number {
+     const existing = identities.get(value);
+     if (existing !== undefined) {
+       return existing;
+     }
+-    const key = JSON.stringify(
+-      Array.isArray(value)
+-        ? ['array', value.map(encode)]
+-        : [
+-            'object',
+-            Object.entries(value)
+-              .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+-              .map(([name, child]) => [name, encode(child)]),
+-          ],
+-    );
++    let key: string;
++    if (Array.isArray(value)) {
++      key = 'array[';
++      for (let index = 0; index < value.length; index++) {
++        if (index > 0) {
++          key += ',';
++        }
++        key += index in value ? encode(value[index]) : 'null';
++      }
++    } else {
++      key = 'object[';
++      const names = Object.keys(value).sort();
++      for (let index = 0; index < names.length; index++) {
++        const name = names[index]!;
++        if (index > 0) {
++          key += ',';
++        }
++        key += `${JSON.stringify(name)}:${encode((value as Record<string, unknown>)[name])}`;
++      }
++    }
++    key += ']';
+     let id = interned.get(key);
+     if (id === undefined) {
+       id = interned.size;

@@ -1,0 +1,397 @@
+{
+  "templates": {
+    "workflows": {
+      "merge_backlog_growth": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "warning_hours": {
+                "type": "number",
+                "default": 24
+              },
+              "critical_hours": {
+                "type": "number",
+                "default": 6
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "execute": {
+              "threshold": {
+                "from": {
+                  "@expr/query": {
+                    "from": "part_events",
+                    "as": "e",
+                    "left_join": [
+                      {
+                        "from": {
+                          "query": {
+                            "from": "host_parts",
+                            "select": [
+                              "Host",
+                              "Database",
+                              "Table",
+                              "PartitionId",
+                              { "as": { "PartitionActivePartCount": "count()" } }
+                            ],
+                            "where": "IsActive",
+                            "group_by": ["Host", "Database", "Table", "PartitionId"]
+                          }
+                        },
+                        "as": "p",
+                        "on": "e.Host = p.Host AND e.Database = p.Database AND e.Table = p.Table AND e.PartitionId = p.PartitionId"
+                      },
+                      {
+                        "from": {
+                          "query": {
+                            "from": "host_tables",
+                            "select": ["Host", "Database", "Table", "TablePartsToDelayInsert"],
+                            "where": "Engine LIKE '%MergeTree' AND TablePartsToDelayInsert IS NOT NULL"
+                          }
+                        },
+                        "as": "t",
+                        "on": "e.Host = t.Host AND e.Database = t.Database AND e.Table = t.Table"
+                      },
+                      {
+                        "from": {
+                          "query": {
+                            "from": "host_merge_tree_settings",
+                            "select": [
+                              "Host",
+                              { "as": { "DefaultPartsToDelayInsert": "toUInt64(SettingValue)" } }
+                            ],
+                            "where": "SettingName = 'parts_to_delay_insert'"
+                          }
+                        },
+                        "as": "s",
+                        "on": "e.Host = s.Host"
+                      }
+                    ],
+                    "select": [
+                      {
+                        "as": {
+                          "Host": "e.Host",
+                          "Database": "e.Database",
+                          "Table": "e.Table",
+                          "Partition": "e.Partition"
+                        }
+                      },
+                      "IsNewPart",
+                      "IsMerge",
+                      "PartsEliminated",
+                      "PartitionActivePartCount",
+                      {
+                        "as": {
+                          "PartsToDelayInsert": "coalesce(nullIf(t.TablePartsToDelayInsert, 0), nullIf(s.DefaultPartsToDelayInsert, 0))"
+                        }
+                      }
+                    ],
+                    "where": "(IsNewPart OR IsMerge) AND NOT IsSystemTable"
+                  }
+                },
+                "group_by": ["Host", "Database", "Table", "Partition"],
+                "observed_route": "@opentelemetry/services/clickhouse",
+                "value": "(toFloat64(any(PartsToDelayInsert)) - any(PartitionActivePartCount)) / ((toFloat64(countIf(IsNewPart)) - sumIf(PartsEliminated, IsMerge)) / 6)",
+                "require": "countIf(IsNewPart) > sumIf(PartsEliminated, IsMerge) AND any(PartsToDelayInsert) IS NOT NULL",
+                "alert": {
+                  "levels": {
+                    "critical": {
+                      "below": {
+                        "@expr/get_context": "critical_hours"
+                      }
+                    },
+                    "warning": {
+                      "below": {
+                        "@expr/get_context": "warning_hours"
+                      }
+                    }
+                  },
+                  "for": 2,
+                  "limit": 50
+                },
+                "attributes": {
+                  "subject.type": {
+                    "literal": "table"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "parts_per_partition": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "critical_threshold": {
+                "type": "number",
+                "default": 900
+              },
+              "warning_threshold": {
+                "type": "number",
+                "default": 700
+              },
+              "warning_recovery_threshold": {
+                "type": "number",
+                "default": 500
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "execute": {
+              "threshold": {
+                "from": "parts",
+                "group_by": ["Database", "Table", "Partition"],
+                "observed_route": "@opentelemetry/services/clickhouse",
+                "value": "toFloat64(ActivePartCount)",
+                "alert": {
+                  "levels": {
+                    "critical": {
+                      "above": {
+                        "@expr/get_context": "critical_threshold"
+                      }
+                    },
+                    "warning": {
+                      "enter": {
+                        "above": {
+                          "@expr/get_context": "warning_threshold"
+                        }
+                      },
+                      "leave": {
+                        "below": {
+                          "@expr/get_context": "warning_recovery_threshold"
+                        }
+                      }
+                    }
+                  },
+                  "limit": 50
+                },
+                "attributes": {
+                  "subject.type": {
+                    "literal": "table"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "replication_lag": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "threshold": {
+                "type": "number",
+                "default": 300
+              },
+              "recovery_threshold": {
+                "type": "number",
+                "default": 60
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "execute": {
+              "threshold": {
+                "from": "replicas",
+                "group_by": ["Database", "Table"],
+                "observed_route": "@opentelemetry/services/clickhouse",
+                "value": "toFloat64(MaxDelaySec)",
+                "alert": {
+                  "levels": {
+                    "warning": {
+                      "enter": {
+                        "above": {
+                          "@expr/get_context": "threshold"
+                        }
+                      },
+                      "leave": {
+                        "below": {
+                          "@expr/get_context": "recovery_threshold"
+                        }
+                      }
+                    }
+                  }
+                },
+                "attributes": {
+                  "subject.type": {
+                    "literal": "table"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "slow_selects": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "threshold": {
+                "type": "number",
+                "default": 2000
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "execute": {
+              "threshold": {
+                "from": "selects",
+                "group_by": "User",
+                "observed_route": "@opentelemetry/services/clickhouse",
+                "value": "DurationP95",
+                "require": "QueryCount >= 50",
+                "alert": {
+                  "limit": 20,
+                  "levels": {
+                    "warning": {
+                      "above": {
+                        "@expr/get_context": "threshold"
+                      }
+                    }
+                  },
+                  "for": 2
+                },
+                "attributes": {
+                  "subject.type": {
+                    "literal": "database"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "saturation_watchlist": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "threshold": {
+                "type": "number",
+                "default": 4
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "execute": {
+              "threshold": {
+                "from": "error_events",
+                "where": "ErrorName IN ('TOO_MANY_SIMULTANEOUS_QUERIES', 'CANNOT_SCHEDULE_TASK', 'AUTHENTICATION_FAILED')",
+                "group_by": "ErrorName",
+                "observed_route": "@opentelemetry/services/clickhouse",
+                "value": "toFloat64(ErrorCount)",
+                "alert": {
+                  "levels": {
+                    "warning": {
+                      "above": {
+                        "@expr/get_context": "threshold"
+                      }
+                    }
+                  }
+                },
+                "attributes": {
+                  "subject.type": {
+                    "literal": "database"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "slo_select_success": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "objective": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "exclusiveMaximum": 100,
+                "default": 99.9
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "execute": {
+              "burn_rate": {
+                "from": "selects",
+                "sli": "SelectAvailability",
+                "objective": {
+                  "@expr/get_context": "objective"
+                },
+                "window": "7d",
+                "alert": {
+                  "levels": {
+                    "critical": "burn_long_1 >= 14.4 AND burn_short_1 >= 14.4",
+                    "warning": "burn_long_2 >= 6 AND burn_short_2 >= 6"
+                  }
+                },
+                "group_by": "Host",
+                "observed_route": "@opentelemetry/services/clickhouse",
+                "attributes": {
+                  "subject.type": {
+                    "literal": "database"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "slo_insert_success": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "objective": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "exclusiveMaximum": 100,
+                "default": 99.9
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "execute": {
+              "burn_rate": {
+                "from": "queries",
+                "where": "IsInsert OR IsInsertFlush",
+                "sli": "QueryAvailability",
+                "objective": {
+                  "@expr/get_context": "objective"
+                },
+                "window": "7d",
+                "alert": {
+                  "levels": {
+                    "critical": "burn_long_1 >= 14.4 AND burn_short_1 >= 14.4",
+                    "warning": "burn_long_2 >= 6 AND burn_short_2 >= 6"
+                  }
+                },
+                "group_by": "Host",
+                "observed_route": "@opentelemetry/services/clickhouse",
+                "attributes": {
+                  "subject.type": {
+                    "literal": "database"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

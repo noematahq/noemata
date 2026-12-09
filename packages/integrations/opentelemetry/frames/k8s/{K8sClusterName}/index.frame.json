@@ -1,0 +1,63 @@
+{
+  "scope": {
+    "params": ["K8sClusterName"]
+  },
+  "view": {
+    "imports": {
+      "@opentelemetry/views/combined": {
+        "tables": [
+          "traces",
+          "entry_requests",
+          "outbound_calls",
+          "db_calls",
+          "web_vitals",
+          "browser_errors",
+          "app_logs",
+          "k8s_events",
+          "metrics_sum",
+          "network_flows",
+          "k8s_pod_usage",
+          "k8s_node_usage",
+          "k8s_node_status",
+          "k8s_pod_phase",
+          "k8s_container_status",
+          "k8s_workloads",
+          "k8s_service_endpoints",
+          "k8s_hpa",
+          "k8s_volumes",
+          "k8s_resource_quota",
+          "k8s_cronjobs",
+          "alerts",
+          "detections",
+          "alert_readings",
+          "workflow_readings"
+        ]
+      }
+    },
+    "tables": {
+      "cluster_node_status": {
+        "timeseries": {
+          "from": {
+            "extend": "k8s_node_status"
+          },
+          "disable_auto_scope": true,
+          "where": "K8sClusterName = {K8sClusterName:String}"
+        }
+      },
+      "k8s_object_events": {
+        "table": {
+          "from": "k8s_events",
+          "disable_auto_scope": true,
+          "where": "K8sClusterName = {K8sClusterName:String}"
+        }
+      },
+      "workload_flows": {
+        "timeseries": {
+          "from": {
+            "extend": "network_flows"
+          }
+        }
+      }
+    }
+  }
+}

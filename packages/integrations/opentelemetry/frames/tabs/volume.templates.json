@@ -1,0 +1,330 @@
+{
+  "templates": {
+    "expressions": {
+      "volume_table": {
+        "reference": {
+          "@expr/url_state": {
+            "key": "vol_table",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "otel_logs",
+                "otel_traces",
+                "otel_metrics_sum",
+                "otel_metrics_gauge",
+                "otel_metrics_histogram"
+              ]
+            },
+            "defaults": "otel_logs"
+          }
+        }
+      },
+      "signal_rows": {
+        "reference": {
+          "@expr/case": {
+            "lookup": {
+              "from": { "@expr/get": "volume_table" },
+              "cases": {
+                "otel_traces": {
+                  "@expr/query": {
+                    "from": "traces",
+                    "select": {
+                      "as": {
+                        "Producer": "if(ServiceName = '', '(no service)', ServiceName)",
+                        "Rows": "toUInt64(count())"
+                      }
+                    },
+                    "group_by": "Producer",
+                    "order_by": { "by": { "Rows": "desc" } },
+                    "limit": 50
+                  }
+                },
+                "otel_metrics_sum": {
+                  "@expr/query": {
+                    "from": "metrics_sum",
+                    "select": {
+                      "as": {
+                        "Producer": "if(ServiceName = '', '(no service)', ServiceName)",
+                        "Rows": "toUInt64(count())"
+                      }
+                    },
+                    "group_by": "Producer",
+                    "order_by": { "by": { "Rows": "desc" } },
+                    "limit": 50
+                  }
+                },
+                "otel_metrics_gauge": {
+                  "@expr/query": {
+                    "from": "metrics_gauge",
+                    "select": {
+                      "as": {
+                        "Producer": "if(ServiceName = '', '(no service)', ServiceName)",
+                        "Rows": "toUInt64(count())"
+                      }
+                    },
+                    "group_by": "Producer",
+                    "order_by": { "by": { "Rows": "desc" } },
+                    "limit": 50
+                  }
+                },
+                "otel_metrics_histogram": {
+                  "@expr/query": {
+                    "from": "metrics_histogram",
+                    "select": {
+                      "as": {
+                        "Producer": "if(ServiceName = '', '(no service)', ServiceName)",
+                        "Rows": "toUInt64(count())"
+                      }
+                    },
+                    "group_by": "Producer",
+                    "order_by": { "by": { "Rows": "desc" } },
+                    "limit": 50
+                  }
+                }
+              },
+              "default": {
+                "@expr/query": {
+                  "from": "logs",
+                  "select": {
+                    "as": {
+                      "Producer": "if(ServiceName = '', '(no service)', ServiceName)",
+                      "Rows": "toUInt64(count())"
+                    }
+                  },
+                  "group_by": "Producer",
+                  "order_by": { "by": { "Rows": "desc" } },
+                  "limit": 50
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "blocks": {
+      "filters": {
+        "reference": {
+          "@block/row": [
+            {
+              "@block/field_filter": {
+                "placeholder": "Service",
+                "field": "ServiceName",
+                "table": "traces"
+              }
+            },
+            {
+              "@block/field_filter": {
+                "placeholder": "Environment",
+                "field": "DeploymentEnvironment",
+                "table": "traces"
+              }
+            }
+          ]
+        }
+      },
+      "ingest_by_signal": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "id": "ingest_by_signal",
+              "from": {
+                "@expr/timeseries_query": {
+                  "sql": "SELECT _time_bucket, 'otel_logs' AS Table, toUInt64(count()) AS Rows FROM logs GROUP BY _time_bucket UNION ALL SELECT _time_bucket, 'otel_traces' AS Table, toUInt64(count()) AS Rows FROM traces GROUP BY _time_bucket UNION ALL SELECT _time_bucket, 'otel_metrics_sum' AS Table, toUInt64(count()) AS Rows FROM metrics_sum GROUP BY _time_bucket UNION ALL SELECT _time_bucket, 'otel_metrics_gauge' AS Table, toUInt64(count()) AS Rows FROM metrics_gauge GROUP BY _time_bucket UNION ALL SELECT _time_bucket, 'otel_metrics_histogram' AS Table, toUInt64(count()) AS Rows FROM metrics_histogram GROUP BY _time_bucket",
+                  "resolution": "high"
+                }
+              },
+              "y": "Rows",
+              "color": "Table",
+              "scales": {
+                "y": {
+                  "label": "Rows / bucket",
+                  "format": {
+                    "number": {
+                      "compact": true
+                    }
+                  }
+                },
+                "color": {
+                  "domain": [
+                    "otel_logs",
+                    "otel_traces",
+                    "otel_metrics_sum",
+                    "otel_metrics_gauge",
+                    "otel_metrics_histogram"
+                  ]
+                }
+              },
+              "empty": "No rows were written to the OTel tables in the window.",
+              "title": "Ingest by table",
+              "description": "Rows written into each OTel table per bucket, counted from the rows themselves and stacked by physical table. Metrics arrive in three tables with different row costs, so the split is by table rather than by signal. The storage section below reads the whole retained table instead of the window."
+            }
+          }
+        }
+      },
+      "signal_picker": {
+        "reference": {
+          "@block/option": {
+            "single": {
+              "placeholder": "Table",
+              "options": [
+                {
+                  "value": "otel_logs"
+                },
+                {
+                  "value": "otel_traces"
+                },
+                {
+                  "value": "otel_metrics_sum"
+                },
+                {
+                  "value": "otel_metrics_gauge"
+                },
+                {
+                  "value": "otel_metrics_histogram"
+                }
+              ],
+              "selected": {
+                "@expr/context_state": "volume_table"
+              }
+            }
+          }
+        }
+      },
+      "ingest_by_service": {
+        "reference": {
+          "@block/table": {
+            "id": "ingest_by_service",
+            "from": {
+              "@expr/query": {
+                "from": "signal_rows",
+                "select": [
+                  "Producer",
+                  "Rows",
+                  {
+                    "as": {
+                      "RowShare": "Rows / nullif(sum(Rows) OVER (), 0)"
+                    }
+                  }
+                ],
+                "order_by": {
+                  "by": {
+                    "Rows": "desc"
+                  }
+                },
+                "limit": 50
+              }
+            },
+            "overflow": {
+              "pagination": {
+                "page_size": 5
+              }
+            },
+            "empty": "No rows in this table for the window.",
+            "columns": [
+              {
+                "title": "Service",
+                "column": "ServiceName",
+                "@block/link": {
+                  "route": {
+                    "route": "@opentelemetry/services/{ServiceName}",
+                    "params": {
+                      "ServiceName": {
+                        "@expr/get": "Producer"
+                      }
+                    },
+                    "text": {
+                      "@expr/get": "Producer"
+                    }
+                  }
+                }
+              },
+              {
+                "title": "Rows",
+                "value": "Rows",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
+                "title": "Share of table",
+                "@block/progress": {
+                  "value": {
+                    "@expr/get": "RowShare"
+                  },
+                  "size": "sm"
+                }
+              }
+            ],
+            "title": "Top producers",
+            "description": "Rows each service wrote into the selected table over the window. Infra receivers write no `service.name`, so their rows land in `(no service)`.",
+            "aside": {
+              "@block/use": "@frames/@opentelemetry/tabs/volume.templates.json#/block/signal_picker"
+            },
+            "content_height": "auto",
+            "compact": true
+          }
+        }
+      },
+      "panels": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": "@frames/@opentelemetry/tabs/volume.templates.json#/block/filters"
+              },
+              {
+                "@block/grid": {
+                  "cols": 12,
+                  "default_rows": 1,
+                  "row_height": "80r",
+                  "items": [
+                    {
+                      "cols": 7,
+                      "@block/use": "@frames/@opentelemetry/tabs/volume.templates.json#/block/ingest_by_signal"
+                    },
+                    {
+                      "cols": 5,
+                      "@block/use": "@frames/@opentelemetry/tabs/volume.templates.json#/block/ingest_by_service"
+                    }
+                  ]
+                }
+              },
+              {
+                "@block/use": "@frames/@opentelemetry/tabs/volume.templates.json#/block/storage_section"
+              }
+            ]
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "volume_table": {
+                "@expr/use": "@frames/@opentelemetry/tabs/volume.templates.json#/expr/volume_table"
+              },
+              "signal_rows": {
+                "@expr/use": "@frames/@opentelemetry/tabs/volume.templates.json#/expr/signal_rows"
+              }
+            },
+            "block": {
+              "@block/use": "@frames/@opentelemetry/tabs/volume.templates.json#/block/panels"
+            }
+          }
+        }
+      },
+      "storage_section": {
+        "reference": {
+          "@block/frame": {
+            "route": "@opentelemetry/storage",
+            "block": {
+              "@block/use": "@frames/@opentelemetry/storage.templates.json#/block/storage"
+            }
+          }
+        }
+      }
+    }
+  }
+}

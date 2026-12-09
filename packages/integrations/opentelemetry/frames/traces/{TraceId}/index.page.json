@@ -1,0 +1,64 @@
+{
+  "title": "Trace {{TraceId}}",
+  "page": {
+    "padding": "none",
+    "@block/context": {
+      "extend": {
+        "summary": {
+          "@expr/query": {
+            "from": "traces",
+            "select": [
+              {
+                "as": {
+                  "RootService": "coalesce(nullif(argMinIf(ServiceName, Timestamp, IsRootSpan), ''), nullif(argMinIf(ServiceName, Timestamp, IsEntrySpan), ''), argMin(ServiceName, Timestamp))",
+                  "RootOperation": "coalesce(nullif(argMinIf(SpanName, Timestamp, IsRootSpan), ''), nullif(argMinIf(SpanName, Timestamp, IsEntrySpan), ''), argMin(SpanName, Timestamp))",
+                  "Header": "if(count() = 0, 'Trace not found', coalesce(nullif(argMinIf(SpanName, Timestamp, IsRootSpan), ''), nullif(argMinIf(SpanName, Timestamp, IsEntrySpan), ''), argMin(SpanName, Timestamp)))",
+                  "TraceDurationMs": "toUInt32(toUnixTimestamp64Milli(maxOrNull(Timestamp + toIntervalNanosecond(Duration))) - toUnixTimestamp64Milli(minOrNull(Timestamp)))",
+                  "SpanCount": "toUInt32(count())",
+                  "ServiceCount": "toUInt32(uniqOrNull(ServiceName))",
+                  "StartedAt": "minOrNull(Timestamp)",
+                  "TraceStatus": "multiIf(count() = 0, 'missing', countIf(IsError) > 0, 'error', 'ok')",
+                  "WaterfallHeight": "concat(toString(7 * least(count(), 16) + 32), 'r')",
+                  "RootCluster": "coalesce(nullif(argMinIf(K8sClusterName, Timestamp, IsRootSpan), ''), nullif(argMinIf(K8sClusterName, Timestamp, 1), ''), '')",
+                  "RootNamespace": "coalesce(nullif(argMinIf(K8sNamespaceName, Timestamp, IsRootSpan), ''), nullif(argMinIf(K8sNamespaceName, Timestamp, 1), ''), '')",
+                  "RootPod": "coalesce(nullif(argMinIf(K8sPodName, Timestamp, IsRootSpan), ''), nullif(argMinIf(K8sPodName, Timestamp, 1), ''), '')",
+                  "ErrorTone": "if(countIf(IsError) > 0, 'error', 'default')",
+                  "RootNode": "coalesce(nullif(argMinIf(K8sNodeName, Timestamp, IsRootSpan), ''), nullif(argMinIf(K8sNodeName, Timestamp, 1), ''), '')"
+                }
+              },
+              "ErrorCount"
+            ],
+            "timerange": {
+              "transform": {
+                "expand": {
+                  "unit": "hours",
+                  "value": 48
+                }
+              }
+            }
+          }
+        },
+        "spans": {
+          "@expr/use": "@frames/@opentelemetry/spans.templates.json#/expr/trace_spans"
+        }
+      },
+      "@block/page": {
+        "title": { "@expr/get": "summary.Header" },
+        "@block/column": [
+          {
+            "@block/query_bar": { "comparison": true }
+          },
+          {
+            "@block/use": "@frames/@opentelemetry/traces/{TraceId}/trace.templates.json#/block/trace_summary"
+          },
+          {
+            "@block/use": "@frames/@opentelemetry/traces/{TraceId}/trace.templates.json#/block/trace_waterfall"
+          },
+          {
+            "@block/use": "@frames/@opentelemetry/traces/{TraceId}/trace.templates.json#/block/trace_logs"
+          }
+        ]
+      }
+    }
+  }
+}

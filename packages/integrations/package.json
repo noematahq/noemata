@@ -1,0 +1,202 @@
+{
+  "name": "@noemata/integrations",
+  "version": "0.2.0",
+  "description": "The integrations that ship with Noemata: content packs, coding agents, hosts, ClickHouse, and the OTel Collector",
+  "keywords": [
+    "noemata",
+    "integration",
+    "observability",
+    "opentelemetry"
+  ],
+  "license": "Apache-2.0",
+  "homepage": "https://noemata.sh",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/noematahq/noemata.git",
+    "directory": "packages/integrations"
+  },
+  "bugs": "https://github.com/noematahq/noemata/issues",
+  "type": "module",
+  "exports": {
+    "./noemata": "./noemata/src/index.ts",
+    "./opentelemetry": "./opentelemetry/src/index.ts",
+    "./otel_collector": "./otel_collector/src/index.ts",
+    "./claude_code": "./claude_code/src/index.ts",
+    "./claude_code/settings.ts": "./claude_code/src/settings.ts",
+    "./codex": "./codex/src/index.ts",
+    "./clickhouse": "./clickhouse/src/index.ts",
+    "./hostmetrics": "./hostmetrics/src/index.ts",
+    "./vitest": "./vitest/src/index.ts",
+    "./noemata/frames/*": "./noemata/frames/*",
+    "./core/*": "./core/*",
+    "./build_dist.ts": "./build_dist.ts",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "directory": "dist",
+    "linkDirectory": false
+  },
+  "scripts": {
+    "build": "node ./build.ts",
+    "prepack": "pnpm run build"
+  },
+  "noemata": {
+    "compatibility": "workspace:^",
+    "integrations": {
+      "noemata": {
+        "name": "Noemata",
+        "icon": {
+          "file": {
+            "light": "icon-light.svg",
+            "dark": "icon-dark.svg"
+          }
+        },
+        "description": "Noemata's own skills, docs, and self-monitoring dashboards for the workspace and agent hosts",
+        "category": "noemata",
+        "signals": [],
+        "requires": [
+          "opentelemetry",
+          "clickhouse"
+        ],
+        "required": true,
+        "entry": "./noemata",
+        "frames": "./noemata/frames",
+        "skills": "./noemata/skills"
+      },
+      "opentelemetry": {
+        "name": "OpenTelemetry",
+        "icon": "telescope",
+        "description": "OpenTelemetry semantic-layer views plus service, trace, logs, database, host and Kubernetes dashboards for OTel data in ClickHouse",
+        "category": "opentelemetry",
+        "signals": [
+          "traces",
+          "metrics",
+          "logs"
+        ],
+        "required": true,
+        "entry": "./opentelemetry",
+        "frames": "./opentelemetry/frames"
+      },
+      "otel_collector": {
+        "name": "OTel Collector",
+        "icon": "radio-receiver",
+        "description": "Health dashboards for the OTel Collector itself: pipeline throughput, refused and failed telemetry, queue saturation, process resources, and collector logs",
+        "category": "opentelemetry",
+        "signals": [
+          "metrics",
+          "logs"
+        ],
+        "requires": [
+          "opentelemetry"
+        ],
+        "entry": "./otel_collector",
+        "frames": "./otel_collector/frames"
+      },
+      "claude_code": {
+        "name": "Claude Code",
+        "icon": {
+          "file": {
+            "light": "icon-light.svg",
+            "dark": "icon-dark.svg"
+          }
+        },
+        "description": "Claude Code session transcripts and native OTLP telemetry",
+        "category": "coding",
+        "signals": [
+          "logs",
+          "metrics",
+          "traces"
+        ],
+        "requires": [
+          "hostmetrics",
+          "opentelemetry"
+        ],
+        "entry": "./claude_code",
+        "frames": "./claude_code/frames",
+        "settings": "./claude_code/settings.schema.json"
+      },
+      "codex": {
+        "name": "Codex",
+        "icon": "square-terminal",
+        "description": "OpenAI Codex thread transcripts plus native OTLP logs and metrics",
+        "category": "coding",
+        "signals": [
+          "logs",
+          "metrics"
+        ],
+        "requires": [
+          "hostmetrics",
+          "opentelemetry"
+        ],
+        "entry": "./codex",
+        "frames": "./codex/frames"
+      },
+      "clickhouse": {
+        "name": "ClickHouse",
+        "icon": "database",
+        "description": "ClickHouse self-monitoring via the Prometheus endpoint and the system.* tables",
+        "category": "databases",
+        "signals": [
+          "metrics",
+          "logs"
+        ],
+        "requires": [
+          "opentelemetry"
+        ],
+        "required": true,
+        "entry": "./clickhouse",
+        "frames": "./clickhouse/frames",
+        "settings": "./clickhouse/settings.schema.json",
+        "revision_settings": [
+          "compatibility"
+        ]
+      },
+      "vitest": {
+        "name": "Vitest",
+        "icon": {
+          "file": {
+            "light": "icon-light.svg",
+            "dark": "icon-dark.svg"
+          }
+        },
+        "description": "Vitest test runs from the @noemata/vitest-instrumentation reporter: run results, failing, slow, and flaky tests, and module import times",
+        "category": "coding",
+        "signals": [
+          "traces",
+          "metrics"
+        ],
+        "requires": [
+          "opentelemetry"
+        ],
+        "entry": "./vitest",
+        "frames": "./vitest/frames"
+      },
+      "hostmetrics": {
+        "name": "Host Metrics",
+        "icon": "server",
+        "description": "CPU, memory, disk, filesystem, network, load, paging, processes, and per-process metrics from the host OS",
+        "category": "host",
+        "signals": [
+          "metrics"
+        ],
+        "entry": "./hostmetrics",
+        "settings": "./hostmetrics/settings.schema.json"
+      }
+    }
+  },
+  "peerDependencies": {
+    "@noemata/integration-sdk": "workspace:<1.0.0"
+  },
+  "dependencies": {
+    "yaml": "catalog:"
+  },
+  "devDependencies": {
+    "@noemata/dev-config": "workspace:^",
+    "@noemata/docs": "workspace:*",
+    "@noemata/integration-sdk": "workspace:*",
+    "@noemata/integration-testing": "workspace:*",
+    "execa": "catalog:",
+    "typescript": "catalog:"
+  }
+}

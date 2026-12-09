@@ -1,0 +1,492 @@
+{
+  "templates": {
+    "blocks": {
+      "trace_waterfall_hop": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "trace_id": {
+                "type": "string"
+              }
+            },
+            "required": ["trace_id"]
+          },
+          "template": {
+            "@block/case": {
+              "when": {
+                "from": { "@expr/get_context": "trace_id" },
+                "branches": [{ "is": { "empty": {} }, "then": { "@block/fragment": null } }],
+                "else": {
+                  "@block/button": {
+                    "title": "View trace",
+                    "size": "xs",
+                    "click": {
+                      "@block/drawer": {
+                        "title": "Trace waterfall",
+                        "description": "The whole trace, in place. Open the full trace for spans, attributes and its logs.",
+                        "size": "xl",
+                        "@block/frame": {
+                          "route": "@opentelemetry/traces/{TraceId}",
+                          "params": {
+                            "TraceId": {
+                              "@expr/get_context": "trace_id"
+                            }
+                          },
+                          "block": {
+                            "@block/context": {
+                              "extend": {
+                                "spans": {
+                                  "@expr/use": "@frames/@opentelemetry/spans.templates.json#/expr/trace_spans"
+                                }
+                              },
+                              "@block/column": [
+                                {
+                                  "@block/waterfall": {
+                                    "from": "spans",
+                                    "x1": "Start",
+                                    "x2": "End",
+                                    "y": "SpanId",
+                                    "label": "SpanName",
+                                    "parent_id": "ParentSpanId",
+                                    "as": "selected",
+                                    "click": {
+                                      "@block/drawer": {
+                                        "title": {
+                                          "@expr/handlebars": "{{ServiceName}} \u00b7 {{SpanName}}"
+                                        },
+                                        "size": "lg",
+                                        "@block/use": "@frames/@opentelemetry/spans.templates.json#/block/span_detail"
+                                      }
+                                    },
+                                    "title": "Waterfall",
+                                    "description": "Every span, nested by parent. Click a span for its detail. Looked up by trace id across a \u00b148 h window around the page's range; the 7-day table TTL is the hard bound."
+                                  }
+                                },
+                                {
+                                  "@block/link": {
+                                    "route": {
+                                      "route": "@opentelemetry/traces/{TraceId}",
+                                      "params": {
+                                        "TraceId": {
+                                          "@expr/get_context": "trace_id"
+                                        }
+                                      },
+                                      "icon": false,
+                                      "text": "Open the full trace"
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "database_peek": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "database_trend": {
+                "@expr/timeseries_query": {
+                  "from": "db_calls",
+                  "select": ["Throughput", "DurationP95"],
+                  "where": "DbSystem = {DbSystem:String} AND DbNamespace = {DbNamespace:String}"
+                }
+              },
+              "database_callers": {
+                "@expr/query": {
+                  "from": "db_calls",
+                  "select": ["ServiceName", "Throughput", "ErrorRate", "DurationP95"],
+                  "where": "DbSystem = {DbSystem:String} AND DbNamespace = {DbNamespace:String} AND ServiceName != ''",
+                  "group_by": "ServiceName",
+                  "order_by": {
+                    "by": {
+                      "Throughput": "desc"
+                    }
+                  },
+                  "limit": 25
+                }
+              }
+            },
+            "@block/column": [
+              {
+                "@block/grid": {
+                  "cols": 1,
+                  "default_rows": 2,
+                  "items": [
+                    {
+                      "@block/plot": {
+                        "area_y": {
+                          "from": "database_trend",
+                          "y": "Throughput",
+                          "empty": "No calls to this database in the window.",
+                          "scales": {
+                            "y": {
+                              "format": {
+                                "rate": {
+                                  "output": "seconds"
+                                }
+                              }
+                            }
+                          },
+                          "title": "Call rate"
+                        }
+                      }
+                    },
+                    {
+                      "@block/plot": {
+                        "line_y": {
+                          "from": "database_trend",
+                          "y": "DurationP95",
+                          "empty": "No calls to this database in the window.",
+                          "scales": {
+                            "y": {
+                              "format": {
+                                "duration": {
+                                  "input": "milliseconds"
+                                }
+                              }
+                            }
+                          },
+                          "title": "p95 latency"
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "@block/table": {
+                  "from": "database_callers",
+                  "overflow": {
+                    "pagination": {
+                      "page_size": 5
+                    }
+                  },
+                  "empty": "No service reported a call to this database in the window.",
+                  "columns": [
+                    {
+                      "title": "Service",
+                      "column": "ServiceName",
+                      "@block/link": {
+                        "route": {
+                          "route": "@opentelemetry/services/{ServiceName}",
+                          "params": {
+                            "ServiceName": {
+                              "@expr/get": "ServiceName"
+                            }
+                          },
+                          "text": {
+                            "@expr/get": "ServiceName"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "title": "Calls",
+                      "value": "Throughput",
+                      "format": {
+                        "rate": {
+                          "output": "seconds"
+                        }
+                      }
+                    },
+                    {
+                      "title": "Error rate",
+                      "value": "ErrorRate",
+                      "format": "percent"
+                    },
+                    {
+                      "title": "p95",
+                      "value": "DurationP95"
+                    }
+                  ],
+                  "title": "Services calling it"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "service_peek": {
+        "reference": {
+          "@block/frame": {
+            "route": "@opentelemetry/services/{ServiceName}",
+            "params": {
+              "ServiceName": {
+                "@expr/get": "ServiceName"
+              }
+            },
+            "block": {
+              "@block/context": {
+                "extend": {
+                  "peek_facts": {
+                    "@expr/query": {
+                      "from": "entry_requests",
+                      "select": [
+                        {
+                          "as": {
+                            "Environment": "anyIf(DeploymentEnvironment, DeploymentEnvironment != '')",
+                            "Version": "anyIf(ServiceVersion, ServiceVersion != '')",
+                            "Language": "anyIf(TelemetrySdkLanguage, TelemetrySdkLanguage != '')",
+                            "InstanceCount": "nullif(toUInt32(uniqIf(InstanceId, InstanceId != '')), 0)"
+                          }
+                        },
+                        "RequestCount",
+                        "ErrorRate",
+                        "LastSeen"
+                      ]
+                    }
+                  },
+                  "peek": {
+                    "@expr/timeseries_query": {
+                      "from": "entry_requests",
+                      "select": ["Throughput", "DurationP95", "ErrorRate"]
+                    }
+                  }
+                },
+                "@block/column": [
+                  {
+                    "@block/kv": {
+                      "from": "peek_facts",
+                      "empty": "No entry spans in the window \u2014 this may not be an instrumented service, or it was idle.",
+                      "columns": [
+                        {
+                          "title": "Environment",
+                          "value": "Environment"
+                        },
+                        {
+                          "title": "Version",
+                          "value": "Version"
+                        },
+                        {
+                          "title": "Language",
+                          "value": "Language"
+                        },
+                        {
+                          "title": "Instances",
+                          "value": "InstanceCount"
+                        },
+                        {
+                          "title": "Requests",
+                          "value": "RequestCount"
+                        },
+                        {
+                          "title": "Error rate",
+                          "value": "ErrorRate",
+                          "format": "percent"
+                        },
+                        {
+                          "title": "Last seen",
+                          "value": "LastSeen",
+                          "format": "relative"
+                        }
+                      ],
+                      "chrome": false
+                    }
+                  },
+                  {
+                    "@block/use": "@frames/@opentelemetry/detections.templates.json#/block/service_detections"
+                  },
+                  {
+                    "@block/grid": {
+                      "cols": 1,
+                      "default_rows": 1,
+                      "row_height": "44r",
+                      "items": [
+                        {
+                          "@block/plot": {
+                            "area_y": {
+                              "id": "peek_rate",
+                              "from": "peek",
+                              "y": "Throughput",
+                              "empty": "No entry spans in the window.",
+                              "scales": {
+                                "y": {
+                                  "format": {
+                                    "rate": {
+                                      "output": "seconds"
+                                    }
+                                  },
+                                  "label": "Requests"
+                                }
+                              },
+                              "title": "Request rate"
+                            }
+                          }
+                        },
+                        {
+                          "@block/plot": {
+                            "line_y": {
+                              "id": "peek_p95",
+                              "from": "peek",
+                              "y": "DurationP95",
+                              "empty": "No entry spans in the window.",
+                              "scales": {
+                                "y": {
+                                  "zero": true,
+                                  "label": "p95",
+                                  "format": {
+                                    "duration": {
+                                      "input": "milliseconds"
+                                    }
+                                  }
+                                }
+                              },
+                              "title": "p95 latency"
+                            }
+                          }
+                        },
+                        {
+                          "@block/plot": {
+                            "line_y": {
+                              "id": "peek_errors",
+                              "from": "peek",
+                              "y": "ErrorRate",
+                              "empty": "No entry spans in the window.",
+                              "scales": {
+                                "y": {
+                                  "format": "percent",
+                                  "label": "Errors"
+                                }
+                              },
+                              "title": "Error rate"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "@block/link": {
+                      "route": {
+                        "route": "@opentelemetry/services/{ServiceName}",
+                        "params": {
+                          "ServiceName": {
+                            "@expr/get": "ServiceName"
+                          }
+                        },
+                        "icon": false,
+                        "text": "Open full dashboard"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "failure_contrast": {
+        "reference": {
+          "@block/table": {
+            "id": "failure_contrast",
+            "from": {
+              "@expr/query": {
+                "sql": "WITH sides AS (  SELECT 1 AS InSelection, SpanAttributes, ResourceAttributes FROM entry_requests WHERE IsError AND ResponseStatus = {Outcome:String} AND StatusMessagePattern = {FailurePattern:String} LIMIT 2000  UNION ALL  SELECT 0 AS InSelection, SpanAttributes, ResourceAttributes FROM entry_requests WHERE NOT (IsError AND ResponseStatus = {Outcome:String} AND StatusMessagePattern = {FailurePattern:String}) LIMIT 2000), totals AS (  SELECT countIf(InSelection = 1) AS InTotal, countIf(InSelection = 0) AS OutTotal FROM sides), pairs AS (  SELECT InSelection, kv.1 AS AttributeKey, kv.2 AS AttributeValue FROM sides  ARRAY JOIN arrayConcat(    arrayZip(arrayMap(k -> concat('span.', k), mapKeys(SpanAttributes)), mapValues(SpanAttributes)),    arrayZip(arrayMap(k -> concat('resource.', k), mapKeys(ResourceAttributes)), mapValues(ResourceAttributes))  ) AS kv) SELECT AttributeKey, AttributeValue,  toUInt32(countIf(InSelection = 1)) AS InCount,  countIf(InSelection = 1) / nullif(any(InTotal), 0) AS InShare,  countIf(InSelection = 0) / nullif(any(OutTotal), 0) AS OutShare,  (countIf(InSelection = 1) + countIf(InSelection = 0)) / nullif(any(InTotal) + any(OutTotal), 0) AS PooledShare,  (InShare - OutShare) / nullif(sqrt(PooledShare * (1 - PooledShare) * (1 / nullif(any(InTotal), 0) + 1 / nullif(any(OutTotal), 0))), 0) AS Signal FROM pairs CROSS JOIN totals WHERE AttributeValue != '' AND AttributeKey NOT IN ('span.rpc.grpc.status_code', 'span.http.response.status_code', 'span.http.status_code') GROUP BY AttributeKey, AttributeValue HAVING Signal > 0 AND InCount > 1 ORDER BY Signal DESC LIMIT 1 BY AttributeKey LIMIT 12"
+              }
+            },
+            "compact": true,
+            "content_height": "auto",
+            "overflow": {
+              "scroll": {}
+            },
+            "empty": "Nothing distinguishes these failures from the rest of the traffic \u2014 every attribute they carry is just as common outside the cluster.",
+            "columns": [
+              {
+                "title": "Attribute",
+                "value": "AttributeKey"
+              },
+              {
+                "title": "Value",
+                "value": "AttributeValue"
+              },
+              {
+                "title": "In these",
+                "value": "InShare",
+                "format": "percent"
+              },
+              {
+                "title": "Elsewhere",
+                "value": "OutShare",
+                "format": "percent"
+              },
+              {
+                "title": "Signal (\u03c3)",
+                "value": "Signal",
+                "format": {
+                  "number": {
+                    "decimals": 1,
+                    "compact": false
+                  }
+                }
+              }
+            ],
+            "title": "What distinguishes these",
+            "description": "Span and resource attributes carried by **these** failures more often than by the rest of this operation's requests \u2014 the shared trait a stack trace does not name: one bad pod, one caller, one region, one feature flag. Ranked by the same two-proportion test the fleet's movers use, so a trait on three of four failures outranks one on all of them that is equally common everywhere else.\n\nThree rules keep it honest. **Capped at 2,000 requests a side** \u2014 enough to rank a contrast, not a census; the shares are within-side, so an uneven cap cannot skew them. **A value must appear at least twice** in the selection: a trait carried by one request is not shared, and without that rule a per-request identifier (a user id, a session) outranks everything the moment the cluster is small. And the status attributes the cluster is keyed on are excluded, since they would only contrast with themselves. One row per attribute \u2014 its most distinguishing value \u2014 so a near-continuous key (a content length, a duration) reads as one trait rather than filling the panel with twelve spellings of it. An empty table is a real answer: these failures look like everything else, so the cause is not in the attributes."
+          }
+        }
+      },
+      "failure_cluster_detail": {
+        "reference": {
+          "@block/column": [
+            {
+              "@block/kv": {
+                "from": "selected",
+                "direction": "row",
+                "columns": [
+                  {
+                    "title": "Failures",
+                    "value": "FailureCount"
+                  },
+                  {
+                    "title": "Traces",
+                    "value": "AffectedTraceCount"
+                  },
+                  {
+                    "title": "Last seen",
+                    "value": "LastSeen",
+                    "format": "relative"
+                  }
+                ],
+                "chrome": false
+              }
+            },
+            {
+              "@block/panel": {
+                "title": "Status message",
+                "@block/code": {
+                  "language": "text",
+                  "code": {
+                    "@expr/get": "selected.ExampleMessage"
+                  }
+                }
+              }
+            },
+            {
+              "@block/use": "@frames/@opentelemetry/opentelemetry.templates.json#/block/failure_contrast"
+            },
+            {
+              "@block/use": {
+                "ref": "@frames/@opentelemetry/opentelemetry.templates.json#/block/trace_waterfall_hop",
+                "params": {
+                  "trace_id": {
+                    "@expr/get": "selected.ExampleTraceId"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,74 @@
+diff --git a/packages/sql/src/shared/plan/plan_projection.ts b/packages/sql/src/shared/plan/plan_projection.ts
+index 211fe1b1d1..adcc0c3dc4 100644
+--- a/packages/sql/src/shared/plan/plan_projection.ts
++++ b/packages/sql/src/shared/plan/plan_projection.ts
+@@ -69,6 +69,12 @@ export function planProjectionList(
+   const planned: InMemoryProjectionItem[] = [];
+   const outputs = new Set<string>();
+   for (const item of expanded) {
++    // Only this item's own alias is hidden while its expression is planned.
++    const alias = 'kind' in item && item.kind === 'aliased_select_item' ? item.body.alias : null;
++    const ownBinding = alias === null ? undefined : aliases.get(alias);
++    if (alias !== null) {
++      aliases.delete(alias);
++    }
+     const result: Result<InMemoryProjectionItem> =
+       'source_column' in item
+         ? ok({ column: { source: item.source_column.ref, output: item.source_column.name } })
+@@ -82,6 +88,9 @@ export function planProjectionList(
+               aliases,
+             )
+           : planItem(item.body.expression, null, scope, ctx, planned.length, aliases);
++    if (alias !== null && ownBinding !== undefined) {
++      aliases.set(alias, ownBinding);
++    }
+     if ('remote' in result) {
+       return result;
+     }
+@@ -112,10 +121,6 @@ function planItem(
+   aliases: ReadonlyMap<string, string | null>,
+ ): Result<InMemoryProjectionItem> {
+   const expression = view(wrapped);
+-  const peerAliases = new Map(aliases);
+-  if (alias !== null) {
+-    peerAliases.delete(alias);
+-  }
+   if (expression.kind === 'over') {
+     if (alias === null) {
+       return remote('window_alias', 'a window projection item requires an explicit output alias');
+@@ -124,7 +129,7 @@ function planItem(
+       wrapped,
+       scope,
+       ctx,
+-      peerAliases,
++      aliases,
+       windowName(scope.schema, `${index}`),
+     );
+     return 'remote' in window
+@@ -132,7 +137,7 @@ function planItem(
+       : ok({ window: { source: window.ok.output, output: alias, column: window.ok } });
+   }
+   const name =
+-    expression.kind === 'identifier' ? resolveName(scope, expression.body, peerAliases) : null;
++    expression.kind === 'identifier' ? resolveName(scope, expression.body, aliases) : null;
+   if (name !== null && 'remote' in name) {
+     return name;
+   }
+@@ -162,7 +167,7 @@ function planItem(
+       node,
+       scope,
+       ctx,
+-      peerAliases,
++      aliases,
+       windowName(scope.schema, `${index}_${windows.length}`),
+     );
+     if ('remote' in window) {
+@@ -173,7 +178,7 @@ function planItem(
+     return { expression: { column: { ref: window.ok.output } }, type: window.ok.type };
+   };
+   const knownRefusals = ctx.refusals.size;
+-  const planned = createExpressionPlanner(scope, ctx, peerAliases, lift)(wrapped);
++  const planned = createExpressionPlanner(scope, ctx, aliases, lift)(wrapped);
+   if (planned !== undefined && alias !== null) {
+     const result = ctx.dialect.planInMemoryResult(planned, 'projection');
+     if (result === undefined) {

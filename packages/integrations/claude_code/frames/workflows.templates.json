@@ -1,0 +1,185 @@
+{
+  "templates": {
+    "workflows": {
+      "api_error_burst": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "threshold": {
+                "type": "number",
+                "default": 2
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "execute": {
+              "threshold": {
+                "from": "api_errors",
+                "value": "toFloat64(count())",
+                "alert": {
+                  "levels": {
+                    "warning": {
+                      "above": {
+                        "@expr/get_context": "threshold"
+                      }
+                    }
+                  }
+                },
+                "attributes": {
+                  "subject.type": {
+                    "literal": "agent"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "ttft_regression": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "threshold": {
+                "type": "number",
+                "default": 15000
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "execute": {
+              "threshold": {
+                "from": "llm_request_spans",
+                "where": "GenAiRequestModel != ''",
+                "group_by": "GenAiRequestModel",
+                "value": "TtftP95",
+                "require": "LlmRequestCount >= 20",
+                "alert": {
+                  "levels": {
+                    "warning": {
+                      "above": {
+                        "@expr/get_context": "threshold"
+                      }
+                    }
+                  },
+                  "for": 2
+                },
+                "attributes": {
+                  "subject.type": {
+                    "literal": "model"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "context_exhaustion": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "threshold": {
+                "type": "number",
+                "default": 850000
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "execute": {
+              "threshold": {
+                "from": "llm_requests",
+                "where": "SessionId != ''",
+                "group_by": "SessionId",
+                "value": "toFloat64(PeakContextTokens)",
+                "alert": {
+                  "levels": {
+                    "warning": {
+                      "above": {
+                        "@expr/get_context": "threshold"
+                      }
+                    }
+                  },
+                  "limit": 50
+                },
+                "resource_attributes": {
+                  "session.id": {
+                    "sql": "SessionId"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "spend_30d_over_budget": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "critical_threshold": {
+                "type": "number",
+                "default": 5000
+              },
+              "warning_threshold": {
+                "type": "number",
+                "default": 4000
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "execute": {
+              "threshold": {
+                "from": {
+                  "@expr/query": {
+                    "from": "cost_usage",
+                    "select": [
+                      {
+                        "as": {
+                          "Spend": "Cost"
+                        }
+                      }
+                    ],
+                    "timerange": {
+                      "transform": {
+                        "window": {
+                          "value": 30,
+                          "unit": "days"
+                        }
+                      }
+                    }
+                  }
+                },
+                "value": "sum(Spend)",
+                "alert": {
+                  "levels": {
+                    "critical": {
+                      "above": {
+                        "@expr/get_context": "critical_threshold"
+                      }
+                    },
+                    "warning": {
+                      "above": {
+                        "@expr/get_context": "warning_threshold"
+                      }
+                    }
+                  }
+                },
+                "attributes": {
+                  "subject.type": {
+                    "literal": "organization"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,301 @@
+{
+  "resources": {
+    "counter_rates": {
+      "enabled": false,
+      "rollup": {
+        "from": "codex_counters",
+        "dimensions": ["MetricName"],
+        "measures": [
+          "MetricToolCallCount",
+          "MetricToolFailureCount",
+          "MetricToolFailureRate",
+          "McpCallCount",
+          "McpFailureCount",
+          "McpFailureRate",
+          "GuardianReviewCount",
+          "GuardianDenialCount",
+          "GuardianDenialRate"
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "mcp_calls": {
+      "enabled": false,
+      "rollup": {
+        "from": "mcp_metrics",
+        "dimensions": ["McpServerName", "McpToolName", "MetricStatus"],
+        "measures": ["McpCallCount", "McpFailureCount", "McpFailureRate"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "metrics_sum_action": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['action']"
+      }
+    },
+    "metrics_sum_codex_surface": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "ResourceAttributes['codex.surface']"
+      }
+    },
+    "metrics_sum_decision": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['decision']"
+      }
+    },
+    "metrics_sum_invoke_type": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['invoke_type']"
+      }
+    },
+    "metrics_sum_model": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['model']"
+      }
+    },
+    "metrics_sum_originator": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['originator']"
+      }
+    },
+    "metrics_sum_risk_level": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['risk_level']"
+      }
+    },
+    "metrics_sum_server": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['server']"
+      }
+    },
+    "metrics_sum_session_source": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['session_source']"
+      }
+    },
+    "metrics_sum_skill": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['skill']"
+      }
+    },
+    "metrics_sum_status": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['status']"
+      }
+    },
+    "metrics_sum_success": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['success']"
+      }
+    },
+    "metrics_sum_tool": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['tool']"
+      }
+    },
+    "reviewer_decisions": {
+      "enabled": false,
+      "rollup": {
+        "from": "review_metrics",
+        "dimensions": ["GuardianAction", "GuardianRiskLevel", "GuardianDecision"],
+        "measures": ["GuardianReviewCount", "GuardianDenialCount", "GuardianDenialRate"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "skill_injection_detail": {
+      "enabled": false,
+      "rollup": {
+        "from": "skill_metrics",
+        "dimensions": [
+          "SkillName",
+          "Model",
+          "Surface",
+          "SessionSource",
+          "SkillInvokeType",
+          "SkillStatus"
+        ],
+        "measures": ["SkillInjectionCount", "SkillInjectionFailureCount"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "skill_injections": {
+      "enabled": false,
+      "rollup": {
+        "from": "skill_metrics",
+        "dimensions": ["SkillName", "SkillInvokeType", "SkillStatus", "MetricName"],
+        "measures": ["SkillInjectionCount", "SkillInjectionFailureCount", "ShadowSelectionCount"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "skill_models": {
+      "enabled": false,
+      "rollup": {
+        "from": "skill_metrics",
+        "dimensions": ["SkillName"],
+        "measures": [
+          {
+            "as": {
+              "ModelCount": "toUInt32(uniqIf(Model, Model != ''))"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        },
+        "where": "MetricName = 'codex.skill.injected'"
+      }
+    },
+    "tool_calls": {
+      "enabled": false,
+      "rollup": {
+        "from": "tool_metrics",
+        "dimensions": ["ToolName", "Surface"],
+        "measures": ["MetricToolCallCount", "MetricToolFailureCount", "MetricToolFailureRate"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "scope": {
+    "params": ["QueryHash"]
+  },
+  "view": {
+    "imports": {
+      "@clickhouse/views/queries": {
+        "tables": ["queries", "query_spans"]
+      },
+      "@core/views/detections": {
+        "tables": ["frame_detections", "detections", "alert_readings"]
+      },
+      "@core/views/workflows": {
+        "tables": ["workflow_readings"]
+      }
+    },
+    "tables": {
+      "entity_detections": {
+        "table": {
+          "from": "frame_detections",
+          "disable_auto_scope": true,
+          "where": "WorkflowFrameId = '@clickhouse' AND LogAttributes['noemata.detection.group.QueryHash'] = {QueryHash:String}"
+        }
+      }
+    }
+  }
+}

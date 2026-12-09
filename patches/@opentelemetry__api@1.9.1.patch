@@ -1,0 +1,117 @@
+diff --git a/build/esm/context/context.js b/build/esm/context/context.js
+index 79cf0e9b0740c40e342bc97b1a4d27cad63afad6..839d1cddc3996da717efd8bb49078e0a04a53723 100644
+--- a/build/esm/context/context.js
++++ b/build/esm/context/context.js
+@@ -23,21 +23,20 @@ class BaseContext {
+      * @param parentContext a context from which to inherit values
+      */
+     constructor(parentContext) {
+-        // for minification
+-        const self = this;
+-        self._currentContext = parentContext ? new Map(parentContext) : new Map();
+-        self.getValue = (key) => self._currentContext.get(key);
+-        self.setValue = (key, value) => {
+-            const context = new BaseContext(self._currentContext);
+-            context._currentContext.set(key, value);
+-            return context;
+-        };
+-        self.deleteValue = (key) => {
+-            const context = new BaseContext(self._currentContext);
+-            context._currentContext.delete(key);
+-            return context;
+-        };
++        this._currentContext = parentContext ? new Map(parentContext) : new Map();
+     }
++    // Class fields allocate these methods in the young generation.
++    getValue = (key) => this._currentContext.get(key);
++    setValue = (key, value) => {
++        const context = new BaseContext(this._currentContext);
++        context._currentContext.set(key, value);
++        return context;
++    };
++    deleteValue = (key) => {
++        const context = new BaseContext(this._currentContext);
++        context._currentContext.delete(key);
++        return context;
++    };
+ }
+ /**
+  * The root context is used as the default parent context when there is no active context
+diff --git a/build/esnext/context/context.js b/build/esnext/context/context.js
+index 79cf0e9b0740c40e342bc97b1a4d27cad63afad6..839d1cddc3996da717efd8bb49078e0a04a53723 100644
+--- a/build/esnext/context/context.js
++++ b/build/esnext/context/context.js
+@@ -23,21 +23,20 @@ class BaseContext {
+      * @param parentContext a context from which to inherit values
+      */
+     constructor(parentContext) {
+-        // for minification
+-        const self = this;
+-        self._currentContext = parentContext ? new Map(parentContext) : new Map();
+-        self.getValue = (key) => self._currentContext.get(key);
+-        self.setValue = (key, value) => {
+-            const context = new BaseContext(self._currentContext);
+-            context._currentContext.set(key, value);
+-            return context;
+-        };
+-        self.deleteValue = (key) => {
+-            const context = new BaseContext(self._currentContext);
+-            context._currentContext.delete(key);
+-            return context;
+-        };
++        this._currentContext = parentContext ? new Map(parentContext) : new Map();
+     }
++    // Class fields allocate these methods in the young generation.
++    getValue = (key) => this._currentContext.get(key);
++    setValue = (key, value) => {
++        const context = new BaseContext(this._currentContext);
++        context._currentContext.set(key, value);
++        return context;
++    };
++    deleteValue = (key) => {
++        const context = new BaseContext(this._currentContext);
++        context._currentContext.delete(key);
++        return context;
++    };
+ }
+ /**
+  * The root context is used as the default parent context when there is no active context
+diff --git a/build/src/context/context.js b/build/src/context/context.js
+index 7ecd57c1e065d69ab9c33d651a6f42f6e42fb2ae..4756e97a87e4c70a484a1f8a655baf902c873bb3 100644
+--- a/build/src/context/context.js
++++ b/build/src/context/context.js
+@@ -27,21 +27,20 @@ class BaseContext {
+      * @param parentContext a context from which to inherit values
+      */
+     constructor(parentContext) {
+-        // for minification
+-        const self = this;
+-        self._currentContext = parentContext ? new Map(parentContext) : new Map();
+-        self.getValue = (key) => self._currentContext.get(key);
+-        self.setValue = (key, value) => {
+-            const context = new BaseContext(self._currentContext);
+-            context._currentContext.set(key, value);
+-            return context;
+-        };
+-        self.deleteValue = (key) => {
+-            const context = new BaseContext(self._currentContext);
+-            context._currentContext.delete(key);
+-            return context;
+-        };
++        this._currentContext = parentContext ? new Map(parentContext) : new Map();
+     }
++    // Class fields allocate these methods in the young generation.
++    getValue = (key) => this._currentContext.get(key);
++    setValue = (key, value) => {
++        const context = new BaseContext(this._currentContext);
++        context._currentContext.set(key, value);
++        return context;
++    };
++    deleteValue = (key) => {
++        const context = new BaseContext(this._currentContext);
++        context._currentContext.delete(key);
++        return context;
++    };
+ }
+ /**
+  * The root context is used as the default parent context when there is no active context

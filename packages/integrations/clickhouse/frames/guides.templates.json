@@ -1,0 +1,3106 @@
+{
+  "templates": {
+    "blocks": {
+      "merge_backlog_growth": {
+        "reference": {
+          "@block/column": {
+            "gap": "md",
+            "items": [
+              {
+                "@block/md": "Inserts create parts faster than background merges combine them, so active parts accumulate. Queries must read each part, which slows them down. ClickHouse delays inserts into a partition above `parts_to_delay_insert` and rejects them above `parts_to_throw_insert` with `TOO_MANY_PARTS`."
+              },
+              {
+                "@block/case": {
+                  "lookup": {
+                    "from": { "@expr/get": "instance_key" },
+                    "null": { "@block/use": "#/block/merge_backlog_growth_overview" },
+                    "default": { "@block/use": "#/block/merge_backlog_growth_instance" }
+                  }
+                }
+              },
+              {
+                "@block/md": "### What to do\n\n- **Batch inserts.** Send at least 1,000 rows per insert, ideally 10,000 to 100,000, about once per second per table. When the writer cannot batch, enable `async_insert = 1` with `wait_for_async_insert = 1` so the server batches for it.\n- **Coarsen the partition key** when partitions are small, for example from days to months. This needs a new table.\n- **Clear a stuck mutation** with `KILL MUTATION`. The change it made is abandoned and must be reissued.\n- **Free disk space** and keep disks below about 80% full.\n- **Raise `background_merges_mutations_concurrency_ratio`** only when the merge pool stays full and the server has spare CPU and disk throughput.\n- **Avoid raising `parts_to_throw_insert`.** It postpones the error and makes every query read more parts."
+              }
+            ]
+          }
+        }
+      },
+      "merge_backlog_growth_instance": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "database_row": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                  "params": {
+                    "name": "Database"
+                  }
+                }
+              },
+              "database": {
+                "@expr/get": "database_row.Value"
+              },
+              "table_row": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                  "params": {
+                    "name": "Table"
+                  }
+                }
+              },
+              "table": {
+                "@expr/get": "table_row.Value"
+              },
+              "partition_row": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                  "params": {
+                    "name": "Partition"
+                  }
+                }
+              },
+              "partition": {
+                "@expr/get": "partition_row.Value"
+              }
+            },
+            "@block/frame": {
+              "route": "@clickhouse/tables/{Database}/{Table}",
+              "params": {
+                "Database": {
+                  "@expr/get": "database"
+                },
+                "Table": {
+                  "@expr/get": "table"
+                }
+              },
+              "block": {
+                "@block/context": {
+                  "extend": {
+                    "table_parts": {
+                      "@expr/unbound_query": {
+                        "from": {
+                          "query": {
+                            "from": "parts",
+                            "where": "IsActive",
+                            "select": ["Partition", "ActivePartCount"],
+                            "group_by": "Partition"
+                          }
+                        },
+                        "select": [
+                          {
+                            "as": {
+                              "ActiveParts": "sum(ActivePartCount)",
+                              "Partitions": "count()",
+                              "BusiestPartition": "max(ActivePartCount)"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "last_hour": {
+                      "@expr/query": {
+                        "from": "part_events",
+                        "timerange": {
+                          "transform": {
+                            "window": {
+                              "value": 1,
+                              "unit": "hours"
+                            }
+                          }
+                        },
+                        "select": [
+                          "NewPartCount",
+                          "PartsEliminatedByMerges",
+                          {
+                            "as": {
+                              "NetParts": "toFloat64(NewPartCount) - PartsEliminatedByMerges"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "part_flow": {
+                      "@expr/timeseries_query": {
+                        "from": "part_events",
+                        "select": [
+                          {
+                            "as": {
+                              "NetParts": "toFloat64(NewPartCount) - PartsEliminatedByMerges"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "insert_sizes": {
+                      "@expr/timeseries_query": {
+                        "from": "part_events",
+                        "select": ["NewPartRowsAvg"]
+                      }
+                    },
+                    "table_merges": {
+                      "@expr/unbound_query": {
+                        "from": "running_merges",
+                        "select": [
+                          "Host",
+                          "ResultPart",
+                          "NumParts",
+                          "Progress",
+                          "ElapsedSec",
+                          "IsMutation"
+                        ],
+                        "order_by": {
+                          "by": {
+                            "ElapsedSec": "desc"
+                          }
+                        },
+                        "limit": 20
+                      }
+                    },
+                    "table_mutations": {
+                      "@expr/unbound_query": {
+                        "from": "mutations",
+                        "where": "NOT IsDone",
+                        "select": ["Command", "CreateTime", "PartsToDo", "FailReason"],
+                        "order_by": {
+                          "by": {
+                            "CreateTime": "desc"
+                          }
+                        },
+                        "limit": 20
+                      }
+                    },
+                    "busiest_partitions": {
+                      "@expr/unbound_query": {
+                        "from": "parts",
+                        "where": "IsActive",
+                        "select": [
+                          "Partition",
+                          "ActivePartCount",
+                          "PartRowsTotal",
+                          "BytesOnDiskTotal"
+                        ],
+                        "group_by": "Partition",
+                        "order_by": {
+                          "by": {
+                            "ActivePartCount": "desc"
+                          }
+                        },
+                        "limit": 10
+                      }
+                    }
+                  },
+                  "@block/column": {
+                    "gap": "md",
+                    "items": [
+                      {
+                        "@block/md": "The [table page](frame:@clickhouse/tables/{Database}/{Table}) lists queries that read or write this table and its storage details."
+                      },
+                      {
+                        "@block/md": "### Part count"
+                      },
+                      {
+                        "@block/case": {
+                          "lookup": {
+                            "from": { "@expr/get": "partition" },
+                            "cases": { "": { "@block/fragment": null } },
+                            "default": {
+                              "@block/md": { "@expr/handlebars": "Partition `{{partition}}`" }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "@block/kv": {
+                          "from": "table_parts",
+                          "title": "Part count now",
+                          "description": "Active parts of this table in `system.parts`. ClickHouse delays inserts into a partition above `parts_to_delay_insert` active parts (1,000 by default) and rejects them with `TOO_MANY_PARTS` above `parts_to_throw_insert` (3,000 by default), so the busiest partition is the number to compare.",
+                          "columns": [
+                            {
+                              "title": "Active parts",
+                              "value": "ActiveParts"
+                            },
+                            {
+                              "title": "Busiest partition",
+                              "value": "BusiestPartition"
+                            },
+                            {
+                              "title": "Partitions",
+                              "value": "Partitions"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "@block/kv": {
+                          "from": "last_hour",
+                          "title": "The last hour",
+                          "description": "From `system.part_log` for the hour that ends at the end of the selected range. Parts removed by merges counts the source parts a merge replaced, minus the part it wrote. A positive net change means the table gained parts.",
+                          "columns": [
+                            {
+                              "title": "Parts written",
+                              "value": "NewPartCount"
+                            },
+                            {
+                              "title": "Removed by merges",
+                              "value": "PartsEliminatedByMerges"
+                            },
+                            {
+                              "title": "Net change",
+                              "value": "NetParts"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "@block/plot": {
+                          "bar_y": {
+                            "from": "part_flow",
+                            "y": "NetParts",
+                            "height": "48r",
+                            "scales": {
+                              "y": {
+                                "label": "Net parts / bucket"
+                              }
+                            },
+                            "annotations": [
+                              {
+                                "range": {
+                                  "from": {
+                                    "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                                  },
+                                  "x1": "Start",
+                                  "x2": "End",
+                                  "label": "Label",
+                                  "color": {
+                                    "severity": "Severity"
+                                  },
+                                  "fill_opacity": 0.1
+                                }
+                              }
+                            ],
+                            "title": "Net change per bucket",
+                            "description": "Parts written minus parts removed by merges, per bucket, from `system.part_log`. Shaded spans are the detection's firing windows. Bars above zero add parts. A table that keeps adding parts for hours is heading for the insert limits; short positive bursts that merges undo are normal."
+                          }
+                        }
+                      },
+                      {
+                        "@block/md": "### Causes\n\n**Small or frequent inserts.** Every insert writes at least one part per partition it touches. ClickHouse recommends batches of at least 1,000 rows, ideally 10,000 to 100,000, at about one insert per second per table. Fewer rows per part than that means the writer sends too many small batches. The [Ingestion tab](frame:@clickhouse/ingestion) compares insert sizes across tables."
+                      },
+                      {
+                        "@block/plot": {
+                          "multi": {
+                            "from": "insert_sizes",
+                            "height": "48r",
+                            "scales": {
+                              "y": {
+                                "label": "Rows / new part"
+                              }
+                            },
+                            "marks": [
+                              {
+                                "line_y": {
+                                  "y": "NewPartRowsAvg",
+                                  "label": "Rows per new part"
+                                }
+                              }
+                            ],
+                            "title": "Rows per new part",
+                            "description": "Average rows in the parts that inserts wrote to this table, per bucket, from `NewPart` events in `system.part_log`."
+                          }
+                        }
+                      },
+                      {
+                        "@block/md": "**Merges are slow or the merge pool is full.** The server merges parts with a shared pool of background tasks (32 by default). A pool that stays full, or long merges on other tables, delays merges here. The [Merges tab](frame:@clickhouse/merges) shows the pool and every running merge."
+                      },
+                      {
+                        "@block/context": {
+                          "frame": "@clickhouse",
+                          "extend": {
+                            "pool_series": {
+                              "@expr/timeseries_query": {
+                                "from": "server_metrics",
+                                "select": [
+                                  {
+                                    "as": {
+                                      "Busy": "avg(CurrentMetric_BackgroundMergesAndMutationsPoolTask)",
+                                      "Slots": "max(CurrentMetric_BackgroundMergesAndMutationsPoolSize)"
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          },
+                          "@block/plot": {
+                            "multi": {
+                              "from": "pool_series",
+                              "height": "48r",
+                              "scales": {
+                                "y": {
+                                  "label": "Tasks"
+                                }
+                              },
+                              "marks": [
+                                {
+                                  "line_y": {
+                                    "y": "Busy",
+                                    "label": "Busy tasks"
+                                  }
+                                },
+                                {
+                                  "line_y": {
+                                    "y": "Slots",
+                                    "label": "Pool size"
+                                  }
+                                }
+                              ],
+                              "title": "Server merge pool",
+                              "description": "Merges and mutations running on the server against the size of the background pool, from `system.metric_log`. When busy tasks stay at the pool size, merges queue."
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "@block/table": {
+                          "from": "table_merges",
+                          "title": "Running merges on this table",
+                          "content_height": "auto",
+                          "description": "Merges and mutations running on this table now, from `system.merges`.",
+                          "empty": "No merge is running on this table now.",
+                          "columns": [
+                            {
+                              "title": "Result part",
+                              "value": "ResultPart"
+                            },
+                            {
+                              "title": "Host",
+                              "value": "Host"
+                            },
+                            {
+                              "title": "Parts",
+                              "value": "NumParts"
+                            },
+                            {
+                              "title": "Progress",
+                              "value": "Progress",
+                              "format": "percent"
+                            },
+                            {
+                              "title": "Elapsed",
+                              "value": "ElapsedSec",
+                              "format": {
+                                "duration": {
+                                  "input": "seconds"
+                                }
+                              }
+                            },
+                            {
+                              "title": "Mutation",
+                              "value": "IsMutation"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "@block/md": "**Mutations compete with merges.** An `ALTER TABLE \u2026 UPDATE` or `DELETE` rewrites parts with the same pool. A mutation that is stuck keeps its parts from merging."
+                      },
+                      {
+                        "@block/table": {
+                          "from": "table_mutations",
+                          "title": "Unfinished mutations",
+                          "content_height": "auto",
+                          "description": "Mutations on this table that have not finished, from `system.mutations`. A fail reason means the mutation retries and holds its parts.",
+                          "empty": "No unfinished mutation on this table.",
+                          "columns": [
+                            {
+                              "title": "Command",
+                              "value": "Command"
+                            },
+                            {
+                              "title": "Created",
+                              "value": "CreateTime",
+                              "format": "relative"
+                            },
+                            {
+                              "title": "Parts to do",
+                              "value": "PartsToDo"
+                            },
+                            {
+                              "title": "Fail reason",
+                              "value": "FailReason"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "@block/md": "**The partition key is too fine.** Merges only combine parts within one partition, so a table with many small partitions keeps many parts. A partition key finer than a month is rarely needed. The table's [parts and columns](frame:@clickhouse/tables/{Database}/{Table}/structure) show its partition key and partitions."
+                      },
+                      {
+                        "@block/table": {
+                          "from": "busiest_partitions",
+                          "title": "Busiest partitions",
+                          "content_height": "auto",
+                          "description": "This table's partitions with the most active parts, from `system.parts`.",
+                          "empty": "This table has no active parts.",
+                          "columns": [
+                            {
+                              "title": "Partition",
+                              "value": "Partition"
+                            },
+                            {
+                              "title": "Active parts",
+                              "value": "ActivePartCount"
+                            },
+                            {
+                              "title": "Rows",
+                              "value": "PartRowsTotal",
+                              "format": {
+                                "number": {
+                                  "compact": true
+                                }
+                              }
+                            },
+                            {
+                              "title": "On disk",
+                              "value": "BytesOnDiskTotal",
+                              "format": "bytes"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "@block/md": "**The disk is nearly full.** A merge writes its new part before it removes the old ones, so the server stops scheduling merges when free space runs out. The [Storage tab](frame:@clickhouse/storage) shows disk use."
+                      },
+                      {
+                        "@block/context": {
+                          "frame": "@clickhouse",
+                          "@block/table": {
+                            "from": {
+                              "@expr/unbound_query": {
+                                "from": "disks",
+                                "select": [
+                                  "Host",
+                                  "DiskName",
+                                  "FreeBytes",
+                                  "TotalSpaceBytes",
+                                  "FreeRatio"
+                                ]
+                              }
+                            },
+                            "title": "Disks",
+                            "content_height": "auto",
+                            "description": "Free space on each ClickHouse disk of each server now, from `system.disks`.",
+                            "columns": [
+                              {
+                                "title": "Host",
+                                "value": "Host"
+                              },
+                              {
+                                "title": "Disk",
+                                "value": "DiskName"
+                              },
+                              {
+                                "title": "Free",
+                                "value": "FreeBytes",
+                                "format": "bytes"
+                              },
+                              {
+                                "title": "Total",
+                                "value": "TotalSpaceBytes",
+                                "format": "bytes"
+                              },
+                              {
+                                "title": "Free share",
+                                "value": "FreeRatio",
+                                "format": "percent"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "merge_backlog_growth_overview": {
+        "reference": {
+          "@block/context": {
+            "frame": "@clickhouse",
+            "extend": {
+              "growing_tables": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": "part_events",
+                      "where": "NOT IsSystemTable",
+                      "timerange": {
+                        "transform": {
+                          "window": {
+                            "value": 1,
+                            "unit": "hours"
+                          }
+                        }
+                      },
+                      "select": [
+                        "Database",
+                        "Table",
+                        "NewPartCount",
+                        "PartsEliminatedByMerges",
+                        {
+                          "as": {
+                            "NetParts": "toFloat64(NewPartCount) - PartsEliminatedByMerges",
+                            "RowsPerPart": "NewPartRowsAvg"
+                          }
+                        }
+                      ],
+                      "group_by": ["Database", "Table"]
+                    }
+                  },
+                  "where": "NetParts > 0",
+                  "order_by": {
+                    "by": {
+                      "NetParts": "desc"
+                    }
+                  },
+                  "limit": 50
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/md": "### Tables gaining parts"
+                },
+                {
+                  "@block/table": {
+                    "from": "growing_tables",
+                    "title": "Tables that gained parts in the last hour",
+                    "content_height": "auto",
+                    "description": "Parts written minus parts removed by merges per table, from `system.part_log`, for the hour that ends at the end of the selected range. Rows per part is the average size of the parts that inserts wrote. Select a row for the table's part count and size.",
+                    "empty": "No table gained parts in the last hour.",
+                    "row_trigger": {
+                      "click": {
+                        "@block/drawer": {
+                          "title": {
+                            "@expr/handlebars": "{{Database}}.{{Table}}"
+                          },
+                          "size": "lg",
+                          "@block/use": "@frames/@clickhouse/clickhouse.templates.json#/block/table_detail_frame"
+                        }
+                      }
+                    },
+                    "columns": [
+                      {
+                        "title": "Table",
+                        "value": "Table",
+                        "subtitle": "Database"
+                      },
+                      {
+                        "title": "Written",
+                        "value": "NewPartCount"
+                      },
+                      {
+                        "title": "Removed",
+                        "value": "PartsEliminatedByMerges"
+                      },
+                      {
+                        "title": "Net",
+                        "value": "NetParts"
+                      },
+                      {
+                        "title": "Rows per part",
+                        "value": "RowsPerPart",
+                        "format": {
+                          "number": {
+                            "decimals": 0
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/md": "Open an instance from the Instances table to see the table\u2019s partitions, merges, mutations, and insert sizes."
+                }
+              ]
+            }
+          }
+        }
+      },
+      "schema_changed": {
+        "reference": {
+          "@block/column": {
+            "gap": "md",
+            "items": [
+              {
+                "@block/md": "The table\u2019s column names or types changed. This can follow a planned migration, an accidental `ALTER`, or a drop and recreation with a different definition. Writers, readers, and materialized views that expect the old columns can fail."
+              },
+              {
+                "@block/case": {
+                  "lookup": {
+                    "from": { "@expr/get": "instance_key" },
+                    "null": {
+                      "@block/md": "Open an instance from the Instances table to see the statements that changed the table and its current columns."
+                    },
+                    "default": { "@block/use": "#/block/schema_changed_instance" }
+                  }
+                }
+              },
+              {
+                "@block/md": "### What to do\n\n- **Confirm the change was planned** with the user that ran the statement.\n- **Update writers, materialized views, and queries** that use the old columns, or revert the change with another `ALTER`.\n- **Check for failed inserts** on the table's writers after the change."
+              }
+            ]
+          }
+        }
+      },
+      "schema_changed_instance": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "database_row": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                  "params": {
+                    "name": "Database"
+                  }
+                }
+              },
+              "database": {
+                "@expr/get": "database_row.Value"
+              },
+              "table_row": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                  "params": {
+                    "name": "Table"
+                  }
+                }
+              },
+              "table": {
+                "@expr/get": "table_row.Value"
+              }
+            },
+            "@block/frame": {
+              "route": "@clickhouse/tables/{Database}/{Table}",
+              "params": {
+                "Database": {
+                  "@expr/get": "database"
+                },
+                "Table": {
+                  "@expr/get": "table"
+                }
+              },
+              "block": {
+                "@block/context": {
+                  "extend": {
+                    "schema_statements": {
+                      "@expr/query": {
+                        "from": "table_queries",
+                        "timerange": {
+                          "transform": {
+                            "window": {
+                              "value": 30,
+                              "unit": "days"
+                            }
+                          }
+                        },
+                        "where": "QueryKind IN ('Alter', 'Create', 'Drop', 'Rename') AND IsInitialQuery AND NOT (QueryKind = 'Create' AND positionCaseInsensitive(QueryText, 'IF NOT EXISTS') > 0)",
+                        "select": [
+                          "QueryKind",
+                          "User",
+                          "Outcome",
+                          {
+                            "as": {
+                              "At": "event_time_microseconds",
+                              "Statement": "substring(QueryText, 1, 300)"
+                            }
+                          }
+                        ],
+                        "order_by": {
+                          "by": {
+                            "At": "desc"
+                          }
+                        },
+                        "limit": 20
+                      }
+                    },
+                    "current_columns": {
+                      "@expr/unbound_query": {
+                        "from": "columns",
+                        "select": ["ColumnName", "ColumnType"],
+                        "limit": 200
+                      }
+                    }
+                  },
+                  "@block/column": {
+                    "gap": "md",
+                    "items": [
+                      {
+                        "@block/md": "### Schema statements\n\n`system.query_log` keeps the statements that altered or recreated the table. Columns and projections whose names start with `__nm_` belong to Noemata: it adds them for the stored columns and projections in its resources files when a deployment is published, so a change to them is expected."
+                      },
+                      {
+                        "@block/table": {
+                          "from": "schema_statements",
+                          "title": "Schema statements on this table",
+                          "content_height": "auto",
+                          "description": "`ALTER`, `CREATE`, `DROP`, and `RENAME` statements that named this table in the 30 days that end at the end of the selected range, latest first, from `system.query_log`. `CREATE \u2026 IF NOT EXISTS` statements are left out, because writers such as the OpenTelemetry collector repeat them without changing the table. Query log retention can be shorter than 30 days.",
+                          "empty": "No schema statement named this table in the query log. The change may predate the log's retention, or come from another server.",
+                          "columns": [
+                            {
+                              "title": "Time",
+                              "value": "At",
+                              "format": "relative"
+                            },
+                            {
+                              "title": "Kind",
+                              "value": "QueryKind"
+                            },
+                            {
+                              "title": "User",
+                              "value": "User"
+                            },
+                            {
+                              "title": "Outcome",
+                              "value": "Outcome"
+                            },
+                            {
+                              "title": "Statement",
+                              "value": "Statement"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "@block/table": {
+                          "from": "current_columns",
+                          "title": "Columns now",
+                          "content_height": "auto",
+                          "description": "The table's columns and types now, from `system.columns`.",
+                          "columns": [
+                            {
+                              "title": "Column",
+                              "value": "ColumnName"
+                            },
+                            {
+                              "title": "Type",
+                              "value": "ColumnType"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "@block/md": "### Impact\n\nInserts that send a removed or retyped column fail. Materialized views that read the table, queries and dashboards that select a renamed column, and readers that expect the old type fail or return empty results. The [table page](frame:@clickhouse/tables/{Database}/{Table}) lists the queries that touch the table."
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "error_series": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "group": {
+                "type": "string",
+                "default": "ErrorName"
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "@block/context": {
+              "extend": {
+                "error_row": {
+                  "@expr/use_lazy": {
+                    "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                    "params": {
+                      "name": {
+                        "@expr/get": "group"
+                      }
+                    }
+                  }
+                },
+                "error": {
+                  "@expr/get": "error_row.Value"
+                }
+              },
+              "@block/plot": {
+                "bar_y": {
+                  "from": {
+                    "@expr/timeseries_query": {
+                      "from": "error_events",
+                      "select": ["ErrorCount"],
+                      "where": "ErrorName = {error:String}"
+                    }
+                  },
+                  "y": "ErrorCount",
+                  "height": "56r",
+                  "title": "Occurrences",
+                  "description": "Occurrences of the error in `system.error_log` per bucket, including errors from merges and other background work. Shaded spans are the detection's firing windows.",
+                  "scales": {
+                    "y": {
+                      "label": "Errors"
+                    }
+                  },
+                  "annotations": [
+                    {
+                      "range": {
+                        "from": {
+                          "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                        },
+                        "x1": "Start",
+                        "x2": "End",
+                        "label": "Label",
+                        "color": {
+                          "severity": "Severity"
+                        },
+                        "fill_opacity": 0.1
+                      }
+                    },
+                    {
+                      "point": {
+                        "from": {
+                          "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                        },
+                        "x": "At",
+                        "label": "Label",
+                        "color": {
+                          "severity": {
+                            "literal": "info"
+                          }
+                        },
+                        "line": {
+                          "literal": "dotted"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "database_failures": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "db_row": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                  "params": {
+                    "name": "CurrentDatabase"
+                  }
+                }
+              },
+              "db": {
+                "@expr/get": "db_row.Value"
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/plot": {
+                    "bar_y": {
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "queries",
+                          "select": ["ExceptionName", "FailedQueryCount"],
+                          "where": "CurrentDatabase = {db:String} AND IsFailed",
+                          "group_by": "ExceptionName"
+                        }
+                      },
+                      "y": "FailedQueryCount",
+                      "height": "56r",
+                      "title": "Failed queries by error",
+                      "description": "Failed queries in the database per bucket, stacked by exception name. Shaded spans are the detection's firing windows.",
+                      "scales": {
+                        "y": {
+                          "label": "Failed queries"
+                        }
+                      },
+                      "annotations": [
+                        {
+                          "range": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                            },
+                            "x1": "Start",
+                            "x2": "End",
+                            "label": "Label",
+                            "color": {
+                              "severity": "Severity"
+                            },
+                            "fill_opacity": 0.1
+                          }
+                        },
+                        {
+                          "point": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                            },
+                            "x": "At",
+                            "label": "Label",
+                            "color": {
+                              "severity": {
+                                "literal": "info"
+                              }
+                            },
+                            "line": {
+                              "literal": "dotted"
+                            }
+                          }
+                        }
+                      ],
+                      "color": "ExceptionName"
+                    }
+                  }
+                },
+                {
+                  "@block/table": {
+                    "from": {
+                      "@expr/query": {
+                        "from": "queries",
+                        "where": "CurrentDatabase = {db:String} AND IsFailed",
+                        "select": [
+                          "QueryHash",
+                          "QueryKind",
+                          {
+                            "as": {
+                              "Sample": "leftUTF8(any(QueryText), 160)",
+                              "LastFailure": "max(event_time)"
+                            }
+                          },
+                          "FailedQueryCount",
+                          "UserCount",
+                          "ExceptionName"
+                        ],
+                        "group_by": ["QueryHash", "QueryKind", "ExceptionName"],
+                        "order_by": {
+                          "by": {
+                            "FailedQueryCount": "desc"
+                          }
+                        },
+                        "limit": 15
+                      }
+                    },
+                    "title": "Failing query shapes",
+                    "description": "The query shapes that failed most in the database over the selected range. Select a row to open the shape page.",
+                    "empty": "No failed query in the database in the selected range.",
+                    "content_height": "auto",
+                    "row_trigger": {
+                      "link": {
+                        "route": {
+                          "route": "@clickhouse/queries/{QueryHash}",
+                          "params": {
+                            "QueryHash": {
+                              "@expr/get": "QueryHash"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "columns": [
+                      {
+                        "title": "Kind",
+                        "value": "QueryKind"
+                      },
+                      {
+                        "title": "Query",
+                        "value": "Sample"
+                      },
+                      {
+                        "title": "Error",
+                        "value": "ExceptionName"
+                      },
+                      {
+                        "title": "Failed",
+                        "value": "FailedQueryCount"
+                      },
+                      {
+                        "title": "Users",
+                        "value": "UserCount"
+                      },
+                      {
+                        "title": "Last",
+                        "value": "LastFailure",
+                        "format": "relative"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "user_queries": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "user_row": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                  "params": {
+                    "name": "User"
+                  }
+                }
+              },
+              "user": {
+                "@expr/get": "user_row.Value"
+              }
+            },
+            "@block/table": {
+              "from": {
+                "@expr/query": {
+                  "from": "queries",
+                  "where": "User = {user:String}",
+                  "select": [
+                    "QueryHash",
+                    "QueryKind",
+                    {
+                      "as": {
+                        "Sample": "leftUTF8(any(QueryText), 160)",
+                        "Client": "any(Client)",
+                        "Database": "any(CurrentDatabase)",
+                        "LastSeen": "max(event_time)"
+                      }
+                    },
+                    "QueryCount",
+                    "FailedQueryCount"
+                  ],
+                  "group_by": ["QueryHash", "QueryKind"],
+                  "order_by": {
+                    "by": {
+                      "QueryCount": "desc"
+                    }
+                  },
+                  "limit": 20
+                }
+              },
+              "title": "Queries by this user",
+              "description": "The query shapes the user ran in the selected range, most frequent first, with the client and database of one execution. Select a row to open the shape page.",
+              "empty": "No query by this user in the selected range.",
+              "content_height": "auto",
+              "row_trigger": {
+                "link": {
+                  "route": {
+                    "route": "@clickhouse/queries/{QueryHash}",
+                    "params": {
+                      "QueryHash": {
+                        "@expr/get": "QueryHash"
+                      }
+                    }
+                  }
+                }
+              },
+              "columns": [
+                {
+                  "title": "Kind",
+                  "value": "QueryKind"
+                },
+                {
+                  "title": "Query",
+                  "value": "Sample"
+                },
+                {
+                  "title": "Client",
+                  "value": "Client"
+                },
+                {
+                  "title": "Database",
+                  "value": "Database"
+                },
+                {
+                  "title": "Calls",
+                  "value": "QueryCount"
+                },
+                {
+                  "title": "Failed",
+                  "value": "FailedQueryCount"
+                },
+                {
+                  "title": "Last",
+                  "value": "LastSeen",
+                  "format": "relative"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "user_select_latency": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "user_row": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                  "params": {
+                    "name": "User"
+                  }
+                }
+              },
+              "user": {
+                "@expr/get": "user_row.Value"
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/plot": {
+                    "line_y": {
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "selects",
+                          "select": ["DurationP95"],
+                          "where": "User = {user:String}"
+                        }
+                      },
+                      "y": "DurationP95",
+                      "height": "56r",
+                      "title": "SELECT p95 by this user",
+                      "description": "The 95th percentile duration of the user's finished SELECTs per bucket. Shaded spans are the detection's firing windows.",
+                      "scales": {
+                        "y": {
+                          "label": "p95",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        }
+                      },
+                      "annotations": [
+                        {
+                          "range": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                            },
+                            "x1": "Start",
+                            "x2": "End",
+                            "label": "Label",
+                            "color": {
+                              "severity": "Severity"
+                            },
+                            "fill_opacity": 0.1
+                          }
+                        },
+                        {
+                          "point": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                            },
+                            "x": "At",
+                            "label": "Label",
+                            "color": {
+                              "severity": {
+                                "literal": "info"
+                              }
+                            },
+                            "line": {
+                              "literal": "dotted"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "@block/table": {
+                    "from": {
+                      "@expr/query": {
+                        "from": "selects",
+                        "where": "User = {user:String} AND IsFinished",
+                        "select": [
+                          "QueryHash",
+                          {
+                            "as": {
+                              "Sample": "leftUTF8(any(QueryText), 160)"
+                            }
+                          },
+                          "QueryCount",
+                          "DurationP95",
+                          "DurationTotal",
+                          "ReadBytesTotal"
+                        ],
+                        "group_by": "QueryHash",
+                        "order_by": {
+                          "by": {
+                            "DurationP95": "desc"
+                          }
+                        },
+                        "limit": 15
+                      }
+                    },
+                    "title": "Slowest shapes by this user",
+                    "description": "The user's SELECT shapes ordered by p95. Select a row to open the shape page with its executions and profile.",
+                    "empty": "No finished SELECT by this user in the selected range.",
+                    "content_height": "auto",
+                    "row_trigger": {
+                      "link": {
+                        "route": {
+                          "route": "@clickhouse/queries/{QueryHash}",
+                          "params": {
+                            "QueryHash": {
+                              "@expr/get": "QueryHash"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "columns": [
+                      {
+                        "title": "Query",
+                        "value": "Sample"
+                      },
+                      {
+                        "title": "Calls",
+                        "value": "QueryCount"
+                      },
+                      {
+                        "title": "p95",
+                        "value": "DurationP95",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "Total time",
+                        "value": "DurationTotal",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "Bytes read",
+                        "value": "ReadBytesTotal",
+                        "format": "bytes"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "revisions_series": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "queries",
+                  "select": ["ServerRevision", "QueryCount"],
+                  "where": "ServerRevision > 0",
+                  "group_by": "ServerRevision"
+                }
+              },
+              "y": "QueryCount",
+              "height": "56r",
+              "title": "Queries by server revision",
+              "description": "Queries per bucket, stacked by the server revision that ran them. The switch between revisions marks the upgrade.",
+              "scales": {
+                "y": {
+                  "label": "Queries"
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ],
+              "color": "ServerRevision"
+            }
+          }
+        }
+      },
+      "revisions_table": {
+        "reference": {
+          "@block/table": {
+            "from": {
+              "@expr/query": {
+                "from": "queries",
+                "where": "ServerRevision > 0",
+                "select": [
+                  "Host",
+                  "ServerRevision",
+                  "QueryCount",
+                  {
+                    "as": {
+                      "FirstSeen": "min(event_time)",
+                      "LastSeen": "max(event_time)"
+                    }
+                  }
+                ],
+                "group_by": ["Host", "ServerRevision"],
+                "order_by": {
+                  "by": {
+                    "LastSeen": "desc"
+                  }
+                },
+                "limit": 20
+              }
+            },
+            "title": "Server revisions",
+            "description": "The server revisions that ran queries in the selected range, per host, newest first.",
+            "empty": "No query with a server revision in the selected range.",
+            "content_height": "auto",
+            "columns": [
+              {
+                "title": "Host",
+                "value": "Host"
+              },
+              {
+                "title": "Revision",
+                "value": "ServerRevision"
+              },
+              {
+                "title": "Queries",
+                "value": "QueryCount"
+              },
+              {
+                "title": "First seen",
+                "value": "FirstSeen",
+                "format": "relative"
+              },
+              {
+                "title": "Last seen",
+                "value": "LastSeen",
+                "format": "relative"
+              }
+            ]
+          }
+        }
+      },
+      "uptime_series": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "host_metrics",
+                  "select": ["UptimeSec"]
+                }
+              },
+              "y": "UptimeSec",
+              "height": "56r",
+              "title": "Uptime",
+              "description": "The server's uptime per bucket. A drop to zero is a restart.",
+              "scales": {
+                "y": {
+                  "label": "Uptime",
+                  "format": {
+                    "duration": {
+                      "input": "seconds"
+                    }
+                  }
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "main_path_free": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "host_metrics",
+                  "select": ["FsAvailableBytes"]
+                }
+              },
+              "y": "FsAvailableBytes",
+              "height": "56r",
+              "title": "Main path free space",
+              "description": "Free bytes on the server's main data path per bucket. Shaded spans are the detection's firing windows.",
+              "scales": {
+                "y": {
+                  "label": "Free",
+                  "format": "bytes"
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "changed_server_settings": {
+        "reference": {
+          "@block/table": {
+            "from": {
+              "@expr/unbound_query": {
+                "from": "host_server_settings",
+                "where": "IsChanged AND Host = {server_host:String}",
+                "select": ["SettingName", "SettingValue", "SettingDefault"],
+                "order_by": {
+                  "by": {
+                    "SettingName": "asc"
+                  }
+                },
+                "limit": 200
+              }
+            },
+            "title": "Changed server settings",
+            "description": "The settings of this server that differ from their defaults right now. The record's hashes cover these rows.",
+            "empty": "Every setting of this server has its default value, or the server is offline.",
+            "overflow": {
+              "pagination": {
+                "page_size": 10
+              }
+            },
+            "columns": [
+              {
+                "title": "Setting",
+                "value": "SettingName"
+              },
+              {
+                "title": "Value",
+                "value": "SettingValue"
+              },
+              {
+                "title": "Default",
+                "value": "SettingDefault"
+              }
+            ]
+          }
+        }
+      },
+      "setting_row": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "setting_row": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                  "params": {
+                    "name": "SettingName"
+                  }
+                }
+              },
+              "setting": {
+                "@expr/get": "setting_row.Value"
+              }
+            },
+            "@block/table": {
+              "from": {
+                "@expr/unbound_query": {
+                  "from": "settings",
+                  "where": "SettingName = {setting:String}",
+                  "select": [
+                    "SettingName",
+                    "SettingValue",
+                    "SettingDefault",
+                    "SettingType",
+                    "IsChanged"
+                  ]
+                }
+              },
+              "title": "Setting",
+              "description": "The setting's current value, default, and type in the session of Noemata's workflow user.",
+              "empty": "The setting isn't present in `system.settings`.",
+              "content_height": "auto",
+              "columns": [
+                {
+                  "title": "Setting",
+                  "value": "SettingName"
+                },
+                {
+                  "title": "Value",
+                  "value": "SettingValue"
+                },
+                {
+                  "title": "Default",
+                  "value": "SettingDefault"
+                },
+                {
+                  "title": "Type",
+                  "value": "SettingType"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "crashes_table": {
+        "reference": {
+          "@block/table": {
+            "from": {
+              "@expr/query": {
+                "from": "crash_events",
+                "select": [
+                  {
+                    "as": {
+                      "Time": "toDateTime64(event_time, 3)"
+                    }
+                  },
+                  "Host",
+                  "Signal",
+                  "SignalDescription",
+                  "CrashQueryId",
+                  "ServerVersion"
+                ],
+                "order_by": {
+                  "by": {
+                    "Time": "desc"
+                  }
+                },
+                "limit": 20
+              }
+            },
+            "title": "Crashes",
+            "description": "Fatal signals in `system.crash_log` over the selected range, newest first. `CrashQueryId` names the query that was running.",
+            "empty": "No crash in the selected range.",
+            "content_height": "auto",
+            "columns": [
+              {
+                "title": "Time",
+                "value": "Time",
+                "format": "relative"
+              },
+              {
+                "title": "Host",
+                "value": "Host"
+              },
+              {
+                "title": "Signal",
+                "value": "Signal",
+                "subtitle": "SignalDescription"
+              },
+              {
+                "title": "Query",
+                "value": "CrashQueryId"
+              },
+              {
+                "title": "Version",
+                "value": "ServerVersion"
+              }
+            ]
+          }
+        }
+      },
+      "view_failures_table": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "view_row": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                  "params": {
+                    "name": "ViewName"
+                  }
+                }
+              },
+              "view": {
+                "@expr/get": "view_row.Value"
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/plot": {
+                    "bar_y": {
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "view_executions",
+                          "select": ["FailedViewExecutionCount"],
+                          "where": "ViewName = {view:String}"
+                        }
+                      },
+                      "y": "FailedViewExecutionCount",
+                      "height": "56r",
+                      "title": "Failed executions",
+                      "description": "Failed executions of the view per bucket. Shaded spans are the detection's firing windows.",
+                      "scales": {
+                        "y": {
+                          "label": "Failures"
+                        }
+                      },
+                      "annotations": [
+                        {
+                          "range": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                            },
+                            "x1": "Start",
+                            "x2": "End",
+                            "label": "Label",
+                            "color": {
+                              "severity": "Severity"
+                            },
+                            "fill_opacity": 0.1
+                          }
+                        },
+                        {
+                          "point": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                            },
+                            "x": "At",
+                            "label": "Label",
+                            "color": {
+                              "severity": {
+                                "literal": "info"
+                              }
+                            },
+                            "line": {
+                              "literal": "dotted"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "@block/table": {
+                    "from": {
+                      "@expr/query": {
+                        "from": "view_executions",
+                        "where": "ViewName = {view:String} AND IsFailed",
+                        "select": [
+                          {
+                            "as": {
+                              "Time": "toDateTime64(event_time, 3)"
+                            }
+                          },
+                          "ExceptionCode",
+                          {
+                            "as": {
+                              "Message": "leftUTF8(Exception, 160)"
+                            }
+                          },
+                          "QueryId",
+                          "ViewTarget"
+                        ],
+                        "order_by": {
+                          "by": {
+                            "Time": "desc"
+                          }
+                        },
+                        "limit": 20
+                      }
+                    },
+                    "title": "Failed executions",
+                    "description": "The view's failed executions, newest first, with the exception and the insert query that triggered them.",
+                    "empty": "No failed execution of this view in the selected range.",
+                    "content_height": "auto",
+                    "columns": [
+                      {
+                        "title": "Time",
+                        "value": "Time",
+                        "format": "relative"
+                      },
+                      {
+                        "title": "Code",
+                        "value": "ExceptionCode"
+                      },
+                      {
+                        "title": "Exception",
+                        "value": "Message"
+                      },
+                      {
+                        "title": "Target",
+                        "value": "ViewTarget"
+                      },
+                      {
+                        "title": "Query",
+                        "value": "QueryId"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "object_counts": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "object_series": {
+                "@expr/timeseries_query": {
+                  "from": "server_metrics",
+                  "select": ["AttachedDatabasesMax", "AttachedTablesMax", "ActivePartsMax"]
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 3,
+              "default_rows": 1,
+              "row_height": "44r",
+              "gap": "md",
+              "items": [
+                {
+                  "@block/plot": {
+                    "line_y": {
+                      "from": "object_series",
+                      "y": "AttachedDatabasesMax",
+                      "height": "56r",
+                      "title": "Attached databases",
+                      "description": "Peak attached databases per bucket, against `max_database_num_to_warn`.",
+                      "scales": {
+                        "y": {
+                          "label": "Databases"
+                        }
+                      },
+                      "annotations": [
+                        {
+                          "range": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                            },
+                            "x1": "Start",
+                            "x2": "End",
+                            "label": "Label",
+                            "color": {
+                              "severity": "Severity"
+                            },
+                            "fill_opacity": 0.1
+                          }
+                        },
+                        {
+                          "point": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                            },
+                            "x": "At",
+                            "label": "Label",
+                            "color": {
+                              "severity": {
+                                "literal": "info"
+                              }
+                            },
+                            "line": {
+                              "literal": "dotted"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "@block/plot": {
+                    "line_y": {
+                      "from": "object_series",
+                      "y": "AttachedTablesMax",
+                      "height": "56r",
+                      "title": "Attached tables",
+                      "description": "Peak attached tables per bucket, against `max_table_num_to_warn`.",
+                      "scales": {
+                        "y": {
+                          "label": "Tables"
+                        }
+                      },
+                      "annotations": [
+                        {
+                          "range": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                            },
+                            "x1": "Start",
+                            "x2": "End",
+                            "label": "Label",
+                            "color": {
+                              "severity": "Severity"
+                            },
+                            "fill_opacity": 0.1
+                          }
+                        },
+                        {
+                          "point": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                            },
+                            "x": "At",
+                            "label": "Label",
+                            "color": {
+                              "severity": {
+                                "literal": "info"
+                              }
+                            },
+                            "line": {
+                              "literal": "dotted"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "@block/plot": {
+                    "line_y": {
+                      "from": "object_series",
+                      "y": "ActivePartsMax",
+                      "height": "56r",
+                      "title": "Active parts",
+                      "description": "Peak active parts per bucket, against `max_part_num_to_warn`.",
+                      "scales": {
+                        "y": {
+                          "label": "Parts",
+                          "format": {
+                            "number": {
+                              "compact": true
+                            }
+                          }
+                        }
+                      },
+                      "annotations": [
+                        {
+                          "range": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                            },
+                            "x1": "Start",
+                            "x2": "End",
+                            "label": "Label",
+                            "color": {
+                              "severity": "Severity"
+                            },
+                            "fill_opacity": 0.1
+                          }
+                        },
+                        {
+                          "point": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                            },
+                            "x": "At",
+                            "label": "Label",
+                            "color": {
+                              "severity": {
+                                "literal": "info"
+                              }
+                            },
+                            "line": {
+                              "literal": "dotted"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "thread_pool_series": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "server_metrics",
+                  "select": ["ActiveThreadsMax"]
+                }
+              },
+              "y": "ActiveThreadsMax",
+              "height": "56r",
+              "title": "Active threads",
+              "description": "Peak active threads in the global thread pool per bucket, against `max_thread_pool_size`. Shaded spans are the detection's firing windows.",
+              "scales": {
+                "y": {
+                  "label": "Threads"
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "select_failure_rate": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "selects",
+                  "select": ["FailureRate"]
+                }
+              },
+              "y": "FailureRate",
+              "height": "56r",
+              "title": "SELECT failure rate",
+              "description": "The share of finished SELECTs that failed per bucket, excluding client cancellations. Shaded spans are the detection's firing windows.",
+              "scales": {
+                "y": {
+                  "label": "Failure rate",
+                  "format": "percent"
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "insert_failure_rate": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "inserts",
+                  "select": ["FailureRate"]
+                }
+              },
+              "y": "FailureRate",
+              "height": "56r",
+              "title": "INSERT failure rate",
+              "description": "The share of INSERTs that failed per bucket, excluding client cancellations. Shaded spans are the detection's firing windows.",
+              "scales": {
+                "y": {
+                  "label": "Failure rate",
+                  "format": "percent"
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "shape_profile": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "shape_totals": {
+                "@expr/query": {
+                  "from": "queries",
+                  "select": [
+                    "QueryCount",
+                    "FailedQueryCount",
+                    "DurationP95",
+                    "DurationTotal",
+                    "ReadBytesTotal",
+                    "UserCount"
+                  ]
+                }
+              },
+              "shape_sample": {
+                "@expr/query": {
+                  "from": "queries",
+                  "select": ["QueryText", "QueryKind", "event_time"],
+                  "order_by": {
+                    "by": {
+                      "event_time": "desc"
+                    }
+                  },
+                  "limit": 1
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "sm",
+              "items": [
+                {
+                  "@block/kv": {
+                    "from": "shape_totals",
+                    "direction": "row",
+                    "chrome": false,
+                    "columns": [
+                      {
+                        "title": "Calls",
+                        "value": "QueryCount"
+                      },
+                      {
+                        "title": "Failed",
+                        "value": "FailedQueryCount"
+                      },
+                      {
+                        "title": "Users",
+                        "value": "UserCount"
+                      },
+                      {
+                        "title": "p95",
+                        "value": "DurationP95",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "Total time",
+                        "value": "DurationTotal",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "Bytes read",
+                        "value": "ReadBytesTotal",
+                        "format": "bytes"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/code": {
+                    "language": "sql",
+                    "wrap": true,
+                    "line_numbers": true,
+                    "code": {
+                      "@expr/handlebars": "{{shape_sample.QueryText}}"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "shape_failures_series": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "queries",
+                  "select": ["FailedQueryCount"]
+                }
+              },
+              "y": "FailedQueryCount",
+              "height": "56r",
+              "title": "Failed calls",
+              "description": "Failed executions of the shape per bucket, excluding client cancellations. Shaded spans are the detection's firing windows.",
+              "scales": {
+                "y": {
+                  "label": "Failed"
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "shape_read_series": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "queries",
+                  "select": ["ReadBytesTotal"]
+                }
+              },
+              "y": "ReadBytesTotal",
+              "height": "56r",
+              "title": "Bytes read",
+              "description": "Bytes the shape's executions read per bucket. Shaded spans are the detection's firing windows.",
+              "scales": {
+                "y": {
+                  "label": "Bytes",
+                  "format": "bytes"
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "table_part_churn": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "churn_series": {
+                "@expr/timeseries_query": {
+                  "from": "part_events",
+                  "select": ["NewPartCount", "MergeCount", "PartsEliminatedByMerges"]
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 2,
+              "default_rows": 1,
+              "row_height": "44r",
+              "gap": "md",
+              "items": [
+                {
+                  "@block/plot": {
+                    "bar_y": {
+                      "from": "churn_series",
+                      "y": "NewPartCount",
+                      "height": "56r",
+                      "title": "Parts created",
+                      "description": "New parts written to the table per bucket. Shaded spans are the detection's firing windows.",
+                      "scales": {
+                        "y": {
+                          "label": "Parts"
+                        }
+                      },
+                      "annotations": [
+                        {
+                          "range": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                            },
+                            "x1": "Start",
+                            "x2": "End",
+                            "label": "Label",
+                            "color": {
+                              "severity": "Severity"
+                            },
+                            "fill_opacity": 0.1
+                          }
+                        },
+                        {
+                          "point": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                            },
+                            "x": "At",
+                            "label": "Label",
+                            "color": {
+                              "severity": {
+                                "literal": "info"
+                              }
+                            },
+                            "line": {
+                              "literal": "dotted"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "@block/plot": {
+                    "bar_y": {
+                      "from": "churn_series",
+                      "y": "PartsEliminatedByMerges",
+                      "height": "56r",
+                      "title": "Parts merged away",
+                      "description": "Parts that merges removed per bucket. Fewer than created means the part count grows.",
+                      "scales": {
+                        "y": {
+                          "label": "Parts"
+                        }
+                      },
+                      "annotations": [
+                        {
+                          "range": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                            },
+                            "x1": "Start",
+                            "x2": "End",
+                            "label": "Label",
+                            "color": {
+                              "severity": "Severity"
+                            },
+                            "fill_opacity": 0.1
+                          }
+                        },
+                        {
+                          "point": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                            },
+                            "x": "At",
+                            "label": "Label",
+                            "color": {
+                              "severity": {
+                                "literal": "info"
+                              }
+                            },
+                            "line": {
+                              "literal": "dotted"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "table_partitions": {
+        "reference": {
+          "@block/table": {
+            "from": {
+              "@expr/unbound_query": {
+                "from": "parts",
+                "where": "IsActive",
+                "select": [
+                  "Partition",
+                  "ActivePartCount",
+                  "PartRowsTotal",
+                  "BytesOnDiskTotal",
+                  "NewestPartTime"
+                ],
+                "group_by": "Partition",
+                "order_by": {
+                  "by": {
+                    "NewestPartTime": "desc"
+                  }
+                },
+                "limit": 20
+              }
+            },
+            "title": "Partitions",
+            "description": "The table's partitions with active parts, most recently written first.",
+            "empty": "The table has no active part.",
+            "content_height": "auto",
+            "columns": [
+              {
+                "title": "Partition",
+                "value": "Partition"
+              },
+              {
+                "title": "Active parts",
+                "value": "ActivePartCount"
+              },
+              {
+                "title": "Rows",
+                "value": "PartRowsTotal",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
+                "title": "On disk",
+                "value": "BytesOnDiskTotal",
+                "format": "bytes"
+              },
+              {
+                "title": "Newest part",
+                "value": "NewestPartTime",
+                "format": "relative"
+              }
+            ]
+          }
+        }
+      },
+      "table_insert_sizes": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "insert_series": {
+                "@expr/timeseries_query": {
+                  "from": "part_events",
+                  "select": ["NewPartRowsAvg", "NewPartCount"],
+                  "where": "IsNewPart"
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 2,
+              "default_rows": 1,
+              "row_height": "44r",
+              "gap": "md",
+              "items": [
+                {
+                  "@block/plot": {
+                    "line_y": {
+                      "from": "insert_series",
+                      "y": "NewPartRowsAvg",
+                      "height": "56r",
+                      "title": "Rows per new part",
+                      "description": "The average rows in each new part per bucket. Each insert writes at least one part per partition. Shaded spans are the detection's firing windows.",
+                      "scales": {
+                        "y": {
+                          "label": "Rows",
+                          "format": {
+                            "number": {
+                              "compact": true
+                            }
+                          }
+                        }
+                      },
+                      "annotations": [
+                        {
+                          "range": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                            },
+                            "x1": "Start",
+                            "x2": "End",
+                            "label": "Label",
+                            "color": {
+                              "severity": "Severity"
+                            },
+                            "fill_opacity": 0.1
+                          }
+                        },
+                        {
+                          "point": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                            },
+                            "x": "At",
+                            "label": "Label",
+                            "color": {
+                              "severity": {
+                                "literal": "info"
+                              }
+                            },
+                            "line": {
+                              "literal": "dotted"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "@block/plot": {
+                    "bar_y": {
+                      "from": "insert_series",
+                      "y": "NewPartCount",
+                      "height": "56r",
+                      "title": "New parts",
+                      "description": "New parts written to the table per bucket.",
+                      "scales": {
+                        "y": {
+                          "label": "Parts"
+                        }
+                      },
+                      "annotations": [
+                        {
+                          "range": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                            },
+                            "x1": "Start",
+                            "x2": "End",
+                            "label": "Label",
+                            "color": {
+                              "severity": "Severity"
+                            },
+                            "fill_opacity": 0.1
+                          }
+                        },
+                        {
+                          "point": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                            },
+                            "x": "At",
+                            "label": "Label",
+                            "color": {
+                              "severity": {
+                                "literal": "info"
+                              }
+                            },
+                            "line": {
+                              "literal": "dotted"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "table_detached_parts": {
+        "reference": {
+          "@block/table": {
+            "from": {
+              "@expr/unbound_query": {
+                "from": "detached_parts",
+                "select": [
+                  "Host",
+                  "PartName",
+                  "PartitionId",
+                  "DetachReason",
+                  "BytesOnDisk",
+                  "DiskName",
+                  "ModificationTime"
+                ],
+                "order_by": {
+                  "by": {
+                    "ModificationTime": "desc"
+                  }
+                },
+                "limit": 20
+              }
+            },
+            "title": "Detached parts",
+            "description": "The table's detached parts and the reason ClickHouse recorded. An empty reason means a manual `DETACH PART`.",
+            "empty": "The table has no detached part.",
+            "content_height": "auto",
+            "columns": [
+              {
+                "title": "Host",
+                "value": "Host"
+              },
+              {
+                "title": "Part",
+                "value": "PartName"
+              },
+              {
+                "title": "Partition",
+                "value": "PartitionId"
+              },
+              {
+                "title": "Reason",
+                "value": "DetachReason"
+              },
+              {
+                "title": "On disk",
+                "value": "BytesOnDisk",
+                "format": "bytes"
+              },
+              {
+                "title": "Disk",
+                "value": "DiskName"
+              },
+              {
+                "title": "Modified",
+                "value": "ModificationTime",
+                "format": "relative"
+              }
+            ]
+          }
+        }
+      },
+      "table_part_errors": {
+        "reference": {
+          "@block/table": {
+            "from": {
+              "@expr/query": {
+                "from": "part_events",
+                "where": "HasError",
+                "select": [
+                  {
+                    "as": {
+                      "Time": "toDateTime64(event_time, 3)"
+                    }
+                  },
+                  "EventType",
+                  "PartName",
+                  "ErrorName",
+                  {
+                    "as": {
+                      "Message": "leftUTF8(Exception, 160)"
+                    }
+                  }
+                ],
+                "order_by": {
+                  "by": {
+                    "Time": "desc"
+                  }
+                },
+                "limit": 20
+              }
+            },
+            "title": "Failed part operations",
+            "description": "Part events on this table with an error over the selected range, newest first.",
+            "empty": "No failed part operation on this table in the selected range.",
+            "content_height": "auto",
+            "columns": [
+              {
+                "title": "Time",
+                "value": "Time",
+                "format": "relative"
+              },
+              {
+                "title": "Event",
+                "value": "EventType"
+              },
+              {
+                "title": "Part",
+                "value": "PartName"
+              },
+              {
+                "title": "Error",
+                "value": "ErrorName"
+              },
+              {
+                "title": "Exception",
+                "value": "Message"
+              }
+            ]
+          }
+        }
+      },
+      "table_async_insert_failures": {
+        "reference": {
+          "@block/table": {
+            "from": {
+              "@expr/query": {
+                "from": "async_inserts",
+                "where": "IsFailed",
+                "select": [
+                  {
+                    "as": {
+                      "Time": "toDateTime64(event_time, 3)"
+                    }
+                  },
+                  "Status",
+                  "Format",
+                  "InsertRows",
+                  {
+                    "as": {
+                      "Message": "leftUTF8(Exception, 160)"
+                    }
+                  }
+                ],
+                "order_by": {
+                  "by": {
+                    "Time": "desc"
+                  }
+                },
+                "limit": 20
+              }
+            },
+            "title": "Failed async inserts",
+            "description": "Async inserts into this table whose status isn't `Ok`, newest first.",
+            "empty": "No failed async insert into this table in the selected range.",
+            "content_height": "auto",
+            "columns": [
+              {
+                "title": "Time",
+                "value": "Time",
+                "format": "relative"
+              },
+              {
+                "title": "Status",
+                "value": "Status"
+              },
+              {
+                "title": "Format",
+                "value": "Format"
+              },
+              {
+                "title": "Rows",
+                "value": "InsertRows"
+              },
+              {
+                "title": "Exception",
+                "value": "Message"
+              }
+            ]
+          }
+        }
+      },
+      "table_mutation_series": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "mutation_series": {
+                "@expr/timeseries_query": {
+                  "from": "part_events",
+                  "select": ["MutationCount", "MutatedPartCount"]
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 2,
+              "default_rows": 1,
+              "row_height": "44r",
+              "gap": "md",
+              "items": [
+                {
+                  "@block/plot": {
+                    "bar_y": {
+                      "from": "mutation_series",
+                      "y": "MutationCount",
+                      "height": "56r",
+                      "title": "Mutations",
+                      "description": "Distinct mutations that rewrote parts of the table per bucket.",
+                      "scales": {
+                        "y": {
+                          "label": "Mutations"
+                        }
+                      },
+                      "annotations": [
+                        {
+                          "range": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                            },
+                            "x1": "Start",
+                            "x2": "End",
+                            "label": "Label",
+                            "color": {
+                              "severity": "Severity"
+                            },
+                            "fill_opacity": 0.1
+                          }
+                        },
+                        {
+                          "point": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                            },
+                            "x": "At",
+                            "label": "Label",
+                            "color": {
+                              "severity": {
+                                "literal": "info"
+                              }
+                            },
+                            "line": {
+                              "literal": "dotted"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "@block/plot": {
+                    "bar_y": {
+                      "from": "mutation_series",
+                      "y": "MutatedPartCount",
+                      "height": "56r",
+                      "title": "Parts rewritten",
+                      "description": "Parts the mutations rewrote per bucket.",
+                      "scales": {
+                        "y": {
+                          "label": "Parts"
+                        }
+                      },
+                      "annotations": [
+                        {
+                          "range": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                            },
+                            "x1": "Start",
+                            "x2": "End",
+                            "label": "Label",
+                            "color": {
+                              "severity": "Severity"
+                            },
+                            "fill_opacity": 0.1
+                          }
+                        },
+                        {
+                          "point": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                            },
+                            "x": "At",
+                            "label": "Label",
+                            "color": {
+                              "severity": {
+                                "literal": "info"
+                              }
+                            },
+                            "line": {
+                              "literal": "dotted"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "table_ddl_queries": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "kinds": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string",
+                "default": "Statements on this table"
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "@block/table": {
+              "from": {
+                "@expr/query": {
+                  "from": "queries",
+                  "where": "match(QueryKind, {kinds:String}) AND has(Tables, concat({Database:String}, '.', {Table:String}))",
+                  "select": [
+                    {
+                      "as": {
+                        "Time": "toDateTime64(event_time, 3)"
+                      }
+                    },
+                    "QueryKind",
+                    "User",
+                    "Client",
+                    "QueryHash",
+                    "Outcome",
+                    {
+                      "as": {
+                        "Sample": "leftUTF8(QueryText, 160)"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "Time": "desc"
+                    }
+                  },
+                  "limit": 20
+                }
+              },
+              "title": {
+                "@expr/get": "title"
+              },
+              "description": "Queries of the matching kinds that name this table in `system.query_log`, newest first, with the user and client that sent them.",
+              "empty": "No matching query on this table in the selected range.",
+              "content_height": "auto",
+              "row_trigger": {
+                "link": {
+                  "route": {
+                    "route": "@clickhouse/queries/{QueryHash}",
+                    "params": {
+                      "QueryHash": {
+                        "@expr/get": "QueryHash"
+                      }
+                    }
+                  }
+                }
+              },
+              "columns": [
+                {
+                  "title": "Time",
+                  "value": "Time",
+                  "format": "relative"
+                },
+                {
+                  "title": "Kind",
+                  "value": "QueryKind"
+                },
+                {
+                  "title": "User",
+                  "value": "User"
+                },
+                {
+                  "title": "Client",
+                  "value": "Client"
+                },
+                {
+                  "title": "Outcome",
+                  "value": "Outcome"
+                },
+                {
+                  "title": "Query",
+                  "value": "Sample"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "largest_tables_all": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "scope": {
+                "@expr/literal": "All tables"
+              }
+            },
+            "@block/use_lazy": "@frames/@clickhouse/tabs/storage.templates.json#/block/largest_tables"
+          }
+        }
+      },
+      "hottest_partitions_all": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "scope": {
+                "@expr/literal": "All tables"
+              }
+            },
+            "@block/use_lazy": "@frames/@clickhouse/tabs/storage.templates.json#/block/hottest_partitions"
+          }
+        }
+      }
+    }
+  }
+}

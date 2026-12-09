@@ -1,0 +1,575 @@
+{
+  "title": "Instance {{InstanceId}}",
+  "page": {
+    "@block/page": {
+      "@block/context": {
+        "extend": {
+          "identity": {
+            "@expr/query": {
+              "from": "metrics_gauge",
+              "where": "NOT IsClientService",
+              "select": [
+                {
+                  "as": {
+                    "InstanceId": "any(InstanceId)",
+                    "Role": "argMax(Role, TimeUnix)",
+                    "ServerLabel": "argMax(ServerLabel, TimeUnix)",
+                    "Service": "argMax(ServiceName, TimeUnix)",
+                    "Build": "argMax(BuildId, TimeUnix)",
+                    "Environment": "argMax(DeploymentEnvironment, TimeUnix)",
+                    "Host": "argMax(HostName, TimeUnix)",
+                    "Pod": "argMax(K8sPodName, TimeUnix)",
+                    "PodNamespace": "argMax(K8sNamespaceName, TimeUnix)",
+                    "PodCluster": "argMax(K8sClusterName, TimeUnix)",
+                    "Region": "argMax(CloudRegion, TimeUnix)",
+                    "FirstSeen": "toDateTime64(minOrNull(TimeUnix), 3)",
+                    "LastSeen": "toDateTime64(maxOrNull(TimeUnix), 3)"
+                  }
+                }
+              ]
+            }
+          },
+          "server_label": {
+            "@expr/get": "identity.ServerLabel"
+          },
+          "instance_host": {
+            "@expr/get": "identity.Host"
+          },
+          "host_presence": {
+            "@expr/query": {
+              "from": "host_readings",
+              "where": "HostName = {instance_host:String}",
+              "select": [
+                {
+                  "as": {
+                    "State": "'reporting'"
+                  }
+                }
+              ],
+              "limit": 1
+            }
+          },
+          "runtime": {
+            "@expr/query": {
+              "from": "metrics_gauge",
+              "where": "MetricName IN ('v8js.memory.heap.used', 'v8js.memory.heap.limit', 'nodejs.eventloop.delay.p99')",
+              "select": [
+                {
+                  "as": {
+                    "HeapShare": "HeapUsedSum / nullif(HeapLimitSum, 0)"
+                  }
+                },
+                "HeapUsedSum",
+                "HeapLimitSum",
+                {
+                  "as": {
+                    "DelayP99": "EventLoopDelayLatest",
+                    "DelayP99Max": "EventLoopDelayMax",
+                    "HeapLabel": "concat(formatReadableSize(HeapUsedSum), ' of ', formatReadableSize(HeapLimitSum))",
+                    "DelayLabel": "concat('worst ', toString(round(EventLoopDelayMax * 1000)), ' ms in window')"
+                  }
+                }
+              ]
+            }
+          },
+          "cpu": {
+            "@expr/query": {
+              "from": "thread_cpu",
+              "select": ["ProcessCpuRate"]
+            }
+          },
+          "cpu_series": {
+            "@expr/timeseries_query": {
+              "from": "thread_cpu",
+              "select": ["ProcessCpuRate"],
+              "resolution": "low"
+            }
+          },
+          "heap_series": {
+            "@expr/timeseries_query": {
+              "from": "metrics_gauge",
+              "where": "MetricName = 'v8js.memory.heap.used'",
+              "select": ["HeapUsedSum"]
+            }
+          },
+          "delay_series": {
+            "@expr/timeseries_query": {
+              "from": "metrics_gauge",
+              "where": "MetricName = 'nodejs.eventloop.delay.p99'",
+              "select": [
+                {
+                  "as": {
+                    "DelayP99": "EventLoopDelayMax"
+                  }
+                }
+              ]
+            }
+          },
+          "runs": {
+            "@expr/query": {
+              "from": "scheduler_state",
+              "select": ["RunsInflight", "RunsPending", "SchedulerCapacity"]
+            }
+          },
+          "runs_series": {
+            "@expr/timeseries_query": {
+              "from": "scheduler_state",
+              "select": ["RunsInflight", "RunsPending"],
+              "resolution": "low"
+            }
+          },
+          "served": {
+            "@expr/query": {
+              "from": "traces",
+              "select": [
+                "ApiRequestCount",
+                "DbQueryCount",
+                "FrameRenderCount",
+                {
+                  "as": {
+                    "ApiLabel": "concat(toString(round(100 * countIf(IsApiCall AND IsError) / nullif(countIf(IsApiCall), 0), 2)), '% errors \u00b7 p95 ', toString(round(quantileOrNullIf(0.95)(DurationMs, IsApiCall))), ' ms')",
+                    "DbLabel": "concat('p95 ', toString(round(quantileOrNullIf(0.95)(DurationMs, IsDbQuery))), ' ms')"
+                  }
+                }
+              ]
+            }
+          },
+          "api_series": {
+            "@expr/timeseries_query": {
+              "from": "traces",
+              "select": ["ApiThroughput"],
+              "resolution": "low"
+            }
+          },
+          "db_series": {
+            "@expr/timeseries_query": {
+              "from": "traces",
+              "select": ["DbQueryDurationP95"],
+              "resolution": "low"
+            }
+          },
+          "workflow_runs_here": {
+            "@expr/query": {
+              "from": "workflow_runs",
+              "select": [
+                "RunCount",
+                {
+                  "as": {
+                    "FailedRunCount": "toUInt32(countIf(IsFailed))"
+                  }
+                }
+              ]
+            }
+          },
+          "detections": {
+            "@expr/query": {
+              "from": "detections_about",
+              "where": "Instance IN ({InstanceId:String}, {server_label:String})",
+              "select": [
+                {
+                  "as": {
+                    "at": "Timestamp",
+                    "rule": "Label",
+                    "detail": "Detail",
+                    "severity": "DisplaySeverity",
+                    "before_value": "DisplayBefore",
+                    "after_value": "DisplayAfter"
+                  }
+                }
+              ],
+              "order_by": {
+                "by": {
+                  "at": "desc"
+                }
+              },
+              "limit": 200,
+              "settings": {
+                "clickhouse": {
+                  "query_plan_direct_read_from_text_index": 0
+                }
+              }
+            }
+          }
+        },
+        "@block/column": {
+          "gap": "md",
+          "items": [
+            {
+              "@block/row": {
+                "items": [
+                  {
+                    "@block/query_bar": { "comparison": true }
+                  }
+                ],
+                "align_items": "center"
+              }
+            },
+            {
+              "@block/kv": {
+                "id": "inst_identity",
+                "from": "identity",
+                "direction": "row",
+                "empty": "No metric from this instance in the window.",
+                "columns": [
+                  {
+                    "title": "Role",
+                    "value": "Role"
+                  },
+                  {
+                    "title": "Service",
+                    "value": "Service"
+                  },
+                  {
+                    "title": "Server",
+                    "value": "ServerLabel"
+                  },
+                  {
+                    "title": "Host",
+                    "column": "Host",
+                    "@block/case": {
+                      "lookup": {
+                        "from": { "@expr/get": "host_presence.State" },
+                        "cases": {
+                          "reporting": {
+                            "@block/link": {
+                              "route": {
+                                "route": "@opentelemetry/hosts/{HostName}",
+                                "params": {
+                                  "HostName": { "@expr/get": "Host" }
+                                },
+                                "text": { "@expr/get": "Host" }
+                              }
+                            }
+                          }
+                        },
+                        "default": {
+                          "@block/text": { "text": { "@expr/get": "Host" } }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "title": "Pod",
+                    "column": "Pod",
+                    "@block/case": {
+                      "lookup": {
+                        "from": { "@expr/get": "Pod" },
+                        "cases": {
+                          "": {
+                            "@block/text": { "text": "none", "color": "muted" }
+                          }
+                        },
+                        "default": {
+                          "@block/link": {
+                            "route": {
+                              "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/pods/{K8sPodName}",
+                              "params": {
+                                "K8sClusterName": { "@expr/get": "PodCluster" },
+                                "K8sNamespaceName": { "@expr/get": "PodNamespace" },
+                                "K8sPodName": { "@expr/get": "Pod" }
+                              },
+                              "text": { "@expr/get": "Pod" }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "title": "Region",
+                    "value": "Region"
+                  },
+                  {
+                    "title": "Environment",
+                    "value": "Environment"
+                  },
+                  {
+                    "title": "Build",
+                    "value": "Build"
+                  },
+                  {
+                    "title": "First seen",
+                    "format": {
+                      "date": {
+                        "absolute": "MMM d HH:mm"
+                      }
+                    },
+                    "value": "FirstSeen"
+                  },
+                  {
+                    "title": "Last seen",
+                    "format": {
+                      "date": {
+                        "absolute": "MMM d HH:mm"
+                      }
+                    },
+                    "value": "LastSeen"
+                  }
+                ]
+              }
+            },
+            {
+              "@block/grid": {
+                "cols": 4,
+                "row_height": "24r",
+                "items": [
+                  {
+                    "@block/stat": {
+                      "id": "inst_heap",
+                      "title": "Heap in use",
+                      "description": "Latest V8 heap use as a share of its limit; bytes are shown below.",
+                      "compact": true,
+                      "height": "auto",
+                      "from": "runtime",
+                      "value": "HeapShare",
+                      "series": false,
+                      "format": "percent",
+                      "label": {
+                        "@expr/handlebars": "{{runtime.HeapLabel}}"
+                      },
+                      "polarity": "negative"
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "inst_delay",
+                      "title": "Event-loop delay p99",
+                      "description": "Latest p99 Node.js event-loop delay, with the window maximum below.",
+                      "compact": true,
+                      "height": "auto",
+                      "from": "runtime",
+                      "value": "DelayP99",
+                      "series": false,
+                      "format": {
+                        "duration": {
+                          "input": "seconds"
+                        }
+                      },
+                      "label": {
+                        "@expr/handlebars": "{{runtime.DelayLabel}}"
+                      },
+                      "polarity": "negative"
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "inst_cpu",
+                      "title": "Process CPU",
+                      "description": "Average CPU cores used by this process during the window.",
+                      "compact": true,
+                      "height": "auto",
+                      "from": "cpu",
+                      "value": "ProcessCpuRate",
+                      "series": {
+                        "from": "cpu_series",
+                        "value": "ProcessCpuRate"
+                      },
+                      "format": {
+                        "number": {
+                          "decimals": 2
+                        }
+                      },
+                      "label": "cores"
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "inst_runs",
+                      "title": "Runs in flight",
+                      "description": "Workflow runs in progress on this instance, with its admission capacity below.",
+                      "compact": true,
+                      "height": "auto",
+                      "from": "runs",
+                      "value": "RunsInflight",
+                      "series": {
+                        "from": "runs_series",
+                        "value": "RunsInflight"
+                      },
+                      "label": {
+                        "@expr/handlebars": "{{runs.RunsPending}} pending \u00b7 capacity {{runs.SchedulerCapacity}}"
+                      }
+                    }
+                  }
+                ],
+                "default_rows": 1
+              }
+            },
+            {
+              "@block/grid": {
+                "cols": 2,
+                "row_height": "55r",
+                "items": [
+                  {
+                    "@block/plot": {
+                      "line_y": {
+                        "id": "inst_heap_plot",
+                        "title": "Heap used",
+                        "description": "V8 heap used during the window.",
+                        "from": "heap_series",
+                        "y": "HeapUsedSum",
+                        "scales": {
+                          "y": {
+                            "label": "Heap",
+                            "format": "bytes"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "@block/plot": {
+                      "line_y": {
+                        "id": "inst_delay_plot",
+                        "title": "Event-loop delay p99",
+                        "description": "p99 Node.js event-loop delay during the window.",
+                        "from": "delay_series",
+                        "y": "DelayP99",
+                        "scales": {
+                          "y": {
+                            "label": "Delay",
+                            "format": {
+                              "duration": {
+                                "input": "seconds"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "@block/plot": {
+                      "area_y": {
+                        "id": "inst_api_plot",
+                        "title": "API requests",
+                        "description": "API requests served per second.",
+                        "from": "api_series",
+                        "y": "ApiThroughput",
+                        "scales": {
+                          "y": {
+                            "label": "Requests / s"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "@block/plot": {
+                      "line_y": {
+                        "id": "inst_db_plot",
+                        "title": "ClickHouse query p95",
+                        "description": "p95 latency of this instance’s ClickHouse queries.",
+                        "from": "db_series",
+                        "y": "DbQueryDurationP95",
+                        "scales": {
+                          "y": {
+                            "label": "p95",
+                            "format": {
+                              "duration": {
+                                "input": "milliseconds"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                ],
+                "default_rows": 1
+              }
+            },
+            {
+              "@block/grid": {
+                "cols": 4,
+                "row_height": "24r",
+                "items": [
+                  {
+                    "@block/stat": {
+                      "id": "inst_api",
+                      "title": "API requests",
+                      "description": "API requests served during the window; the error rate is below.",
+                      "compact": true,
+                      "height": "auto",
+                      "from": "served",
+                      "value": "ApiRequestCount",
+                      "series": false,
+                      "label": {
+                        "@expr/handlebars": "{{served.ApiLabel}}"
+                      }
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "inst_db",
+                      "title": "ClickHouse queries",
+                      "description": "ClickHouse queries issued during the window.",
+                      "compact": true,
+                      "height": "auto",
+                      "from": "served",
+                      "value": "DbQueryCount",
+                      "series": false,
+                      "label": {
+                        "@expr/handlebars": "{{served.DbLabel}}"
+                      }
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "inst_frames",
+                      "title": "Frame renders",
+                      "description": "Frames rendered during the window, including headless runs.",
+                      "compact": true,
+                      "height": "auto",
+                      "from": "served",
+                      "value": "FrameRenderCount",
+                      "series": false
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "inst_workflow_runs",
+                      "title": "Workflow runs",
+                      "description": "Workflow runs executed during the window; the failed count is below.",
+                      "compact": true,
+                      "height": "auto",
+                      "from": "workflow_runs_here",
+                      "value": "RunCount",
+                      "series": false,
+                      "label": {
+                        "@expr/handlebars": "{{workflow_runs_here.FailedRunCount}} failed"
+                      }
+                    }
+                  }
+                ],
+                "default_rows": 1
+              }
+            },
+            {
+              "@block/timeline": {
+                "tall": {
+                  "id": "inst_detections",
+                  "title": "Detections about this instance",
+                  "description": "Latest detection records whose subject is this instance.",
+                  "empty": "No detection about this instance in the window.",
+                  "from": "detections",
+                  "x1": "at",
+                  "label": "rule",
+                  "detail": "detail",
+                  "severity": "severity",
+                  "before": "before_value",
+                  "after": "after_value",
+                  "compact": true,
+                  "overflow": {
+                    "cap": {
+                      "rows": 12
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

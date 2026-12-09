@@ -1,0 +1,26 @@
+{
+  "view": {
+    "imports": {
+      "@opentelemetry/views/logs": {
+        "tables": ["logs", "app_logs", "k8s_events"],
+        "where": "ServiceName IN ('otelcol-contrib', 'otelcol', 'otelcol-k8s')",
+        "with": {
+          "CollectorVersion": "ResourceAttributes['service.version']",
+          "CollectorInstance": {
+            "value": {
+              "expression": "multiIf(ResourceAttributes['noemata.collector.instance'] != '', ResourceAttributes['noemata.collector.instance'], ResourceAttributes['k8s.deployment.name'] != '', concat(ResourceAttributes['k8s.namespace.name'], '/Deployment/', ResourceAttributes['k8s.deployment.name']), ResourceAttributes['k8s.statefulset.name'] != '', concat(ResourceAttributes['k8s.namespace.name'], '/StatefulSet/', ResourceAttributes['k8s.statefulset.name']), ResourceAttributes['k8s.daemonset.name'] != '', concat(ResourceAttributes['k8s.namespace.name'], '/DaemonSet/', ResourceAttributes['k8s.daemonset.name']), ServiceName)",
+              "title": "Collector"
+            }
+          },
+          "LogComponent": {
+            "value": {
+              "expression": "if(position(LogAttributes['code.file.path'], '@') > 0, arrayElement(splitByChar('/', arrayElement(splitByChar('@', LogAttributes['code.file.path']), 1)), -1), '')",
+              "title": "Component"
+            }
+          }
+        }
+      }
+    },
+    "tables": {}
+  }
+}

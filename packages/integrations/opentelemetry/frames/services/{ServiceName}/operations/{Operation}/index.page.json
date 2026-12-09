@@ -1,0 +1,788 @@
+{
+  "title": "{{Operation}}",
+  "templates": {
+    "blocks": {
+      "operation_callers": {
+        "reference": {
+          "@block/table": {
+            "id": "op_callers",
+            "from": {
+              "@expr/query": {
+                "from": "unscoped_spans",
+                "as": "parent",
+                "inner_join": {
+                  "from": "entry_requests",
+                  "as": "child",
+                  "on": "child.TraceId = parent.TraceId AND child.ParentSpanId = parent.SpanId"
+                },
+                "select": {
+                  "as": {
+                    "Caller": "parent.ServiceName",
+                    "CallerOperation": "parent.SpanName",
+                    "CallCount": "toUInt32(count())",
+                    "CallerP50": "quantileOrNull(0.5)(child.Duration / 1e6)",
+                    "CallerP95": "quantileOrNull(0.95)(child.Duration / 1e6)",
+                    "CallerErrorRate": "countIf(parent.StatusCode = 'STATUS_CODE_ERROR' OR lower(parent.StatusCode) = 'error') / nullif(count(), 0)",
+                    "ExampleTraceId": "argMax(child.TraceId, child.Timestamp)"
+                  }
+                },
+                "where": "child.ServiceName = {ServiceName:String} AND child.SpanName = {Operation:String} AND parent.ServiceName != '' AND (parent.IsClientSpan OR parent.IsProducerSpan)",
+                "group_by": ["Caller", "CallerOperation"],
+                "order_by": {
+                  "by": {
+                    "CallCount": "desc"
+                  }
+                },
+                "limit": 50
+              }
+            },
+            "sort": {},
+            "overflow": {
+              "pagination": {
+                "page_size": 5
+              }
+            },
+            "empty": "No instrumented client or producer span is the parent of these requests in the window.",
+            "columns": [
+              {
+                "title": "Caller",
+                "value": "Caller",
+                "subtitle": "CallerOperation"
+              },
+              {
+                "title": "Calls",
+                "value": "CallCount"
+              },
+              {
+                "title": "p95",
+                "value": "CallerP95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              },
+              {
+                "title": "Caller errors",
+                "value": "CallerErrorRate",
+                "format": "percent"
+              },
+              {
+                "title": "",
+                "@block/use": {
+                  "ref": "@frames/@opentelemetry/opentelemetry.templates.json#/block/trace_waterfall_hop",
+                  "params": {
+                    "trace_id": {
+                      "@expr/get": "ExampleTraceId"
+                    }
+                  }
+                }
+              }
+            ],
+            "compact": true,
+            "title": "Callers",
+            "description": "The client or producer spans that are the parents of this operation’s requests, with the caller’s operation beneath the caller. p95 is this operation’s own latency for that caller; Caller errors is the share the caller recorded as failed. A row opens the caller’s page; View trace opens one of these calls.",
+            "row_trigger": {
+              "link": {
+                "route": {
+                  "route": "@opentelemetry/services/{ServiceName}",
+                  "params": {
+                    "ServiceName": {
+                      "@expr/get": "Caller"
+                    }
+                  },
+                  "label": {
+                    "@expr/handlebars": "Open {{Caller}}"
+                  }
+                }
+              }
+            },
+            "content_height": "auto"
+          }
+        }
+      },
+      "operation_failures": {
+        "reference": {
+          "@block/table": {
+            "id": "op_failures",
+            "as": "selected",
+            "from": {
+              "@expr/query": {
+                "from": "entry_requests",
+                "select": [
+                  "LastSeen",
+                  "ResponseStatus",
+                  "StatusMessagePattern",
+                  "RequestCount",
+                  {
+                    "as": {
+                      "AffectedTraceCount": "toUInt32(uniq(TraceId))"
+                    }
+                  },
+                  "DurationMax",
+                  {
+                    "as": {
+                      "ExampleMessage": "substring(argMax(StatusMessage, Timestamp), 1, 120)",
+                      "ExampleTraceId": "argMax(TraceId, Timestamp)"
+                    }
+                  }
+                ],
+                "where": "IsError",
+                "group_by": ["ResponseStatus", "StatusMessagePattern"],
+                "order_by": {
+                  "by": {
+                    "RequestCount": "desc"
+                  }
+                },
+                "limit": 50
+              }
+            },
+            "sort": {},
+            "empty": "No request to this operation failed in the window.",
+            "columns": [
+              {
+                "title": "Response",
+                "value": "ResponseStatus",
+                "subtitle": "ExampleMessage"
+              },
+              {
+                "title": "Failures",
+                "value": "RequestCount"
+              },
+              {
+                "title": "Traces",
+                "value": "AffectedTraceCount"
+              },
+              {
+                "title": "Slowest",
+                "value": "DurationMax",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              },
+              {
+                "title": "Last seen",
+                "value": "LastSeen",
+                "format": "relative"
+              },
+              {
+                "title": "",
+                "@block/use": {
+                  "ref": "@frames/@opentelemetry/opentelemetry.templates.json#/block/trace_waterfall_hop",
+                  "params": {
+                    "trace_id": {
+                      "@expr/get": "ExampleTraceId"
+                    }
+                  }
+                }
+              }
+            ],
+            "row_trigger": {
+              "click": {
+                "@block/drawer": {
+                  "title": {
+                    "@expr/handlebars": "{{ResponseStatus}}"
+                  },
+                  "description": "The most recent failure in this cluster.",
+                  "size": "lg",
+                  "@block/use": "@frames/@opentelemetry/opentelemetry.templates.json#/block/failure_cluster_detail"
+                }
+              }
+            },
+            "overflow": {
+              "pagination": {
+                "page_size": 5
+              }
+            },
+            "compact": true,
+            "title": "How it fails",
+            "description": "Failed requests clustered by the status they returned and by their status message with digits masked. The latest message in each cluster is shown beneath the response, cut at 120 characters. Select a row for the full message; View trace opens the most recent trace of that cluster.",
+            "content_height": "auto"
+          }
+        }
+      }
+    }
+  },
+  "page": {
+    "@block/page": {
+      "title": {
+        "@expr/handlebars": "{{ServiceName}} · {{Operation}}"
+      },
+      "@block/context": {
+        "extend": {
+          "operation_facts": {
+            "@expr/query": {
+              "from": "entry_requests",
+              "select": [
+                "Operation",
+                "LastSeen",
+                {
+                  "as": {
+                    "Kind": "any(SpanKind)",
+                    "Transport": "multiIf(countIf(RpcSystem != '') > 0, anyIf(RpcSystem, RpcSystem != ''), countIf(SpanAttributes['messaging.system'] != '') > 0, anyIf(SpanAttributes['messaging.system'], SpanAttributes['messaging.system'] != ''), countIf(HttpMethod != '') > 0, 'http', 'internal')",
+                    "Method": "coalesce(nullif(anyIf(HttpMethod, HttpMethod != ''), ''), nullif(anyIf(RpcMethod, RpcMethod != ''), ''))",
+                    "Route": "nullif(anyIf(HttpRoute, HttpRoute != ''), '')",
+                    "RoutePathCount": "nullif(toUInt32(uniqIf(HttpRoute, HttpRoute != '')), 0)",
+                    "RootShare": "countIf(IsRootSpan) / nullif(count(), 0)",
+                    "HasCallers": "if(countIf(NOT IsRootSpan) > 0, 'yes', 'no')",
+                    "HasFailures": "if(countIf(IsError) > 0, 'yes', 'no')"
+                  }
+                }
+              ],
+              "group_by": "Operation"
+            }
+          },
+          "operation_red": {
+            "@expr/paired_query": {
+              "from": "entry_requests",
+              "select": ["RequestCount", "Throughput", "ErrorRate", "DurationP95"],
+              "resolution": "none",
+              "background": {
+                "timerange": {
+                  "transform": {
+                    "shift": "previous_period"
+                  }
+                }
+              }
+            }
+          },
+          "operation_percentiles": {
+            "@expr/timeseries_query": {
+              "from": "entry_requests",
+              "select": ["DurationP50", "DurationP95", "DurationP99"]
+            }
+          },
+          "operation_latency_buckets": {
+            "@expr/timeseries_query": {
+              "from": "entry_requests",
+              "select": {
+                "as": {
+                  "Bucket": "roundDown(DurationMs, [0, 1, 3, 10, 30, 100, 300, 1000, 3000, 10000, 30000])",
+                  "RequestCount": "RequestCount"
+                }
+              },
+              "group_by": "Bucket"
+            }
+          },
+          "operation_outcomes": {
+            "@expr/timeseries_query": {
+              "from": "entry_requests",
+              "select": ["RequestCount", "ResponseStatusClass"],
+              "group_by": "ResponseStatusClass"
+            }
+          }
+        },
+        "@block/column": {
+          "items": [
+            {
+              "@block/row": [
+                {
+                  "@block/field_filter": {
+                    "placeholder": "Version",
+                    "field": "ServiceVersion"
+                  }
+                },
+                {
+                  "@block/field_filter": {
+                    "placeholder": "Instance",
+                    "field": "InstanceId"
+                  }
+                },
+                {
+                  "@block/query_bar": { "comparison": true }
+                }
+              ]
+            },
+            {
+              "@block/kv": {
+                "id": "op_facts",
+                "from": "operation_facts",
+                "direction": "row",
+                "empty": "No entry spans for this operation in the window — it may be idle, or the name changed.",
+                "columns": [
+                  {
+                    "title": "Kind",
+                    "value": "Kind"
+                  },
+                  {
+                    "title": "Transport",
+                    "value": "Transport"
+                  },
+                  {
+                    "title": "Method",
+                    "value": "Method"
+                  },
+                  {
+                    "title": "Route",
+                    "value": "Route"
+                  },
+                  {
+                    "title": "Paths",
+                    "value": "RoutePathCount"
+                  },
+                  {
+                    "title": "Entered at root",
+                    "value": "RootShare",
+                    "format": "percent"
+                  },
+                  {
+                    "title": "Last seen",
+                    "value": "LastSeen",
+                    "format": "relative"
+                  }
+                ],
+                "title": "This operation",
+                "description": "One entry span is one handled request. Only HTTP operations carry a route; when Paths is above 1 the SDK reports raw paths rather than a templated route, so Route is only an example. Entered at root is the share of requests that started their trace here."
+              }
+            },
+            {
+              "@block/grid": {
+                "cols": 12,
+                "default_cols": 3,
+                "default_rows": 1,
+                "items": [
+                  {
+                    "@block/stat": {
+                      "id": "op_request_rate",
+                      "title": "Request rate",
+                      "format": {
+                        "rate": {
+                          "output": "seconds"
+                        }
+                      },
+                      "from": "operation_red",
+                      "value": "Throughput"
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "op_requests",
+                      "title": "Requests",
+                      "from": "operation_red",
+                      "value": "RequestCount"
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "op_error_rate",
+                      "title": "Error rate",
+                      "format": "percent",
+                      "from": "operation_red",
+                      "value": "ErrorRate",
+                      "polarity": "negative"
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "op_p95",
+                      "title": "p95 latency",
+                      "format": {
+                        "duration": {
+                          "input": "milliseconds"
+                        }
+                      },
+                      "from": "operation_red",
+                      "value": "DurationP95",
+                      "polarity": "negative"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "@block/grid": {
+                "cols": 12,
+                "default_rows": 1,
+                "items": [
+                  {
+                    "cols": 7,
+                    "@block/plot": {
+                      "multi": {
+                        "id": "op_latency_percentiles",
+                        "scales": {
+                          "y": {
+                            "label": "Latency",
+                            "zero": true,
+                            "format": {
+                              "duration": {
+                                "input": "milliseconds"
+                              }
+                            }
+                          }
+                        },
+                        "marks": [
+                          {
+                            "line_y": {
+                              "from": "operation_percentiles",
+                              "y": "DurationP50",
+                              "label": "p50"
+                            }
+                          },
+                          {
+                            "line_y": {
+                              "from": "operation_percentiles",
+                              "y": "DurationP95",
+                              "label": "p95"
+                            }
+                          },
+                          {
+                            "line_y": {
+                              "from": "operation_percentiles",
+                              "y": "DurationP99",
+                              "label": "p99"
+                            }
+                          }
+                        ],
+                        "title": "Latency percentiles",
+                        "description": "p50, p95 and p99 for this operation. A p99 that rises while p50 stays flat is a tail problem; the distribution below shows whether it is a second mode or a few outliers."
+                      }
+                    }
+                  },
+                  {
+                    "cols": 5,
+                    "@block/plot": {
+                      "bar_y": {
+                        "id": "op_outcomes",
+                        "from": "operation_outcomes",
+                        "y": "RequestCount",
+                        "color": "ResponseStatusClass",
+                        "empty": "No entry spans for this operation in the window.",
+                        "scales": {
+                          "y": {
+                            "label": "Requests / bucket"
+                          },
+                          "color": {
+                            "legend": {
+                              "position": "top"
+                            }
+                          }
+                        },
+                        "title": "Requests by response status",
+                        "description": "Handled requests per bucket, stacked by what this operation answered with: the HTTP status class where it serves HTTP, the gRPC status name where it serves gRPC, and the span status otherwise."
+                      }
+                    }
+                  }
+                ],
+                "row_height": "56r"
+              }
+            },
+            {
+              "@block/grid": {
+                "cols": 12,
+                "default_rows": 1,
+                "items": [
+                  {
+                    "cols": 7,
+                    "@block/plot": {
+                      "cell": {
+                        "id": "op_latency_heatmap",
+                        "from": "operation_latency_buckets",
+                        "y": "Bucket",
+                        "color": "RequestCount",
+                        "border_radius": 0,
+                        "empty": "No entry spans for this operation in the window.",
+                        "scales": {
+                          "y": {
+                            "label": "Duration",
+                            "brush": {
+                              "filter": {
+                                "field": "DurationMs",
+                                "tables": ["traces"]
+                              }
+                            },
+                            "domain": [0, 1, 3, 10, 30, 100, 300, 1000, 3000, 10000, 30000],
+                            "reverse": true,
+                            "format": {
+                              "duration": {
+                                "input": "milliseconds"
+                              }
+                            }
+                          },
+                          "color": {
+                            "scheme": "blues",
+                            "unknown": "transparent",
+                            "legend": {
+                              "position": "top"
+                            }
+                          }
+                        },
+                        "title": "Latency distribution over time",
+                        "description": "Where this operation’s requests land, on a log-spaced grid. A dark band drifting up is degradation; a second band that never merges is a separate code path. The histogram beside it is the same data with time collapsed."
+                      }
+                    }
+                  },
+                  {
+                    "cols": 5,
+                    "@block/plot": {
+                      "bar_x": {
+                        "id": "op_latency_histogram",
+                        "from": {
+                          "@expr/query": {
+                            "from": "operation_latency_buckets",
+                            "select": [
+                              "Bucket",
+                              {
+                                "as": {
+                                  "RequestCount": "toUInt32(sum(RequestCount))"
+                                }
+                              }
+                            ],
+                            "group_by": "Bucket",
+                            "order_by": {
+                              "by": {
+                                "Bucket": "asc"
+                              }
+                            }
+                          }
+                        },
+                        "x": "RequestCount",
+                        "y": "Bucket",
+                        "empty": "No entry spans for this operation in the window.",
+                        "scales": {
+                          "x": {
+                            "label": "Requests",
+                            "zero": true
+                          },
+                          "y": {
+                            "label": "Duration",
+                            "reverse": true,
+                            "format": {
+                              "duration": {
+                                "input": "milliseconds"
+                              }
+                            }
+                          }
+                        },
+                        "title": "Overall distribution",
+                        "description": "The same buckets summed over the whole window. Read it against the percentiles above: a fat low bucket with a long thin tail is a healthy service with outliers; two peaks are two behaviours sharing one name."
+                      }
+                    }
+                  }
+                ],
+                "row_height": "72r"
+              }
+            },
+            {
+              "@block/context": {
+                "extend": {
+                  "examples_mode": {
+                    "@expr/url_state": {
+                      "key": "examples",
+                      "schema": {
+                        "type": "string"
+                      },
+                      "defaults": "Slowest"
+                    }
+                  },
+                  "examples_errors_only": {
+                    "@expr/case": {
+                      "lookup": {
+                        "from": { "@expr/get": "examples_mode" },
+                        "cases": { "ErrorCount": 1 },
+                        "default": 0
+                      }
+                    }
+                  }
+                },
+                "@block/table": {
+                  "id": "op_examples",
+                  "as": "selected",
+                  "from": {
+                    "@expr/query": {
+                      "from": "entry_requests",
+                      "select": [
+                        "Timestamp",
+                        "TraceId",
+                        "SpanId",
+                        "StatusCode",
+                        "StatusMessage",
+                        "DurationMs",
+                        "SpanAttributes",
+                        {
+                          "as": {
+                            "CallMethod": "coalesce(nullif(HttpMethod, ''), nullif(RpcMethod, ''))",
+                            "InstanceLabel": "coalesce(nullif(InstanceId, ''), '')"
+                          }
+                        },
+                        "ResponseStatus",
+                        {
+                          "as": {
+                            "OutcomeKind": "multiIf(IsError IS NULL, 'unset', IsError, 'error', 'ok')"
+                          }
+                        }
+                      ],
+                      "where": "{examples_errors_only:UInt8} = 0 OR IsError",
+                      "order_by": {
+                        "@expr/case": {
+                          "lookup": {
+                            "from": { "@expr/get": "examples_mode" },
+                            "cases": {
+                              "Recent": { "by": { "Timestamp": "desc" } },
+                              "ErrorCount": { "by": { "Timestamp": "desc" } }
+                            },
+                            "default": { "by": { "DurationMs": "desc" } }
+                          }
+                        }
+                      },
+                      "limit": 100
+                    }
+                  },
+                  "empty": "No requests match in the window.",
+                  "columns": [
+                    {
+                      "title": "Time",
+                      "value": "Timestamp",
+                      "format": "relative"
+                    },
+                    {
+                      "title": "Status",
+                      "column": "ResponseStatus",
+                      "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/services_outcome_badge"
+                    },
+                    {
+                      "title": "Duration",
+                      "value": "DurationMs",
+                      "format": {
+                        "duration": {
+                          "input": "milliseconds"
+                        }
+                      }
+                    },
+                    {
+                      "title": "Instance",
+                      "value": "InstanceLabel"
+                    },
+                    {
+                      "title": "Trace",
+                      "value": "TraceId"
+                    },
+                    {
+                      "title": "",
+                      "@block/use": {
+                        "ref": "@frames/@opentelemetry/opentelemetry.templates.json#/block/trace_waterfall_hop",
+                        "params": {
+                          "trace_id": {
+                            "@expr/get": "TraceId"
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "row_trigger": {
+                    "click": {
+                      "@block/drawer": {
+                        "title": {
+                          "@expr/handlebars": "{{Operation}}"
+                        },
+                        "size": "lg",
+                        "@block/column": [
+                          {
+                            "@block/kv": {
+                              "from": "selected",
+                              "columns": [
+                                {
+                                  "value": "DurationMs",
+                                  "title": "Duration",
+                                  "format": {
+                                    "duration": {
+                                      "input": "milliseconds"
+                                    }
+                                  }
+                                },
+                                {
+                                  "value": "ResponseStatus",
+                                  "title": "Response"
+                                },
+                                {
+                                  "value": "StatusCode",
+                                  "title": "Span status"
+                                },
+                                {
+                                  "value": "CallMethod",
+                                  "title": "Method"
+                                },
+                                {
+                                  "value": "StatusMessage",
+                                  "title": "Status message"
+                                }
+                              ],
+                              "chrome": false
+                            }
+                          },
+                          {
+                            "@block/panel": {
+                              "title": "Span attributes",
+                              "@block/code": {
+                                "language": "json",
+                                "code": {
+                                  "@expr/get": "SpanAttributes"
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "@block/use": {
+                              "ref": "@frames/@opentelemetry/opentelemetry.templates.json#/block/trace_waterfall_hop",
+                              "params": {
+                                "trace_id": {
+                                  "@expr/get": "TraceId"
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "overflow": {
+                    "pagination": {
+                      "page_size": 8
+                    }
+                  },
+                  "compact": true,
+                  "title": "Example requests",
+                  "description": "Individual requests handled by this operation, slowest first by default. Select a row for the span’s own detail; View trace opens the whole trace.",
+                  "aside": {
+                    "@block/switch": {
+                      "examples_mode": {
+                        "Slowest": "Slowest",
+                        "Recent": "Recent",
+                        "ErrorCount": "Errors"
+                      }
+                    }
+                  },
+                  "content_height": "auto"
+                }
+              }
+            },
+            {
+              "@block/case": {
+                "lookup": {
+                  "from": { "@expr/get": "operation_facts.HasCallers" },
+                  "cases": { "yes": { "@block/use": "#/block/operation_callers" } },
+                  "default": {
+                    "@block/panel": {
+                      "title": "Callers",
+                      "@block/md": "Every request to this operation started its own trace, so nothing instrumented calls it. Callers appear here once an instrumented client or producer span is the parent of one of these requests."
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "@block/case": {
+                "lookup": {
+                  "from": { "@expr/get": "operation_facts.HasFailures" },
+                  "cases": { "yes": { "@block/use": "#/block/operation_failures" } },
+                  "default": { "@block/text": "" }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

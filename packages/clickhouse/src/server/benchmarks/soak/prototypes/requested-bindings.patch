@@ -1,0 +1,22 @@
+diff --git a/packages/frames/src/shared/db/create_frame_runtime.ts b/packages/frames/src/shared/db/create_frame_runtime.ts
+index e58a3e6f64..f44de76e6c 100644
+--- a/packages/frames/src/shared/db/create_frame_runtime.ts
++++ b/packages/frames/src/shared/db/create_frame_runtime.ts
+@@ -80,14 +80,14 @@ export function assembleFrameRuntime(
+      * declare resolves to the last of them in view order.
+      */
+     getViewScalarBindings(names) {
+-      const wanted = new Set(names);
+       const found = new Map<string, ViewScalarBinding>();
+       // The lowered view: a scalar the engine derived — a measure's own
+       // reading, or a helper it lowers to — is a real column of the compiled
+       // query, and a column bound to one wants its title/format.
+       for (const tableBinding of db.view.tables.values()) {
+-        for (const [name, binding] of tableBinding.scalars) {
+-          if (wanted.has(name)) {
++        for (const name of names) {
++          const binding = tableBinding.scalars.get(name);
++          if (binding !== undefined) {
+             found.set(name, binding);
+           }
+         }

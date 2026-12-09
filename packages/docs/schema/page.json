@@ -1,0 +1,119 @@
+{
+  "$id": "page.json",
+  "$defs": {
+    "PageDefinition": {
+      "required": ["title", "page"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "provenance": {
+          "required": ["integration"],
+          "additionalProperties": false,
+          "description": "The integration whose pack installed this file. A file without the field was written by a user.",
+          "type": "object",
+          "properties": {
+            "integration": {
+              "required": ["id"],
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "suggestSortText": "0_id"
+                }
+              },
+              "suggestSortText": "0_integration"
+            }
+          }
+        },
+        "title": {
+          "type": "string",
+          "suggestSortText": "0_title"
+        },
+        "icon": {
+          "$ref": "#/$defs/PageIcon"
+        },
+        "routes": {
+          "$ref": "#/$defs/PageRoutes"
+        },
+        "settings": {
+          "$ref": "frame.json#/$defs/FrameSettings"
+        },
+        "templates": {
+          "$ref": "templates.json#/$defs/PageTemplatesDefinition"
+        },
+        "page": {
+          "anyOf": [
+            {
+              "$ref": "blocks.json#/$defs/Block"
+            },
+            {
+              "$ref": "blocks.json#/$defs/BlockPageInput"
+            }
+          ],
+          "suggestSortText": "0_page"
+        }
+      }
+    },
+    "PageIcon": {
+      "oneOf": [
+        {
+          "$ref": "blocks.json#/$defs/IconType"
+        },
+        {
+          "required": ["file"],
+          "type": "object",
+          "properties": {
+            "file": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "required": ["light", "dark"],
+                  "type": "object",
+                  "properties": {
+                    "light": {
+                      "type": "string",
+                      "suggestSortText": "0_light"
+                    },
+                    "dark": {
+                      "type": "string",
+                      "suggestSortText": "0_dark"
+                    }
+                  }
+                }
+              ],
+              "suggestSortText": "0_file"
+            }
+          }
+        }
+      ]
+    },
+    "PageRoutes": {
+      "required": ["children"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "default": {
+          "type": "string"
+        },
+        "children": {
+          "additionalProperties": {
+            "$ref": "blocks.json#/$defs/PageSection"
+          },
+          "propertyNames": {
+            "type": "string",
+            "pattern": "^[a-zA-Z0-9_][a-zA-Z0-9_-]*$"
+          },
+          "minProperties": 1,
+          "type": "object",
+          "suggestSortText": "0_children"
+        }
+      }
+    }
+  },
+  "$ref": "#/$defs/PageDefinition"
+}

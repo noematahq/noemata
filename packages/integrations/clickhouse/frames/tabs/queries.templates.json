@@ -1,0 +1,851 @@
+{
+  "templates": {
+    "blocks": {
+      "kpis": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "totals": {
+                "@expr/paired_query": {
+                  "from": "queries",
+                  "select": [
+                    "QueryCount",
+                    "DurationP95",
+                    "ReadBytesTotal",
+                    "PeakMemoryP95",
+                    "CpuTimeTotal",
+                    "QueryShapeCount"
+                  ],
+                  "resolution": "none",
+                  "background": {
+                    "timerange": {
+                      "transform": {
+                        "shift": "previous_period"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 6,
+              "default_rows": 1,
+              "items": [
+                {
+                  "@block/stat": {
+                    "id": "stat_total_queries",
+                    "title": "Queries",
+                    "format": {
+                      "number": {
+                        "compact": true
+                      }
+                    },
+                    "from": "totals",
+                    "value": "QueryCount",
+                    "polarity": "neutral"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_query_shapes",
+                    "title": "Distinct shapes",
+                    "format": {
+                      "number": {}
+                    },
+                    "from": "totals",
+                    "value": "QueryShapeCount",
+                    "polarity": "neutral"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_p95",
+                    "title": "p95",
+                    "format": {
+                      "duration": {
+                        "input": "milliseconds"
+                      }
+                    },
+                    "from": "totals",
+                    "value": "DurationP95",
+                    "polarity": "negative"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_read_bytes",
+                    "title": "Bytes read",
+                    "format": "bytes",
+                    "from": "totals",
+                    "value": "ReadBytesTotal",
+                    "polarity": "neutral"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_memory_p95",
+                    "title": "Memory p95",
+                    "format": "bytes",
+                    "from": "totals",
+                    "value": "PeakMemoryP95",
+                    "polarity": "negative"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_cpu",
+                    "title": "CPU time",
+                    "format": {
+                      "duration": {
+                        "input": "milliseconds"
+                      }
+                    },
+                    "from": "totals",
+                    "value": "CpuTimeTotal",
+                    "polarity": "negative"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "breakdown_section": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/grid": {
+                  "cols": 2,
+                  "default_rows": 1,
+                  "items": [
+                    {
+                      "@block/plot": {
+                        "bar_y": {
+                          "id": "queries_by_breakdown",
+                          "from": {
+                            "@expr/timeseries_query": {
+                              "from": "queries",
+                              "select": {
+                                "@expr/case": {
+                                  "lookup": {
+                                    "from": { "@expr/get": "breakdown" },
+                                    "cases": {
+                                      "By user": [
+                                        "QueryCount",
+                                        { "as": { "Key": "coalesce(nullif(User, ''), 'none')" } }
+                                      ],
+                                      "By database": [
+                                        "QueryCount",
+                                        {
+                                          "as": {
+                                            "Key": "coalesce(nullif(CurrentDatabase, ''), 'none')"
+                                          }
+                                        }
+                                      ],
+                                      "By client": [
+                                        "QueryCount",
+                                        { "as": { "Key": "coalesce(nullif(Client, ''), 'none')" } }
+                                      ]
+                                    },
+                                    "default": ["QueryCount", { "as": { "Key": "QueryKind" } }]
+                                  }
+                                }
+                              },
+                              "group_by": "Key"
+                            }
+                          },
+                          "y": "QueryCount",
+                          "color": "Key",
+                          "scales": { "y": { "label": "Queries / bucket" } },
+                          "title": "Queries",
+                          "description": "Query volume over time, stacked by the selected breakdown."
+                        }
+                      }
+                    },
+                    {
+                      "@block/plot": {
+                        "bar_y": {
+                          "id": "query_time_by_breakdown",
+                          "from": {
+                            "@expr/timeseries_query": {
+                              "from": "queries",
+                              "select": {
+                                "@expr/case": {
+                                  "lookup": {
+                                    "from": { "@expr/get": "breakdown" },
+                                    "cases": {
+                                      "By user": [
+                                        "DurationTotal",
+                                        { "as": { "Key": "coalesce(nullif(User, ''), 'none')" } }
+                                      ],
+                                      "By database": [
+                                        "DurationTotal",
+                                        {
+                                          "as": {
+                                            "Key": "coalesce(nullif(CurrentDatabase, ''), 'none')"
+                                          }
+                                        }
+                                      ],
+                                      "By client": [
+                                        "DurationTotal",
+                                        { "as": { "Key": "coalesce(nullif(Client, ''), 'none')" } }
+                                      ]
+                                    },
+                                    "default": ["DurationTotal", { "as": { "Key": "QueryKind" } }]
+                                  }
+                                }
+                              },
+                              "group_by": "Key"
+                            }
+                          },
+                          "y": "DurationTotal",
+                          "color": "Key",
+                          "scales": {
+                            "y": {
+                              "label": "Query time",
+                              "format": { "duration": { "input": "milliseconds" } }
+                            }
+                          },
+                          "title": "Query time",
+                          "description": "Total query duration grouped by the selected breakdown."
+                        }
+                      }
+                    }
+                  ],
+                  "row_height": "56r"
+                }
+              },
+              {
+                "@block/grid": {
+                  "cols": 1,
+                  "default_rows": 1,
+                  "items": [
+                    {
+                      "@block/table": {
+                        "id": "breakdown_table",
+                        "from": {
+                          "query": {
+                            "from": "queries",
+                            "select": {
+                              "@expr/case": {
+                                "lookup": {
+                                  "from": { "@expr/get": "breakdown" },
+                                  "cases": {
+                                    "By user": [
+                                      { "as": { "Key": "coalesce(nullif(User, ''), 'none')" } },
+                                      "QueryCount",
+                                      "FailedQueryCount",
+                                      "CancelledQueryCount",
+                                      "FailureRate",
+                                      "DurationP95",
+                                      "DurationTotal",
+                                      "ReadBytesTotal",
+                                      "PeakMemoryP95"
+                                    ],
+                                    "By database": [
+                                      {
+                                        "as": {
+                                          "Key": "coalesce(nullif(CurrentDatabase, ''), 'none')"
+                                        }
+                                      },
+                                      "QueryCount",
+                                      "FailedQueryCount",
+                                      "CancelledQueryCount",
+                                      "FailureRate",
+                                      "DurationP95",
+                                      "DurationTotal",
+                                      "ReadBytesTotal",
+                                      "PeakMemoryP95"
+                                    ],
+                                    "By client": [
+                                      { "as": { "Key": "coalesce(nullif(Client, ''), 'none')" } },
+                                      "QueryCount",
+                                      "FailedQueryCount",
+                                      "CancelledQueryCount",
+                                      "FailureRate",
+                                      "DurationP95",
+                                      "DurationTotal",
+                                      "ReadBytesTotal",
+                                      "PeakMemoryP95"
+                                    ]
+                                  },
+                                  "default": [
+                                    { "as": { "Key": "QueryKind" } },
+                                    "QueryCount",
+                                    "FailedQueryCount",
+                                    "CancelledQueryCount",
+                                    "FailureRate",
+                                    "DurationP95",
+                                    "DurationTotal",
+                                    "ReadBytesTotal",
+                                    "PeakMemoryP95"
+                                  ]
+                                }
+                              }
+                            },
+                            "group_by": "Key",
+                            "order_by": { "by": { "DurationTotal": "desc" } },
+                            "limit": 25
+                          }
+                        },
+                        "columns": [
+                          { "title": "Value", "value": "Key" },
+                          {
+                            "title": "Queries",
+                            "value": "QueryCount",
+                            "format": { "number": { "compact": true } }
+                          },
+                          { "title": "Failed", "value": "FailedQueryCount" },
+                          { "title": "Cancelled", "value": "CancelledQueryCount" },
+                          {
+                            "title": "Failure rate",
+                            "value": "FailureRate",
+                            "format": { "percent": { "decimals": 2 } }
+                          },
+                          {
+                            "title": "p95",
+                            "value": "DurationP95",
+                            "format": { "duration": { "input": "milliseconds" } }
+                          },
+                          {
+                            "title": "Total time",
+                            "value": "DurationTotal",
+                            "format": { "duration": { "input": "milliseconds" } }
+                          },
+                          { "title": "Bytes read", "value": "ReadBytesTotal", "format": "bytes" },
+                          { "title": "Memory p95", "value": "PeakMemoryP95", "format": "bytes" }
+                        ],
+                        "title": "Breakdown",
+                        "description": "Query count, failure rate, latency, and resource use for each breakdown value.",
+                        "overflow": { "scroll": {} },
+                        "compact": true
+                      }
+                    }
+                  ],
+                  "row_height": "72r"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "top_query_shapes": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "shapes_order": {
+                "@expr/url_state": {
+                  "key": "shapes_by",
+                  "schema": {
+                    "type": "string"
+                  },
+                  "defaults": "Total time"
+                }
+              }
+            },
+            "@block/table": {
+              "id": "top_query_shapes",
+              "from": {
+                "query": {
+                  "from": "queries",
+                  "select": [
+                    "QueryHash",
+                    "QueryKind",
+                    {
+                      "as": {
+                        "Sample": "leftUTF8(any(QueryText), 160)"
+                      }
+                    },
+                    "QueryCount",
+                    "FailedQueryCount",
+                    "DurationP95",
+                    "DurationTotal",
+                    "ReadBytesTotal",
+                    "PeakMemoryP95",
+                    "CpuTimeTotal"
+                  ],
+                  "group_by": ["QueryHash", "QueryKind"],
+                  "order_by": {
+                    "@expr/case": {
+                      "lookup": {
+                        "from": { "@expr/get": "shapes_order" },
+                        "cases": {
+                          "p95": { "by": { "DurationP95": "desc" } },
+                          "Calls": { "by": { "QueryCount": "desc" } },
+                          "Failed": { "by": { "FailedQueryCount": "desc" } },
+                          "Bytes read": { "by": { "ReadBytesTotal": "desc" } },
+                          "Memory p95": { "by": { "PeakMemoryP95": "desc" } },
+                          "CPU": { "by": { "CpuTimeTotal": "desc" } }
+                        },
+                        "default": { "by": { "DurationTotal": "desc" } }
+                      }
+                    }
+                  },
+                  "limit": 25
+                }
+              },
+              "row_trigger": {
+                "click": {
+                  "@block/drawer": {
+                    "title": {
+                      "@expr/handlebars": "Query shape {{QueryHash}}"
+                    },
+                    "size": "lg",
+                    "@block/frame": {
+                      "route": "@clickhouse/queries/{QueryHash}",
+                      "params": {
+                        "QueryHash": {
+                          "@expr/get": "QueryHash"
+                        }
+                      },
+                      "block": {
+                        "@block/context": {
+                          "extend": {
+                            "peek": {
+                              "@expr/query": {
+                                "from": "queries",
+                                "select": [
+                                  "QueryCount",
+                                  "FailedQueryCount",
+                                  "DurationP50",
+                                  "DurationP95",
+                                  "DurationTotal",
+                                  {
+                                    "as": {
+                                      "TableCount": "anyIf(TableList, TableList != '')"
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            "peek_sql": {
+                              "@expr/query": {
+                                "from": "queries",
+                                "select": ["QueryText", "event_time"],
+                                "order_by": {
+                                  "by": {
+                                    "event_time": "desc"
+                                  }
+                                },
+                                "limit": 1
+                              }
+                            }
+                          },
+                          "@block/column": {
+                            "items": [
+                              {
+                                "@block/kv": {
+                                  "from": "peek",
+                                  "direction": "row",
+                                  "columns": [
+                                    {
+                                      "title": "Kind",
+                                      "@block/use": "@frames/@clickhouse/clickhouse.templates.json#/block/query_kind_badge"
+                                    },
+                                    {
+                                      "title": "Tables",
+                                      "value": "TableCount"
+                                    },
+                                    {
+                                      "title": "Calls",
+                                      "value": "QueryCount",
+                                      "format": {
+                                        "number": {
+                                          "compact": true
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "Failed",
+                                      "value": "FailedQueryCount"
+                                    },
+                                    {
+                                      "title": "p50",
+                                      "value": "DurationP50",
+                                      "format": {
+                                        "duration": {
+                                          "input": "milliseconds"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "p95",
+                                      "value": "DurationP95",
+                                      "format": {
+                                        "duration": {
+                                          "input": "milliseconds"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "Total time",
+                                      "value": "DurationTotal",
+                                      "format": {
+                                        "duration": {
+                                          "input": "milliseconds"
+                                        }
+                                      }
+                                    }
+                                  ],
+                                  "chrome": false
+                                }
+                              },
+                              {
+                                "@block/panel": {
+                                  "title": "Query",
+                                  "description": "SQL text from the most recent execution of this query shape.",
+                                  "@block/code": {
+                                    "language": "sql",
+                                    "wrap": true,
+                                    "line_numbers": true,
+                                    "code": {
+                                      "@expr/handlebars": "{{peek_sql.QueryText}}"
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "@block/use": "@frames/@clickhouse/clickhouse.templates.json#/block/query_shape_link"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "columns": [
+                {
+                  "title": "Kind",
+                  "@block/use": "@frames/@clickhouse/clickhouse.templates.json#/block/query_kind_badge"
+                },
+                {
+                  "title": "Calls",
+                  "value": "QueryCount",
+                  "format": {
+                    "number": {
+                      "compact": true
+                    }
+                  }
+                },
+                {
+                  "title": "Failed",
+                  "value": "FailedQueryCount"
+                },
+                {
+                  "title": "p95",
+                  "value": "DurationP95",
+                  "format": {
+                    "duration": {
+                      "input": "milliseconds"
+                    }
+                  }
+                },
+                {
+                  "title": "Total time",
+                  "value": "DurationTotal",
+                  "format": {
+                    "duration": {
+                      "input": "milliseconds"
+                    }
+                  }
+                },
+                {
+                  "title": "Bytes read",
+                  "value": "ReadBytesTotal",
+                  "format": "bytes"
+                },
+                {
+                  "title": "Memory p95",
+                  "value": "PeakMemoryP95",
+                  "format": "bytes"
+                },
+                {
+                  "title": "CPU",
+                  "value": "CpuTimeTotal",
+                  "format": {
+                    "duration": {
+                      "input": "milliseconds"
+                    }
+                  }
+                },
+                {
+                  "title": "Query",
+                  "value": "Sample"
+                }
+              ],
+              "title": "Query shapes",
+              "description": "Query shapes grouped by normalized SQL and sorted by the selected metric.",
+              "compact": true,
+              "overflow": {
+                "pagination": {
+                  "page_size": 10
+                }
+              },
+              "aside": {
+                "@block/option": {
+                  "single": {
+                    "placeholder": "Order",
+                    "options": [
+                      {
+                        "value": "Total time"
+                      },
+                      {
+                        "value": "p95"
+                      },
+                      {
+                        "value": "Calls"
+                      },
+                      {
+                        "value": "Failed"
+                      },
+                      {
+                        "value": "Bytes read"
+                      },
+                      {
+                        "value": "Memory p95"
+                      },
+                      {
+                        "value": "CPU"
+                      }
+                    ],
+                    "selected": {
+                      "@expr/context_state": "shapes_order"
+                    },
+                    "width": "45c"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "breakdown": {
+                "@expr/url_state": {
+                  "key": "by",
+                  "schema": { "type": "string" },
+                  "defaults": "By kind"
+                }
+              }
+            },
+            "@block/column": {
+              "items": [
+                {
+                  "@block/row": [
+                    {
+                      "@block/field_filter": {
+                        "placeholder": "User",
+                        "field": "User",
+                        "table": "queries"
+                      }
+                    },
+                    {
+                      "@block/field_filter": {
+                        "placeholder": "Current database",
+                        "field": "CurrentDatabase",
+                        "table": "queries"
+                      }
+                    },
+                    {
+                      "@block/field_filter": {
+                        "placeholder": "Kind",
+                        "field": "QueryKind",
+                        "table": "queries"
+                      }
+                    },
+                    {
+                      "@block/option": {
+                        "single": {
+                          "placeholder": "Breakdown",
+                          "options": [
+                            { "value": "By kind" },
+                            { "value": "By user" },
+                            { "value": "By database" },
+                            { "value": "By client" }
+                          ],
+                          "selected": { "@expr/context_state": "breakdown" }
+                        }
+                      }
+                    }
+                  ]
+                },
+                { "@block/use": "@frames/@clickhouse/tabs/queries.templates.json#/block/kpis" },
+                {
+                  "@block/use": "@frames/@clickhouse/tabs/queries.templates.json#/block/breakdown_section"
+                },
+                {
+                  "@block/use": "@frames/@clickhouse/tabs/queries.templates.json#/block/top_query_shapes"
+                },
+                {
+                  "@block/use": "@frames/@clickhouse/tabs/queries.templates.json#/block/running_now"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "running_now": {
+        "reference": {
+          "@block/table": {
+            "id": "running_queries_table",
+            "as": "selected",
+            "from": {
+              "unbound_query": {
+                "from": "running_queries",
+                "select": [
+                  "Host",
+                  "User",
+                  "QueryKind",
+                  "CurrentDatabase",
+                  "QueryId",
+                  "ElapsedSec",
+                  "MemoryBytes",
+                  "ReadRows",
+                  "ScanProgress",
+                  "ScanProgressLabel",
+                  {
+                    "as": {
+                      "QueryPreview": "leftUTF8(QueryText, 120)"
+                    }
+                  },
+                  "QueryText"
+                ],
+                "order_by": {
+                  "by": {
+                    "ElapsedSec": "desc"
+                  }
+                },
+                "limit": 8
+              }
+            },
+            "row_trigger": {
+              "click": {
+                "@block/drawer": {
+                  "title": "Running query",
+                  "size": "xl",
+                  "@block/column": {
+                    "items": [
+                      {
+                        "@block/kv": {
+                          "from": "selected",
+                          "direction": "row",
+                          "columns": [
+                            {
+                              "title": "User",
+                              "value": "User"
+                            },
+                            {
+                              "title": "Host",
+                              "value": "Host"
+                            },
+                            {
+                              "title": "Current database",
+                              "value": "CurrentDatabase"
+                            },
+                            {
+                              "title": "Elapsed",
+                              "value": "ElapsedSec",
+                              "format": {
+                                "duration": {
+                                  "input": "seconds"
+                                }
+                              }
+                            },
+                            {
+                              "title": "Memory",
+                              "value": "MemoryBytes",
+                              "format": "bytes"
+                            },
+                            {
+                              "title": "Rows read",
+                              "value": "ReadRows",
+                              "format": {
+                                "number": {
+                                  "compact": true
+                                }
+                              }
+                            },
+                            {
+                              "title": "Scan progress",
+                              "value": "ScanProgress",
+                              "format": "percent"
+                            }
+                          ],
+                          "chrome": false
+                        }
+                      },
+                      {
+                        "@block/code": {
+                          "language": "sql",
+                          "wrap": true,
+                          "line_numbers": true,
+                          "code": {
+                            "@expr/handlebars": "{{QueryText}}"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "User",
+                "value": "User"
+              },
+              {
+                "title": "Kind",
+                "@block/use": "@frames/@clickhouse/clickhouse.templates.json#/block/query_kind_badge"
+              },
+              {
+                "title": "Current database",
+                "value": "CurrentDatabase"
+              },
+              {
+                "title": "Elapsed",
+                "value": "ElapsedSec",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              },
+              {
+                "title": "Memory",
+                "value": "MemoryBytes",
+                "format": "bytes"
+              },
+              {
+                "title": "Scan",
+                "@block/progress": {
+                  "value": {
+                    "@expr/get": "ScanProgress"
+                  },
+                  "size": "sm",
+                  "append": {
+                    "@expr/get": "ScanProgressLabel"
+                  }
+                }
+              },
+              {
+                "title": "Query",
+                "value": "QueryPreview"
+              }
+            ],
+            "title": "Running right now",
+            "description": "Current rows from `system.processes`, ordered by elapsed time. Scan progress compares rows read with the optimizer's estimate.",
+            "content_height": "auto",
+            "compact": true
+          }
+        }
+      }
+    }
+  }
+}

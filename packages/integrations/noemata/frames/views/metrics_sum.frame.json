@@ -1,0 +1,122 @@
+{
+  "view": {
+    "imports": {
+      "@opentelemetry/views/metrics_sum": {
+        "tables": ["metrics_sum"],
+        "where": "ServiceNamespace = 'noemata' AND ServiceName LIKE 'noemata-%'",
+        "with": {
+          "InstanceId": {
+            "value": {
+              "expression": "ResourceAttributes['service.instance.id']",
+              "title": "Instance"
+            }
+          },
+          "Role": {
+            "value": {
+              "expression": "ResourceAttributes['noemata.role']",
+              "title": "Role"
+            }
+          },
+          "WorkspaceName": {
+            "value": {
+              "expression": "if(DeploymentEnvironment != 'development' OR NOT endsWith(ResourceAttributes['process.command'], '/apps/noemata-app/src/server/start.ts'), '', if(position(ResourceAttributes['process.command'], '.claude/worktrees/') > 0, arrayElement(splitByString('/', arrayElement(splitByString('.claude/worktrees/', ResourceAttributes['process.command']), 2)), 1), 'main'))",
+              "title": "Workspace"
+            }
+          },
+          "ServerLabel": {
+            "value": {
+              "expression": "if(WorkspaceName != '', WorkspaceName, InstanceId)",
+              "title": "Server"
+            }
+          },
+          "IsClientService": "ServiceName = 'noemata-client'",
+          "Component": {
+            "value": {
+              "expression": "Attributes['noemata.component']",
+              "title": "Component"
+            }
+          },
+          "CpuMode": {
+            "value": {
+              "expression": "Attributes['cpu.mode']",
+              "title": "CPU mode"
+            }
+          },
+          "ThreadKind": {
+            "value": {
+              "expression": "Attributes['noemata.thread.kind']",
+              "title": "Thread"
+            }
+          },
+          "QueryKind": {
+            "value": {
+              "expression": "Attributes['noemata.db.query_kind']",
+              "title": "Query kind"
+            }
+          },
+          "DbOperationName": {
+            "value": {
+              "expression": "Attributes['db.operation.name']",
+              "title": "Operation"
+            }
+          },
+          "DbCacheStatus": {
+            "value": {
+              "expression": "Attributes['noemata.db.cache']",
+              "title": "Cache"
+            }
+          },
+          "DbPlan": {
+            "value": {
+              "expression": "Attributes['noemata.db.plan']",
+              "title": "Plan"
+            }
+          },
+          "MetricErrorType": {
+            "value": {
+              "expression": "Attributes['error.type']",
+              "title": "Error type"
+            }
+          },
+          "FsDirection": {
+            "value": {
+              "expression": "Attributes['noemata.fs.direction']",
+              "title": "Direction"
+            }
+          },
+          "FsArea": {
+            "value": {
+              "expression": "Attributes['noemata.fs.area']",
+              "title": "Area"
+            }
+          },
+          "TickOutcome": {
+            "value": {
+              "expression": "Attributes['noemata.scheduler.tick.outcome']",
+              "title": "Tick outcome"
+            }
+          },
+          "WorkerKind": {
+            "value": {
+              "expression": "Attributes['noemata.worker.kind']",
+              "title": "Worker kind"
+            }
+          },
+          "WorkerMode": {
+            "value": {
+              "expression": "Attributes['noemata.worker.mode']",
+              "title": "Worker mode"
+            }
+          },
+          "BuildId": {
+            "value": {
+              "expression": "ResourceAttributes['noemata.build.id']",
+              "title": "Build"
+            }
+          }
+        }
+      }
+    },
+    "tables": {}
+  }
+}

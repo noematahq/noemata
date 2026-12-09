@@ -1,0 +1,52 @@
+services:
+  clickhouse:
+    image: ${CLICKHOUSE_IMAGE:-clickhouse/clickhouse-server:26.10.2.103-alpine}
+    container_name: ${CONTAINER_PREFIX:-noemata}-clickhouse
+    environment:
+      - CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT=1
+    restart: unless-stopped
+    ports:
+      - '${CLICKHOUSE_HTTP_HOST_PORT:-8123}:8123'
+      - '${CLICKHOUSE_NATIVE_HOST_PORT:-9000}:9000'
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+      - clickhouse-logs:/var/log/clickhouse-server
+      # Embedded Keeper so the KeeperMap-backed coordination integration tests
+      # run under `NOEMATA_CH_ENGINE=docker` (they skip without Keeper).
+      - ./keeper.xml:/etc/clickhouse-server/config.d/keeper.xml:ro
+    healthcheck:
+      test: ['CMD-SHELL', 'wget --no-verbose --tries=1 http://127.0.0.1:8123/ping || exit 1']
+      interval: 10s
+      timeout: 10s
+      retries: 10
+
+  otel-collector:
+    image: ${COLLECTOR_CONTRIB_IMAGE}
+    container_name: ${CONTAINER_PREFIX:-noemata}-otel-collector
+    deploy:
+      resources:
+        limits:
+          memory: 1.5G
+    restart: unless-stopped
+    command: ['--config', '/etc/otelcol-config.yml']
+    user: 0:0
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+    ports:
+      - '${OTEL_GRPC_HOST_PORT:-4317}:4317'
+      - '${OTEL_HTTP_HOST_PORT:-4318}:4318'
+    volumes:
+      - ${HOST_FILESYSTEM}:/hostfs:ro
+      - ${DOCKER_SOCK}:/var/run/docker.sock:ro
+      - ${OTEL_COLLECTOR_CONFIG}:/etc/otelcol-config.yml
+    environment:
+      - HOST_FILESYSTEM
+      - DOCKER_SOCK
+      - CLICKHOUSE_SERVER_ENDPOINT=clickhouse:9000
+
+volumes:
+  clickhouse-data:
+    name: ${CONTAINER_PREFIX:-noemata}-clickhouse-data
+  clickhouse-logs:
+    name: ${CONTAINER_PREFIX:-noemata}-clickhouse-logs

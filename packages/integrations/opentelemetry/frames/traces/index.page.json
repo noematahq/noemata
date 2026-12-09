@@ -1,0 +1,331 @@
+{
+  "title": "Traces",
+  "page": {
+    "@block/page": {
+      "title": "Traces",
+      "@block/context": {
+        "extend": {
+          "traces_mode": {
+            "@expr/url_state": {
+              "key": "traces",
+              "schema": {
+                "type": "string"
+              },
+              "defaults": "Recent"
+            }
+          },
+          "traces_errors_only": {
+            "@expr/case": {
+              "lookup": {
+                "from": { "@expr/get": "traces_mode" },
+                "cases": { "Errors": 1 },
+                "default": 0
+              }
+            }
+          },
+          "traces_order": {
+            "@expr/case": {
+              "lookup": {
+                "from": { "@expr/get": "traces_mode" },
+                "cases": { "Slowest": { "by": { "DurationMs": "desc" } } },
+                "default": { "by": { "Timestamp": "desc" } }
+              }
+            }
+          },
+          "root_latency": {
+            "@expr/timeseries_query": {
+              "from": "entry_requests",
+              "select": {
+                "as": {
+                  "Bucket": "roundDown(DurationMs, [0, 3, 10, 30, 100, 300, 1000, 3000, 10000])",
+                  "TraceCount": "RequestCount",
+                  "BucketShare": "RequestCount / sum(RequestCount) OVER (PARTITION BY _time_bucket)"
+                }
+              },
+              "where": "IsRootSpan",
+              "group_by": "Bucket"
+            }
+          }
+        },
+        "@block/column": {
+          "items": [
+            {
+              "@block/query_bar": { "comparison": true }
+            },
+            {
+              "@block/row": [
+                {
+                  "@block/field_filter": {
+                    "placeholder": "Service",
+                    "field": "ServiceName"
+                  }
+                },
+                {
+                  "@block/field_filter": {
+                    "placeholder": "Status",
+                    "field": "ResponseStatusClass"
+                  }
+                }
+              ]
+            },
+            {
+              "@block/grid": {
+                "cols": 12,
+                "default_rows": 1,
+                "row_height": "72r",
+                "items": [
+                  {
+                    "cols": 8,
+                    "@block/plot": {
+                      "cell": {
+                        "id": "traces_latency_heatmap",
+                        "from": "root_latency",
+                        "y": "Bucket",
+                        "color": "BucketShare",
+                        "border_radius": 0,
+                        "empty": "No traces started in the window.",
+                        "scales": {
+                          "y": {
+                            "label": "Duration",
+                            "brush": {
+                              "filter": {
+                                "field": "DurationMs",
+                                "tables": ["traces"]
+                              }
+                            },
+                            "domain": [0, 3, 10, 30, 100, 300, 1000, 3000, 10000],
+                            "reverse": true,
+                            "format": {
+                              "duration": {
+                                "input": "milliseconds"
+                              }
+                            }
+                          },
+                          "color": {
+                            "scheme": "blues",
+                            "unknown": "transparent",
+                            "format": "percent",
+                            "legend": {
+                              "position": "top"
+                            }
+                          }
+                        },
+                        "title": "Trace duration",
+                        "description": "Root spans per time bucket and log-spaced duration band, coloured by each band's share of that time bucket's traces, so a quiet hour reads the same as a burst. A band filling above 1 s is a slow path that was not there before. The histogram beside it carries the absolute counts. Drag a box to narrow the window and filter the table to that duration range."
+                      }
+                    }
+                  },
+                  {
+                    "cols": 4,
+                    "@block/plot": {
+                      "bar_x": {
+                        "id": "traces_latency_histogram",
+                        "from": {
+                          "@expr/query": {
+                            "from": "root_latency",
+                            "select": [
+                              "Bucket",
+                              {
+                                "as": {
+                                  "TraceCount": "toUInt32(sum(TraceCount))"
+                                }
+                              }
+                            ],
+                            "group_by": "Bucket",
+                            "order_by": {
+                              "by": {
+                                "Bucket": "asc"
+                              }
+                            }
+                          }
+                        },
+                        "x": "TraceCount",
+                        "y": "Bucket",
+                        "empty": "No traces started in the window.",
+                        "scales": {
+                          "x": {
+                            "label": "Traces",
+                            "zero": true
+                          },
+                          "y": {
+                            "label": "Duration",
+                            "reverse": true,
+                            "format": {
+                              "duration": {
+                                "input": "milliseconds"
+                              }
+                            }
+                          }
+                        },
+                        "title": "Whole window",
+                        "description": "The heatmap's bands summed over the window, so the count behind each band is readable. Bands are log-spaced: 1 s covers 1 s to 3 s, and the top band is open-ended."
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "@block/table": {
+                "id": "traces_table",
+                "from": {
+                  "@expr/query": {
+                    "from": "entry_requests",
+                    "select": [
+                      "Timestamp",
+                      "TraceId",
+                      "ServiceName",
+                      "Operation",
+                      "HttpStatusClass",
+                      "StatusCode",
+                      "ResponseStatus",
+                      "DurationMs",
+                      {
+                        "as": {
+                          "TraceStatus": "multiIf(IsError, 'error', HttpStatusClass != '', HttpStatusClass, lower(StatusCode) = 'ok', 'ok', 'unset')",
+                          "RootIdentity": "if(ResponseStatus IN ('', 'Unset'), ServiceName, concat(ServiceName, ' · ', ResponseStatus))"
+                        }
+                      }
+                    ],
+                    "where": "IsRootSpan AND ({traces_errors_only:UInt8} = 0 OR IsError)",
+                    "order_by": {
+                      "@expr/get_context": "traces_order"
+                    },
+                    "limit": 200
+                  }
+                },
+                "compact": true,
+                "overflow": {
+                  "pagination": {
+                    "page_size": 10
+                  }
+                },
+                "empty": "No traces started in the window.",
+                "defer": {
+                  "shape": {
+                    "from": {
+                      "@expr/query": {
+                        "from": "traces",
+                        "select": [
+                          "TraceId",
+                          {
+                            "as": {
+                              "SpanCount": "toUInt32(count())",
+                              "ServiceCount": "toUInt32(uniq(ServiceName))"
+                            }
+                          }
+                        ],
+                        "where": "TraceId IN (SELECT TraceId FROM visible)",
+                        "group_by": "TraceId"
+                      }
+                    },
+                    "on": "TraceId"
+                  }
+                },
+                "columns": [
+                  {
+                    "title": "Root operation",
+                    "value": "substring(Operation, 1, 64)",
+                    "id": "OperationShort",
+                    "column": "Operation",
+                    "subtitle": "RootIdentity"
+                  },
+                  {
+                    "title": "Status",
+                    "column": "TraceStatus",
+                    "@block/case": {
+                      "lookup": {
+                        "from": { "@expr/get": "TraceStatus" },
+                        "cases": {
+                          "error": {
+                            "@block/badge": {
+                              "color": "error",
+                              "title": "error",
+                              "variant": "status"
+                            }
+                          },
+                          "2xx": {
+                            "@block/badge": {
+                              "color": "success",
+                              "title": "2xx",
+                              "variant": "level"
+                            }
+                          },
+                          "3xx": {
+                            "@block/badge": { "color": "info", "title": "3xx", "variant": "level" }
+                          },
+                          "4xx": {
+                            "@block/badge": {
+                              "color": "warning",
+                              "title": "4xx",
+                              "variant": "level"
+                            }
+                          },
+                          "ok": {
+                            "@block/badge": {
+                              "color": "success",
+                              "title": "ok",
+                              "variant": "status"
+                            }
+                          }
+                        },
+                        "default": {
+                          "@block/badge": {
+                            "color": "muted",
+                            "title": "unset",
+                            "variant": "status"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "title": "Duration",
+                    "value": "DurationMs"
+                  },
+                  {
+                    "title": "Spans",
+                    "value": "SpanCount"
+                  },
+                  {
+                    "title": "Services",
+                    "value": "ServiceCount"
+                  },
+                  {
+                    "title": "Started",
+                    "value": "Timestamp",
+                    "format": "relative"
+                  }
+                ],
+                "row_trigger": {
+                  "link": {
+                    "route": {
+                      "route": "@opentelemetry/traces/{TraceId}",
+                      "params": {
+                        "TraceId": {
+                          "@expr/get": "TraceId"
+                        }
+                      },
+                      "label": "Open the trace"
+                    }
+                  }
+                },
+                "title": "Traces",
+                "description": "One row per trace, named by its root span, with the root service and response status beneath. Span and service counts load after the rows for the page on screen, by trace id. Recent and Errors order by start time; Slowest orders by root duration, where long-running streams come first. A browser app's roots are page loads and interactions, not requests. A row opens the trace.",
+                "aside": {
+                  "@block/switch": {
+                    "traces_mode": {
+                      "Recent": "Recent",
+                      "Slowest": "Slowest",
+                      "Errors": "Errors"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

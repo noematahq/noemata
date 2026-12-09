@@ -1,0 +1,150 @@
+# Noemata demo: the app plus a cloudflared sidecar, in the same namespace as
+# ClickHouse so it reaches the database over in-cluster DNS and nothing new is
+# exposed on the network.
+#
+# The app runs as the ClickHouse account in the Secret: `viewer` (SELECT only)
+# or `writer` (also writes the `noemata` database, so visitors can edit and
+# publish). `./deploy.sh role viewer|writer` in noemata-demo selects it.
+#
+# The sidecar shares the pod's network namespace, so the tunnel's ingress rule
+# targets http://localhost:3000. No Service is needed — the only ingress is the
+# Cloudflare tunnel, which dials out.
+#
+# Create the secret first (values not stored in git):
+#   kubectl create secret generic noemata-readonly-demo -n otel-demo \
+#     --from-literal=service_account_username='<viewer-or-writer>' --from-literal=service_account_password='<PW>' \
+#     --from-literal=encryption_key="$(openssl rand -hex 32)" \
+#     --from-literal=tunnel_token='<cloudflared token>'
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: noemata-readonly-demo
+  labels:
+    app: noemata-readonly-demo
+spec:
+  # Two replicas. Cloudflare Tunnel is HA-native: every cloudflared sidecar
+  # registers the same tunnel token with the edge, which load-balances requests
+  # across the replicas. Sessions and workflow leases persist in ClickHouse, so
+  # a request can land on either pod.
+  replicas: 2
+  selector:
+    matchLabels:
+      app: noemata-readonly-demo
+  template:
+    metadata:
+      labels:
+        app: noemata-readonly-demo
+    spec:
+      containers:
+        - name: app
+          image: REPLACE_WITH_IMAGE
+          env:
+            # The base image defaults to 3210 and environment variables are
+            # merged last, so this must be explicit to keep the port the
+            # tunnel's ingress rule points at.
+            - name: NOEMATA_API_SERVER_PORT
+              value: '3000'
+            - name: NOEMATA_DEPLOYMENT
+              value: '{"name":"noemata"}'
+            - name: NOEMATA_DB_CLICKHOUSE
+              value: '{"hosts":"http://clickhouse.otel-demo.svc.cluster.local:8123","default_database":"default","max_server_connections":4,"max_client_connections":2,"query_settings":{"max_threads":2}}'
+            - name: NOEMATA_INSTANCE_IDENTITY_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: noemata-readonly-demo
+                  key: service_account_username
+            - name: NOEMATA_INSTANCE_IDENTITY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: noemata-readonly-demo
+                  key: service_account_password
+            - name: NOEMATA_ENCRYPTION_SERVER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: noemata-readonly-demo
+                  key: encryption_key
+            # This Deployment serves HTTP requests only. Its scheduler is off
+            # because workflow runs are handled by the workflow-runner
+            # Deployment, which uses a separate writer identity.
+            - name: NOEMATA_WORKFLOWS
+              value: '{"enabled":false,"selection":"non_local","max_concurrent_runs":2}'
+            - name: NOEMATA_WORKFLOWS_ENABLED
+              value: 'false'
+            # `fs.remote` reads the deployment head from the file store's KeeperMap
+            # table, which requires ClickHouse-Keeper coordination. The viewer only
+            # reads that row; publications and workflow claims write it elsewhere.
+            - name: NOEMATA_COORDINATION
+              value: '{"clickhouse_keeper":{}}'
+            # Both Deployments use the default service.name, noemata-server.
+            # The @noemata pack selects server processes by this name.
+            # noemata.role (`Role` in the pack) identifies this process as the
+            # viewer and distinguishes it from the workflow runner.
+            - name: NOEMATA_TELEMETRY_ROLE
+              value: viewer
+            # Sets deployment.environment.name for the server process.
+            - name: NOEMATA_TELEMETRY_ENVIRONMENT
+              value: demo
+            # `prod/noemata.json`'s `telemetry.collector.hosts` is silently
+            # dropped by the CLI's `write_config.ts`: it rebuilds the
+            # `server.yml` telemetry block from scratch and only forwards a
+            # `collector.hosts` when `collect.collector` is set — this
+            # deployment has none, since the pod is a viewer with
+            # nothing managed to collect. Feeding the URL directly via env
+            # keeps the config-merge chain honest: env layers over files, and
+            # the server SDK plus the OTLP proxy both pick this up.
+            - name: NOEMATA_TELEMETRY_COLLECTOR_HOSTS
+              value: http://noemata-demo-collector.otel-demo.svc.cluster.local:4318
+            # Pod identity from the downward API. The server stamps these as
+            # `k8s.pod.name`, `k8s.namespace.name` and `k8s.node.name` on its
+            # telemetry, which joins a `service.instance.id` to the pod's CPU
+            # and memory metrics without relying on the collector to enrich it.
+            - name: K8S_POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: K8S_NAMESPACE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: K8S_NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          ports:
+            - name: http
+              containerPort: 3000
+          readinessProbe:
+            httpGet:
+              path: /internal/deployment/head
+              port: http
+            timeoutSeconds: 5
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /internal/deployment/head
+              port: http
+            timeoutSeconds: 5
+            initialDelaySeconds: 60
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              memory: 2Gi
+        - name: cloudflared
+          image: cloudflare/cloudflared:latest
+          args: ['tunnel', '--no-autoupdate', 'run']
+          env:
+            - name: TUNNEL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: noemata-readonly-demo
+                  key: tunnel_token
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 256Mi

@@ -1,0 +1,406 @@
+{
+  "templates": {
+    "blocks": {
+      "filters": {
+        "reference": {
+          "@block/row": [
+            {
+              "@block/field_filter": {
+                "placeholder": "Database",
+                "field": "DbNamespace",
+                "table": "db_calls"
+              }
+            },
+            {
+              "@block/field_filter": {
+                "placeholder": "Kind",
+                "field": "DbSystem",
+                "table": "db_calls"
+              }
+            },
+            {
+              "@block/field_filter": {
+                "placeholder": "Service",
+                "field": "ServiceName",
+                "table": "db_calls"
+              }
+            }
+          ]
+        }
+      },
+      "inventory": {
+        "reference": {
+          "@block/table": {
+            "id": "db_inventory",
+            "from": "db_databases",
+            "sort": {},
+            "overflow": {
+              "pagination": {
+                "page_size": 10
+              }
+            },
+            "empty": "No database calls in the window.",
+            "columns": [
+              {
+                "title": "Database",
+                "value": "DatabaseName",
+                "column": "DbNamespace"
+              },
+              {
+                "title": "Kind",
+                "column": "DbSystem",
+                "@block/use": "@frames/@opentelemetry/badges.templates.json#/block/db_kind_badge"
+              },
+              {
+                "title": "Calls",
+                "@block/plot": {
+                  "bar_y": {
+                    "compact": true,
+                    "content_width": "30c",
+                    "from": "database_series",
+                    "y": "RequestCount",
+                    "chrome": false
+                  }
+                }
+              },
+              {
+                "title": "Call rate",
+                "value": "Throughput",
+                "format": {
+                  "rate": {
+                    "output": "seconds"
+                  }
+                }
+              },
+              {
+                "title": "Errors",
+                "@block/plot": {
+                  "cell": {
+                    "compact": true,
+                    "content_width": "30c",
+                    "from": "database_series",
+                    "color": "ErrorRate",
+                    "scales": {
+                      "color": {
+                        "scheme": "reds",
+                        "domain": [0, 0.1]
+                      }
+                    },
+                    "chrome": false
+                  }
+                }
+              },
+              {
+                "title": "Error rate",
+                "value": "ErrorRate",
+                "format": "percent"
+              },
+              {
+                "title": "p95",
+                "value": "DurationP95"
+              },
+              {
+                "title": "Services",
+                "value": "CallingServiceCount"
+              },
+              {
+                "title": "Operations",
+                "value": "OperationCount"
+              }
+            ],
+            "row_trigger": {
+              "click": {
+                "@block/drawer": {
+                  "title": {
+                    "@expr/handlebars": "{{DatabaseName}}"
+                  },
+                  "description": {
+                    "@expr/handlebars": "A {{DbSystem}} database — how much it is asked for, how long it takes, and who is asking."
+                  },
+                  "size": "lg",
+                  "@block/use": "@frames/@opentelemetry/opentelemetry.templates.json#/block/database_peek"
+                }
+              }
+            },
+            "title": "Databases",
+            "description": "Every database this fleet talks to, ranked by traffic, measured from the client side: the spans that name a database system, so latency is what the caller waited for. The call spark is calls per bucket and the error strip the error share per bucket. Kinds that address one unnamed database take the kind as their name. Click a row for its trend and the services calling it.",
+            "defer": {
+              "trend": {
+                "from": {
+                  "@expr/nest": [
+                    {
+                      "@expr/timeseries_query": {
+                        "from": "db_calls",
+                        "select": ["DbSystem", "DbNamespace", "RequestCount", "ErrorRate"],
+                        "where": "(DbSystem, DbNamespace) IN (SELECT DbSystem, DbNamespace FROM visible)",
+                        "group_by": ["DbSystem", "DbNamespace"],
+                        "resolution": "low"
+                      }
+                    },
+                    {
+                      "by": ["DbSystem", "DbNamespace"],
+                      "into": "database_series"
+                    }
+                  ]
+                },
+                "on": {
+                  "DbSystem": "DbSystem",
+                  "DbNamespace": "DbNamespace"
+                }
+              }
+            },
+            "content_height": "auto"
+          }
+        }
+      },
+      "trends": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "db_breakdown": {
+                "@expr/url_state": {
+                  "key": "db_by",
+                  "schema": {
+                    "type": "string"
+                  },
+                  "defaults": "Kind"
+                }
+              }
+            },
+            "block": {
+              "@block/context": {
+                "extend": {
+                  "db_trend": {
+                    "@expr/timeseries_query": {
+                      "from": "db_calls",
+                      "select": [
+                        "RequestCount",
+                        "DurationP95",
+                        {
+                          "as": {
+                            "Breakdown": {
+                              "@expr/case": {
+                                "lookup": {
+                                  "from": { "@expr/get": "db_breakdown" },
+                                  "cases": {
+                                    "Database": "if(DbNamespace = '', DbSystem, DbNamespace)",
+                                    "Service": "if(ServiceName = '', '(unset)', ServiceName)",
+                                    "Operation": "if(DbOperation = '', '(unset)', DbOperation)",
+                                    "Table": "if(DbCollection = '', '(unset)', DbCollection)",
+                                    "None": "'All calls'"
+                                  },
+                                  "default": "DbSystem"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      ],
+                      "group_by": {
+                        "@expr/case": {
+                          "lookup": {
+                            "from": { "@expr/get": "db_breakdown" },
+                            "cases": { "None": "" },
+                            "default": "Breakdown"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "block": {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "items": [
+                      {
+                        "cols": 6,
+                        "@block/plot": {
+                          "bar_y": {
+                            "id": "db_rate_trend",
+                            "from": "db_trend",
+                            "y": "RequestCount",
+                            "color": "Breakdown",
+                            "empty": "No database calls in the window.",
+                            "scales": {
+                              "y": {
+                                "label": "Calls / bucket"
+                              }
+                            },
+                            "title": "Calls",
+                            "description": "Database calls per bucket, stacked by the selected dimension. One scan feeds this panel and the p95 panel beside it, so the switch governs both.",
+                            "aside": {
+                              "@block/option": {
+                                "single": {
+                                  "placeholder": "Break down by",
+                                  "options": [
+                                    {
+                                      "value": "Kind"
+                                    },
+                                    {
+                                      "value": "Database"
+                                    },
+                                    {
+                                      "value": "Service"
+                                    },
+                                    {
+                                      "value": "Operation"
+                                    },
+                                    {
+                                      "value": "Table"
+                                    },
+                                    {
+                                      "value": "None"
+                                    }
+                                  ],
+                                  "selected": {
+                                    "@expr/context_state": "db_breakdown"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "cols": 6,
+                        "@block/plot": {
+                          "line_y": {
+                            "id": "db_p95_trend",
+                            "from": "db_trend",
+                            "y": "DurationP95",
+                            "color": "Breakdown",
+                            "empty": "No database calls in the window.",
+                            "scales": {
+                              "y": {
+                                "label": "p95",
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              }
+                            },
+                            "title": "p95 latency",
+                            "description": "Database-call p95 over time, on the breakdown selected beside it."
+                          }
+                        }
+                      }
+                    ],
+                    "row_height": "56r"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "surface": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": "@frames/@opentelemetry/tabs/database.templates.json#/block/inventory"
+              },
+              {
+                "@block/use": "@frames/@opentelemetry/tabs/database.templates.json#/block/trends"
+              }
+            ]
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "db_databases": {
+                "@expr/query": {
+                  "from": "db_calls",
+                  "select": [
+                    "DbSystem",
+                    "DbNamespace",
+                    {
+                      "as": {
+                        "DatabaseName": "if(DbNamespace = '', DbSystem, DbNamespace)",
+                        "CallCount": "toUInt64(count())"
+                      }
+                    },
+                    "Throughput",
+                    "ErrorRate",
+                    "DurationP50",
+                    "DurationP95",
+                    {
+                      "as": {
+                        "CallingServiceCount": "toUInt32(uniqIf(ServiceName, ServiceName != ''))",
+                        "OperationCount": "toUInt32(uniq((DbOperation, DbCollection)))"
+                      }
+                    }
+                  ],
+                  "group_by": ["DbSystem", "DbNamespace"],
+                  "order_by": {
+                    "by": {
+                      "CallCount": "desc"
+                    }
+                  },
+                  "limit": 50
+                }
+              }
+            },
+            "block": {
+              "@block/context": {
+                "extend": {
+                  "db_probe": {
+                    "@expr/query": {
+                      "from": "db_databases",
+                      "select": {
+                        "as": {
+                          "HasCalls": "if(count() > 0, 'yes', 'no')"
+                        }
+                      }
+                    }
+                  }
+                },
+                "block": {
+                  "@block/context": {
+                    "extend": {
+                      "db_present": {
+                        "@expr/get": "db_probe.HasCalls"
+                      }
+                    },
+                    "block": {
+                      "@block/column": {
+                        "items": [
+                          {
+                            "@block/use": "@frames/@opentelemetry/tabs/database.templates.json#/block/filters"
+                          },
+                          {
+                            "@block/case": {
+                              "lookup": {
+                                "from": { "@expr/get": "db_present" },
+                                "cases": {
+                                  "no": {
+                                    "@block/panel": {
+                                      "title": "No database calls in this window",
+                                      "@block/text": "This surface reads spans that name a database system — the client side of a call, whatever the kind. Nothing matched the current time range and filters, so there is nothing to rank. Widen the window, clear the filters, or check that the services you expect are instrumented for database calls."
+                                    }
+                                  }
+                                },
+                                "default": {
+                                  "@block/use": "@frames/@opentelemetry/tabs/database.templates.json#/block/surface"
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

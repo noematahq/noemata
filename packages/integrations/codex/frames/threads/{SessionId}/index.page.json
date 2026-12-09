@@ -1,0 +1,176 @@
+{
+  "title": "Thread",
+  "page": {
+    "@block/page": {
+      "title": "Thread",
+      "@block/context": {
+        "extend": {
+          "thread_title": {
+            "@expr/use": "@frames/@codex/codex.templates.json#/expr/thread_title"
+          },
+          "thread_basics": {
+            "@expr/use": "@frames/@codex/codex.templates.json#/expr/thread_basics"
+          },
+          "thread_meta": {
+            "@expr/use": "@frames/@codex/codex.templates.json#/expr/thread_metadata"
+          },
+          "thread_usage": {
+            "@expr/use": "@frames/@codex/codex.templates.json#/expr/thread_usage"
+          }
+        },
+        "@block/column": {
+          "items": [
+            {
+              "@block/panel": {
+                "@block/column": {
+                  "gap": "lg",
+                  "items": [
+                    {
+                      "@block/text": {
+                        "text": {
+                          "@expr/handlebars": "{{thread_title.Title}}"
+                        },
+                        "size": "xl"
+                      }
+                    },
+                    {
+                      "@block/kv": {
+                        "id": "thread_header",
+                        "from": "thread_basics",
+                        "direction": "row",
+                        "chrome": false,
+                        "sections": [
+                          {
+                            "columns": [
+                              {
+                                "title": "Last active",
+                                "value": "LastActive",
+                                "format": "relative"
+                              },
+                              {
+                                "title": "Open time",
+                                "value": "OpenSeconds",
+                                "format": {
+                                  "duration": {
+                                    "input": "seconds"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Turns",
+                                "value": "ThreadTurnCount"
+                              },
+                              {
+                                "title": "Messages",
+                                "value": "ThreadMessageCount"
+                              },
+                              {
+                                "title": "Tokens",
+                                "value": {
+                                  "@expr/get": "thread_usage.ThreadTotalTokens"
+                                },
+                                "format": {
+                                  "number": {
+                                    "compact": true
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Peak context",
+                                "value": {
+                                  "@expr/get": "thread_usage.PeakContextUsed"
+                                },
+                                "format": "percent"
+                              }
+                            ]
+                          },
+                          {
+                            "columns": [
+                              {
+                                "title": "Workspace",
+                                "value": {
+                                  "@expr/get": "thread_meta.WorkspaceName"
+                                }
+                              },
+                              {
+                                "title": "Branch",
+                                "value": {
+                                  "@expr/get": "thread_meta.Branch"
+                                }
+                              },
+                              {
+                                "title": "Source",
+                                "value": {
+                                  "@expr/get": "thread_meta.Source"
+                                }
+                              },
+                              {
+                                "title": "Parent thread",
+                                "value": {
+                                  "@expr/get": "thread_meta.Parent"
+                                }
+                              },
+                              {
+                                "title": "Model provider",
+                                "value": {
+                                  "@expr/get": "thread_meta.Provider"
+                                }
+                              },
+                              {
+                                "title": "Codex version",
+                                "value": {
+                                  "@expr/get": "thread_meta.Version"
+                                }
+                              }
+                            ]
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "@block/tabs": {
+                "tabs": {
+                  "selected": {
+                    "@expr/url_state": {
+                      "defaults": "conversation",
+                      "key": "view",
+                      "schema": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "items": {
+                    "conversation": {
+                      "title": "Conversation",
+                      "@block/use": "@frames/@codex/threads/thread.templates.json#/block/conversation"
+                    },
+                    "activity": {
+                      "title": "Activity",
+                      "@block/use": "@frames/@codex/threads/thread.templates.json#/block/activity"
+                    },
+                    "usage": {
+                      "title": "Usage",
+                      "@block/use": "@frames/@codex/threads/thread.templates.json#/block/usage"
+                    },
+                    "configuration": {
+                      "title": "Configuration",
+                      "@block/use": "@frames/@codex/threads/thread.templates.json#/block/configuration"
+                    },
+                    "reliability": {
+                      "title": "Reliability",
+                      "@block/use": "@frames/@codex/threads/thread.templates.json#/block/reliability"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

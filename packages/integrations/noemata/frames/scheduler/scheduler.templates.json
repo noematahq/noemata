@@ -1,0 +1,2932 @@
+{
+  "templates": {
+    "blocks": {
+      "runs": {
+        "reference": {
+          "@block/context": {
+            "id": "sched_runs_context",
+            "extend": {
+              "runs_outcome_filter": {
+                "@expr/url_state": {
+                  "key": "runs_outcome",
+                  "schema": {
+                    "type": "string"
+                  },
+                  "defaults": "All outcomes"
+                }
+              },
+              "runs_outcomes": {
+                "@expr/timeseries_query": {
+                  "from": "workflow_runs",
+                  "select": ["RunCount", "Outcome"],
+                  "group_by": "Outcome"
+                }
+              },
+              "runs_totals": {
+                "@expr/query": {
+                  "from": "workflow_runs",
+                  "select": [
+                    {
+                      "as": {
+                        "RunCount": "count()",
+                        "Completed": "countIf(Outcome = 'completed') / nullif(count(), 0)",
+                        "Yielded": "countIf(Outcome = 'yielded') / nullif(count(), 0)",
+                        "Failed": "countIf(IsFailed) / nullif(count(), 0)",
+                        "Aborted": "countIf(IsAborted) / nullif(count(), 0)",
+                        "P50": "quantile(0.5)(RunDurationMs)",
+                        "P95": "quantile(0.95)(RunDurationMs)",
+                        "Longest": "max(RunDurationMs)",
+                        "FailedRunCount": "countIf(IsFailed)",
+                        "CauseCount": "uniqIf(ErrorCause, IsFailed)",
+                        "FailingWorkflowCount": "uniqIf(WorkflowRef, IsFailed)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "runs_causes": {
+                "@expr/query": {
+                  "from": "workflow_runs",
+                  "where": "IsFailed",
+                  "select": [
+                    "ErrorCause",
+                    {
+                      "as": {
+                        "FailedRunCount": "toUInt32(count())",
+                        "WorkflowCount": "toUInt32(uniq(WorkflowRef))",
+                        "LastAt": "max(Timestamp)",
+                        "Step": "concat('step ', toString(any(FailedStep)))",
+                        "LastError": "argMax(Error, Timestamp)",
+                        "LastWorkflow": "splitByChar('#', argMax(WorkflowRef, Timestamp))[-1]",
+                        "CauseShort": "if(length(ErrorCause) > 60, concat(substring(ErrorCause, 1, 60), '…'), ErrorCause)"
+                      }
+                    }
+                  ],
+                  "group_by": "ErrorCause",
+                  "order_by": {
+                    "by": {
+                      "FailedRunCount": "desc"
+                    }
+                  },
+                  "limit": 50,
+                  "settings": {
+                    "clickhouse": {
+                      "query_plan_direct_read_from_text_index": 0
+                    }
+                  }
+                }
+              },
+              "runs_heat": {
+                "@expr/timeseries_query": {
+                  "from": "workflow_runs",
+                  "select": [
+                    {
+                      "as": {
+                        "Band": "roundDown(RunDurationMs, [0, 100, 300, 1000, 3000, 10000, 30000])",
+                        "RunCount": "toUInt32(count())"
+                      }
+                    }
+                  ],
+                  "group_by": "Band"
+                }
+              },
+              "runs_longest": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": "workflow_runs",
+                      "select": [
+                        "WorkflowRef",
+                        "RunCount",
+                        {
+                          "as": {
+                            "RunP95": "quantile(0.95)(RunDurationMs)",
+                            "RunTimeMs": "sum(RunDurationMs)",
+                            "RowsTotal": "sum(EvaluatedRows)"
+                          }
+                        }
+                      ],
+                      "group_by": "WorkflowRef"
+                    }
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "Workflow": "splitByChar('#', WorkflowRef)[-1]",
+                        "Pack": "replaceRegexpOne(replaceRegexpOne(replaceOne(splitByChar('#', WorkflowRef)[1], '@frames/', ''), '\\\\.workflows\\\\.json$', ''), '/detectors$', '')"
+                      }
+                    },
+                    "RunCount",
+                    "RunP95",
+                    "RowsTotal",
+                    "RunTimeMs",
+                    {
+                      "as": {
+                        "Share": "RunTimeMs / nullif(sum(RunTimeMs) OVER (), 0)",
+                        "ShareLabel": "concat(toString(round(100 * RunTimeMs / nullif(sum(RunTimeMs) OVER (), 0))), '%')"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "RunTimeMs": "desc"
+                    }
+                  },
+                  "limit": 8
+                }
+              },
+              "runs_wait": {
+                "@expr/query": {
+                  "from": "workflow_run_spans",
+                  "select": [
+                    {
+                      "as": {
+                        "WaitLabel": "if(AdmissionWaitP95 >= 1, concat(toString(round(AdmissionWaitP95, 1)), ' s'), concat(toString(round(AdmissionWaitP95 * 1000)), ' ms'))"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/panel": {
+                    "title": "What happened to the runs?",
+                    "description": "Runs per time bucket, grouped by outcome. A yielded run continues initialization at a later occurrence. Select a chart range to filter the page.",
+                    "@block/column": {
+                      "gap": "xs",
+                      "items": [
+                        {
+                          "@block/kv": {
+                            "id": "sched_runs_totals",
+                            "chrome": false,
+                            "direction": "row",
+                            "from": "runs_totals",
+                            "columns": [
+                              {
+                                "title": "Runs",
+                                "value": "RunCount",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Completed",
+                                "value": "Completed",
+                                "format": "percent"
+                              },
+                              {
+                                "title": "Yielded",
+                                "value": "Yielded",
+                                "format": "percent"
+                              },
+                              {
+                                "title": "Failed",
+                                "value": "Failed",
+                                "format": "percent"
+                              },
+                              {
+                                "title": "Aborted",
+                                "value": "Aborted",
+                                "format": "percent"
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "@block/plot": {
+                            "bar_y": {
+                              "id": "sched_runs_outcomes",
+                              "chrome": false,
+                              "height": "43r",
+                              "from": "runs_outcomes",
+                              "y": "RunCount",
+                              "color": "Outcome",
+                              "scales": {
+                                "y": {
+                                  "label": "Runs"
+                                }
+                              },
+                              "empty": "No run in this window."
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "90r",
+                    "items": [
+                      {
+                        "cols": 7,
+                        "@block/panel": {
+                          "title": "Why did runs fail?",
+                          "description": "Failed runs grouped by error cause and failed step. Select a row to view the full error and affected workflows.",
+                          "@block/column": {
+                            "gap": "xs",
+                            "items": [
+                              {
+                                "@block/kv": {
+                                  "id": "sched_runs_fail_totals",
+                                  "chrome": false,
+                                  "direction": "row",
+                                  "from": "runs_totals",
+                                  "columns": [
+                                    {
+                                      "title": "Failed runs",
+                                      "value": "FailedRunCount",
+                                      "format": "number"
+                                    },
+                                    {
+                                      "title": "Causes",
+                                      "value": "CauseCount"
+                                    },
+                                    {
+                                      "title": "Workflows",
+                                      "value": "FailingWorkflowCount"
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "@block/table": {
+                                  "id": "sched_runs_causes",
+                                  "chrome": false,
+                                  "compact": true,
+                                  "overflow": {
+                                    "scroll": {}
+                                  },
+                                  "empty": "No failed run in this window.",
+                                  "from": "runs_causes",
+                                  "columns": [
+                                    {
+                                      "title": "Cause",
+                                      "value": "CauseShort",
+                                      "subtitle": "concat(Step, ' · last in ', LastWorkflow)"
+                                    },
+                                    {
+                                      "title": "Workflows",
+                                      "value": "WorkflowCount"
+                                    },
+                                    {
+                                      "title": "Runs",
+                                      "value": "FailedRunCount"
+                                    },
+                                    {
+                                      "title": "Last",
+                                      "value": "LastAt",
+                                      "format": "relative"
+                                    }
+                                  ],
+                                  "row_trigger": {
+                                    "click": {
+                                      "@block/drawer": {
+                                        "title": {
+                                          "@expr/handlebars": "{{FailedRunCount}} failed runs"
+                                        },
+                                        "size": "lg",
+                                        "@block/column": {
+                                          "gap": "md",
+                                          "items": [
+                                            {
+                                              "@block/text": {
+                                                "text": {
+                                                  "@expr/handlebars": "{{{ErrorCause}}}"
+                                                },
+                                                "size": "sm"
+                                              }
+                                            },
+                                            {
+                                              "@block/code": {
+                                                "code": {
+                                                  "@expr/handlebars": "{{{LastError}}}"
+                                                },
+                                                "language": "text"
+                                              }
+                                            },
+                                            {
+                                              "@block/table": {
+                                                "id": "sched_runs_cause_workflows",
+                                                "title": "Workflows failing this way",
+                                                "compact": true,
+                                                "content_height": "auto",
+                                                "from": {
+                                                  "@expr/query": {
+                                                    "from": "workflow_runs",
+                                                    "where": "IsFailed AND ErrorCause = {ErrorCause:String}",
+                                                    "select": [
+                                                      "WorkflowRef",
+                                                      "FailureCount",
+                                                      "LastRunAt",
+                                                      {
+                                                        "as": {
+                                                          "Workflow": "splitByChar('#', WorkflowRef)[-1]",
+                                                          "Pack": "replaceRegexpOne(replaceRegexpOne(replaceOne(splitByChar('#', WorkflowRef)[1], '@frames/', ''), '\\\\.workflows\\\\.json$', ''), '/detectors$', '')"
+                                                        }
+                                                      }
+                                                    ],
+                                                    "group_by": "WorkflowRef",
+                                                    "order_by": {
+                                                      "by": {
+                                                        "FailureCount": "desc"
+                                                      }
+                                                    }
+                                                  }
+                                                },
+                                                "columns": [
+                                                  {
+                                                    "title": "Workflow",
+                                                    "value": "Workflow",
+                                                    "subtitle": "Pack"
+                                                  },
+                                                  {
+                                                    "title": "Failed runs",
+                                                    "value": "FailureCount"
+                                                  },
+                                                  {
+                                                    "title": "Last",
+                                                    "value": "LastRunAt",
+                                                    "format": "relative"
+                                                  }
+                                                ]
+                                              }
+                                            },
+                                            {
+                                              "@block/context": {
+                                                "extend": {
+                                                  "cause_latest_run": {
+                                                    "@expr/query": {
+                                                      "from": "workflow_runs",
+                                                      "where": "IsFailed AND ErrorCause = {ErrorCause:String}",
+                                                      "select": [
+                                                        "TraceId",
+                                                        "SpanId",
+                                                        {
+                                                          "as": {
+                                                            "RunLabel": "concat(splitByChar('#', WorkflowRef)[-1], ' · ', Outcome, ' · ', formatDateTime(Timestamp, '%b %e %H:%i'))"
+                                                          }
+                                                        }
+                                                      ],
+                                                      "order_by": {
+                                                        "by": {
+                                                          "Timestamp": "desc"
+                                                        }
+                                                      },
+                                                      "limit": 1,
+                                                      "settings": {
+                                                        "clickhouse": {
+                                                          "query_plan_direct_read_from_text_index": 0
+                                                        }
+                                                      }
+                                                    }
+                                                  },
+                                                  "RunTrace": {
+                                                    "@expr/get": "cause_latest_run.TraceId"
+                                                  },
+                                                  "RunSpan": {
+                                                    "@expr/get": "cause_latest_run.SpanId"
+                                                  }
+                                                },
+                                                "@block/column": {
+                                                  "gap": "xs",
+                                                  "items": [
+                                                    {
+                                                      "@block/text": {
+                                                        "text": {
+                                                          "@expr/handlebars": "The latest run that failed this way, in the selected range: {{cause_latest_run.RunLabel}}"
+                                                        },
+                                                        "size": "sm",
+                                                        "color": "muted"
+                                                      }
+                                                    },
+                                                    {
+                                                      "@block/case": {
+                                                        "when": {
+                                                          "from": {
+                                                            "@expr/get": "cause_latest_run"
+                                                          },
+                                                          "branches": [
+                                                            {
+                                                              "is": {
+                                                                "empty": {}
+                                                              },
+                                                              "then": {
+                                                                "@block/text": {
+                                                                  "text": "No failed run with this cause in the selected range.",
+                                                                  "size": "sm",
+                                                                  "color": "muted"
+                                                                }
+                                                              }
+                                                            }
+                                                          ],
+                                                          "else": {
+                                                            "@block/use": "#/block/run_waterfall"
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  ]
+                                                }
+                                              }
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "height": "63r"
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "cols": 5,
+                        "@block/panel": {
+                          "title": "How long do runs take?",
+                          "description": "Run counts by duration band and time bucket. Select a chart area to filter by time and duration. Wait p95 measures time a due run waited for an available slot.",
+                          "@block/column": {
+                            "gap": "xs",
+                            "items": [
+                              {
+                                "@block/kv": {
+                                  "id": "sched_runs_durations",
+                                  "chrome": false,
+                                  "direction": "row",
+                                  "from": "runs_totals",
+                                  "columns": [
+                                    {
+                                      "title": "p50",
+                                      "value": "P50",
+                                      "format": {
+                                        "duration": {
+                                          "input": "milliseconds"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "p95",
+                                      "value": "P95",
+                                      "format": {
+                                        "duration": {
+                                          "input": "milliseconds"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "Longest",
+                                      "value": "Longest",
+                                      "format": {
+                                        "duration": {
+                                          "input": "milliseconds"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "Wait p95",
+                                      "@block/text": {
+                                        "text": {
+                                          "@expr/handlebars": "{{runs_wait.WaitLabel}}"
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "@block/plot": {
+                                  "cell": {
+                                    "id": "sched_runs_heat",
+                                    "chrome": false,
+                                    "height": "58r",
+                                    "from": "runs_heat",
+                                    "y": "Band",
+                                    "color": "RunCount",
+                                    "border_radius": 0,
+                                    "empty": "No run in this window.",
+                                    "scales": {
+                                      "y": {
+                                        "label": "Duration (ms)",
+                                        "domain": [0, 100, 300, 1000, 3000, 10000, 30000],
+                                        "reverse": true,
+                                        "brush": {
+                                          "filter": {
+                                            "field": "RunDurationMs",
+                                            "tables": ["workflow_runs"]
+                                          }
+                                        }
+                                      },
+                                      "color": {
+                                        "type": "quantile",
+                                        "scheme": "blues",
+                                        "unknown": "transparent",
+                                        "legend": true
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "110r",
+                    "items": [
+                      {
+                        "cols": 12,
+                        "@block/panel": {
+                          "title": "Which workflows hold the slots?",
+                          "description": "Workflows ranked by run time in the selected range. The table shows each workflow’s share of total run time and rows evaluated.",
+                          "@block/table": {
+                            "id": "sched_runs_longest",
+                            "chrome": false,
+                            "compact": true,
+                            "content_height": "auto",
+                            "overflow": {
+                              "scroll": {}
+                            },
+                            "empty": "No run in this window.",
+                            "from": "runs_longest",
+                            "columns": [
+                              {
+                                "title": "Workflow",
+                                "value": "Workflow"
+                              },
+                              {
+                                "title": "Pack",
+                                "value": "Pack"
+                              },
+                              {
+                                "title": "Runs",
+                                "value": "RunCount",
+                                "format": "number"
+                              },
+                              {
+                                "title": "p95",
+                                "value": "RunP95",
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Rows",
+                                "value": "RowsTotal",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Share of run time",
+                                "column": "Share",
+                                "@block/progress": {
+                                  "size": "sm",
+                                  "value": {
+                                    "@expr/get": "Share"
+                                  },
+                                  "append": {
+                                    "@expr/get": "ShareLabel"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/panel": {
+                    "title": "The runs",
+                    "description": "Runs in the selected range, newest first. Filter by outcome or select a row to view its record.",
+                    "aside": {
+                      "@block/option": {
+                        "single": {
+                          "placeholder": "Outcome",
+                          "options": [
+                            {
+                              "value": "All outcomes"
+                            },
+                            {
+                              "value": "failed"
+                            },
+                            {
+                              "value": "yielded"
+                            },
+                            {
+                              "value": "completed"
+                            },
+                            {
+                              "value": "aborted"
+                            }
+                          ],
+                          "selected": {
+                            "@expr/context_state": "runs_outcome_filter"
+                          },
+                          "width": "45c"
+                        }
+                      }
+                    },
+                    "@block/table": {
+                      "id": "sched_runs_log",
+                      "chrome": false,
+                      "compact": true,
+                      "empty": "No run matches.",
+                      "from": {
+                        "query": {
+                          "from": "workflow_runs",
+                          "select": [
+                            "Timestamp",
+                            "RunId",
+                            "WorkflowRef",
+                            "WorkflowHash",
+                            "Outcome",
+                            "RunDurationMs",
+                            "Steps",
+                            "FailedStep",
+                            "EvaluatedRows",
+                            "Error",
+                            "ServerLabel",
+                            "InstanceId",
+                            "Occurrence",
+                            "TraceId",
+                            "SpanId",
+                            {
+                              "as": {
+                                "Workflow": "splitByChar('#', WorkflowRef)[-1]",
+                                "Pack": "replaceRegexpOne(replaceRegexpOne(replaceOne(splitByChar('#', WorkflowRef)[1], '@frames/', ''), '\\\\.workflows\\\\.json$', ''), '/detectors$', '')",
+                                "StepsLabel": "if(FailedStep IS NULL, toString(Steps), concat('failed at ', toString(FailedStep), ' of ', toString(Steps)))",
+                                "Runner": "if(length(ServerLabel) = 36 AND countSubstrings(ServerLabel, '-') = 4, substring(ServerLabel, 1, 8), ServerLabel)"
+                              }
+                            }
+                          ],
+                          "where": {
+                            "@expr/case": {
+                              "lookup": {
+                                "from": { "@expr/get": "runs_outcome_filter" },
+                                "cases": {
+                                  "failed": "Outcome = 'failed'",
+                                  "yielded": "Outcome = 'yielded'",
+                                  "completed": "Outcome = 'completed'",
+                                  "aborted": "Outcome = 'aborted'"
+                                },
+                                "default": "1"
+                              }
+                            }
+                          },
+                          "order_by": {
+                            "by": {
+                              "Timestamp": "desc"
+                            }
+                          }
+                        }
+                      },
+                      "defer": {
+                        "wait": {
+                          "from": {
+                            "@expr/query": {
+                              "from": "workflow_run_spans",
+                              "where": "RunId IN (SELECT RunId FROM visible)",
+                              "select": [
+                                "RunId",
+                                {
+                                  "as": {
+                                    "WaitS": "max(AdmissionWaitS)"
+                                  }
+                                }
+                              ],
+                              "group_by": "RunId"
+                            }
+                          },
+                          "on": "RunId"
+                        }
+                      },
+                      "columns": [
+                        {
+                          "title": "Time",
+                          "value": "Timestamp",
+                          "format": "date"
+                        },
+                        {
+                          "title": "Workflow",
+                          "value": "Workflow",
+                          "subtitle": "Pack"
+                        },
+                        {
+                          "title": "Outcome",
+                          "value": "Outcome",
+                          "background_color": {
+                            "@expr/case": {
+                              "lookup": {
+                                "from": { "@expr/get": "Outcome" },
+                                "cases": { "failed": "error", "aborted": "warning" },
+                                "default": "default"
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "title": "Duration",
+                          "value": "RunDurationMs",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        },
+                        {
+                          "title": "Waited",
+                          "value": "WaitS",
+                          "format": {
+                            "duration": {
+                              "input": "seconds"
+                            }
+                          }
+                        },
+                        {
+                          "title": "Steps",
+                          "value": "StepsLabel"
+                        },
+                        {
+                          "title": "Rows",
+                          "value": "EvaluatedRows",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Runner",
+                          "value": "Runner"
+                        }
+                      ],
+                      "as": {
+                        "selected": "run"
+                      },
+                      "row_trigger": {
+                        "click": {
+                          "@block/drawer": {
+                            "title": {
+                              "@expr/handlebars": "{{Workflow}} · {{Outcome}}"
+                            },
+                            "size": "lg",
+                            "@block/context": {
+                              "extend": {
+                                "RunTrace": {
+                                  "@expr/get": "TraceId"
+                                },
+                                "RunSpan": {
+                                  "@expr/get": "SpanId"
+                                }
+                              },
+                              "@block/column": {
+                                "gap": "md",
+                                "items": [
+                                  {
+                                    "@block/kv": {
+                                      "id": "sched_runs_run",
+                                      "from": "run",
+                                      "columns": [
+                                        {
+                                          "title": "Workflow",
+                                          "@block/link": {
+                                            "ref": {
+                                              "@expr/get": "WorkflowRef"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "title": "Outcome",
+                                          "value": "Outcome"
+                                        },
+                                        {
+                                          "title": "Ran at",
+                                          "value": "Timestamp",
+                                          "format": "date"
+                                        },
+                                        {
+                                          "title": "Occurrence",
+                                          "value": "Occurrence",
+                                          "format": "date"
+                                        },
+                                        {
+                                          "title": "Duration",
+                                          "value": "RunDurationMs",
+                                          "format": {
+                                            "duration": {
+                                              "input": "milliseconds"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "title": "Steps",
+                                          "value": "StepsLabel"
+                                        },
+                                        {
+                                          "title": "Rows evaluated",
+                                          "value": "EvaluatedRows"
+                                        },
+                                        {
+                                          "title": "Run id",
+                                          "value": "RunId"
+                                        },
+                                        {
+                                          "title": "Runner",
+                                          "@block/link": {
+                                            "route": {
+                                              "route": "@noemata/instances/{InstanceId}",
+                                              "params": {
+                                                "InstanceId": {
+                                                  "@expr/get": "InstanceId"
+                                                }
+                                              },
+                                              "text": { "@expr/get": "Runner" },
+                                              "size": "sm"
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "@block/case": {
+                                      "lookup": {
+                                        "from": { "@expr/get": "run.Outcome" },
+                                        "cases": {
+                                          "failed": {
+                                            "@block/code": {
+                                              "code": { "@expr/handlebars": "{{{run.Error}}}" },
+                                              "language": "text"
+                                            }
+                                          }
+                                        },
+                                        "default": { "@block/fragment": [] }
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "@block/use": "#/block/run_waterfall"
+                                  },
+                                  {
+                                    "@block/link": {
+                                      "route": {
+                                        "route": "@opentelemetry/traces/{TraceId}",
+                                        "params": {
+                                          "TraceId": {
+                                            "@expr/get": "TraceId"
+                                          }
+                                        },
+                                        "size": "xs",
+                                        "text": "Open the full trace"
+                                      }
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "workflows": {
+        "reference": {
+          "@block/context": {
+            "id": "sched_workflows_context",
+            "extend": {
+              "wf_state_filter": {
+                "@expr/url_state": {
+                  "key": "state",
+                  "schema": {
+                    "type": "string"
+                  },
+                  "defaults": "All states"
+                }
+              },
+              "wf_states": {
+                "@expr/use": {
+                  "ref": "@frames/@core/workflows.templates.json#/expr/workflow_states",
+                  "params": {
+                    "workflows": {
+                      "@expr/from_workflows": {}
+                    }
+                  }
+                }
+              },
+              "wf_ledger": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "wf_states"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "Summary": "concat(toString(countIf(State = 'invalid')), ' invalid · ', toString(countIf(State = 'failing')), ' failing · ', toString(countIf(State = 'silent')), ' silent · ', toString(countIf(State = 'slow')), ' slow · ', toString(countIf(State = 'noisy')), ' noisy · ', toString(countIf(State = 'not in range')), ' not in range · ', toString(countIf(State = 'ok')), ' ok · ', toString(countIf(State = 'off')), ' off')"
+                      }
+                    }
+                  ]
+                }
+              },
+              "wf_wait": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": "workflow_run_spans",
+                      "where": "WorkflowRef != ''",
+                      "select": [
+                        "WorkflowRef",
+                        {
+                          "as": {
+                            "WaitP95S": "quantile(0.95)(AdmissionWaitS)",
+                            "WaitMaxS": "max(AdmissionWaitS)"
+                          }
+                        }
+                      ],
+                      "group_by": "WorkflowRef"
+                    }
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "Ref": "WorkflowRef",
+                        "Workflow": "splitByChar('#', WorkflowRef)[-1]"
+                      }
+                    },
+                    "WaitP95S",
+                    "WaitMaxS"
+                  ],
+                  "order_by": {
+                    "by": {
+                      "WaitP95S": "desc"
+                    }
+                  }
+                }
+              },
+              "wf_cpu": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": "noemata_queries",
+                      "where": "Component = 'workflow' AND WorkflowRef != ''",
+                      "select": ["WorkflowRef", "CpuTimeTotal", "QueryCount"],
+                      "group_by": "WorkflowRef"
+                    }
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "Ref": "WorkflowRef",
+                        "Workflow": "splitByChar('#', WorkflowRef)[-1]",
+                        "CpuMsDay": "CpuTimeTotal * 86400000 / _time_grain"
+                      }
+                    },
+                    "QueryCount"
+                  ],
+                  "order_by": {
+                    "by": {
+                      "CpuMsDay": "desc"
+                    }
+                  }
+                }
+              },
+              "wf_wait_top": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "wf_wait"
+                  },
+                  "select": [
+                    "Workflow",
+                    {
+                      "as": {
+                        "Pack": "replaceRegexpOne(replaceRegexpOne(replaceOne(splitByChar('#', Ref)[1], '@frames/', ''), '\\\\.workflows\\\\.json$', ''), '/detectors$', '')",
+                        "WaitShare": "WaitP95S / nullif(max(WaitP95S) OVER (), 0)",
+                        "WaitLabel": "if(WaitP95S >= 1, concat(toString(round(WaitP95S, 1)), ' s'), concat(toString(round(WaitP95S * 1000)), ' ms'))",
+                        "Rank": "WaitP95S"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "Rank": "desc"
+                    }
+                  },
+                  "limit": 5
+                }
+              },
+              "wf_cpu_top": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "wf_cpu"
+                  },
+                  "select": [
+                    "Workflow",
+                    "QueryCount",
+                    {
+                      "as": {
+                        "Pack": "replaceRegexpOne(replaceRegexpOne(replaceOne(splitByChar('#', Ref)[1], '@frames/', ''), '\\\\.workflows\\\\.json$', ''), '/detectors$', '')",
+                        "CpuShare": "CpuMsDay / nullif(max(CpuMsDay) OVER (), 0)",
+                        "CpuLabel": "if(CpuMsDay >= 60000, concat(toString(round(CpuMsDay / 60000, 1)), ' min'), concat(toString(round(CpuMsDay / 1000, 1)), ' s'))",
+                        "Rank": "CpuMsDay"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "Rank": "desc"
+                    }
+                  },
+                  "limit": 5
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "93r",
+                    "gap": "md",
+                    "items": [
+                      {
+                        "cols": 6,
+                        "@block/panel": {
+                          "title": "Which workflows start late?",
+                          "description": "Five workflows with the longest admission wait p95 in the selected range.",
+                          "@block/table": {
+                            "id": "sched_wf_wait",
+                            "chrome": false,
+                            "compact": true,
+                            "empty": "No data in this range.",
+                            "from": "wf_wait_top",
+                            "overflow": {
+                              "scroll": {}
+                            },
+                            "height": "78r",
+                            "columns": [
+                              {
+                                "title": "Workflow",
+                                "value": "Workflow",
+                                "subtitle": "Pack"
+                              },
+                              {
+                                "title": "Wait p95",
+                                "column": "WaitShare",
+                                "@block/progress": {
+                                  "size": "sm",
+                                  "value": {
+                                    "@expr/get": "WaitShare"
+                                  },
+                                  "append": {
+                                    "@expr/get": "WaitLabel"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "cols": 6,
+                        "@block/panel": {
+                          "title": "Which workflows cost the most?",
+                          "description": "Five workflows with the highest daily ClickHouse CPU use. Only queries tagged with a workflow key are included.",
+                          "@block/table": {
+                            "id": "sched_wf_cpu",
+                            "chrome": false,
+                            "compact": true,
+                            "empty": "No data in this range.",
+                            "from": "wf_cpu_top",
+                            "overflow": {
+                              "scroll": {}
+                            },
+                            "height": "78r",
+                            "columns": [
+                              {
+                                "title": "Workflow",
+                                "value": "Workflow",
+                                "subtitle": "Pack"
+                              },
+                              {
+                                "title": "Queries",
+                                "value": "QueryCount",
+                                "format": "number"
+                              },
+                              {
+                                "title": "CPU per day",
+                                "column": "CpuShare",
+                                "@block/progress": {
+                                  "size": "sm",
+                                  "value": {
+                                    "@expr/get": "CpuShare"
+                                  },
+                                  "append": {
+                                    "@expr/get": "CpuLabel"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/panel": {
+                    "title": "Which workflows need attention?",
+                    "description": "Configured workflows, including those without runs, with current state, last run, admission wait and ClickHouse CPU. Alert state covers the selected range plus seven days on each side.",
+                    "aside": {
+                      "@block/option": {
+                        "single": {
+                          "placeholder": "State",
+                          "options": [
+                            {
+                              "value": "All states"
+                            },
+                            {
+                              "value": "invalid"
+                            },
+                            {
+                              "value": "failing"
+                            },
+                            {
+                              "value": "silent"
+                            },
+                            {
+                              "value": "slow"
+                            },
+                            {
+                              "value": "noisy"
+                            },
+                            {
+                              "value": "not in range"
+                            },
+                            {
+                              "value": "ok"
+                            },
+                            {
+                              "value": "off"
+                            }
+                          ],
+                          "selected": {
+                            "@expr/context_state": "wf_state_filter"
+                          },
+                          "width": "40c"
+                        }
+                      }
+                    },
+                    "@block/column": {
+                      "gap": "xs",
+                      "items": [
+                        {
+                          "@block/text": {
+                            "text": {
+                              "@expr/handlebars": "{{wf_ledger.Summary}}"
+                            },
+                            "size": "xs",
+                            "color": "muted"
+                          }
+                        },
+                        {
+                          "@block/table": {
+                            "id": "sched_wf_table",
+                            "chrome": false,
+                            "compact": true,
+                            "empty": "No workflow matches.",
+                            "from": {
+                              "@expr/query": {
+                                "from": {
+                                  "@expr/get": "wf_states"
+                                },
+                                "where": {
+                                  "@expr/case": {
+                                    "lookup": {
+                                      "from": { "@expr/get": "wf_state_filter" },
+                                      "cases": {
+                                        "failing": "State = 'failing'",
+                                        "silent": "State = 'silent'",
+                                        "slow": "State = 'slow'",
+                                        "noisy": "State = 'noisy'",
+                                        "not in range": "State = 'not in range'",
+                                        "ok": "State = 'ok'",
+                                        "off": "State = 'off'",
+                                        "invalid": "State = 'invalid'"
+                                      },
+                                      "default": "1"
+                                    }
+                                  }
+                                },
+                                "select": ["*"],
+                                "order_by": {
+                                  "by": {
+                                    "StateRank": "asc",
+                                    "LastRunAt": "desc"
+                                  }
+                                }
+                              }
+                            },
+                            "defer": {
+                              "wait": {
+                                "from": {
+                                  "@expr/get": "wf_wait"
+                                },
+                                "on": "Ref"
+                              },
+                              "cpu": {
+                                "from": {
+                                  "@expr/get": "wf_cpu"
+                                },
+                                "on": "Ref"
+                              },
+                              "spark": {
+                                "from": {
+                                  "@expr/nest": [
+                                    {
+                                      "@expr/timeseries_query": {
+                                        "from": "workflow_runs",
+                                        "where": "WorkflowRef IN (SELECT Ref FROM visible)",
+                                        "select": [
+                                          {
+                                            "as": {
+                                              "Ref": "WorkflowRef",
+                                              "RunCount": "count()",
+                                              "FailedRunCount": "countIf(IsFailed)"
+                                            }
+                                          }
+                                        ],
+                                        "group_by": "WorkflowRef",
+                                        "resolution": "low"
+                                      }
+                                    },
+                                    {
+                                      "by": "Ref",
+                                      "into": "wf_run_series"
+                                    }
+                                  ]
+                                },
+                                "on": "Ref"
+                              }
+                            },
+                            "columns": [
+                              {
+                                "title": "Workflow",
+                                "value": "Name",
+                                "subtitle": "if(Error IS NULL, Pack, Error)"
+                              },
+                              {
+                                "title": "State",
+                                "value": "State",
+                                "background_color": {
+                                  "@expr/case": {
+                                    "lookup": {
+                                      "from": { "@expr/get": "State" },
+                                      "cases": {
+                                        "invalid": "error",
+                                        "failing": "error",
+                                        "silent": "warning",
+                                        "slow": "warning",
+                                        "noisy": "info"
+                                      },
+                                      "default": "default"
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Last run",
+                                "value": "LastRunAt",
+                                "format": "relative"
+                              },
+                              {
+                                "title": "Activity",
+                                "@block/plot": {
+                                  "bar_y": {
+                                    "compact": true,
+                                    "content_width": "23c",
+                                    "from": "wf_run_series",
+                                    "y": "RunCount",
+                                    "chrome": false
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Runs",
+                                "value": "RunCount",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Failed",
+                                "value": "RunFailureRate",
+                                "format": "percent"
+                              },
+                              {
+                                "title": "p95",
+                                "value": "DurationP95",
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Wait p95",
+                                "value": "WaitP95S",
+                                "format": {
+                                  "duration": {
+                                    "input": "seconds"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Phase",
+                                "value": "PhaseMs",
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "CPU / day",
+                                "value": "CpuMsDay",
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              }
+                            ],
+                            "as": {
+                              "selected": "wf"
+                            },
+                            "row_trigger": {
+                              "click": {
+                                "@block/drawer": {
+                                  "title": {
+                                    "@expr/handlebars": "{{wf.Name}}"
+                                  },
+                                  "@block/column": {
+                                    "gap": "md",
+                                    "items": [
+                                      {
+                                        "@block/kv": {
+                                          "from": "wf",
+                                          "sections": [
+                                            {
+                                              "title": "Definition",
+                                              "columns": [
+                                                {
+                                                  "title": "Ref",
+                                                  "@block/link": {
+                                                    "ref": {
+                                                      "@expr/get": "Ref"
+                                                    }
+                                                  }
+                                                },
+                                                {
+                                                  "title": "Pack",
+                                                  "value": "Pack"
+                                                },
+                                                {
+                                                  "title": "Enabled",
+                                                  "value": "Enabled"
+                                                },
+                                                {
+                                                  "title": "Scheduled",
+                                                  "value": "Scheduled"
+                                                },
+                                                {
+                                                  "title": "Detection",
+                                                  "value": "Detection"
+                                                }
+                                              ]
+                                            },
+                                            {
+                                              "title": "Selected range",
+                                              "columns": [
+                                                {
+                                                  "title": "State",
+                                                  "value": "State"
+                                                },
+                                                {
+                                                  "title": "Last run",
+                                                  "value": "LastRunAt",
+                                                  "format": "relative"
+                                                },
+                                                {
+                                                  "title": "Last outcome",
+                                                  "value": "LastOutcome"
+                                                },
+                                                {
+                                                  "title": "Runs",
+                                                  "value": "RunCount",
+                                                  "format": "number"
+                                                },
+                                                {
+                                                  "title": "Failed",
+                                                  "value": "FailedShareLabel"
+                                                },
+                                                {
+                                                  "title": "p95 duration",
+                                                  "value": "P95Label"
+                                                },
+                                                {
+                                                  "title": "Run time",
+                                                  "value": "RunTimeLabel"
+                                                }
+                                              ]
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      {
+                                        "@block/case": {
+                                          "lookup": {
+                                            "from": { "@expr/get": "wf.LastOutcome" },
+                                            "cases": {
+                                              "failed": {
+                                                "@block/code": {
+                                                  "code": {
+                                                    "@expr/handlebars": "{{{wf.LastError}}}"
+                                                  },
+                                                  "language": "text"
+                                                }
+                                              }
+                                            },
+                                            "default": { "@block/fragment": [] }
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "@block/table": {
+                                          "id": "sched_wf_drawer_alerts",
+                                          "title": "Alerts on this workflow",
+                                          "description": "Twenty latest alert transitions for this workflow’s four rules, from the selected range plus seven days on each side.",
+                                          "compact": true,
+                                          "empty": "No alert in this range.",
+                                          "from": {
+                                            "@expr/query": {
+                                              "from": "alerts",
+                                              "where": "RuleName IN ('workflow_failing', 'workflow_slow', 'workflow_noisy', 'workflow_silent_stream') AND Instance = {Ref:String}",
+                                              "select": [
+                                                "Timestamp",
+                                                "RuleName",
+                                                "Transition",
+                                                "Level"
+                                              ],
+                                              "order_by": {
+                                                "by": {
+                                                  "Timestamp": "desc"
+                                                }
+                                              },
+                                              "timerange": {
+                                                "transform": {
+                                                  "expand": {
+                                                    "unit": "days",
+                                                    "value": 7
+                                                  }
+                                                }
+                                              },
+                                              "settings": {
+                                                "clickhouse": {
+                                                  "query_plan_direct_read_from_text_index": 0
+                                                }
+                                              },
+                                              "limit": 20
+                                            }
+                                          },
+                                          "columns": [
+                                            {
+                                              "title": "Time",
+                                              "value": "Timestamp",
+                                              "format": "date"
+                                            },
+                                            {
+                                              "title": "Rule",
+                                              "value": "RuleName"
+                                            },
+                                            {
+                                              "title": "Transition",
+                                              "value": "Transition"
+                                            },
+                                            {
+                                              "title": "Level",
+                                              "value": "Level"
+                                            }
+                                          ],
+                                          "overflow": {
+                                            "scroll": {}
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "@block/table": {
+                                          "id": "sched_wf_drawer_runs",
+                                          "title": "Latest runs",
+                                          "description": "Ten latest runs in the selected range.",
+                                          "compact": true,
+                                          "empty": "No run in this range.",
+                                          "from": {
+                                            "@expr/query": {
+                                              "from": "workflow_runs",
+                                              "where": "WorkflowRef = {Ref:String}",
+                                              "select": [
+                                                "Timestamp",
+                                                "Outcome",
+                                                "RunDurationMs",
+                                                "EvaluatedRows"
+                                              ],
+                                              "order_by": {
+                                                "by": {
+                                                  "Timestamp": "desc"
+                                                }
+                                              },
+                                              "limit": 10,
+                                              "settings": {
+                                                "clickhouse": {
+                                                  "query_plan_direct_read_from_text_index": 0
+                                                }
+                                              }
+                                            }
+                                          },
+                                          "overflow": {
+                                            "scroll": {}
+                                          },
+                                          "columns": [
+                                            {
+                                              "title": "Time",
+                                              "value": "Timestamp",
+                                              "format": "date"
+                                            },
+                                            {
+                                              "title": "Outcome",
+                                              "value": "Outcome"
+                                            },
+                                            {
+                                              "title": "Duration",
+                                              "value": "RunDurationMs",
+                                              "format": {
+                                                "duration": {
+                                                  "input": "milliseconds"
+                                                }
+                                              }
+                                            },
+                                            {
+                                              "title": "Rows",
+                                              "value": "EvaluatedRows",
+                                              "format": "number"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      {
+                                        "@block/context": {
+                                          "extend": {
+                                            "wf_latest_run": {
+                                              "@expr/query": {
+                                                "from": "workflow_runs",
+                                                "where": "WorkflowRef = {Ref:String}",
+                                                "select": [
+                                                  "TraceId",
+                                                  "SpanId",
+                                                  {
+                                                    "as": {
+                                                      "RunLabel": "concat(splitByChar('#', WorkflowRef)[-1], ' · ', Outcome, ' · ', formatDateTime(Timestamp, '%b %e %H:%i'))"
+                                                    }
+                                                  }
+                                                ],
+                                                "order_by": {
+                                                  "by": {
+                                                    "Timestamp": "desc"
+                                                  }
+                                                },
+                                                "limit": 1,
+                                                "settings": {
+                                                  "clickhouse": {
+                                                    "query_plan_direct_read_from_text_index": 0
+                                                  }
+                                                }
+                                              }
+                                            },
+                                            "RunTrace": {
+                                              "@expr/get": "wf_latest_run.TraceId"
+                                            },
+                                            "RunSpan": {
+                                              "@expr/get": "wf_latest_run.SpanId"
+                                            }
+                                          },
+                                          "@block/column": {
+                                            "gap": "xs",
+                                            "items": [
+                                              {
+                                                "@block/text": {
+                                                  "text": {
+                                                    "@expr/handlebars": "The latest run in the selected range: {{wf_latest_run.RunLabel}}"
+                                                  },
+                                                  "size": "sm",
+                                                  "color": "muted"
+                                                }
+                                              },
+                                              {
+                                                "@block/case": {
+                                                  "when": {
+                                                    "from": {
+                                                      "@expr/get": "wf_latest_run"
+                                                    },
+                                                    "branches": [
+                                                      {
+                                                        "is": {
+                                                          "empty": {}
+                                                        },
+                                                        "then": {
+                                                          "@block/text": {
+                                                            "text": "No run of this workflow in the selected range.",
+                                                            "size": "sm",
+                                                            "color": "muted"
+                                                          }
+                                                        }
+                                                      }
+                                                    ],
+                                                    "else": {
+                                                      "@block/use": "#/block/run_waterfall"
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        }
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "overview": {
+        "reference": {
+          "@block/context": {
+            "id": "sched_overview_context",
+            "extend": {
+              "cost_pricing": {
+                "@expr/use": "@frames/@opentelemetry/cloud_pricing.templates.json#/expr/prices"
+              },
+              "ov_cpu_rows": {
+                "@expr/timeseries_query": {
+                  "from": "thread_cpu",
+                  "select": [
+                    "Role",
+                    "CloudProvider",
+                    "HostType",
+                    "CloudRegion",
+                    "ProcessCpuSeconds",
+                    "ProcessCpuRate"
+                  ],
+                  "group_by": ["Role", "CloudProvider", "HostType", "CloudRegion"]
+                }
+              },
+              "ov_cost_rows": {
+                "@expr/query": {
+                  "from": "noemata_queries",
+                  "select": [
+                    "ClickHouseHost",
+                    "Component",
+                    {
+                      "as": {
+                        "Pack": "multiIf(Component = 'scheduler', 'scheduler', Component = 'workflow' AND WorkflowRef != '', replaceRegexpOne(replaceRegexpOne(replaceOne(splitByChar('#', WorkflowRef)[1], '@frames/', ''), '\\\\.workflows\\\\.json$', ''), '/detectors$', ''), '')",
+                        "Workflow": "multiIf(Component = 'scheduler', NoemataQueryKind, Component = 'workflow', splitByChar('#', WorkflowRef)[-1], '')"
+                      }
+                    },
+                    "CpuTimeTotal"
+                  ],
+                  "group_by": ["ClickHouseHost", "Component", "Pack", "Workflow"]
+                }
+              },
+              "cost_clickhouse_host": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": {
+                        "@expr/get": "ov_cost_rows"
+                      },
+                      "select": [
+                        "ClickHouseHost",
+                        {
+                          "as": {
+                            "HostCpuMs": "sum(CpuTimeTotal)"
+                          }
+                        }
+                      ],
+                      "group_by": "ClickHouseHost",
+                      "order_by": {
+                        "by": {
+                          "HostCpuMs": "desc"
+                        }
+                      },
+                      "limit": 1
+                    }
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "ClickHouseHost": "any(ClickHouseHost)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "cost_clickhouse_host_label": {
+                "@expr/get": "cost_clickhouse_host.ClickHouseHost"
+              },
+              "cost_clickhouse_resource": {
+                "@expr/query": {
+                  "from": "resource_hosts",
+                  "where": "HostLabel = {cost_clickhouse_host_label:String}",
+                  "select": ["HostLabel", "HostType", "CloudProvider", "CloudRegion"],
+                  "limit": 1,
+                  "timeout": {
+                    "ms": 1000,
+                    "on_timeout": "partial"
+                  }
+                }
+              },
+              "cost_price_hosts": {
+                "@expr/query": {
+                  "union_all": [
+                    {
+                      "query": {
+                        "from": {
+                          "@expr/get": "ov_cpu_rows"
+                        },
+                        "select": ["CloudProvider", "CloudRegion", "HostType"]
+                      }
+                    },
+                    {
+                      "query": {
+                        "from": {
+                          "@expr/get": "cost_clickhouse_resource"
+                        },
+                        "select": ["CloudProvider", "CloudRegion", "HostType"]
+                      }
+                    }
+                  ]
+                }
+              },
+              "cost_compute_prices": {
+                "@expr/use": "@frames/@opentelemetry/cloud_pricing.templates.json#/expr/compute_prices"
+              },
+              "cost_clickhouse_price": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "cost_clickhouse_resource"
+                  },
+                  "as": "c",
+                  "left_join": {
+                    "from": {
+                      "@expr/get": "cost_compute_prices"
+                    },
+                    "as": "price",
+                    "on": "price.CloudProvider = c.CloudProvider AND price.CloudRegion = c.CloudRegion AND price.HostType = c.HostType"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "PriceUsd": "max(price.PriceUsd)",
+                        "Source": "if(count() = 0, 'no metric resource names the ClickHouse host', concat(any(price.PriceSource), ', the host of ', any(c.HostLabel)))"
+                      }
+                    }
+                  ]
+                }
+              },
+              "ov_workflows": {
+                "@expr/use": {
+                  "ref": "@frames/@core/workflows.templates.json#/expr/workflow_states",
+                  "params": {
+                    "workflows": {
+                      "@expr/from_workflows": {}
+                    }
+                  }
+                }
+              },
+              "ov_ledger": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "ov_workflows"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "Total": "toUInt32(count())",
+                        "FailingCount": "toUInt32(countIf(State = 'failing'))",
+                        "SilentCount": "toUInt32(countIf(State = 'silent'))",
+                        "SlowCount": "toUInt32(countIf(State = 'slow'))",
+                        "NoisyCount": "toUInt32(countIf(State = 'noisy'))",
+                        "OkCount": "toUInt32(countIf(State = 'ok'))",
+                        "OffCount": "toUInt32(countIf(State = 'off'))",
+                        "InvalidCount": "toUInt32(countIf(State = 'invalid'))",
+                        "EnabledCount": "toUInt32(countIf(State NOT IN ('off', 'invalid')))",
+                        "FailingShare": "countIf(State = 'failing') / nullif(countIf(State != 'off'), 0)",
+                        "SilentShare": "countIf(State = 'silent') / nullif(countIf(State != 'off'), 0)",
+                        "SlowShare": "countIf(State = 'slow') / nullif(countIf(State != 'off'), 0)",
+                        "NoisyShare": "countIf(State = 'noisy') / nullif(countIf(State != 'off'), 0)",
+                        "NotInRangeShare": "countIf(State = 'not in range') / nullif(countIf(State != 'off'), 0)",
+                        "OkShare": "countIf(State = 'ok') / nullif(countIf(State != 'off'), 0)",
+                        "FailingLabel": "leftPadUTF8(toString(countIf(State = 'failing')), length(toString(count())), ' ')",
+                        "SilentLabel": "leftPadUTF8(toString(countIf(State = 'silent')), length(toString(count())), ' ')",
+                        "SlowLabel": "leftPadUTF8(toString(countIf(State = 'slow')), length(toString(count())), ' ')",
+                        "NoisyLabel": "leftPadUTF8(toString(countIf(State = 'noisy')), length(toString(count())), ' ')",
+                        "NotInRangeLabel": "leftPadUTF8(toString(countIf(State = 'not in range')), length(toString(count())), ' ')",
+                        "OkLabel": "leftPadUTF8(toString(countIf(State = 'ok')), length(toString(count())), ' ')",
+                        "InvalidShare": "countIf(State = 'invalid') / nullif(countIf(State != 'off'), 0)",
+                        "InvalidLabel": "leftPadUTF8(toString(countIf(State = 'invalid')), length(toString(count())), ' ')"
+                      }
+                    }
+                  ]
+                }
+              },
+              "ov_verdict": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": "detection_records",
+                      "where": "Domain = 'scheduler' AND Transition != ''",
+                      "select": [
+                        "DetectionName",
+                        "InstanceKey",
+                        {
+                          "as": {
+                            "LastState": "argMax(State, (Timestamp, EventId))",
+                            "Advice": "max(RecommendationName != '')"
+                          }
+                        }
+                      ],
+                      "group_by": ["DetectionName", "InstanceKey"]
+                    }
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "Firing": "toUInt32(countIf(LastState = 'firing' AND NOT Advice))",
+                        "Open": "toUInt32(countIf(LastState = 'firing' AND Advice))"
+                      }
+                    }
+                  ],
+                  "settings": {
+                    "clickhouse": {
+                      "query_plan_direct_read_from_text_index": 0
+                    }
+                  }
+                }
+              },
+              "ov_rate": {
+                "@expr/query": {
+                  "from": "workflow_runs",
+                  "select": [
+                    {
+                      "as": {
+                        "RunsPerHour": "round(count() / nullif(_time_range / 3600000.0, 0))",
+                        "FailedShare": "countIf(IsFailed) / nullif(count(), 0)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "ov_wait": {
+                "@expr/query": {
+                  "from": "workflow_run_spans",
+                  "select": ["AdmissionWaitP95"]
+                }
+              },
+              "ov_now": {
+                "@expr/query": {
+                  "from": "scheduler_state",
+                  "select": ["RunsInflight", "RunsPending", "SchedulerCapacity"],
+                  "timerange": {
+                    "transform": {
+                      "window": {
+                        "unit": "minutes",
+                        "value": 2
+                      }
+                    }
+                  }
+                }
+              },
+              "ov_outcomes": {
+                "@expr/timeseries_query": {
+                  "from": "workflow_runs",
+                  "select": ["RunCount", "Outcome"],
+                  "group_by": "Outcome"
+                }
+              },
+              "ov_wait_series": {
+                "@expr/timeseries_query": {
+                  "from": "workflow_run_spans",
+                  "select": ["AdmissionWaitP95"]
+                }
+              },
+              "ov_alert_windows": {
+                "@expr/query": {
+                  "from": "alerts",
+                  "where": "Domain = 'scheduler' AND State != '' AND FiredAt IS NOT NULL",
+                  "select": [
+                    {
+                      "as": {
+                        "x1": "FiredAt",
+                        "x2": "if(countIf(Transition IN ('resolved', 'retired')) > 0, maxIf(Timestamp, Transition IN ('resolved', 'retired')), NULL)",
+                        "level": "arrayElement(['info', 'warning', 'critical'], max(LevelRank))",
+                        "rule": "any(RuleName)",
+                        "detail": "splitByChar('#', any(Instance))[-1]"
+                      }
+                    }
+                  ],
+                  "group_by": ["DetectionName", "InstanceKey", "FiredAt"],
+                  "settings": {
+                    "clickhouse": {
+                      "query_plan_direct_read_from_text_index": 0
+                    }
+                  }
+                }
+              },
+              "ov_cost": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "ov_cost_rows"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "WorkflowUsd": "if(isNull(any(p.PriceUsd)), 'n/a', concat('$', toString(round(sumIf(CpuTimeTotal, Component = 'workflow') / 3600000 * any(p.PriceUsd) * 86400000 / _time_grain, 2))))",
+                        "SchedulerUsd": "if(isNull(any(p.PriceUsd)), 'n/a', concat('$', toString(round(sumIf(CpuTimeTotal, Component = 'scheduler') / 3600000 * any(p.PriceUsd) * 86400000 / _time_grain, 2))))",
+                        "ClickHouseUsdValue": "round(sumIf(CpuTimeTotal, Component IN ('workflow', 'scheduler')) / 3600000 * any(p.PriceUsd) * 86400000 / _time_grain, 2)",
+                        "ShareLabel": "concat(toString(round(100 * sumIf(CpuTimeTotal, Component IN ('workflow', 'scheduler')) / nullif(sum(CpuTimeTotal), 0))), '%')",
+                        "KeyedLabel": "concat(toString(round(100 * sumIf(CpuTimeTotal, Component = 'workflow' AND Workflow != '') / nullif(sumIf(CpuTimeTotal, Component = 'workflow'), 0))), '% of workflow CPU carries a workflow key')"
+                      }
+                    }
+                  ],
+                  "as": "r",
+                  "cross_join": {
+                    "from": {
+                      "@expr/get": "cost_clickhouse_price"
+                    },
+                    "as": "p"
+                  }
+                }
+              },
+              "ov_runner_cost": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "ov_cpu_rows"
+                  },
+                  "as": "cpu",
+                  "left_join": {
+                    "from": {
+                      "@expr/get": "cost_compute_prices"
+                    },
+                    "as": "price",
+                    "on": "price.CloudProvider = cpu.CloudProvider AND price.CloudRegion = cpu.CloudRegion AND price.HostType = cpu.HostType"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "RunnerUsdValue": "round(sumIf(cpu.ProcessCpuSeconds / 3600 * price.PriceUsd, cpu.Role = 'runner') * 86400000 / _time_grain, 2)",
+                        "RunnerUsd": "if(isNull(round(sumIf(cpu.ProcessCpuSeconds / 3600 * price.PriceUsd, cpu.Role = 'runner') * 86400000 / _time_grain, 2)), 'n/a', concat('$', toString(round(sumIf(cpu.ProcessCpuSeconds / 3600 * price.PriceUsd, cpu.Role = 'runner') * 86400000 / _time_grain, 2)), if(round(100 * sumIf(cpu.ProcessCpuSeconds, cpu.Role = 'runner' AND price.PriceUsd IS NULL) / nullif(sumIf(cpu.ProcessCpuSeconds, cpu.Role = 'runner'), 0)) > 0, concat(' (', toString(round(100 * sumIf(cpu.ProcessCpuSeconds, cpu.Role = 'runner' AND price.PriceUsd IS NULL) / nullif(sumIf(cpu.ProcessCpuSeconds, cpu.Role = 'runner'), 0))), '% of runner CPU without a price)'), '')))"
+                      }
+                    }
+                  ]
+                }
+              },
+              "caption_events": {
+                "@expr/query": {
+                  "from": "detection_records",
+                  "where": "Domain = 'scheduler'",
+                  "select": [
+                    {
+                      "as": {
+                        "at": "Timestamp",
+                        "rule": "RuleName",
+                        "event": "Label",
+                        "kind": "Transition",
+                        "rank": "LevelRank",
+                        "detail": "Detail",
+                        "severity": "DisplaySeverity",
+                        "before_value": "DisplayBefore",
+                        "after_value": "DisplayAfter",
+                        "is_window": "Transition = 'fired' AND State = 'firing'",
+                        "resolved_at": "anyIf(toNullable(Timestamp), Transition IN ('resolved', 'retired')) OVER (PARTITION BY DetectionName, InstanceKey, FiredAt)",
+                        "owner_frame_id": "OwnerFrameId",
+                        "target_workflow": "WorkflowName",
+                        "target_key": "InstanceRouteKey",
+                        "shown_at": "greatest(at, fromUnixTimestamp64Milli(_time_start))"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "at": "desc"
+                    }
+                  },
+                  "limit": 500
+                }
+              },
+              "ov_runners": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": "scheduler_state",
+                      "select": [
+                        "InstanceId",
+                        "ServerLabel",
+                        "Role",
+                        "RunsInflight",
+                        "SchedulerCapacity",
+                        "LeasesHeld",
+                        {
+                          "as": {
+                            "Server": "if(length(ServerLabel) = 36 AND countSubstrings(ServerLabel, '-') = 4, substring(ServerLabel, 1, 8), ServerLabel)",
+                            "SlotsLabel": "concat(toString(toUInt32(RunsInflight)), ' / ', toString(toUInt32(SchedulerCapacity)))",
+                            "SlotShare": "RunsInflight / nullif(SchedulerCapacity, 0)"
+                          }
+                        }
+                      ],
+                      "group_by": ["InstanceId", "ServerLabel", "Role"],
+                      "timerange": {
+                        "transform": {
+                          "window": {
+                            "unit": "minutes",
+                            "value": 2
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "as": "s",
+                  "left_join": {
+                    "from": {
+                      "query": {
+                        "from": "metrics_gauge",
+                        "where": "MetricName IN ('v8js.memory.heap.used', 'v8js.memory.heap.limit')",
+                        "select": [
+                          "InstanceId",
+                          {
+                            "as": {
+                              "HeapShare": "HeapUsedSum / nullif(HeapLimitSum, 0)"
+                            }
+                          }
+                        ],
+                        "group_by": "InstanceId",
+                        "timerange": {
+                          "transform": {
+                            "window": {
+                              "unit": "minutes",
+                              "value": 2
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "as": "h",
+                    "on": "h.InstanceId = s.InstanceId"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "InstanceId": "s.InstanceId",
+                        "Server": "s.Server",
+                        "Role": "s.Role",
+                        "RunsInflight": "s.RunsInflight",
+                        "SlotShare": "s.SlotShare",
+                        "SlotsLabel": "s.SlotsLabel",
+                        "HeapShare": "h.HeapShare",
+                        "HeapLabel": "concat(toString(round(100 * h.HeapShare)), '%')",
+                        "HeapTone": "multiIf(h.HeapShare >= 0.9, 'error', h.HeapShare >= 0.8, 'warning', 'default')"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "Server": "asc"
+                    }
+                  }
+                }
+              },
+              "ov_cost_tree": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "ov_cost_rows"
+                  },
+                  "where": "Pack != '' AND Workflow != ''",
+                  "select": [
+                    "Pack",
+                    "Workflow",
+                    {
+                      "as": {
+                        "TreeCpuMs": "sum(CpuTimeTotal)"
+                      }
+                    }
+                  ],
+                  "group_by": ["Pack", "Workflow"]
+                }
+              },
+              "ov_fleet_slots": {
+                "@expr/timeseries_query": {
+                  "from": "scheduler_state",
+                  "select": ["RunsInflight", "SchedulerCapacity"]
+                }
+              },
+              "ov_fleet_cores": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "ov_cpu_rows"
+                  },
+                  "where": "Role = 'runner'",
+                  "select": [
+                    "_time_bucket",
+                    {
+                      "as": {
+                        "RunnerCores": "sum(ProcessCpuRate)"
+                      }
+                    }
+                  ],
+                  "group_by": "_time_bucket",
+                  "order_by": {
+                    "by": {
+                      "_time_bucket": "asc"
+                    }
+                  }
+                }
+              },
+              "ov_fleet_heap": {
+                "@expr/timeseries_query": {
+                  "from": "metrics_gauge",
+                  "where": "MetricName IN ('v8js.memory.heap.used', 'v8js.memory.heap.limit') AND Role = 'runner'",
+                  "select": [
+                    {
+                      "as": {
+                        "HeapShare": "HeapUsedSum / nullif(HeapLimitSum, 0)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "ov_cost_total": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "ov_cost"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "TotalUsd": "if(isNull(any(c.ClickHouseUsdValue)) OR isNull(any(rc.RunnerUsdValue)), 'n/a', concat('$', toString(round(any(c.ClickHouseUsdValue) + any(rc.RunnerUsdValue), 2)), ' / day'))"
+                      }
+                    }
+                  ],
+                  "as": "c",
+                  "cross_join": {
+                    "from": {
+                      "@expr/get": "ov_runner_cost"
+                    },
+                    "as": "rc"
+                  }
+                }
+              },
+              "ov_tick_series": {
+                "@expr/timeseries_query": {
+                  "from": "scheduler_tick_durations",
+                  "select": ["TickP95"]
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/timeline": {
+                    "rail": {
+                      "id": "sched_ov_changes",
+                      "title": "What changed?",
+                      "description": "Shows alert transitions from scheduler rules. Spans show alert firing periods; markers show one-off events. Select a rule to open a drawer with workflow facts, instances, and the guide. Select a marker to open its instance.",
+                      "height": "43r",
+                      "empty": "No scheduler detection in this window.",
+                      "from": "caption_events",
+                      "x1": "at",
+                      "x2": "resolved_at",
+                      "window": "is_window",
+                      "label": "event",
+                      "detail": "detail",
+                      "severity": "severity",
+                      "before": "before_value",
+                      "after": "after_value",
+                      "labels": {
+                        "pipeline": [
+                          {
+                            "@expr/query": {
+                              "select": [
+                                "rule",
+                                {
+                                  "as": {
+                                    "fires": "count()",
+                                    "first_at": "min(at)",
+                                    "last_at": "max(at)",
+                                    "peak": "max(rank)",
+                                    "rule_name": "any(target_workflow)",
+                                    "owner_frame_id": "any(owner_frame_id)",
+                                    "label_at": "min(shown_at)",
+                                    "has_workflow": "ifNull(rule_name, '') != ''"
+                                  }
+                                }
+                              ],
+                              "where": "kind IN ('fired', 'escalated')",
+                              "group_by": "rule",
+                              "order_by": {
+                                "by": {
+                                  "peak": "desc",
+                                  "fires": "desc"
+                                }
+                              }
+                            }
+                          }
+                        ],
+                        "text": "rule",
+                        "count": "fires",
+                        "x": "label_at",
+                        "on": "rule",
+                        "x1": "first_at",
+                        "x2": "last_at",
+                        "trigger": {
+                          "peek": {
+                            "click": {
+                              "@block/drawer": {
+                                "title": {
+                                  "@expr/handlebars": "{{rule}} in this window"
+                                },
+                                "size": "xl",
+                                "@block/use": "@frames/@core/detections.templates.json#/block/rule_drawer"
+                              }
+                            },
+                            "link": {
+                              "route": {
+                                "route": {
+                                  "@expr/handlebars": "{{#if owner_frame_id}}{{owner_frame_id}}/{{/if}}+/detections/workflows/{WorkflowName}"
+                                },
+                                "params": {
+                                  "WorkflowName": {
+                                    "@expr/get": "rule_name"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "event_trigger": {
+                        "link": {
+                          "route": {
+                            "route": {
+                              "@expr/handlebars": "{{#if owner_frame_id}}{{owner_frame_id}}/{{/if}}+/detections/workflows/{WorkflowName}/instances/{InstanceKey}"
+                            },
+                            "params": {
+                              "WorkflowName": {
+                                "@expr/get": "target_workflow"
+                              },
+                              "InstanceKey": {
+                                "@expr/get": "target_key"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "80r",
+                    "items": [
+                      {
+                        "cols": 8,
+                        "@block/waffle": {
+                          "id": "sched_ov_map",
+                          "title": {
+                            "@expr/handlebars": "Which workflows need attention? · {{ov_ledger.Total}} configured"
+                          },
+                          "description": "One cell per configured workflow, grouped by defining file. Color shows its state; fill shows the share of runs that failed in the selected range. Alert state covers the selected range plus seven days on each side. The workflow list reflects the current configuration.",
+                          "from": "ov_workflows",
+                          "entity": "Name",
+                          "group": "Pack",
+                          "color": "Tone",
+                          "fill": "RunFailureRate",
+                          "shape": "square",
+                          "cell_gap": 2,
+                          "height": "80r",
+                          "scales": {
+                            "color": {
+                              "domain": ["critical", "warning", "info", "ok", "neutral"],
+                              "range": {
+                                "palette": "annotation_severity"
+                              }
+                            }
+                          },
+                          "empty": "No workflow is configured in this workspace.",
+                          "cell_trigger": {
+                            "click": {
+                              "@block/drawer": {
+                                "title": {
+                                  "@expr/handlebars": "{{Name}} · {{State}}"
+                                },
+                                "@block/column": {
+                                  "gap": "xs",
+                                  "items": [
+                                    {
+                                      "@block/link": {
+                                        "ref": {
+                                          "@expr/get": "Ref"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "@block/text": {
+                                        "text": {
+                                          "@expr/handlebars": "Enabled {{Enabled}} · scheduled {{Scheduled}} · detection {{Detection}}"
+                                        },
+                                        "size": "sm"
+                                      }
+                                    },
+                                    {
+                                      "@block/text": {
+                                        "text": {
+                                          "@expr/handlebars": "Runs in range {{RunCount}} · failed {{FailureCount}} ({{FailedShareLabel}}) · last outcome {{LastOutcome}}"
+                                        },
+                                        "size": "sm"
+                                      }
+                                    },
+                                    {
+                                      "@block/text": {
+                                        "text": {
+                                          "@expr/handlebars": "Run duration p95 {{P95Label}} · run time {{RunTimeLabel}} · rows evaluated {{RowsTotal}}"
+                                        },
+                                        "size": "sm"
+                                      }
+                                    },
+                                    {
+                                      "@block/case": {
+                                        "lookup": {
+                                          "from": { "@expr/get": "LastError" },
+                                          "cases": { "": { "@block/fragment": null } },
+                                          "default": {
+                                            "@block/code": { "code": { "@expr/get": "LastError" } }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "cols": 4,
+                        "@block/panel": {
+                          "title": "Verdict",
+                          "aside": {
+                            "@block/badge": {
+                              "variant": "status",
+                              "color": {
+                                "@expr/case": {
+                                  "lookup": {
+                                    "from": { "@expr/get": "ov_verdict.Firing" },
+                                    "cases": { "0": "success" },
+                                    "default": "error"
+                                  }
+                                }
+                              },
+                              "title": {
+                                "@expr/handlebars": "{{ov_verdict.Firing}} firing · {{ov_verdict.Open}} open"
+                              }
+                            }
+                          },
+                          "@block/column": {
+                            "gap": "sm",
+                            "divider": true,
+                            "items": [
+                              {
+                                "@block/text": {
+                                  "text": {
+                                    "@expr/handlebars": "{{ov_ledger.EnabledCount}} enabled workflows · {{ov_ledger.InvalidCount}} invalid · {{ov_ledger.OffCount}} off"
+                                  },
+                                  "size": "sm",
+                                  "color": "muted"
+                                }
+                              },
+                              {
+                                "@block/kv": {
+                                  "id": "sched_ov_ledger",
+                                  "chrome": false,
+                                  "from": "ov_ledger",
+                                  "direction": "column",
+                                  "columns": [
+                                    {
+                                      "title": "Invalid",
+                                      "@block/progress": {
+                                        "size": "sm",
+                                        "color": "error",
+                                        "value": {
+                                          "@expr/get": "ov_ledger.InvalidShare"
+                                        },
+                                        "append": {
+                                          "@expr/get": "ov_ledger.InvalidLabel"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "Failing",
+                                      "@block/progress": {
+                                        "size": "sm",
+                                        "color": "error",
+                                        "value": {
+                                          "@expr/get": "ov_ledger.FailingShare"
+                                        },
+                                        "append": {
+                                          "@expr/get": "ov_ledger.FailingLabel"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "Silent",
+                                      "@block/progress": {
+                                        "size": "sm",
+                                        "color": "warning",
+                                        "value": {
+                                          "@expr/get": "ov_ledger.SilentShare"
+                                        },
+                                        "append": {
+                                          "@expr/get": "ov_ledger.SilentLabel"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "Slow",
+                                      "@block/progress": {
+                                        "size": "sm",
+                                        "color": "warning",
+                                        "value": {
+                                          "@expr/get": "ov_ledger.SlowShare"
+                                        },
+                                        "append": {
+                                          "@expr/get": "ov_ledger.SlowLabel"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "Noisy",
+                                      "@block/progress": {
+                                        "size": "sm",
+                                        "color": "info",
+                                        "value": {
+                                          "@expr/get": "ov_ledger.NoisyShare"
+                                        },
+                                        "append": {
+                                          "@expr/get": "ov_ledger.NoisyLabel"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "Not in range",
+                                      "@block/progress": {
+                                        "size": "sm",
+                                        "color": "default",
+                                        "value": {
+                                          "@expr/get": "ov_ledger.NotInRangeShare"
+                                        },
+                                        "append": {
+                                          "@expr/get": "ov_ledger.NotInRangeLabel"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "Ok",
+                                      "@block/progress": {
+                                        "size": "sm",
+                                        "color": "success",
+                                        "value": {
+                                          "@expr/get": "ov_ledger.OkShare"
+                                        },
+                                        "append": {
+                                          "@expr/get": "ov_ledger.OkLabel"
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
+                          },
+                          "description": "Enabled workflows grouped by state. Bars show each state’s share. Alert state covers the selected range plus seven days on each side; run data covers the selected range."
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "93r",
+                    "items": [
+                      {
+                        "cols": 4,
+                        "@block/panel": {
+                          "title": "Is the scheduler keeping up?",
+                          "description": "Runs by outcome, admission wait and dispatcher tick p95 over the selected range. Alert spans show firing periods and peak severity. The caption also shows current in-flight and pending runs from the last two minutes.",
+                          "link": {
+                            "frame_id": "@noemata/scheduler/runs"
+                          },
+                          "@block/column": {
+                            "gap": "xs",
+                            "items": [
+                              {
+                                "@block/text": {
+                                  "text": {
+                                    "@expr/handlebars": "{{ov_rate.RunsPerHour}} runs / hour · {{ov_now.RunsInflight}} in flight of {{ov_now.SchedulerCapacity}} slots · {{ov_now.RunsPending}} pending"
+                                  },
+                                  "size": "sm",
+                                  "color": "muted"
+                                }
+                              },
+                              {
+                                "@block/plot": {
+                                  "bar_y": {
+                                    "id": "sched_ov_outcomes",
+                                    "chrome": false,
+                                    "height": "28r",
+                                    "from": "ov_outcomes",
+                                    "y": "RunCount",
+                                    "color": "Outcome",
+                                    "scales": {
+                                      "y": {
+                                        "label": "Runs"
+                                      }
+                                    },
+                                    "annotations": [
+                                      {
+                                        "range": {
+                                          "from": "ov_alert_windows",
+                                          "x1": "x1",
+                                          "x2": "x2",
+                                          "color": {
+                                            "severity": "level"
+                                          },
+                                          "fill_opacity": 0.08,
+                                          "label": "rule",
+                                          "detail": "detail"
+                                        }
+                                      }
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "@block/plot": {
+                                  "line_y": {
+                                    "id": "sched_ov_wait",
+                                    "chrome": false,
+                                    "height": "18r",
+                                    "from": "ov_wait_series",
+                                    "y": "AdmissionWaitP95",
+                                    "scales": {
+                                      "y": {
+                                        "label": "Wait p95",
+                                        "format": {
+                                          "duration": {
+                                            "input": "seconds"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "label": "Wait p95"
+                                  }
+                                }
+                              },
+                              {
+                                "@block/plot": {
+                                  "line_y": {
+                                    "id": "sched_ov_tick",
+                                    "chrome": false,
+                                    "height": "15r",
+                                    "from": "ov_tick_series",
+                                    "y": "TickP95",
+                                    "scales": {
+                                      "y": {
+                                        "label": "Tick p95",
+                                        "format": {
+                                          "duration": {
+                                            "input": "seconds"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "label": "Tick p95"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "cols": 8,
+                        "@block/panel": {
+                          "title": "What does it cost?",
+                          "description": "Daily cost of workflow and scheduler queries and runner CPU over the selected range. A cost reads n/a when the pricing table has no price for the cloud provider, region, and machine type of the ClickHouse host or the runners; the total then reads n/a too. Runner CPU without a price is left out of the runner cost, which names its share. The map groups ClickHouse CPU by workflow and scheduler query kind. It excludes workflow queries without a workflow key.",
+                          "link": {
+                            "frame_id": "@noemata/scheduler/workflows"
+                          },
+                          "@block/column": {
+                            "gap": "xs",
+                            "items": [
+                              {
+                                "@block/kv": {
+                                  "id": "sched_ov_cost_ledger",
+                                  "chrome": false,
+                                  "direction": "row",
+                                  "from": "ov_cost",
+                                  "columns": [
+                                    {
+                                      "title": "Total",
+                                      "block": {
+                                        "@block/text": {
+                                          "text": {
+                                            "@expr/handlebars": "{{ov_cost_total.TotalUsd}}"
+                                          },
+                                          "size": "sm"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "Workflow queries",
+                                      "value": "WorkflowUsd"
+                                    },
+                                    {
+                                      "title": "Scheduler queries",
+                                      "value": "SchedulerUsd"
+                                    },
+                                    {
+                                      "title": "Runner processes",
+                                      "block": {
+                                        "@block/text": {
+                                          "text": {
+                                            "@expr/handlebars": "{{ov_runner_cost.RunnerUsd}}"
+                                          },
+                                          "size": "sm"
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "@block/treemap": {
+                                  "id": "sched_ov_cost_tree",
+                                  "chrome": false,
+                                  "height": "60r",
+                                  "from": "ov_cost_tree",
+                                  "group": ["Pack", "Workflow"],
+                                  "value": "TreeCpuMs",
+                                  "scales": {
+                                    "value": {
+                                      "format": {
+                                        "duration": {
+                                          "input": "milliseconds"
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "empty": "No workflow query in this window."
+                                }
+                              },
+                              {
+                                "@block/text": {
+                                  "text": {
+                                    "@expr/handlebars": "Map: ClickHouse CPU time per workflow and per kind of scheduler query · {{ov_cost.ShareLabel}} of Noemata's ClickHouse CPU · {{ov_cost.KeyedLabel}}"
+                                  },
+                                  "size": "xs",
+                                  "color": "muted"
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "68r",
+                    "items": [
+                      {
+                        "cols": 12,
+                        "@block/panel": {
+                          "title": "Who is running them?",
+                          "description": "Instances that reported scheduler gauges in the last two minutes, with slots in use and heap use. Select a row to open the instance page. Fleet charts show runner slots, CPU and heap over the selected range.",
+                          "link": {
+                            "frame_id": "@noemata/scheduler/workflows"
+                          },
+                          "@block/grid": {
+                            "cols": 12,
+                            "default_rows": 1,
+                            "row_height": "48r",
+                            "items": [
+                              {
+                                "cols": 4,
+                                "@block/table": {
+                                  "id": "sched_ov_runners",
+                                  "chrome": false,
+                                  "compact": true,
+                                  "content_height": "auto",
+                                  "empty": "No scheduler reported in the last two minutes.",
+                                  "from": "ov_runners",
+                                  "columns": [
+                                    {
+                                      "title": "Instance",
+                                      "value": "Server"
+                                    },
+                                    {
+                                      "title": "Slots",
+                                      "column": "RunsInflight",
+                                      "@block/progress": {
+                                        "size": "sm",
+                                        "value": {
+                                          "@expr/get": "SlotShare"
+                                        },
+                                        "append": {
+                                          "@expr/get": "SlotsLabel"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "Heap",
+                                      "column": "HeapShare",
+                                      "@block/progress": {
+                                        "size": "sm",
+                                        "color": {
+                                          "@expr/get": "HeapTone"
+                                        },
+                                        "value": {
+                                          "@expr/get": "HeapShare"
+                                        },
+                                        "append": {
+                                          "@expr/get": "HeapLabel"
+                                        }
+                                      }
+                                    }
+                                  ],
+                                  "row_trigger": {
+                                    "link": {
+                                      "route": {
+                                        "route": "@noemata/instances/{InstanceId}",
+                                        "params": {
+                                          "InstanceId": {
+                                            "@expr/get": "InstanceId"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "overflow": {
+                                    "scroll": {}
+                                  }
+                                }
+                              },
+                              {
+                                "cols": 3,
+                                "@block/plot": {
+                                  "multi": {
+                                    "id": "sched_ov_slots",
+                                    "chrome": false,
+                                    "height": "43r",
+                                    "from": "ov_fleet_slots",
+                                    "scales": {
+                                      "y": {
+                                        "label": "Slots"
+                                      }
+                                    },
+                                    "marks": [
+                                      {
+                                        "area_y": {
+                                          "y": "RunsInflight",
+                                          "label": "in use"
+                                        }
+                                      },
+                                      {
+                                        "line_y": {
+                                          "y": "SchedulerCapacity",
+                                          "label": "capacity"
+                                        }
+                                      }
+                                    ]
+                                  }
+                                }
+                              },
+                              {
+                                "cols": 3,
+                                "@block/plot": {
+                                  "area_y": {
+                                    "id": "sched_ov_cores",
+                                    "chrome": false,
+                                    "height": "43r",
+                                    "from": "ov_fleet_cores",
+                                    "y": "RunnerCores",
+                                    "scales": {
+                                      "y": {
+                                        "label": "Runner cores"
+                                      }
+                                    },
+                                    "label": "Runner cores"
+                                  }
+                                }
+                              },
+                              {
+                                "cols": 2,
+                                "@block/plot": {
+                                  "line_y": {
+                                    "id": "sched_ov_heap",
+                                    "chrome": false,
+                                    "height": "43r",
+                                    "from": "ov_fleet_heap",
+                                    "y": "HeapShare",
+                                    "scales": {
+                                      "y": {
+                                        "label": "Heap of limit",
+                                        "format": "percent",
+                                        "domain": [0, 1]
+                                      }
+                                    },
+                                    "label": "Heap of limit"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "run_waterfall": {
+        "reference": {
+          "@block/waterfall": {
+            "id": "sched_run_waterfall",
+            "title": "The run's spans",
+            "description": "Spans nested under this run’s `workflow.run` span, including queries, worker tasks, file-store and journal calls. The lookup covers the selected range plus one hour on each side.",
+            "from": {
+              "@expr/use": "@frames/@noemata/spans.templates.json#/expr/subtree_spans"
+            },
+            "x1": "Start",
+            "x2": "End",
+            "y": "SpanId",
+            "label": "SpanName",
+            "parent_id": "ParentSpanId"
+          }
+        }
+      }
+    }
+  }
+}

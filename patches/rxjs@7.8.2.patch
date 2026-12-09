@@ -1,0 +1,102 @@
+diff --git a/dist/cjs/internal/Subscription.js b/dist/cjs/internal/Subscription.js
+index 9ee9ac0882c843f6b47b1960c9de2c5cd0cdee05..2ab28fe946dde70f4e2835ef22c5a0b22053cad0 100644
+--- a/dist/cjs/internal/Subscription.js
++++ b/dist/cjs/internal/Subscription.js
+@@ -51,6 +51,9 @@ var Subscription = (function () {
+             var _parentage = this._parentage;
+             if (_parentage) {
+                 this._parentage = null;
++                if (Array.isArray(_parentage)) {
++                    _parentage = _parentage.splice(0);
++                }
+                 if (Array.isArray(_parentage)) {
+                     try {
+                         for (var _parentage_1 = __values(_parentage), _parentage_1_1 = _parentage_1.next(); !_parentage_1_1.done; _parentage_1_1 = _parentage_1.next()) {
+@@ -82,6 +85,7 @@ var Subscription = (function () {
+             var _finalizers = this._finalizers;
+             if (_finalizers) {
+                 this._finalizers = null;
++                _finalizers = _finalizers.splice(0);
+                 try {
+                     for (var _finalizers_1 = __values(_finalizers), _finalizers_1_1 = _finalizers_1.next(); !_finalizers_1_1.done; _finalizers_1_1 = _finalizers_1.next()) {
+                         var finalizer = _finalizers_1_1.value;
+diff --git a/dist/esm/internal/Subscription.js b/dist/esm/internal/Subscription.js
+index 69835fb21319bd2f8c77f19f9877d9f90f3a3e11..dfe0b998b1eefa52f6a49013c7da17e33e067a6d 100644
+--- a/dist/esm/internal/Subscription.js
++++ b/dist/esm/internal/Subscription.js
+@@ -12,9 +12,12 @@ export class Subscription {
+         let errors;
+         if (!this.closed) {
+             this.closed = true;
+-            const { _parentage } = this;
++            let { _parentage } = this;
+             if (_parentage) {
+                 this._parentage = null;
++                if (Array.isArray(_parentage)) {
++                    _parentage = _parentage.splice(0);
++                }
+                 if (Array.isArray(_parentage)) {
+                     for (const parent of _parentage) {
+                         parent.remove(this);
+@@ -33,9 +36,10 @@ export class Subscription {
+                     errors = e instanceof UnsubscriptionError ? e.errors : [e];
+                 }
+             }
+-            const { _finalizers } = this;
++            let { _finalizers } = this;
+             if (_finalizers) {
+                 this._finalizers = null;
++                _finalizers = _finalizers.splice(0);
+                 for (const finalizer of _finalizers) {
+                     try {
+                         execFinalizer(finalizer);
+@@ -74,15 +78,15 @@ export class Subscription {
+         }
+     }
+     _hasParent(parent) {
+-        const { _parentage } = this;
++        let { _parentage } = this;
+         return _parentage === parent || (Array.isArray(_parentage) && _parentage.includes(parent));
+     }
+     _addParent(parent) {
+-        const { _parentage } = this;
++        let { _parentage } = this;
+         this._parentage = Array.isArray(_parentage) ? (_parentage.push(parent), _parentage) : _parentage ? [_parentage, parent] : parent;
+     }
+     _removeParent(parent) {
+-        const { _parentage } = this;
++        let { _parentage } = this;
+         if (_parentage === parent) {
+             this._parentage = null;
+         }
+@@ -91,7 +95,7 @@ export class Subscription {
+         }
+     }
+     remove(teardown) {
+-        const { _finalizers } = this;
++        let { _finalizers } = this;
+         _finalizers && arrRemove(_finalizers, teardown);
+         if (teardown instanceof Subscription) {
+             teardown._removeParent(this);
+diff --git a/dist/esm5/internal/Subscription.js b/dist/esm5/internal/Subscription.js
+index 867b4b08163843eed61bfa5386a74292054440a1..9701df2c5b5a621dd4acf469b325e2d5d07276fc 100644
+--- a/dist/esm5/internal/Subscription.js
++++ b/dist/esm5/internal/Subscription.js
+@@ -17,6 +17,9 @@ var Subscription = (function () {
+             var _parentage = this._parentage;
+             if (_parentage) {
+                 this._parentage = null;
++                if (Array.isArray(_parentage)) {
++                    _parentage = _parentage.splice(0);
++                }
+                 if (Array.isArray(_parentage)) {
+                     try {
+                         for (var _parentage_1 = __values(_parentage), _parentage_1_1 = _parentage_1.next(); !_parentage_1_1.done; _parentage_1_1 = _parentage_1.next()) {
+@@ -48,6 +51,7 @@ var Subscription = (function () {
+             var _finalizers = this._finalizers;
+             if (_finalizers) {
+                 this._finalizers = null;
++                _finalizers = _finalizers.splice(0);
+                 try {
+                     for (var _finalizers_1 = __values(_finalizers), _finalizers_1_1 = _finalizers_1.next(); !_finalizers_1_1.done; _finalizers_1_1 = _finalizers_1.next()) {
+                         var finalizer = _finalizers_1_1.value;

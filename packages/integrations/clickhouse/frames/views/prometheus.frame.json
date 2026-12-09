@@ -1,0 +1,499 @@
+{
+  "view": {
+    "tables": {
+      "prometheus_counters": {
+        "timeseries": {
+          "from": "otel_metrics_sum",
+          "timestamp": "TimeUnix",
+          "identity": ["ServiceName", "ResourceAttributes", "MetricName", "Attributes"],
+          "where": "startsWith(MetricName, 'ClickHouseProfileEvents_') AND AggregationTemporality = 2 AND IsMonotonic",
+          "with": {
+            "ScrapeTarget": {
+              "value": {
+                "expression": "ResourceAttributes['service.instance.id']",
+                "title": "Scrape target"
+              }
+            },
+            "ScrapeJob": {
+              "value": {
+                "expression": "ServiceName",
+                "title": "Scrape job"
+              }
+            },
+            "ScrapeCluster": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.cluster.name']",
+                "title": "Scrape cluster"
+              }
+            },
+            "PrometheusQueryParseSeconds": {
+              "counter": {
+                "value": "Value / 1e6",
+                "where": "MetricName = 'ClickHouseProfileEvents_QueryParseMicroseconds'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Parsing (Prometheus)",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "PrometheusQueryParseSecondsRate": {
+              "rate": {
+                "of": "PrometheusQueryParseSeconds",
+                "title": "Parsing (seconds / s, Prometheus)",
+                "format": {
+                  "number": {
+                    "decimals": 3
+                  }
+                }
+              }
+            },
+            "PrometheusQueryAnalysisSeconds": {
+              "counter": {
+                "value": "Value / 1e6",
+                "where": "MetricName = 'ClickHouseProfileEvents_QueryAnalysisMicroseconds'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Analysis (Prometheus)",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "PrometheusQueryAnalysisSecondsRate": {
+              "rate": {
+                "of": "PrometheusQueryAnalysisSeconds",
+                "title": "Analysis (seconds / s, Prometheus)",
+                "format": {
+                  "number": {
+                    "decimals": 3
+                  }
+                }
+              }
+            },
+            "PrometheusQueryPlanBuildSeconds": {
+              "counter": {
+                "value": "Value / 1e6",
+                "where": "MetricName = 'ClickHouseProfileEvents_QueryPlanBuildMicroseconds'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Plan construction (Prometheus)",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "PrometheusQueryPlanBuildSecondsRate": {
+              "rate": {
+                "of": "PrometheusQueryPlanBuildSeconds",
+                "title": "Plan construction (seconds / s, Prometheus)",
+                "format": {
+                  "number": {
+                    "decimals": 3
+                  }
+                }
+              }
+            },
+            "PrometheusQueryPlanOptimizeSeconds": {
+              "counter": {
+                "value": "Value / 1e6",
+                "where": "MetricName = 'ClickHouseProfileEvents_QueryPlanOptimizeMicroseconds'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Plan optimization (Prometheus)",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "PrometheusQueryPlanOptimizeSecondsRate": {
+              "rate": {
+                "of": "PrometheusQueryPlanOptimizeSeconds",
+                "title": "Plan optimization (seconds / s, Prometheus)",
+                "format": {
+                  "number": {
+                    "decimals": 3
+                  }
+                }
+              }
+            },
+            "PrometheusQueryPipelineBuildSeconds": {
+              "counter": {
+                "value": "Value / 1e6",
+                "where": "MetricName = 'ClickHouseProfileEvents_QueryPipelineBuildMicroseconds'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Pipeline construction (Prometheus)",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "PrometheusQueryPipelineBuildSecondsRate": {
+              "rate": {
+                "of": "PrometheusQueryPipelineBuildSeconds",
+                "title": "Pipeline construction (seconds / s, Prometheus)",
+                "format": {
+                  "number": {
+                    "decimals": 3
+                  }
+                }
+              }
+            },
+            "PrometheusLoadedStatisticsSeconds": {
+              "counter": {
+                "value": "Value / 1e6",
+                "where": "MetricName = 'ClickHouseProfileEvents_LoadedStatisticsMicroseconds'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Statistics loading (Prometheus)",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "PrometheusLoadedStatisticsSecondsRate": {
+              "rate": {
+                "of": "PrometheusLoadedStatisticsSeconds",
+                "title": "Statistics loading (seconds / s, Prometheus)",
+                "format": {
+                  "number": {
+                    "decimals": 3
+                  }
+                }
+              }
+            },
+            "PrometheusUserCpuSeconds": {
+              "counter": {
+                "value": "Value / 1e6",
+                "where": "MetricName = 'ClickHouseProfileEvents_UserTimeMicroseconds'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "User CPU time (Prometheus)",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "PrometheusUserCpuSecondsRate": {
+              "rate": {
+                "of": "PrometheusUserCpuSeconds",
+                "title": "User CPU time (seconds / s, Prometheus)",
+                "format": {
+                  "number": {
+                    "decimals": 3
+                  }
+                }
+              }
+            },
+            "PrometheusSystemCpuSeconds": {
+              "counter": {
+                "value": "Value / 1e6",
+                "where": "MetricName = 'ClickHouseProfileEvents_SystemTimeMicroseconds'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "System CPU time (Prometheus)",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "PrometheusSystemCpuSecondsRate": {
+              "rate": {
+                "of": "PrometheusSystemCpuSeconds",
+                "title": "System CPU time (seconds / s, Prometheus)",
+                "format": {
+                  "number": {
+                    "decimals": 3
+                  }
+                }
+              }
+            },
+            "PrometheusIOWaitSeconds": {
+              "counter": {
+                "value": "Value / 1e6",
+                "where": "MetricName = 'ClickHouseProfileEvents_OSIOWaitMicroseconds'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "I/O wait (Prometheus)",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "PrometheusIOWaitSecondsRate": {
+              "rate": {
+                "of": "PrometheusIOWaitSeconds",
+                "title": "I/O wait (seconds / s, Prometheus)",
+                "format": {
+                  "number": {
+                    "decimals": 3
+                  }
+                }
+              }
+            },
+            "PrometheusConcurrencyControlWaitSeconds": {
+              "counter": {
+                "value": "Value / 1e6",
+                "where": "MetricName = 'ClickHouseProfileEvents_ConcurrencyControlWaitMicroseconds'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "CPU slot wait (Prometheus)",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "PrometheusConcurrencyControlWaitSecondsRate": {
+              "rate": {
+                "of": "PrometheusConcurrencyControlWaitSeconds",
+                "title": "CPU slot wait (seconds / s, Prometheus)",
+                "format": {
+                  "number": {
+                    "decimals": 3
+                  }
+                }
+              }
+            },
+            "PrometheusConcurrentQueryWaitSeconds": {
+              "counter": {
+                "value": "Value / 1e6",
+                "where": "MetricName = 'ClickHouseProfileEvents_ConcurrentQueryWaitMicroseconds'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Concurrent query wait (Prometheus)",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "PrometheusConcurrentQueryWaitSecondsRate": {
+              "rate": {
+                "of": "PrometheusConcurrentQueryWaitSeconds",
+                "title": "Concurrent query wait (seconds / s, Prometheus)",
+                "format": {
+                  "number": {
+                    "decimals": 3
+                  }
+                }
+              }
+            },
+            "PrometheusNetworkReceiveElapsedSeconds": {
+              "counter": {
+                "value": "Value / 1e6",
+                "where": "MetricName = 'ClickHouseProfileEvents_NetworkReceiveElapsedMicroseconds'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Network receive elapsed time (Prometheus)",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "PrometheusNetworkReceiveElapsedSecondsRate": {
+              "rate": {
+                "of": "PrometheusNetworkReceiveElapsedSeconds",
+                "title": "Network receive elapsed time (seconds / s, Prometheus)",
+                "format": {
+                  "number": {
+                    "decimals": 3
+                  }
+                }
+              }
+            },
+            "PrometheusNetworkSendElapsedSeconds": {
+              "counter": {
+                "value": "Value / 1e6",
+                "where": "MetricName = 'ClickHouseProfileEvents_NetworkSendElapsedMicroseconds'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Network send elapsed time (Prometheus)",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "PrometheusNetworkSendElapsedSecondsRate": {
+              "rate": {
+                "of": "PrometheusNetworkSendElapsedSeconds",
+                "title": "Network send elapsed time (seconds / s, Prometheus)",
+                "format": {
+                  "number": {
+                    "decimals": 3
+                  }
+                }
+              }
+            },
+            "PrometheusProcessCpuSeconds": {
+              "counter": {
+                "value": "Value / 1e6",
+                "where": "MetricName = 'ClickHouseProfileEvents_OSCPUVirtualTimeMicroseconds'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "CPU time (Prometheus)",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "PrometheusProcessCpuSecondsRate": {
+              "rate": {
+                "of": "PrometheusProcessCpuSeconds",
+                "title": "CPU time (seconds / s, Prometheus)",
+                "format": {
+                  "number": {
+                    "decimals": 3
+                  }
+                }
+              }
+            },
+            "PrometheusCpuWaitSeconds": {
+              "counter": {
+                "value": "Value / 1e6",
+                "where": "MetricName = 'ClickHouseProfileEvents_OSCPUWaitMicroseconds'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "CPU wait (Prometheus)",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "PrometheusCpuWaitSecondsRate": {
+              "rate": {
+                "of": "PrometheusCpuWaitSeconds",
+                "title": "CPU wait (seconds / s, Prometheus)",
+                "format": {
+                  "number": {
+                    "decimals": 3
+                  }
+                }
+              }
+            },
+            "PrometheusStatisticsCacheHitCount": {
+              "counter": {
+                "value": "Value",
+                "where": "MetricName = 'ClickHouseProfileEvents_StatisticsCacheHits'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Statistics cache hits (Prometheus)"
+              }
+            },
+            "PrometheusStatisticsCacheMissCount": {
+              "counter": {
+                "value": "Value",
+                "where": "MetricName = 'ClickHouseProfileEvents_StatisticsCacheMisses'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Statistics cache misses (Prometheus)"
+              }
+            },
+            "PrometheusLoadedStatisticsCount": {
+              "counter": {
+                "value": "Value",
+                "where": "MetricName = 'ClickHouseProfileEvents_LoadedStatistics'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Statistics loaded (Prometheus)"
+              }
+            },
+            "PrometheusStatisticsCacheHitRatio": {
+              "value": {
+                "expression": "PrometheusStatisticsCacheHitCount / nullif(PrometheusStatisticsCacheHitCount + PrometheusStatisticsCacheMissCount, 0)",
+                "title": "Statistics cache hit ratio (Prometheus)",
+                "format": {
+                  "percent": {
+                    "decimals": 1
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "prometheus_gauges": {
+        "timeseries": {
+          "from": "otel_metrics_gauge",
+          "timestamp": "TimeUnix",
+          "identity": ["ServiceName", "ResourceAttributes", "MetricName", "Attributes"],
+          "where": "MetricName IN ('ClickHouseMetrics_StatisticsCacheBytes', 'ClickHouseMetrics_StatisticsCacheCells')",
+          "with": {
+            "ScrapeTarget": {
+              "value": {
+                "expression": "ResourceAttributes['service.instance.id']",
+                "title": "Scrape target"
+              }
+            },
+            "ScrapeJob": {
+              "value": {
+                "expression": "ServiceName",
+                "title": "Scrape job"
+              }
+            },
+            "ScrapeCluster": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.cluster.name']",
+                "title": "Scrape cluster"
+              }
+            },
+            "PrometheusStatisticsCacheBytes": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'ClickHouseMetrics_StatisticsCacheBytes'",
+                "reduce": "latest",
+                "combine": "sum",
+                "title": "Statistics cache size (Prometheus)",
+                "format": "bytes"
+              }
+            },
+            "PrometheusStatisticsCacheCells": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'ClickHouseMetrics_StatisticsCacheCells'",
+                "reduce": "latest",
+                "combine": "sum",
+                "title": "Statistics cache entries (Prometheus)",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

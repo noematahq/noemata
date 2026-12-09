@@ -1,0 +1,215 @@
+{
+  "templates": {
+    "blocks": {
+      "kpis": {
+        "reference": {
+          "@block/grid": {
+            "cols": 4,
+            "default_rows": 1,
+            "items": [
+              {
+                "@block/stat": {
+                  "id": "hook_stat_runs",
+                  "title": "Runs",
+                  "from": "facts",
+                  "value": "HookRunCount",
+                  "format": {
+                    "number": {
+                      "compact": true
+                    }
+                  }
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "hook_stat_p95",
+                  "title": "p95 duration",
+                  "from": "facts",
+                  "value": "HookDurationP95",
+                  "format": {
+                    "duration": {
+                      "input": "milliseconds"
+                    }
+                  },
+                  "polarity": "negative"
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "hook_stat_total",
+                  "title": "Time spent",
+                  "from": "facts",
+                  "value": "HookDurationTotal",
+                  "format": {
+                    "duration": {
+                      "input": "milliseconds"
+                    }
+                  },
+                  "polarity": "negative"
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "hook_stat_blocking",
+                  "title": "Blocking runs",
+                  "from": "facts",
+                  "value": "Blocking"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "hook_runs_ts": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "id": "hook_runs_ts",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "hook_executions",
+                  "select": ["HookRunCount"]
+                }
+              },
+              "y": "HookRunCount",
+              "scales": {
+                "y": {
+                  "label": "Runs"
+                }
+              },
+              "title": "Runs over time",
+              "description": "Every batch run of this hook. A hook fires once per matching tool use, so its shape follows the tool its matcher selects — a flat line here with a busy tool means the matcher is not catching what you think."
+            }
+          }
+        }
+      },
+      "hook_registrations_table": {
+        "reference": {
+          "@block/table": {
+            "id": "hook_registrations_table",
+            "from": {
+              "@expr/query": {
+                "from": "hook_registrations",
+                "select": [
+                  "HookSource",
+                  "HookType",
+                  "HookMatcher",
+                  "HookRegistrationCount",
+                  "LastActive"
+                ],
+                "group_by": ["HookSource", "HookType", "HookMatcher"],
+                "order_by": {
+                  "by": {
+                    "HookRegistrationCount": "desc"
+                  }
+                },
+                "limit": 50
+              }
+            },
+            "sort": {},
+            "content_height": "auto",
+            "empty": "No registration events in the window — the hook ran, but no session started inside it to record where it came from.",
+            "columns": [
+              {
+                "title": "Source",
+                "value": "HookSource"
+              },
+              {
+                "title": "Type",
+                "value": "HookType"
+              },
+              {
+                "title": "Matcher",
+                "value": "HookMatcher"
+              },
+              {
+                "title": "Registrations",
+                "value": "HookRegistrationCount"
+              },
+              {
+                "title": "Last seen",
+                "value": "LastActive",
+                "format": "relative"
+              }
+            ],
+            "title": "How it is registered",
+            "description": "Which settings file supplied this hook and what it matches, from the registration event every session start emits. Counted across those starts, so a busy window inflates the count — read the distinct rows, not the total."
+          }
+        }
+      },
+      "hook_runs_table": {
+        "reference": {
+          "@block/table": {
+            "id": "hook_runs_table",
+            "from": {
+              "@expr/query": {
+                "from": "hook_executions",
+                "select": [
+                  "Timestamp",
+                  "SessionId",
+                  "HookDurationMs",
+                  "HookCount",
+                  "NumSuccess",
+                  "NumCancelled",
+                  "NumNonBlockingError"
+                ],
+                "order_by": {
+                  "by": {
+                    "Timestamp": "desc"
+                  }
+                },
+                "limit": 200
+              }
+            },
+            "sort": {},
+            "overflow": {
+              "pagination": {
+                "page_size": 10
+              }
+            },
+            "empty": "No runs in the window.",
+            "columns": [
+              {
+                "title": "Time",
+                "value": "Timestamp",
+                "format": "relative"
+              },
+              {
+                "title": "Duration",
+                "value": "HookDurationMs",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              },
+              {
+                "title": "Hooks in batch",
+                "value": "HookCount"
+              },
+              {
+                "title": "Succeeded",
+                "value": "NumSuccess"
+              },
+              {
+                "title": "Cancelled",
+                "value": "NumCancelled"
+              },
+              {
+                "title": "Errored",
+                "value": "NumNonBlockingError"
+              },
+              {
+                "title": "Session",
+                "column": "SessionId",
+                "@block/use": "@frames/@claude_code/claude_code.templates.json#/block/session_link"
+              }
+            ],
+            "title": "Recent runs",
+            "description": "One row per batch run, newest first. A batch can hold several hooks for the same event, which is why the counts are per batch rather than per hook."
+          }
+        }
+      }
+    }
+  }
+}

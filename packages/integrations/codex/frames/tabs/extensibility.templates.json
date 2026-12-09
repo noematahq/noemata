@@ -1,0 +1,405 @@
+{
+  "templates": {
+    "blocks": {
+      "kpis": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "skill_totals": {
+                "@expr/paired_query": {
+                  "from": "skill_metrics",
+                  "select": ["SkillInjectionCount", "ShadowSelectionCount"],
+                  "where": "MetricName IN ('codex.skill.injected', 'codex.skills.shadow_selection')",
+                  "resolution": "none",
+                  "background": {
+                    "@expr/use": "@frames/@codex/codex.templates.json#/expr/previous_period"
+                  }
+                }
+              },
+              "mcp_totals": {
+                "@expr/paired_query": {
+                  "from": "mcp_metrics",
+                  "select": ["McpCallCount", "McpFailureRate"],
+                  "where": "MetricName = 'codex.mcp.call'",
+                  "resolution": "none",
+                  "background": {
+                    "@expr/use": "@frames/@codex/codex.templates.json#/expr/previous_period"
+                  }
+                }
+              },
+              "app_totals": {
+                "@expr/paired_query": {
+                  "from": "app_performance",
+                  "select": ["MeanInstalledConnectors", "MeanInstalledAppTools"],
+                  "where": "MetricName IN ('codex.apps.installed.connector_count', 'codex.apps.installed.tool_count')",
+                  "resolution": "none",
+                  "background": {
+                    "@expr/use": "@frames/@codex/codex.templates.json#/expr/previous_period"
+                  }
+                }
+              },
+              "extension_totals": {
+                "@expr/paired_query": {
+                  "from": "extension_calls",
+                  "select": ["ExtensionCallCount"],
+                  "resolution": "none",
+                  "background": {
+                    "@expr/use": "@frames/@codex/codex.templates.json#/expr/previous_period"
+                  }
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 3,
+              "default_rows": 1,
+              "items": [
+                {
+                  "@block/stat": {
+                    "id": "ext_skill_injections",
+                    "title": "Skill injections",
+                    "from": "skill_totals",
+                    "value": "SkillInjectionCount"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "ext_skill_selections",
+                    "title": "Skill selections",
+                    "from": "skill_totals",
+                    "value": "ShadowSelectionCount",
+                    "description": "Shadow-selection evaluations reported by Codex."
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "ext_mcp_calls",
+                    "title": "MCP calls",
+                    "from": "mcp_totals",
+                    "value": "McpCallCount"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "ext_mcp_failure_rate",
+                    "title": "MCP failure rate",
+                    "from": "mcp_totals",
+                    "value": "McpFailureRate",
+                    "format": "percent",
+                    "polarity": "negative"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "ext_installed_connectors",
+                    "title": "Installed connectors",
+                    "from": "app_totals",
+                    "value": "MeanInstalledConnectors",
+                    "description": "Mean connector count reported during app catalog refreshes."
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "ext_extension_calls",
+                    "title": "Extension work items",
+                    "from": "extension_totals",
+                    "value": "ExtensionCallCount"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "navigation": {
+        "reference": {
+          "@block/row": {
+            "items": [
+              {
+                "@block/link": {
+                  "route": {
+                    "route": "@codex/skills",
+                    "text": "Explore skills"
+                  }
+                }
+              },
+              {
+                "@block/link": {
+                  "route": {
+                    "route": "@codex/mcp/servers",
+                    "text": "Explore MCP servers"
+                  }
+                }
+              },
+              {
+                "@block/link": {
+                  "route": {
+                    "route": "@codex/tools",
+                    "text": "Explore tools"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "charts": {
+        "reference": {
+          "@block/grid": {
+            "cols": 2,
+            "default_rows": 3,
+            "items": [
+              {
+                "@block/plot": {
+                  "bar_y": {
+                    "id": "ext_skills_over_time",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "skill_metrics",
+                        "select": [
+                          "SkillInjectionCount",
+                          {
+                            "as": {
+                              "Skill": "coalesce(nullif(SkillName, ''), 'unknown')"
+                            }
+                          }
+                        ],
+                        "where": "MetricName = 'codex.skill.injected'",
+                        "group_by": "Skill"
+                      }
+                    },
+                    "y": "SkillInjectionCount",
+                    "color": "Skill",
+                    "scales": {
+                      "y": {
+                        "label": "Injections"
+                      }
+                    },
+                    "title": "Skill injections",
+                    "description": "Named skill instructions injected into Codex turns."
+                  }
+                }
+              },
+              {
+                "@block/plot": {
+                  "bar_y": {
+                    "id": "ext_mcp_over_time",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "mcp_metrics",
+                        "select": [
+                          "McpCallCount",
+                          {
+                            "as": {
+                              "ServerName": "coalesce(nullif(McpServerName, ''), 'unknown')"
+                            }
+                          }
+                        ],
+                        "where": "MetricName = 'codex.mcp.call'",
+                        "group_by": "ServerName"
+                      }
+                    },
+                    "y": "McpCallCount",
+                    "color": "ServerName",
+                    "scales": {
+                      "y": {
+                        "label": "Calls"
+                      }
+                    },
+                    "title": "MCP activity",
+                    "description": "MCP calls grouped by server."
+                  }
+                }
+              },
+              {
+                "@block/plot": {
+                  "line_y": {
+                    "id": "ext_selection_latency",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "skill_selection",
+                        "select": ["SkillSelectionDurationP50"],
+                        "where": "MetricName = 'codex.skills.shadow_selection.duration_ms'"
+                      }
+                    },
+                    "y": "SkillSelectionDurationP50",
+                    "scales": {
+                      "y": {
+                        "label": "Duration",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      }
+                    },
+                    "title": "Skill selection latency",
+                    "description": "Median duration of Codex skill selection."
+                  }
+                }
+              },
+              {
+                "@block/plot": {
+                  "line_y": {
+                    "id": "ext_app_catalog",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "app_performance",
+                        "select": ["MeanInstalledConnectors", "MeanInstalledAppTools"],
+                        "where": "MetricName IN ('codex.apps.installed.connector_count', 'codex.apps.installed.tool_count')"
+                      }
+                    },
+                    "y": ["MeanInstalledConnectors", "MeanInstalledAppTools"],
+                    "scales": {
+                      "y": {
+                        "label": "Installed entries"
+                      }
+                    },
+                    "title": "App catalog size",
+                    "description": "Mean connector and tool counts observed during app catalog refreshes."
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "inventories": {
+        "reference": {
+          "@block/grid": {
+            "cols": 2,
+            "default_rows": 5,
+            "items": [
+              {
+                "@block/table": {
+                  "id": "ext_skill_table",
+                  "from": {
+                    "@expr/query": {
+                      "from": "skill_metrics",
+                      "select": [
+                        "SkillName",
+                        "SkillInvokeType",
+                        "SkillStatus",
+                        "SkillInjectionCount"
+                      ],
+                      "where": "MetricName = 'codex.skill.injected' AND SkillName != ''",
+                      "group_by": ["SkillName", "SkillInvokeType", "SkillStatus"],
+                      "order_by": {
+                        "by": {
+                          "SkillInjectionCount": "desc"
+                        }
+                      },
+                      "limit": 50
+                    }
+                  },
+                  "overflow": {
+                    "pagination": {
+                      "page_size": {
+                        "@expr/state": 8
+                      }
+                    }
+                  },
+                  "columns": [
+                    {
+                      "title": "Skill",
+                      "value": "SkillName"
+                    },
+                    {
+                      "title": "Invocation",
+                      "value": "SkillInvokeType"
+                    },
+                    {
+                      "title": "Status",
+                      "value": "SkillStatus"
+                    },
+                    {
+                      "title": "Injections",
+                      "value": "SkillInjectionCount"
+                    }
+                  ],
+                  "title": "Skills",
+                  "description": "Skill injection activity by name, invocation mode, and status."
+                }
+              },
+              {
+                "@block/table": {
+                  "id": "ext_mcp_table",
+                  "from": {
+                    "@expr/query": {
+                      "from": "mcp_metrics",
+                      "select": [
+                        "McpServerName",
+                        "McpToolName",
+                        "MetricStatus",
+                        "McpCallCount",
+                        "McpFailureCount"
+                      ],
+                      "where": "MetricName = 'codex.mcp.call'",
+                      "group_by": ["McpServerName", "McpToolName", "MetricStatus"],
+                      "order_by": {
+                        "by": {
+                          "McpCallCount": "desc"
+                        }
+                      },
+                      "limit": 50
+                    }
+                  },
+                  "overflow": {
+                    "pagination": {
+                      "page_size": {
+                        "@expr/state": 8
+                      }
+                    }
+                  },
+                  "columns": [
+                    {
+                      "title": "Server",
+                      "value": "McpServerName"
+                    },
+                    {
+                      "title": "Tool",
+                      "value": "McpToolName"
+                    },
+                    {
+                      "title": "Status",
+                      "value": "MetricStatus"
+                    },
+                    {
+                      "title": "Calls",
+                      "value": "McpCallCount"
+                    },
+                    {
+                      "title": "Failures",
+                      "value": "McpFailureCount"
+                    }
+                  ],
+                  "title": "MCP servers and tools",
+                  "description": "MCP activity grouped by server, tool, and status."
+                }
+              }
+            ]
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": "#/block/kpis"
+              },
+              {
+                "@block/use": "#/block/navigation"
+              },
+              {
+                "@block/use": "#/block/charts"
+              },
+              {
+                "@block/use": "#/block/inventories"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

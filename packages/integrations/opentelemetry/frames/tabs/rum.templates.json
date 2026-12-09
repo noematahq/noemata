@@ -1,0 +1,454 @@
+{
+  "templates": {
+    "blocks": {
+      "filters": {
+        "reference": {
+          "@block/row": [
+            {
+              "@block/field_filter": {
+                "placeholder": "App",
+                "field": "ServiceName",
+                "table": "traces"
+              }
+            },
+            {
+              "@block/field_filter": {
+                "placeholder": "Environment",
+                "field": "DeploymentEnvironment",
+                "table": "traces"
+              }
+            }
+          ]
+        }
+      },
+      "apps": {
+        "reference": {
+          "@block/table": {
+            "id": "rum_app_inventory",
+            "from": "rum_apps",
+            "sort": {},
+            "compact": true,
+            "content_height": "auto",
+            "overflow": {
+              "pagination": {
+                "page_size": 10
+              }
+            },
+            "empty": "No browser app reported page loads in the window.",
+            "columns": [
+              {
+                "title": "App",
+                "value": "ServiceName",
+                "column": "ServiceName",
+                "subtitle": "Environment"
+              },
+              {
+                "title": "Sessions",
+                "value": "SessionCount"
+              },
+              {
+                "title": "Page loads",
+                "value": "PageLoadCount"
+              },
+              {
+                "title": "Load p75",
+                "value": "PageLoadP75",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              },
+              {
+                "title": "JS errors",
+                "value": "JsErrorCount",
+                "background_color": {
+                  "@expr/get": "JsErrorTone"
+                }
+              },
+              {
+                "title": "Sessions with an error",
+                "value": "ErroredSessionShare",
+                "format": "percent"
+              }
+            ],
+            "row_trigger": {
+              "link": {
+                "route": {
+                  "route": "@opentelemetry/services/{ServiceName}",
+                  "params": {
+                    "ServiceName": {
+                      "@expr/get": "ServiceName"
+                    },
+                    "kind": "browser"
+                  },
+                  "label": {
+                    "@expr/handlebars": "Open {{ServiceName}}"
+                  }
+                }
+              }
+            },
+            "title": "Browser apps",
+            "description": "One row per browser app, by the document loads, route changes and JS errors it reported. Sessions counts distinct session ids, so an app whose SDK attaches none shows 0 while page loads are present. The share is the sessions that hit a JS error. Click a row to open the app."
+          }
+        }
+      },
+      "sessions_trend": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "id": "rum_sessions_trend",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "traces",
+                  "select": ["ServiceName", "RumSessionCount"],
+                  "where": "SpanName = 'documentLoad' AND ServiceName != ''",
+                  "group_by": "ServiceName"
+                }
+              },
+              "y": "RumSessionCount",
+              "color": "ServiceName",
+              "empty": "No page loads in the window.",
+              "scales": {
+                "y": {
+                  "label": "Sessions",
+                  "zero": true
+                }
+              },
+              "title": "Sessions",
+              "description": "Distinct sessions that loaded a page in each bucket, one series per app. A visitor spanning two buckets is counted in both, so the bars do not add up to the inventory."
+            }
+          }
+        }
+      },
+      "errors_trend": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "id": "rum_errors_trend",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "traces",
+                  "select": [
+                    "RequestCount",
+                    {
+                      "as": {
+                        "ErrorKind": "if(IsClientSpan, 'Failed fetch', 'JS error')"
+                      }
+                    }
+                  ],
+                  "where": "SpanName IN ('onerror', 'unhandledrejection') OR (IsClientSpan AND IsError AND ServiceName IN (SELECT ServiceName FROM rum_apps))",
+                  "group_by": "ErrorKind"
+                }
+              },
+              "y": "RequestCount",
+              "color": "ErrorKind",
+              "empty": "No JS errors or failed browser fetches in the window.",
+              "scales": {
+                "y": {
+                  "label": "Errors",
+                  "zero": true
+                },
+                "color": {
+                  "domain": ["JS error", "Failed fetch"]
+                }
+              },
+              "title": "Errors visitors hit",
+              "description": "Uncaught JS errors and unhandled rejections, plus failed fetches from the apps in the inventory, per bucket. A spike here with flat sessions is a release or a backend incident, not a traffic change."
+            }
+          }
+        }
+      },
+      "top_pages": {
+        "reference": {
+          "@block/table": {
+            "id": "rum_top_pages",
+            "from": {
+              "@expr/query": {
+                "from": "traces",
+                "select": [
+                  "ServiceName",
+                  {
+                    "as": {
+                      "Page": "arrayStringConcat(arrayMap(seg -> if(match(seg, '[0-9]') AND (length(seg) >= 8 OR match(seg, '^[0-9]+$')), '{id}', seg), splitByChar('/', path(coalesce(nullif(PageUrl, ''), nullif(SpanAttributes['url.full'], ''), SpanAttributes['http.url'])))), '/')"
+                    }
+                  },
+                  "RequestCount",
+                  {
+                    "as": {
+                      "SessionCount": "toUInt32(uniqIf(RumSessionId, RumSessionId != ''))"
+                    }
+                  },
+                  "PageLoadP75"
+                ],
+                "where": "SpanName IN ('documentLoad', 'routeChange') AND ServiceName != ''",
+                "group_by": ["ServiceName", "Page"],
+                "order_by": {
+                  "by": {
+                    "RequestCount": "desc"
+                  }
+                },
+                "limit": 10
+              }
+            },
+            "sort": {},
+            "compact": true,
+            "content_height": "auto",
+            "empty": "No page views in the window.",
+            "columns": [
+              {
+                "title": "Page",
+                "value": "Page",
+                "subtitle": "ServiceName"
+              },
+              {
+                "title": "Views",
+                "value": "RequestCount"
+              },
+              {
+                "title": "Sessions",
+                "value": "SessionCount"
+              },
+              {
+                "title": "Load p75",
+                "value": "PageLoadP75",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              },
+              {
+                "title": "",
+                "column": "ServiceName",
+                "@block/link": {
+                  "route": {
+                    "route": "@opentelemetry/services/{ServiceName}/pages",
+                    "params": {
+                      "ServiceName": {
+                        "@expr/get": "ServiceName"
+                      }
+                    },
+                    "text": "Pages"
+                  }
+                }
+              }
+            ],
+            "title": "Top pages",
+            "description": "The ten busiest pages across every app, by document loads plus route changes; id-like URL segments collapse to {id}. Load p75 covers document loads only. The link opens the app's Pages tab."
+          }
+        }
+      },
+      "error_digest": {
+        "reference": {
+          "@block/table": {
+            "id": "rum_error_digest",
+            "from": {
+              "@expr/query": {
+                "from": "traces",
+                "select": [
+                  "ServiceName",
+                  {
+                    "as": {
+                      "ErrorType": "SpanAttributes['error.object']",
+                      "ErrorMessage": "SpanAttributes['error.message']"
+                    }
+                  },
+                  "RequestCount",
+                  "RumSessionCount",
+                  "LastSeen",
+                  {
+                    "as": {
+                      "ExampleSessionId": "argMax(RumSessionId, Timestamp)"
+                    }
+                  }
+                ],
+                "where": "SpanName IN ('onerror', 'unhandledrejection') AND ServiceName != ''",
+                "group_by": ["ServiceName", "ErrorType", "ErrorMessage"],
+                "order_by": {
+                  "by": {
+                    "RequestCount": "desc"
+                  }
+                },
+                "limit": 10
+              }
+            },
+            "sort": {},
+            "compact": true,
+            "content_height": "auto",
+            "empty": "No JS errors in the window.",
+            "columns": [
+              {
+                "title": "Error",
+                "value": "substring(ErrorMessage, 1, 120)",
+                "subtitle": "concat(ServiceName, ' · ', ErrorType)"
+              },
+              {
+                "title": "Errors",
+                "value": "RequestCount"
+              },
+              {
+                "title": "Sessions",
+                "value": "RumSessionCount"
+              },
+              {
+                "title": "Last seen",
+                "value": "LastSeen",
+                "format": "relative"
+              },
+              {
+                "title": "",
+                "column": "ExampleSessionId",
+                "@block/link": {
+                  "route": {
+                    "route": "@opentelemetry/services/{ServiceName}/sessions/{RumSessionId}",
+                    "params": {
+                      "ServiceName": {
+                        "@expr/get": "ServiceName"
+                      },
+                      "RumSessionId": {
+                        "@expr/get": "ExampleSessionId"
+                      }
+                    },
+                    "text": "Session"
+                  }
+                }
+              }
+            ],
+            "title": "JS errors",
+            "description": "The ten most frequent uncaught errors across every app, clustered by app, class and message. Sessions counts the visitors who hit it; the link opens the latest occurrence in that visitor's timeline."
+          }
+        }
+      },
+      "surface": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": "@frames/@opentelemetry/tabs/rum.templates.json#/block/apps"
+              },
+              {
+                "@block/grid": {
+                  "cols": 2,
+                  "default_rows": 1,
+                  "row_height": "56r",
+                  "items": [
+                    {
+                      "@block/use": "@frames/@opentelemetry/tabs/rum.templates.json#/block/sessions_trend"
+                    },
+                    {
+                      "@block/use": "@frames/@opentelemetry/tabs/rum.templates.json#/block/errors_trend"
+                    }
+                  ]
+                }
+              },
+              {
+                "@block/use": "@frames/@opentelemetry/tabs/rum.templates.json#/block/top_pages"
+              },
+              {
+                "@block/case": {
+                  "lookup": {
+                    "from": { "@expr/get": "rum_has_errors" },
+                    "cases": {
+                      "yes": {
+                        "@block/use": "@frames/@opentelemetry/tabs/rum.templates.json#/block/error_digest"
+                      }
+                    },
+                    "default": {
+                      "@block/text": {
+                        "text": "No uncaught JS errors were reported by any app in the window.",
+                        "size": "xs",
+                        "color": "muted"
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "rum_apps": {
+                "@expr/query": {
+                  "from": "traces",
+                  "select": [
+                    "ServiceName",
+                    {
+                      "as": {
+                        "Environment": "anyIf(DeploymentEnvironment, DeploymentEnvironment != '')",
+                        "SessionCount": "toUInt32(uniqIf(RumSessionId, RumSessionId != ''))"
+                      }
+                    },
+                    "PageLoadCount",
+                    "PageLoadP75",
+                    "JsErrorCount",
+                    {
+                      "as": {
+                        "ErroredSessionShare": "uniqIf(RumSessionId, SpanName IN ('onerror', 'unhandledrejection')) / nullif(uniqIf(RumSessionId, RumSessionId != ''), 0)",
+                        "JsErrorTone": "if(countIf(SpanName IN ('onerror', 'unhandledrejection')) > 0, 'error', 'default')"
+                      }
+                    }
+                  ],
+                  "where": "SpanName IN ('documentLoad', 'routeChange', 'onerror', 'unhandledrejection') AND ServiceName != ''",
+                  "group_by": "ServiceName",
+                  "order_by": {
+                    "by": {
+                      "SessionCount": "desc"
+                    }
+                  },
+                  "limit": 100
+                }
+              },
+              "rum_probe": {
+                "@expr/query": {
+                  "from": "rum_apps",
+                  "select": {
+                    "as": {
+                      "HasRum": "if(sum(PageLoadCount) > 0, 'yes', 'no')",
+                      "HasErrors": "if(sum(JsErrorCount) > 0, 'yes', 'no')"
+                    }
+                  }
+                }
+              },
+              "rum_present": {
+                "@expr/get": "rum_probe.HasRum"
+              },
+              "rum_has_errors": {
+                "@expr/get": "rum_probe.HasErrors"
+              }
+            },
+            "@block/column": {
+              "items": [
+                {
+                  "@block/use": "@frames/@opentelemetry/tabs/rum.templates.json#/block/filters"
+                },
+                {
+                  "@block/case": {
+                    "lookup": {
+                      "from": { "@expr/get": "rum_present" },
+                      "cases": {
+                        "no": {
+                          "@block/panel": {
+                            "title": "No real-user data in this window",
+                            "@block/text": "This tab reads browser telemetry from OpenTelemetry spans. The SDK must set `telemetry.sdk.language = webjs` or the `browser.*` and `user_agent.original` resource attributes. Session counts require the `session.id` span attribute. Splunk's SDK distribution (`@splunk/otel-web`) emits `routeChange`, `webvitals`, `onerror`, and `unhandledrejection` spans; upstream web instrumentations do not emit those spans. No browser data matched the selected time range and filters."
+                          }
+                        }
+                      },
+                      "default": {
+                        "@block/use": "@frames/@opentelemetry/tabs/rum.templates.json#/block/surface"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

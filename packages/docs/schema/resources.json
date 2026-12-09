@@ -1,0 +1,1593 @@
+{
+  "$id": "resources.json",
+  "$defs": {
+    "ResourcesFile": {
+      "required": ["resources"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "provenance": {
+          "required": ["integration"],
+          "additionalProperties": false,
+          "description": "The integration whose pack installed this file. A file without the field was written by a user.",
+          "type": "object",
+          "properties": {
+            "integration": {
+              "required": ["id"],
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "suggestSortText": "0_id"
+                }
+              },
+              "suggestSortText": "0_integration"
+            }
+          }
+        },
+        "resources": {
+          "$ref": "#/$defs/ResourceEntries",
+          "suggestSortText": "0_resources"
+        },
+        "templates": {
+          "$ref": "templates.json#/$defs/ResourceTemplatesDefinition"
+        }
+      }
+    },
+    "ResourceEntries": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ResourceEntry"
+      },
+      "propertyNames": {
+        "pattern": "^[a-zA-Z_][a-zA-Z0-9_-]*$",
+        "type": "string"
+      },
+      "type": "object"
+    },
+    "ResourceEntry": {
+      "allOf": [
+        {
+          "required": ["enabled"],
+          "additionalProperties": false,
+          "dependentSchemas": {
+            "column": {
+              "type": "object",
+              "properties": {
+                "projection": {
+                  "not": {}
+                },
+                "rollup": {
+                  "not": {}
+                },
+                "inline_view": {
+                  "not": {}
+                },
+                "table": {
+                  "not": {}
+                },
+                "use": {
+                  "not": {}
+                }
+              }
+            },
+            "projection": {
+              "type": "object",
+              "properties": {
+                "column": {
+                  "not": {}
+                },
+                "rollup": {
+                  "not": {}
+                },
+                "inline_view": {
+                  "not": {}
+                },
+                "table": {
+                  "not": {}
+                },
+                "use": {
+                  "not": {}
+                }
+              }
+            },
+            "rollup": {
+              "type": "object",
+              "properties": {
+                "column": {
+                  "not": {}
+                },
+                "projection": {
+                  "not": {}
+                },
+                "inline_view": {
+                  "not": {}
+                },
+                "table": {
+                  "not": {}
+                },
+                "use": {
+                  "not": {}
+                }
+              }
+            },
+            "inline_view": {
+              "type": "object",
+              "properties": {
+                "column": {
+                  "not": {}
+                },
+                "projection": {
+                  "not": {}
+                },
+                "rollup": {
+                  "not": {}
+                },
+                "table": {
+                  "not": {}
+                },
+                "use": {
+                  "not": {}
+                }
+              }
+            },
+            "table": {
+              "type": "object",
+              "properties": {
+                "column": {
+                  "not": {}
+                },
+                "projection": {
+                  "not": {}
+                },
+                "rollup": {
+                  "not": {}
+                },
+                "inline_view": {
+                  "not": {}
+                },
+                "use": {
+                  "not": {}
+                }
+              }
+            },
+            "use": {
+              "type": "object",
+              "properties": {
+                "column": {
+                  "not": {}
+                },
+                "projection": {
+                  "not": {}
+                },
+                "rollup": {
+                  "not": {}
+                },
+                "inline_view": {
+                  "not": {}
+                },
+                "table": {
+                  "not": {}
+                }
+              }
+            }
+          },
+          "type": "object",
+          "properties": {
+            "column": {
+              "$ref": "#/$defs/ColumnEntry"
+            },
+            "projection": {
+              "$ref": "#/$defs/ProjectionEntry"
+            },
+            "rollup": {
+              "$ref": "#/$defs/RollupEntry"
+            },
+            "inline_view": {
+              "$ref": "#/$defs/InlineViewEntry"
+            },
+            "table": {
+              "$ref": "#/$defs/TableEntry"
+            },
+            "use": {
+              "$ref": "#/$defs/ResourceUse"
+            },
+            "enabled": {
+              "$ref": "#/$defs/ResourceEnabled",
+              "suggestSortText": "0_enabled"
+            }
+          }
+        },
+        {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {},
+              "required": ["column"]
+            },
+            {
+              "type": "object",
+              "properties": {},
+              "required": ["projection"]
+            },
+            {
+              "type": "object",
+              "properties": {},
+              "required": ["rollup"]
+            },
+            {
+              "type": "object",
+              "properties": {},
+              "required": ["inline_view"]
+            },
+            {
+              "type": "object",
+              "properties": {},
+              "required": ["table"]
+            },
+            {
+              "type": "object",
+              "properties": {},
+              "required": ["use"]
+            }
+          ]
+        }
+      ]
+    },
+    "ColumnEntry": {
+      "required": ["table", "expression"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "table": {
+          "$ref": "#/$defs/ResourceTable",
+          "suggestSortText": "0_table"
+        },
+        "async": {
+          "$ref": "#/$defs/ResourceAsync"
+        },
+        "expression": {
+          "$ref": "#/$defs/ResourceExpression",
+          "suggestSortText": "0_expression"
+        },
+        "type": {
+          "$ref": "#/$defs/ResourceColumnType"
+        },
+        "index": {
+          "$ref": "#/$defs/ResourceIndexKind"
+        }
+      }
+    },
+    "ResourceTable": {
+      "if": {
+        "$ref": "blocks.json#/$defs/ExpressionShape"
+      },
+      "then": {
+        "$ref": "blocks.json#/$defs/ExpressionForResource"
+      },
+      "else": {
+        "allOf": [
+          {
+            "$ref": "db.json#/$defs/QueryTableExpressionText"
+          },
+          {
+            "pattern": "^[^#]+$",
+            "description": "A table alias of the host frame's view, such as `spans`.",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    "ResourceAsync": {
+      "if": {
+        "$ref": "blocks.json#/$defs/ExpressionShape"
+      },
+      "then": {
+        "$ref": "blocks.json#/$defs/ExpressionForResource"
+      },
+      "else": {
+        "type": "boolean"
+      }
+    },
+    "ResourceExpression": {
+      "if": {
+        "$ref": "blocks.json#/$defs/ExpressionShape"
+      },
+      "then": {
+        "$ref": "blocks.json#/$defs/ExpressionForResource"
+      },
+      "else": {
+        "allOf": [
+          {
+            "$ref": "db.json#/$defs/QueryValueExpressionText"
+          },
+          {
+            "minLength": 1,
+            "type": "string"
+          }
+        ]
+      }
+    },
+    "ResourceColumnType": {
+      "if": {
+        "$ref": "blocks.json#/$defs/ExpressionShape"
+      },
+      "then": {
+        "$ref": "blocks.json#/$defs/ExpressionForResource"
+      },
+      "else": {
+        "allOf": [
+          {
+            "$ref": "db.json#/$defs/QueryDataTypeText"
+          },
+          {
+            "minLength": 1,
+            "type": "string"
+          }
+        ]
+      }
+    },
+    "ResourceIndexKind": {
+      "if": {
+        "$ref": "blocks.json#/$defs/ExpressionShape"
+      },
+      "then": {
+        "$ref": "blocks.json#/$defs/ExpressionForResource"
+      },
+      "else": {
+        "enum": ["bloom_filter", "minmax", "set", "text"],
+        "type": "string"
+      }
+    },
+    "ProjectionEntry": {
+      "required": ["table", "order_by"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "table": {
+          "$ref": "#/$defs/ResourceTable",
+          "suggestSortText": "0_table"
+        },
+        "async": {
+          "$ref": "#/$defs/ResourceAsync"
+        },
+        "order_by": {
+          "$ref": "#/$defs/ResourceOrderBy",
+          "suggestSortText": "0_order_by"
+        },
+        "columns": {
+          "$ref": "#/$defs/ResourceColumns"
+        }
+      }
+    },
+    "ResourceOrderBy": {
+      "if": {
+        "$ref": "blocks.json#/$defs/ExpressionShape"
+      },
+      "then": {
+        "$ref": "blocks.json#/$defs/ExpressionForResource"
+      },
+      "else": {
+        "minItems": 1,
+        "type": "array",
+        "items": {
+          "allOf": [
+            {
+              "$ref": "db.json#/$defs/QueryValueExpressionText"
+            },
+            {
+              "minLength": 1,
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    "ResourceColumns": {
+      "if": {
+        "$ref": "blocks.json#/$defs/ExpressionShape"
+      },
+      "then": {
+        "$ref": "blocks.json#/$defs/ExpressionForResource"
+      },
+      "else": {
+        "minItems": 1,
+        "type": "array",
+        "items": {
+          "allOf": [
+            {
+              "$ref": "db.json#/$defs/QueryValueExpressionText"
+            },
+            {
+              "minLength": 1,
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    "RollupEntry": {
+      "required": ["from", "dimensions", "measures", "variants"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/ResourceFrom",
+          "suggestSortText": "0_from"
+        },
+        "async": {
+          "$ref": "#/$defs/ResourceAsync"
+        },
+        "dimensions": {
+          "$ref": "#/$defs/ResourceDimensions",
+          "suggestSortText": "0_dimensions"
+        },
+        "measures": {
+          "$ref": "#/$defs/ResourceMeasures",
+          "suggestSortText": "0_measures"
+        },
+        "where": {
+          "$ref": "#/$defs/ResourceWhere"
+        },
+        "variants": {
+          "$ref": "#/$defs/ResourceVariants",
+          "suggestSortText": "0_variants"
+        }
+      }
+    },
+    "ResourceFrom": {
+      "if": {
+        "$ref": "blocks.json#/$defs/ExpressionShape"
+      },
+      "then": {
+        "$ref": "blocks.json#/$defs/ExpressionForResource"
+      },
+      "else": {
+        "allOf": [
+          {
+            "$ref": "db.json#/$defs/QueryTableExpressionText"
+          },
+          {
+            "pattern": "^[^#]+$",
+            "description": "A table alias of the host frame's view, such as `spans`.",
+            "type": "string"
+          }
+        ]
+      }
+    },
+    "ResourceDimensions": {
+      "if": {
+        "$ref": "blocks.json#/$defs/ExpressionShape"
+      },
+      "then": {
+        "$ref": "blocks.json#/$defs/ExpressionForResource"
+      },
+      "else": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/RollupField"
+        }
+      }
+    },
+    "RollupField": {
+      "anyOf": [
+        {
+          "allOf": [
+            {
+              "$ref": "db.json#/$defs/QueryColumnIdentifierText"
+            },
+            {
+              "minLength": 1,
+              "type": "string"
+            }
+          ]
+        },
+        {
+          "required": ["as"],
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "as": {
+              "additionalProperties": {
+                "allOf": [
+                  {
+                    "$ref": "db.json#/$defs/QueryValueExpressionText"
+                  },
+                  {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                ]
+              },
+              "propertyNames": {
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "type": "string"
+              },
+              "minProperties": 1,
+              "description": "Scalars the rollup defines, by name, as expressions over the view table.",
+              "type": "object",
+              "suggestSortText": "0_as"
+            }
+          }
+        }
+      ]
+    },
+    "ResourceMeasures": {
+      "if": {
+        "$ref": "blocks.json#/$defs/ExpressionShape"
+      },
+      "then": {
+        "$ref": "blocks.json#/$defs/ExpressionForResource"
+      },
+      "else": {
+        "minItems": 1,
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/RollupField"
+        }
+      }
+    },
+    "ResourceWhere": {
+      "if": {
+        "$ref": "blocks.json#/$defs/ExpressionShape"
+      },
+      "then": {
+        "$ref": "blocks.json#/$defs/ExpressionForResource"
+      },
+      "else": {
+        "allOf": [
+          {
+            "$ref": "db.json#/$defs/QueryWhereExpressionText"
+          },
+          {
+            "minLength": 1,
+            "type": "string"
+          }
+        ]
+      }
+    },
+    "ResourceVariants": {
+      "if": {
+        "$ref": "blocks.json#/$defs/ExpressionShape"
+      },
+      "then": {
+        "$ref": "blocks.json#/$defs/ExpressionForResource"
+      },
+      "else": {
+        "additionalProperties": {
+          "$ref": "#/$defs/RollupVariant"
+        },
+        "propertyNames": {
+          "pattern": "^[A-Za-z0-9_]+$",
+          "type": "string"
+        },
+        "minProperties": 1,
+        "type": "object"
+      }
+    },
+    "RollupVariant": {
+      "required": ["grain"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "grain": {
+          "pattern": "^[1-9][0-9]*(s|m|h|d)$",
+          "type": "string",
+          "suggestSortText": "0_grain"
+        },
+        "retention": {
+          "pattern": "^[1-9][0-9]*(s|m|h|d)$",
+          "type": "string"
+        }
+      }
+    },
+    "InlineViewEntry": {
+      "required": ["query"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "name": {
+          "pattern": "^[a-zA-Z_][a-zA-Z0-9_-]*$",
+          "type": "string"
+        },
+        "query": {
+          "$ref": "#/$defs/InlineViewQuery",
+          "suggestSortText": "0_query"
+        }
+      }
+    },
+    "InlineViewQuery": {
+      "if": {
+        "$ref": "blocks.json#/$defs/ExpressionShape"
+      },
+      "then": {
+        "$ref": "blocks.json#/$defs/ExpressionForResource"
+      },
+      "else": {
+        "$ref": "#/$defs/ResourceViewLevelBody"
+      }
+    },
+    "ResourceViewLevelBody": {
+      "oneOf": [
+        {
+          "$ref": "db.json#/$defs/QueryText"
+        },
+        {
+          "unevaluatedProperties": false,
+          "allOf": [
+            {
+              "$ref": "#/$defs/StructuredQuery"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "timerange": {
+                  "required": ["transform"],
+                  "additionalProperties": false,
+                  "type": "object",
+                  "properties": {
+                    "transform": {
+                      "$ref": "blocks.json#/$defs/QueryTimerangeTransform",
+                      "suggestSortText": "0_transform"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "StructuredQuery": {
+      "oneOf": [
+        {
+          "allOf": [
+            {
+              "required": ["from"],
+              "type": "object",
+              "properties": {
+                "with": {
+                  "$ref": "#/$defs/QueryWithClause"
+                },
+                "select": {
+                  "$ref": "#/$defs/ResourceQuerySelectClause"
+                },
+                "where": {
+                  "$ref": "#/$defs/ResourceQueryWhereExpression"
+                },
+                "from": {
+                  "oneOf": [
+                    {
+                      "$ref": "db.json#/$defs/QueryTableExpression"
+                    },
+                    {
+                      "$ref": "#/$defs/ResourceViewNestedQuery"
+                    }
+                  ],
+                  "suggestSortText": "0_from"
+                },
+                "as": {
+                  "type": "string"
+                },
+                "inner_join": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/QueryJoinTarget"
+                    },
+                    {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/QueryJoinTarget"
+                      }
+                    }
+                  ]
+                },
+                "left_join": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/QueryJoinTarget"
+                    },
+                    {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/QueryJoinTarget"
+                      }
+                    }
+                  ]
+                },
+                "right_join": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/QueryJoinTarget"
+                    },
+                    {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/QueryJoinTarget"
+                      }
+                    }
+                  ]
+                },
+                "full_join": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/QueryJoinTarget"
+                    },
+                    {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/QueryJoinTarget"
+                      }
+                    }
+                  ]
+                },
+                "cross_join": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/QueryCrossJoinTarget"
+                    },
+                    {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/QueryCrossJoinTarget"
+                      }
+                    }
+                  ]
+                },
+                "group_by": {
+                  "$ref": "#/$defs/ResourceQueryGroupByClause"
+                },
+                "order_by": {
+                  "$ref": "#/$defs/ResourceQueryOrderByClause"
+                },
+                "limit": {
+                  "$ref": "#/$defs/ResourceQueryLimitClause"
+                }
+              }
+            },
+            {
+              "dependentSchemas": {
+                "from": {
+                  "type": "object",
+                  "properties": {
+                    "union_all": {
+                      "not": {}
+                    }
+                  }
+                }
+              },
+              "type": "object"
+            },
+            {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "not": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {},
+                        "required": ["inner_join"]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {},
+                        "required": ["left_join"]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {},
+                        "required": ["right_join"]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {},
+                        "required": ["full_join"]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {},
+                        "required": ["cross_join"]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {},
+                        "required": ["as"]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {},
+                  "required": ["inner_join"]
+                },
+                {
+                  "type": "object",
+                  "properties": {},
+                  "required": ["left_join"]
+                },
+                {
+                  "type": "object",
+                  "properties": {},
+                  "required": ["right_join"]
+                },
+                {
+                  "type": "object",
+                  "properties": {},
+                  "required": ["full_join"]
+                },
+                {
+                  "type": "object",
+                  "properties": {},
+                  "required": ["cross_join"]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "required": ["union_all"],
+          "dependentSchemas": {
+            "union_all": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "not": {}
+                },
+                "as": {
+                  "not": {}
+                },
+                "select": {
+                  "not": {}
+                },
+                "where": {
+                  "not": {}
+                },
+                "group_by": {
+                  "not": {}
+                },
+                "inner_join": {
+                  "not": {}
+                },
+                "left_join": {
+                  "not": {}
+                },
+                "right_join": {
+                  "not": {}
+                },
+                "full_join": {
+                  "not": {}
+                },
+                "cross_join": {
+                  "not": {}
+                }
+              }
+            }
+          },
+          "type": "object",
+          "properties": {
+            "union_all": {
+              "minItems": 2,
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "$ref": "db.json#/$defs/QueryTableExpression"
+                  },
+                  {
+                    "$ref": "#/$defs/ResourceViewNestedQuery"
+                  }
+                ]
+              },
+              "suggestSortText": "0_union_all"
+            },
+            "with": {
+              "$ref": "#/$defs/QueryWithClause"
+            },
+            "order_by": {
+              "$ref": "#/$defs/ResourceQueryOrderByClause"
+            },
+            "limit": {
+              "$ref": "#/$defs/ResourceQueryLimitClause"
+            }
+          }
+        }
+      ]
+    },
+    "QueryWithClause": {
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/QueryCTE"
+          },
+          {
+            "$ref": "db.json#/$defs/QueryCSE"
+          }
+        ]
+      },
+      "type": "object"
+    },
+    "QueryCTE": {
+      "required": ["cte"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "cte": {
+          "oneOf": [
+            {
+              "$ref": "db.json#/$defs/Query"
+            },
+            {
+              "$ref": "#/$defs/ResourceViewNestedQuery"
+            }
+          ],
+          "suggestSortText": "0_cte"
+        },
+        "materialized": {
+          "const": true,
+          "type": "boolean"
+        }
+      }
+    },
+    "ResourceViewNestedQuery": {
+      "if": {
+        "$ref": "blocks.json#/$defs/ExpressionShape"
+      },
+      "then": {
+        "$ref": "blocks.json#/$defs/ExpressionForResource"
+      },
+      "else": {
+        "$ref": "#/$defs/ResourceViewTaggedQuery"
+      }
+    },
+    "ResourceViewTaggedQuery": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "enum": ["query", "unbound_query"]
+      },
+      "dependentSchemas": {
+        "query": {
+          "additionalProperties": false,
+          "required": ["query"],
+          "type": "object",
+          "properties": {
+            "query": {
+              "$ref": "#/$defs/ResourceViewLevelBody",
+              "suggestSortText": "0_query"
+            }
+          }
+        },
+        "unbound_query": {
+          "additionalProperties": false,
+          "required": ["unbound_query"],
+          "type": "object",
+          "properties": {
+            "unbound_query": {
+              "$ref": "#/$defs/ResourceViewLevelBody",
+              "suggestSortText": "0_unbound_query"
+            }
+          }
+        }
+      }
+    },
+    "ResourceQuerySelectClause": {
+      "if": {
+        "$ref": "blocks.json#/$defs/ExpressionShape"
+      },
+      "then": {
+        "$ref": "blocks.json#/$defs/ExpressionForResource"
+      },
+      "else": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/ResourceQuerySelectItem"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/ResourceQuerySelectItem"
+            }
+          }
+        ]
+      }
+    },
+    "ResourceQuerySelectItem": {
+      "if": {
+        "$ref": "blocks.json#/$defs/ExpressionShape"
+      },
+      "then": {
+        "$ref": "blocks.json#/$defs/ExpressionForResource"
+      },
+      "else": {
+        "oneOf": [
+          {
+            "additionalProperties": false,
+            "required": ["as"],
+            "type": "object",
+            "properties": {
+              "as": {
+                "additionalProperties": {
+                  "$ref": "#/$defs/ResourceQuerySelectValue"
+                },
+                "minProperties": 1,
+                "type": "object",
+                "suggestSortText": "0_as"
+              }
+            }
+          },
+          {
+            "$ref": "db.json#/$defs/QueryResultColumn"
+          },
+          {
+            "$ref": "db.json#/$defs/QueryGroupingLabel"
+          }
+        ]
+      }
+    },
+    "ResourceQuerySelectValue": {
+      "if": {
+        "$ref": "blocks.json#/$defs/ExpressionShape"
+      },
+      "then": {
+        "$ref": "blocks.json#/$defs/ExpressionForResource"
+      },
+      "else": {
+        "$ref": "db.json#/$defs/QuerySelectValue"
+      }
+    },
+    "ResourceQueryWhereExpression": {
+      "if": {
+        "$ref": "blocks.json#/$defs/ExpressionShape"
+      },
+      "then": {
+        "$ref": "blocks.json#/$defs/ExpressionForResource"
+      },
+      "else": {
+        "$ref": "db.json#/$defs/QueryWhereExpression"
+      }
+    },
+    "QueryJoinTarget": {
+      "required": ["from"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "from": {
+          "oneOf": [
+            {
+              "$ref": "db.json#/$defs/QueryTableExpression"
+            },
+            {
+              "$ref": "#/$defs/ResourceViewNestedQuery"
+            }
+          ],
+          "suggestSortText": "0_from"
+        },
+        "as": {
+          "type": "string"
+        },
+        "on": {
+          "$ref": "db.json#/$defs/QueryWhereExpression"
+        },
+        "using": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "QueryCrossJoinTarget": {
+      "required": ["from"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "from": {
+          "oneOf": [
+            {
+              "$ref": "db.json#/$defs/QueryTableExpression"
+            },
+            {
+              "$ref": "#/$defs/ResourceViewNestedQuery"
+            }
+          ],
+          "suggestSortText": "0_from"
+        },
+        "as": {
+          "type": "string"
+        }
+      }
+    },
+    "ResourceQueryGroupByClause": {
+      "if": {
+        "$ref": "blocks.json#/$defs/ExpressionShape"
+      },
+      "then": {
+        "$ref": "blocks.json#/$defs/ExpressionForResource"
+      },
+      "else": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/ResourceQueryGroupByExpression"
+          },
+          {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/ResourceQueryGroupByExpression"
+            }
+          },
+          {
+            "additionalProperties": false,
+            "required": ["grouping_sets"],
+            "type": "object",
+            "properties": {
+              "grouping_sets": {
+                "oneOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/ResourceQueryGroupByExpression"
+                      }
+                    }
+                  },
+                  {
+                    "additionalProperties": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/ResourceQueryGroupByExpression"
+                      }
+                    },
+                    "type": "object"
+                  }
+                ],
+                "suggestSortText": "0_grouping_sets"
+              }
+            }
+          }
+        ]
+      }
+    },
+    "ResourceQueryGroupByExpression": {
+      "if": {
+        "$ref": "blocks.json#/$defs/ExpressionShape"
+      },
+      "then": {
+        "$ref": "blocks.json#/$defs/ExpressionForResource"
+      },
+      "else": {
+        "$ref": "db.json#/$defs/QueryGroupByExpression"
+      }
+    },
+    "ResourceQueryOrderByClause": {
+      "if": {
+        "$ref": "blocks.json#/$defs/ExpressionShape"
+      },
+      "then": {
+        "$ref": "blocks.json#/$defs/ExpressionForResource"
+      },
+      "else": {
+        "$ref": "db.json#/$defs/QueryOrderByClause"
+      }
+    },
+    "ResourceQueryLimitClause": {
+      "if": {
+        "$ref": "blocks.json#/$defs/ExpressionShape"
+      },
+      "then": {
+        "$ref": "blocks.json#/$defs/ExpressionForResource"
+      },
+      "else": {
+        "$ref": "db.json#/$defs/QueryLimitClause"
+      }
+    },
+    "TableEntry": {
+      "required": ["managed", "columns"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "name": {
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "description": "Table name. Defaults to the entry key.",
+          "type": "string"
+        },
+        "database": {
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+          "description": "Database name. Defaults to the deployment's configured default database.",
+          "type": "string"
+        },
+        "managed": {
+          "$ref": "#/$defs/ResourceManaged",
+          "suggestSortText": "0_managed"
+        },
+        "columns": {
+          "additionalProperties": {
+            "$ref": "#/$defs/TableColumn"
+          },
+          "propertyNames": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "minProperties": 1,
+          "description": "Columns by name, in table order.",
+          "type": "object",
+          "suggestSortText": "0_columns"
+        },
+        "engine": {
+          "$ref": "#/$defs/TableEngine"
+        },
+        "order_by": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "allOf": [
+              {
+                "$ref": "db.json#/$defs/QueryValueExpressionText"
+              },
+              {
+                "minLength": 1,
+                "type": "string"
+              }
+            ]
+          }
+        },
+        "partition_by": {
+          "allOf": [
+            {
+              "$ref": "db.json#/$defs/QueryValueExpressionText"
+            },
+            {
+              "minLength": 1,
+              "type": "string"
+            }
+          ],
+          "description": "Partition key expression, such as `toDate(Timestamp)`."
+        },
+        "retention": {
+          "$ref": "#/$defs/ResourceRetention"
+        },
+        "indexes": {
+          "additionalProperties": {
+            "$ref": "#/$defs/TableIndex"
+          },
+          "propertyNames": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "type": "string"
+          },
+          "description": "Skip indexes by name.",
+          "type": "object"
+        },
+        "settings": {
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "propertyNames": {
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "type": "string"
+          },
+          "description": "Table settings by name, such as `index_granularity`.",
+          "type": "object"
+        }
+      }
+    },
+    "ResourceManaged": {
+      "if": {
+        "$ref": "blocks.json#/$defs/ExpressionShape"
+      },
+      "then": {
+        "$ref": "blocks.json#/$defs/ExpressionForResource"
+      },
+      "else": {
+        "description": "Whether publication creates and alters the table.",
+        "type": "boolean"
+      }
+    },
+    "TableColumn": {
+      "required": ["type"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "type": {
+          "allOf": [
+            {
+              "$ref": "db.json#/$defs/QueryDataTypeText"
+            },
+            {
+              "minLength": 1,
+              "type": "string"
+            }
+          ],
+          "suggestSortText": "0_type"
+        },
+        "default": {
+          "allOf": [
+            {
+              "$ref": "db.json#/$defs/QueryValueExpressionText"
+            },
+            {
+              "minLength": 1,
+              "type": "string"
+            }
+          ],
+          "description": "Expression for the value of a row inserted without the column."
+        },
+        "comment": {
+          "type": "string"
+        },
+        "codec": {
+          "minLength": 1,
+          "description": "Compression codecs in the database's SQL without the `CODEC(...)` wrapper, such as `Delta(8), ZSTD(1)`.",
+          "type": "string"
+        }
+      }
+    },
+    "TableEngine": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "enum": ["merge_tree", "replacing_merge_tree"]
+      },
+      "dependentSchemas": {
+        "merge_tree": {
+          "additionalProperties": false,
+          "required": ["merge_tree"],
+          "type": "object",
+          "properties": {
+            "merge_tree": {
+              "additionalProperties": false,
+              "type": "object",
+              "suggestSortText": "0_merge_tree"
+            }
+          }
+        },
+        "replacing_merge_tree": {
+          "additionalProperties": false,
+          "required": ["replacing_merge_tree"],
+          "type": "object",
+          "properties": {
+            "replacing_merge_tree": {
+              "additionalProperties": false,
+              "type": "object",
+              "properties": {
+                "version": {
+                  "allOf": [
+                    {
+                      "$ref": "db.json#/$defs/QueryColumnIdentifierText"
+                    },
+                    {
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  ],
+                  "description": "The column whose highest value selects the row to keep."
+                },
+                "is_deleted": {
+                  "allOf": [
+                    {
+                      "$ref": "db.json#/$defs/QueryColumnIdentifierText"
+                    },
+                    {
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  ],
+                  "description": "A column that marks the kept row as deleted. Requires `version`."
+                }
+              },
+              "suggestSortText": "0_replacing_merge_tree"
+            }
+          }
+        }
+      }
+    },
+    "ResourceRetention": {
+      "if": {
+        "$ref": "blocks.json#/$defs/ExpressionShape"
+      },
+      "then": {
+        "$ref": "blocks.json#/$defs/ExpressionForResource"
+      },
+      "else": {
+        "$ref": "#/$defs/TableRetention"
+      }
+    },
+    "TableRetention": {
+      "required": ["column", "keep"],
+      "additionalProperties": false,
+      "description": "A row expires `keep` after the value of `column`.",
+      "type": "object",
+      "properties": {
+        "column": {
+          "allOf": [
+            {
+              "$ref": "db.json#/$defs/QueryColumnIdentifierText"
+            },
+            {
+              "minLength": 1,
+              "type": "string"
+            }
+          ],
+          "suggestSortText": "0_column"
+        },
+        "keep": {
+          "pattern": "^[1-9][0-9]*(s|m|h|d)$",
+          "type": "string",
+          "suggestSortText": "0_keep"
+        }
+      }
+    },
+    "TableIndex": {
+      "required": ["expression", "type"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "expression": {
+          "allOf": [
+            {
+              "$ref": "db.json#/$defs/QueryValueExpressionText"
+            },
+            {
+              "minLength": 1,
+              "type": "string"
+            }
+          ],
+          "description": "Indexed expression over the declared columns, such as `lower(Body)`.",
+          "suggestSortText": "0_expression"
+        },
+        "type": {
+          "minLength": 1,
+          "description": "Index type in the database's SQL, such as `bloom_filter(0.01)`.",
+          "type": "string",
+          "suggestSortText": "0_type"
+        },
+        "granularity": {
+          "minimum": 1,
+          "multipleOf": 1,
+          "description": "Number of index granules that one index entry covers.",
+          "type": "number"
+        }
+      }
+    },
+    "ResourceUse": {
+      "oneOf": [
+        {
+          "minLength": 1,
+          "type": "string"
+        },
+        {
+          "required": ["ref"],
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "ref": {
+              "minLength": 1,
+              "type": "string",
+              "suggestSortText": "0_ref"
+            },
+            "params": {
+              "additionalProperties": {},
+              "type": "object"
+            },
+            "async": {
+              "type": "boolean"
+            }
+          }
+        }
+      ]
+    },
+    "ResourceEnabled": {
+      "if": {
+        "$ref": "blocks.json#/$defs/ExpressionShape"
+      },
+      "then": {
+        "$ref": "blocks.json#/$defs/ExpressionForResource"
+      },
+      "else": {
+        "description": "Whether the deployment installs the resource. A disabled entry is validated and not installed.",
+        "type": "boolean"
+      }
+    },
+    "ResourceKindEntry": {
+      "allOf": [
+        {
+          "required": [],
+          "additionalProperties": false,
+          "dependentSchemas": {
+            "column": {
+              "type": "object",
+              "properties": {
+                "projection": {
+                  "not": {}
+                },
+                "rollup": {
+                  "not": {}
+                }
+              }
+            },
+            "projection": {
+              "type": "object",
+              "properties": {
+                "column": {
+                  "not": {}
+                },
+                "rollup": {
+                  "not": {}
+                }
+              }
+            },
+            "rollup": {
+              "type": "object",
+              "properties": {
+                "column": {
+                  "not": {}
+                },
+                "projection": {
+                  "not": {}
+                }
+              }
+            }
+          },
+          "type": "object",
+          "properties": {
+            "column": {
+              "$ref": "#/$defs/ColumnEntry"
+            },
+            "projection": {
+              "$ref": "#/$defs/ProjectionEntry"
+            },
+            "rollup": {
+              "$ref": "#/$defs/RollupEntry"
+            }
+          }
+        },
+        {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {},
+              "required": ["column"]
+            },
+            {
+              "type": "object",
+              "properties": {},
+              "required": ["projection"]
+            },
+            {
+              "type": "object",
+              "properties": {},
+              "required": ["rollup"]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "$ref": "#/$defs/ResourcesFile"
+}

@@ -1,0 +1,415 @@
+{
+  "view": {
+    "imports": {
+      "@noemata/views/spans": {
+        "tables": [
+          "traces",
+          "entry_requests",
+          "outbound_calls",
+          "db_calls",
+          "web_vitals",
+          "browser_errors"
+        ]
+      },
+      "@noemata/views/metrics_gauge": {
+        "tables": [
+          "metrics_gauge",
+          "k8s_pod_usage",
+          "k8s_node_usage",
+          "k8s_node_status",
+          "k8s_pod_phase",
+          "k8s_workloads",
+          "k8s_service_endpoints",
+          "k8s_hpa",
+          "k8s_volumes",
+          "k8s_resource_quota",
+          "k8s_cronjobs"
+        ]
+      },
+      "@noemata/views/metrics_sum": {
+        "tables": ["metrics_sum"]
+      },
+      "@noemata/views/metrics_histogram": {
+        "tables": ["metrics_histogram"]
+      }
+    },
+    "tables": {
+      "worker_tasks": {
+        "table": {
+          "from": "traces",
+          "where": "SpanName = 'worker.task'",
+          "with": {
+            "WorkerKind": {
+              "value": {
+                "expression": "SpanAttributes['noemata.worker.kind']",
+                "title": "Worker kind"
+              }
+            },
+            "WorkerMode": {
+              "value": {
+                "expression": "SpanAttributes['noemata.worker.mode']",
+                "title": "Mode"
+              }
+            },
+            "WorkerOutcome": {
+              "value": {
+                "expression": "SpanAttributes['noemata.worker.outcome']",
+                "title": "Outcome"
+              }
+            },
+            "QueueWaitMs": {
+              "value": {
+                "expression": "toFloat64OrNull(SpanAttributes['noemata.worker.queue.wait_s']) * 1000",
+                "title": "Queue wait",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "RunMs": {
+              "value": {
+                "expression": "toFloat64OrNull(SpanAttributes['noemata.worker.run_s']) * 1000",
+                "title": "Run",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "TaskCount": {
+              "value": {
+                "expression": "toUInt32(count())",
+                "title": "Tasks"
+              }
+            },
+            "FailedTaskCount": {
+              "value": {
+                "expression": "toUInt32(countIf(WorkerOutcome = 'failed'))",
+                "title": "Failed"
+              }
+            },
+            "RejectedTaskCount": {
+              "value": {
+                "expression": "toUInt32(countIf(WorkerOutcome = 'rejected'))",
+                "title": "Rejected"
+              }
+            },
+            "TaskTimeTotal": {
+              "value": {
+                "expression": "sum(DurationMs)",
+                "title": "Time in tasks",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "QueueWaitP95": {
+              "value": {
+                "expression": "quantileOrNull(0.95)(QueueWaitMs)",
+                "title": "Queue wait p95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "RunP95": {
+              "value": {
+                "expression": "quantileOrNull(0.95)(RunMs)",
+                "title": "Run p95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "worker_pools": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_gauge"
+          },
+          "with": {
+            "WorkerKind": {
+              "value": {
+                "expression": "Attributes['noemata.worker.kind']",
+                "title": "Worker kind"
+              }
+            },
+            "WorkerMode": {
+              "value": {
+                "expression": "Attributes['noemata.worker.mode']",
+                "title": "Mode"
+              }
+            },
+            "WorkerState": {
+              "value": {
+                "expression": "Attributes['noemata.worker.state']",
+                "title": "State"
+              }
+            },
+            "WorkerThreadsIdle": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'noemata.worker.threads' AND WorkerState = 'idle'",
+                "combine": "sum",
+                "title": "Idle threads"
+              }
+            },
+            "WorkerThreadsBusy": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'noemata.worker.threads' AND WorkerState = 'busy'",
+                "combine": "sum",
+                "title": "Busy threads"
+              }
+            },
+            "WorkerQueuePending": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'noemata.worker.queue.pending'",
+                "combine": "sum",
+                "title": "Queued tasks"
+              }
+            }
+          }
+        }
+      },
+      "thread_cpu": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_sum"
+          },
+          "with": {
+            "ThreadCpuSeconds": {
+              "counter": {
+                "value": "Value",
+                "temporality": "cumulative",
+                "nullable": false,
+                "monotonic": true,
+                "where": "MetricName = 'noemata.thread.cpu.time'",
+                "title": "Thread CPU time",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "ProcessCpuSeconds": {
+              "counter": {
+                "value": "Value",
+                "temporality": "cumulative",
+                "nullable": false,
+                "monotonic": true,
+                "where": "MetricName = 'process.cpu.time'",
+                "title": "Process CPU time",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "ThreadCpuRate": {
+              "rate": {
+                "of": "ThreadCpuSeconds",
+                "title": "Thread CPU (cores)"
+              }
+            },
+            "ProcessCpuRate": {
+              "rate": {
+                "of": "ProcessCpuSeconds",
+                "title": "Process CPU (cores)"
+              }
+            }
+          }
+        }
+      },
+      "thread_heap": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_gauge"
+          },
+          "with": {
+            "ThreadKind": {
+              "value": {
+                "expression": "Attributes['noemata.thread.kind']",
+                "title": "Thread"
+              }
+            },
+            "ThreadIndex": {
+              "value": {
+                "expression": "Attributes['noemata.thread.index']",
+                "title": "Thread index"
+              }
+            },
+            "ThreadHeapUsed": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'noemata.thread.heap.used'",
+                "combine": "sum",
+                "title": "Thread heap used",
+                "format": "bytes"
+              }
+            },
+            "ThreadHeapLimit": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'noemata.thread.heap.limit'",
+                "combine": "sum",
+                "title": "Thread heap limit",
+                "format": "bytes"
+              }
+            }
+          }
+        }
+      },
+      "thread_memory": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_gauge"
+          },
+          "with": {
+            "ThreadKind": {
+              "value": {
+                "expression": "Attributes['noemata.thread.kind']",
+                "title": "Thread"
+              }
+            },
+            "ThreadIndex": {
+              "value": {
+                "expression": "Attributes['noemata.thread.index']",
+                "title": "Thread index"
+              }
+            },
+            "ThreadArrayBuffers": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'noemata.thread.memory.array_buffers'",
+                "combine": "sum",
+                "title": "Thread array buffers",
+                "format": "bytes"
+              }
+            },
+            "ThreadExternalMemory": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'noemata.thread.memory.external'",
+                "combine": "sum",
+                "title": "Thread external memory",
+                "format": "bytes"
+              }
+            }
+          }
+        }
+      },
+      "process_memory": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_sum"
+          },
+          "with": {
+            "ProcessRss": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'process.memory.usage'",
+                "combine": "sum",
+                "title": "Resident memory",
+                "format": "bytes"
+              }
+            }
+          }
+        }
+      },
+      "worker_task_durations": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_histogram"
+          },
+          "with": {
+            "WorkerKind": {
+              "value": {
+                "expression": "Attributes['noemata.worker.kind']",
+                "title": "Worker kind"
+              }
+            },
+            "WorkerMode": {
+              "value": {
+                "expression": "Attributes['noemata.worker.mode']",
+                "title": "Mode"
+              }
+            },
+            "WorkerOutcome": {
+              "value": {
+                "expression": "Attributes['noemata.worker.outcome']",
+                "title": "Outcome"
+              }
+            },
+            "TaskLatency": {
+              "distribution": {
+                "buckets": "BucketCounts",
+                "bounds": "ExplicitBounds",
+                "sum": "Sum",
+                "min": "Min",
+                "max": "Max",
+                "temporality": "cumulative",
+                "where": "MetricName = 'noemata.worker.task.duration'"
+              }
+            },
+            "TaskObservationCount": {
+              "observations": {
+                "of": "TaskLatency",
+                "title": "Tasks"
+              }
+            },
+            "TaskMean": {
+              "mean": {
+                "of": "TaskLatency",
+                "title": "Mean",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "TaskP50": {
+              "quantile": {
+                "of": "TaskLatency",
+                "at": 0.5,
+                "title": "p50",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "TaskP95": {
+              "quantile": {
+                "of": "TaskLatency",
+                "at": 0.95,
+                "title": "p95",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

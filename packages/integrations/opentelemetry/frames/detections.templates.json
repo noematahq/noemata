@@ -1,0 +1,157 @@
+{
+  "templates": {
+    "blocks": {
+      "entity_detections": {
+        "reference": {
+          "@block/use": {
+            "ref": "@frames/@core/detections.templates.json#/block/frame_rail",
+            "params": {
+              "frame": {
+                "@expr/get": "entity_frame"
+              },
+              "where": "subject_frame_id = {entity_frame:String} OR startsWith(subject_frame_id, concat({entity_frame:String}, '/'))"
+            }
+          }
+        }
+      },
+      "service_detections": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "entity_frame": {
+                "@expr/handlebars": "@opentelemetry/services/{{ServiceName}}"
+              }
+            },
+            "@block/use": "#/block/entity_detections"
+          }
+        }
+      },
+      "k8s_entity_detections": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "subject_pattern": {
+                "type": "string",
+                "default": "",
+                "description": "A regular expression that matches further detection subjects, such as the pods of a workload. Empty matches nothing beyond the entity frame and its descendants."
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "@block/context": {
+              "extend": {
+                "caption_events": {
+                  "@expr/query": {
+                    "union_all": [
+                      {
+                        "query": {
+                          "from": "detections",
+                          "where": "RecommendationName = '' AND (SubjectFrameId = {entity_frame:String} OR startsWith(SubjectFrameId, concat({entity_frame:String}, '/')) OR ({subject_pattern:String} != '' AND match(SubjectFrameId, {subject_pattern:String}))) AND NOT IsWindow",
+                          "select": [
+                            {
+                              "as": {
+                                "at": "Timestamp",
+                                "rule": "WorkflowTitle",
+                                "event": "Label",
+                                "kind": "Transition",
+                                "rank": "LevelRank",
+                                "detail": "Summary",
+                                "severity": "DisplaySeverity",
+                                "before_value": "multiIf(match(DisplayBefore, '^[0-9]{15,}$'), '', toFloat64OrNull(DisplayBefore) IS NOT NULL AND position(DisplayBefore, '.') > 0, toString(round(toFloat64OrNull(DisplayBefore), 1)), DisplayBefore)",
+                                "after_value": "multiIf(match(DisplayAfter, '^[0-9]{15,}$'), '', toFloat64OrNull(DisplayAfter) IS NOT NULL AND position(DisplayAfter, '.') > 0, toString(round(toFloat64OrNull(DisplayAfter), 1)), DisplayAfter)",
+                                "owner_frame_id": "OwnerFrameId",
+                                "target_workflow": "WorkflowName",
+                                "target_key": "InstanceKey",
+                                "is_window": "IsWindow",
+                                "resolved_at": "CAST(NULL, 'Nullable(DateTime64(9))')",
+                                "row": "DisplayRow",
+                                "shown_at": "greatest(at, fromUnixTimestamp64Milli(_time_start))"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "query": {
+                          "from": {
+                            "@expr/use": "@frames/@core/detections.templates.json#/expr/alert_episodes"
+                          },
+                          "where": "(SubjectFrameId = {entity_frame:String} OR startsWith(SubjectFrameId, concat({entity_frame:String}, '/')) OR ({subject_pattern:String} != '' AND match(SubjectFrameId, {subject_pattern:String})))",
+                          "select": [
+                            {
+                              "as": {
+                                "at": "ifNull(FiredAt, FirstReadingAt)",
+                                "rule": "Rule",
+                                "event": "Event",
+                                "kind": "'fired'",
+                                "rank": "PeakLevel",
+                                "detail": "multiIf(Level = '', 'resolved', Status = 'stale', concat('fired at ', Level, '; no evaluation since ', formatDateTime(LastReadingAt, '%Y-%m-%d %H:%i')), concat('fired at ', Level))",
+                                "severity": "if(Status = 'stale' OR Level = '', 'neutral', Level)",
+                                "before_value": "''",
+                                "after_value": "''",
+                                "owner_frame_id": "OwnerFrameId",
+                                "target_workflow": "WorkflowName",
+                                "target_key": "InstanceKey",
+                                "is_window": "true",
+                                "resolved_at": "EndedAt",
+                                "row": "'Alerts'",
+                                "shown_at": "greatest(at, fromUnixTimestamp64Milli(_time_start))"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "query": {
+                          "from": "k8s_object_events",
+                          "select": [
+                            {
+                              "as": {
+                                "at": "Timestamp",
+                                "rule": "EventReason",
+                                "event": "concat(EventReason, ' · ', ObjectKind, ' ', ObjectName)",
+                                "kind": "'event'",
+                                "rank": "if(IsWarn, 2, 0)",
+                                "detail": "if(ifNull(EventOccurrences, 1) > 1, concat(Body, ' (×', toString(EventOccurrences), ')'), Body)",
+                                "severity": "if(IsWarn, 'warning', 'neutral')",
+                                "before_value": "''",
+                                "after_value": "''",
+                                "owner_frame_id": "multiIf(ObjectKind = 'Pod', concat('@opentelemetry/k8s/', K8sClusterName, '/namespaces/', ObjectNamespace, '/pods/', ObjectName), ObjectKind IN ('Deployment', 'StatefulSet', 'DaemonSet', 'CronJob', 'Job'), concat('@opentelemetry/k8s/', K8sClusterName, '/namespaces/', ObjectNamespace, '/workloads/', ObjectKind, '/', ObjectName), ObjectKind = 'Service', concat('@opentelemetry/k8s/', K8sClusterName, '/namespaces/', ObjectNamespace, '/services/', ObjectName), ObjectKind = 'HorizontalPodAutoscaler', concat('@opentelemetry/k8s/', K8sClusterName, '/namespaces/', ObjectNamespace, '/hpas/', ObjectName), ObjectKind = 'PersistentVolumeClaim', concat('@opentelemetry/k8s/', K8sClusterName, '/namespaces/', ObjectNamespace, '/pvcs/', ObjectName), ObjectKind = 'PersistentVolume', concat('@opentelemetry/k8s/', K8sClusterName, '/pvs/', ObjectName), ObjectKind = 'Node', concat('@opentelemetry/k8s/', K8sClusterName, '/nodes/', ObjectName), ObjectKind = 'Namespace', concat('@opentelemetry/k8s/', K8sClusterName, '/namespaces/', ObjectName), {entity_frame:String})",
+                                "target_workflow": "CAST(NULL, 'Nullable(String)')",
+                                "target_key": "CAST(NULL, 'Nullable(String)')",
+                                "is_window": "false",
+                                "resolved_at": "CAST(NULL, 'Nullable(DateTime64(9))')",
+                                "row": "'Events'",
+                                "shown_at": "greatest(at, fromUnixTimestamp64Milli(_time_start))"
+                              }
+                            }
+                          ],
+                          "where": "NOT IsWarn"
+                        }
+                      }
+                    ],
+                    "order_by": {
+                      "by": {
+                        "at": "desc"
+                      }
+                    },
+                    "limit": 500
+                  }
+                }
+              },
+              "@block/use": {
+                "ref": "@frames/@core/detections.templates.json#/block/detections_rail",
+                "params": {
+                  "rows": ["Alerts", "Changes", "Events"],
+                  "description": "When a rule fired, resolved, or recorded a change for this object or anything beneath it, and the Normal Kubernetes events the control plane reported about it. A bar spans the time an alert was firing; a marker is a recorded change or a Kubernetes event, labelled by its reason. Warning events are not drawn as events: the `kubernetes_warning_events` rule turns them into alerts, which the Alerts row shows. Bars come from the `noemata.alert.level` gauge, so an alert that was already firing when the window starts draws from the left edge. A grey bar is a stale alert: its rule stopped evaluating while the alert was firing. Select a marker to open its record, or the object a Kubernetes event is about."
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

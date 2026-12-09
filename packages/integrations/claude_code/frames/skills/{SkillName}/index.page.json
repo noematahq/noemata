@@ -1,0 +1,69 @@
+{
+  "title": "{{SkillName}}",
+  "page": {
+    "@block/page": {
+      "title": {
+        "@expr/handlebars": "{{SkillName}}"
+      },
+      "@block/context": {
+        "extend": {
+          "facts": {
+            "@expr/query": {
+              "from": "tool_spans",
+              "select": [
+                {
+                  "as": {
+                    "CallCount": "toUInt32(count())"
+                  }
+                },
+                "SpanSessionCount",
+                "LastActive"
+              ]
+            }
+          },
+          "spend": {
+            "@expr/query": {
+              "from": "metrics_sum",
+              "select": ["Cost", "Tokens"]
+            }
+          }
+        },
+        "@block/column": {
+          "items": [
+            {
+              "@block/query_bar": { "comparison": true }
+            },
+            {
+              "@block/use": {
+                "ref": "@frames/@claude_code/skills/skill.templates.json#/block/kpis",
+                "id": "skill_kpis"
+              }
+            },
+            {
+              "@block/grid": {
+                "cols": 1,
+                "default_rows": 3,
+                "items": [
+                  {
+                    "@block/use": "@frames/@claude_code/skills/skill.templates.json#/block/skill_calls_ts"
+                  }
+                ]
+              }
+            },
+            {
+              "@block/grid": {
+                "cols": 1,
+                "items": [
+                  {
+                    "rows": 6,
+                    "@block/use": "@frames/@claude_code/skills/skill.templates.json#/block/skill_sessions"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "view": {
+    "imports": {
+      "@core/views/detections": {
+        "tables": ["frame_detections"]
+      }
+    },
+    "tables": {
+      "changes": {
+        "table": {
+          "from": "frame_detections",
+          "where": "DetectionKind IN ('appears', 'disappears', 'changes', 'value_change')",
+          "with": {
+            "DetectionName": "LogAttributes['noemata.detection.name']",
+            "WorkflowRunId": "LogAttributes['noemata.workflow.run_id']",
+            "WorkflowHash": "ScopeAttributes['noemata.workflow.hash']",
+            "Kind": "LogAttributes['noemata.detection.kind']",
+            "ChangeName": "LogAttributes['noemata.detection.name']",
+            "Of": "LogAttributes[concat('noemata.', DetectionKind, '.of')]",
+            "Magnitude": "toFloat64OrNull(LogAttributes['noemata.changes.magnitude'])",
+            "Direction": "LogAttributes['noemata.changes.direction']",
+            "ChangeType": "LogAttributes['noemata.changes.type']",
+            "FirstSeen": "parseDateTime64BestEffortOrNull(LogAttributes['noemata.appears.first_seen'])",
+            "LastSeen": "parseDateTime64BestEffortOrNull(LogAttributes[concat('noemata.', DetectionKind, '.last_seen')])"
+          }
+        }
+      }
+    }
+  }
+}

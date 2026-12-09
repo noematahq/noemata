@@ -1,0 +1,316 @@
+{
+  "templates": {
+    "blocks": {
+      "filters": {
+        "reference": {
+          "@block/row": [
+            {
+              "@block/field_filter": {
+                "placeholder": "Host",
+                "field": "HostName"
+              }
+            }
+          ]
+        }
+      },
+      "node_badge": {
+        "reference": {
+          "@block/case": {
+            "lookup": {
+              "from": { "@expr/get": "NodeKind" },
+              "cases": {
+                "node": {
+                  "@block/link": {
+                    "route": {
+                      "route": "@opentelemetry/k8s/{K8sClusterName}/nodes/{K8sNodeName}",
+                      "params": {
+                        "K8sClusterName": { "@expr/get": "Cluster" },
+                        "K8sNodeName": { "@expr/get": "HostName" }
+                      },
+                      "text": "Kubernetes node"
+                    }
+                  }
+                }
+              },
+              "default": { "@block/text": "" }
+            }
+          }
+        }
+      },
+      "node_condition_badge": {
+        "reference": {
+          "@block/case": {
+            "lookup": {
+              "from": { "@expr/get": "NodeCondition" },
+              "cases": {
+                "ready": {
+                  "@block/badge": { "color": "success", "title": "ready", "variant": "status" }
+                },
+                "pressure": {
+                  "@block/badge": { "color": "warning", "title": "pressure", "variant": "status" }
+                },
+                "not ready": {
+                  "@block/badge": { "color": "error", "title": "not ready", "variant": "status" }
+                }
+              },
+              "default": { "@block/text": "" }
+            }
+          }
+        }
+      },
+      "hosts": {
+        "reference": {
+          "@block/table": {
+            "id": "hosts_inventory",
+            "from": {
+              "@expr/query": {
+                "from": {
+                  "query": {
+                    "from": {
+                      "query": {
+                        "from": "hostmetrics",
+                        "select": [
+                          "HostName",
+                          "CpuBusyShare",
+                          "CoresLogical",
+                          "MemUsedShare",
+                          "MemBytes",
+                          {
+                            "as": {
+                              "NodeName": "anyIf(K8sNodeName, K8sNodeName != '')",
+                              "Machine": "anyIf(HostType, HostType != '')",
+                              "Zone": "anyIf(CloudAvailabilityZone, CloudAvailabilityZone != '')",
+                              "OsName": "anyIf(OsType, OsType != '')",
+                              "Arch": "anyIf(HostArch, HostArch != '')"
+                            }
+                          }
+                        ],
+                        "where": "HostName != ''",
+                        "group_by": "HostName"
+                      }
+                    },
+                    "as": "s",
+                    "full_join": {
+                      "from": {
+                        "query": {
+                          "from": "hostmetrics_gauges",
+                          "select": [
+                            "HostName",
+                            "Load1",
+                            "Uptime",
+                            {
+                              "as": {
+                                "SeenAt": "toDateTime64(maxOrNull(TimeUnix), 3)"
+                              }
+                            }
+                          ],
+                          "where": "HostName != '' AND MetricName IN ('system.cpu.load_average.1m', 'system.uptime')",
+                          "group_by": "HostName"
+                        }
+                      },
+                      "as": "g",
+                      "using": ["HostName"]
+                    },
+                    "select": [
+                      "HostName",
+                      "CpuBusyShare",
+                      "CoresLogical",
+                      "MemUsedShare",
+                      "MemBytes",
+                      "NodeName",
+                      "Machine",
+                      "Zone",
+                      "OsName",
+                      "Arch",
+                      "Load1",
+                      "Uptime",
+                      "SeenAt"
+                    ]
+                  }
+                },
+                "as": "h",
+                "left_join": {
+                  "from": {
+                    "query": {
+                      "from": "k8s_node_status",
+                      "select": [
+                        "HostName",
+                        {
+                          "as": {
+                            "NodeCondition": "multiIf(countIf(MetricName = 'k8s.node.condition_ready') = 0, '', NodeConditionReady != 1, 'not ready', NodeDiskPressure + NodeMemoryPressure + NodePidPressure > 0, 'pressure', 'ready')",
+                            "Cluster": "anyIf(K8sClusterName, K8sClusterName != '')"
+                          }
+                        }
+                      ],
+                      "where": "ServiceName = '' AND HostName != ''",
+                      "group_by": "HostName"
+                    }
+                  },
+                  "as": "n",
+                  "using": ["HostName"]
+                },
+                "select": [
+                  "HostName",
+                  {
+                    "as": {
+                      "Platform": "concat(if(NodeName != '', concat(Machine, ' · ', Zone), concat(OsName, ' · ', Arch)), ' · ', toString(toUInt32(coalesce(CoresLogical, 0))), ' cores · ', formatReadableDecimalSize(coalesce(MemBytes, 0)))",
+                      "NodeKind": "if(NodeName != '', 'node', 'host')"
+                    }
+                  },
+                  "CpuBusyShare",
+                  "MemUsedShare",
+                  "Load1",
+                  "Uptime",
+                  "NodeCondition",
+                  "SeenAt",
+                  "Cluster"
+                ],
+                "order_by": {
+                  "by": {
+                    "HostName": "asc"
+                  }
+                },
+                "limit": 500
+              }
+            },
+            "sort": {},
+            "content_height": "auto",
+            "overflow": {
+              "pagination": {
+                "page_size": 25
+              }
+            },
+            "empty": "No host metrics in the window. The hostmetrics receiver reports them without a `service.name`.",
+            "row_trigger": {
+              "link": {
+                "route": {
+                  "route": "@opentelemetry/hosts/{HostName}",
+                  "params": {
+                    "HostName": {
+                      "@expr/get": "HostName"
+                    }
+                  },
+                  "label": {
+                    "@expr/handlebars": "Open host {{HostName}}"
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Host",
+                "value": "HostName",
+                "subtitle": "Platform"
+              },
+              {
+                "title": "CPU",
+                "@block/plot": {
+                  "line_y": {
+                    "compact": true,
+                    "content_width": "24c",
+                    "from": "host_series",
+                    "y": "CpuBusyShare",
+                    "chrome": false
+                  }
+                }
+              },
+              {
+                "title": "CPU busy",
+                "value": "CpuBusyShare",
+                "format": "percent"
+              },
+              {
+                "title": "Memory",
+                "@block/plot": {
+                  "line_y": {
+                    "compact": true,
+                    "content_width": "24c",
+                    "from": "host_series",
+                    "y": "MemUsedShare",
+                    "chrome": false
+                  }
+                }
+              },
+              {
+                "title": "Memory used",
+                "value": "MemUsedShare",
+                "format": "percent"
+              },
+              {
+                "title": "Load 1m",
+                "value": "Load1",
+                "format": {
+                  "number": {
+                    "decimals": 2
+                  }
+                }
+              },
+              {
+                "title": "Uptime",
+                "value": "Uptime",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              },
+              {
+                "title": "Kubernetes",
+                "column": "NodeKind",
+                "@block/use": "@frames/@opentelemetry/hosts/inventory.templates.json#/block/node_badge"
+              },
+              {
+                "title": "Condition",
+                "column": "NodeCondition",
+                "@block/use": "@frames/@opentelemetry/hosts/inventory.templates.json#/block/node_condition_badge"
+              },
+              {
+                "title": "Last seen",
+                "value": "SeenAt",
+                "format": "relative"
+              }
+            ],
+            "title": "Hosts",
+            "description": "Every machine reporting host metrics without a `service.name`, one row per host. A Kubernetes node and its host are the same row: the node name is the host name. The second line is the machine type and zone for a node, the OS and architecture otherwise, then cores and total memory. CPU busy is the non-idle share of CPU time over the window; memory used is the latest reading. The sparks show the same two measures per bucket. Condition comes from the cluster receiver: `pressure` means a disk, memory, or PID pressure condition is set.",
+            "defer": {
+              "trend": {
+                "from": {
+                  "@expr/nest": [
+                    {
+                      "@expr/timeseries_query": {
+                        "from": "hostmetrics",
+                        "select": ["HostName", "CpuBusyShare", "MemUsedShare"],
+                        "where": "HostName != '' AND HostName IN (SELECT HostName FROM visible)",
+                        "group_by": "HostName",
+                        "resolution": "low"
+                      }
+                    },
+                    {
+                      "by": "HostName",
+                      "into": "host_series"
+                    }
+                  ]
+                },
+                "on": "HostName"
+              }
+            }
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": "@frames/@opentelemetry/hosts/inventory.templates.json#/block/filters"
+              },
+              {
+                "@block/use": "@frames/@opentelemetry/hosts/inventory.templates.json#/block/hosts"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

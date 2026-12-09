@@ -1,0 +1,558 @@
+{
+  "workflows": {
+    "container_restarting": {
+      "title": "Container restarting repeatedly",
+      "guide": "Reads the `container.restarts` counter from the Docker stats receiver every 5 minutes. `Restarts` is the increase in the counter during the run's 5-minute window, summed over the container IDs that carry the container name. Each container name has its own alert.\n\n**Levels.** The alert becomes critical after two consecutive runs with at least one restart, which separates a restart loop from a single restart. The alert resolves on the first run without a restart.\n\n**Next steps.** Run `docker logs` on the container to read the output before the last exit. `docker inspect` shows `State.ExitCode` and `State.OOMKilled`; exit code 137 means the process received `SIGKILL`, often from the kernel OOM killer. Compare the Memory panel on the container's page with its limit.\n\n**Limits.** `Restarts` subtracts the first sample in the window from the last, so a restart that falls between two windows' samples is not counted.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "metrics_sum",
+          "where": "ContainerName != ''",
+          "group_by": "ContainerName",
+          "value": "toFloat64(Restarts)",
+          "alert": {
+            "levels": {
+              "critical": {
+                "above": 0
+              }
+            },
+            "for": 2
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "container"
+            }
+          }
+        }
+      }
+    },
+    "container_memory_near_limit": {
+      "title": "Container memory over 90% of its limit",
+      "guide": "Reads the `container.memory.percent` gauge every 5 minutes and averages it over the run's window as `MemPercent`, the container's memory usage as a share of its memory limit. Each container name has its own alert.\n\n**Levels.** A warning starts after two consecutive runs above 90% and ends below 80%. The gap between the two thresholds keeps a container near 90% from opening and closing an alert on every run.\n\n**Next steps.** Open the Memory panel on the container's page to see whether usage climbs steadily or follows load. A steady climb points to a leak, which the `container_memory_trend` rule also tracks. Raise the limit with `--memory` when the workload needs more memory.\n\n**Limits.** Docker reports the host's memory as the limit of a container started without `--memory`, so for such a container the share is a share of host memory.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "metrics_gauge",
+          "where": "ContainerName != ''",
+          "group_by": "ContainerName",
+          "value": "MemPercent",
+          "alert": {
+            "levels": {
+              "warning": {
+                "enter": {
+                  "above": 0.9
+                },
+                "leave": {
+                  "below": 0.8
+                }
+              }
+            },
+            "for": 2
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "container"
+            }
+          }
+        }
+      }
+    },
+    "container_cpu_throttled": {
+      "title": "Container CPU throttled over a quarter of periods",
+      "guide": "Reads the CFS throttling counters every 5 minutes. `CpuThrottledShare` divides the increase in `container.cpu.throttling_data.throttled_periods` by the increase in `container.cpu.throttling_data.periods` during the run's window. Each container name has its own alert. Throttling happens only in a container with a CPU quota (`--cpus` or `--cpu-quota`).\n\n**Levels.** A warning starts after three consecutive runs above 25% of periods throttled and ends below 10%.\n\n**Next steps.** Open the CPU panel on the container's page to compare usage with the CPU limit. A container whose average usage stays well under its limit can still be throttled when it uses CPU in bursts. Raise the limit with `--cpus`, or reduce the number of busy threads in the workload. The daily `container_cpu_limit_low` rule recommends a higher limit for this pattern.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "metrics_sum",
+          "where": "ContainerName != ''",
+          "group_by": "ContainerName",
+          "value": "CpuThrottledShare",
+          "alert": {
+            "levels": {
+              "warning": {
+                "enter": {
+                  "above": 0.25
+                },
+                "leave": {
+                  "below": 0.1
+                }
+              }
+            },
+            "for": 3
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "container"
+            }
+          }
+        }
+      }
+    },
+    "new_container": {
+      "title": "Container first seen",
+      "guide": "Tracks every container name that appears in the Docker metrics in `metrics_sum`, checking every 15 minutes. A name that has not been seen in the previous 14 days records one `noemata.detection.appears` event, timestamped at its first sighting. The rule records events without alerting. The first run registers the existing containers without recording them.\n\n**Next steps.** Check whether the new container comes from an expected deployment, `docker run`, or Compose project. Recreating a container under the same name does not record a new event; the `image_changed` rule records a changed image instead. A name that returns after 14 days of absence records again.\n\n**Limits.** Docker metrics are retained for 7 days, so the first run can register only containers seen in that period.",
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "delay": "1m"
+      },
+      "execute": {
+        "appears": {
+          "from": "metrics_sum",
+          "where": "ContainerName != ''",
+          "group_by": "ContainerName",
+          "remember": "14d",
+          "attributes": {
+            "subject.type": {
+              "literal": "container"
+            }
+          }
+        }
+      }
+    },
+    "container_memory_trend": {
+      "title": "Container memory growing",
+      "version": 2,
+      "description": "Memory usage per container that grows in both halves of the last 72 hours by at least 0.1% of its current level per hour, for two consecutive hourly runs, while the container uses at least 128 MiB.",
+      "guide": "Every hour, the rule takes the latest `container.memory.usage.total` reading of each container per hour over the past 72 hours and fits one linear regression to the first 36 hours and one to the last 36 hours. The value is the smaller of the two slopes as a percentage of the container's current usage per hour, so a container that grows 0.1% per hour doubles in about a month. Each container name has its own alert.\n\n**Levels.** A warning starts after two consecutive runs above 0.1% per hour and ends below 0.05% per hour. A critical alert starts above 0.5% per hour (doubling in about six days) and ends below 0.25% per hour. An alert starts only when both halves of the window have at least 24 hourly readings and current usage is at least 128 MiB, so a container that started less than 72 hours ago, or that restarted inside the window, does not alert.\n\n**Next steps.** Open the Memory panel on the container's page and check whether usage falls when load drops. Memory that keeps rising at constant load suggests a leak in the application, such as a growing cache or retained objects. Compare the current usage with the memory limit to estimate how long the container has before the `container_memory_near_limit` warning or an OOM kill. Restarting the container frees the memory but does not fix a leak.\n\n**Limits.** Requiring growth in both halves of the window rejects a one-off step, such as a cache filling after a restart, but a leak is reported only once it has lasted most of the 72 hours. `container.memory.usage.total` is the cgroup usage minus inactive file cache, so a container whose active file cache keeps growing is reported as growing.",
+      "enabled": true,
+      "schedule": {
+        "every": "1h",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "sql": "SELECT ContainerName, argMax(L, T) AS LevelNow, countIf(T < Tmax - 36) AS PointsFirst, countIf(T >= Tmax - 36) AS PointsSecond, tupleElement(simpleLinearRegressionIf(T, L, T < Tmax - 36), 1) AS SlopeFirst, tupleElement(simpleLinearRegressionIf(T, L, T >= Tmax - 36), 1) AS SlopeSecond FROM (SELECT ContainerName, T, L, max(T) OVER (PARTITION BY ContainerName) AS Tmax FROM (SELECT ContainerName, toFloat64(toUnixTimestamp(toStartOfHour(TimeUnix))) / 3600 AS T, argMax(Value, TimeUnix) AS L FROM metrics_sum WHERE MetricName = 'container.memory.usage.total' AND ContainerName != '' GROUP BY ContainerName, T)) GROUP BY ContainerName",
+              "timerange": {
+                "transform": {
+                  "window": {
+                    "value": 72,
+                    "unit": "hours"
+                  }
+                }
+              }
+            }
+          },
+          "group_by": "ContainerName",
+          "value": "least(any(SlopeFirst), any(SlopeSecond)) / nullif(any(LevelNow), 0) * 100",
+          "require": "any(PointsFirst) >= 24 AND any(PointsSecond) >= 24 AND any(LevelNow) >= 134217728",
+          "alert": {
+            "levels": {
+              "warning": {
+                "enter": {
+                  "above": 0.1
+                },
+                "leave": {
+                  "below": 0.05
+                }
+              },
+              "critical": {
+                "enter": {
+                  "above": 0.5
+                },
+                "leave": {
+                  "below": 0.25
+                }
+              }
+            },
+            "for": 2
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "container"
+            }
+          }
+        }
+      }
+    },
+    "container_oom": {
+      "title": "Container allocation failures detected",
+      "guide": "Reads the `container.memory.fails` counter every 5 minutes. `MemoryAllocationFailures` is the counter's increase during the run's window, counted per container ID; a counter reset is not counted as a failure. Each container name has its own alert.\n\n**Levels.** The alert is critical on any run with at least one new failure and resolves on the first run without one.\n\n**Next steps.** Check `docker inspect` for `State.OOMKilled` and the host's kernel log (`dmesg`) for OOM-killer messages to see whether a process was killed. Open the Memory panel on the container's page to compare usage with the limit. Raise the limit with `--memory`, or reduce the application's memory use.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "metrics_sum",
+          "where": "MetricName = 'container.memory.fails' AND ContainerName != ''",
+          "group_by": "ContainerName",
+          "value": "MemoryAllocationFailures",
+          "alert": {
+            "levels": {
+              "critical": {
+                "above": 0
+              }
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "container"
+            }
+          }
+        }
+      }
+    },
+    "container_pids_near_limit": {
+      "title": "Container process count near its limit",
+      "guide": "Reads the latest `container.pids.count` and `container.pids.limit` readings every 5 minutes and divides the process count by the limit. Each container name has its own alert. Containers without a positive PID limit are not evaluated. The PID limit counts threads as well as processes.\n\n**Levels.** A warning starts above 90% of the limit and ends below 80%. When the count reaches the limit, `fork` and thread creation in the container fail.\n\n**Next steps.** Run `docker top` on the container to list its processes. A count that keeps growing usually comes from a thread leak, or from zombie processes that a parent never reaps. Running the container with `--init` reaps zombies when the application runs as PID 1. Raise the limit with `--pids-limit` when the workload needs more processes.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "metrics_sum",
+          "where": "MetricName IN ('container.pids.count', 'container.pids.limit') AND ContainerName != ''",
+          "group_by": "ContainerName",
+          "value": "PidsUsed / nullif(PidsLimit, 0)",
+          "require": "PidsLimit > 0",
+          "alert": {
+            "levels": {
+              "warning": {
+                "enter": {
+                  "above": 0.9
+                },
+                "leave": {
+                  "below": 0.8
+                }
+              }
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "container"
+            }
+          }
+        }
+      }
+    },
+    "container_network_errors": {
+      "title": "Container network errors detected",
+      "guide": "Reads the `container.network.io.usage.rx_errors` and `container.network.io.usage.tx_errors` counters every 5 minutes. `NetworkErrors` is the increase in receive and transmit errors during the run's window, summed over the container's interfaces. Each container name has its own alert.\n\n**Levels.** A warning starts after three consecutive runs with new errors and resolves on the first run without one.\n\n**Next steps.** Run `ip -s link` in the container's network namespace to see which interface and direction report the errors. Errors on a container's virtual interface are uncommon. When several containers report errors at the same time, check the host's network interfaces and the Docker network driver.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "metrics_sum",
+          "where": "MetricName IN ('container.network.io.usage.rx_errors', 'container.network.io.usage.tx_errors') AND ContainerName != ''",
+          "group_by": "ContainerName",
+          "value": "NetworkErrors",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 0
+              }
+            },
+            "for": 3
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "container"
+            }
+          }
+        }
+      }
+    },
+    "container_gone": {
+      "title": "Container stopped reporting",
+      "guide": "Checks every 5 minutes for the `container.restarts` metric of each known container name. The Docker stats receiver reports only running containers, so a stopped or removed container stops reporting. Each container name has its own alert.\n\n**Levels.** An info alert starts after three consecutive runs without a reading, about 15 minutes. The alert resolves when the container reports again. A container that stays absent for 7 days is forgotten, which also resolves its alert.\n\n**Next steps.** Run `docker ps -a` to see whether the container exited, and `docker logs` to read its last output. When every container stops reporting at once, check that the Docker daemon and the collector are running.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "disappears": {
+          "from": "metrics_sum",
+          "where": "MetricName = 'container.restarts' AND ContainerName != ''",
+          "group_by": "ContainerName",
+          "forget": "7d",
+          "alert": {
+            "levels": {
+              "info": "misses >= 3"
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "container"
+            }
+          }
+        }
+      }
+    },
+    "image_changed": {
+      "title": "Container image changed",
+      "guide": "Tracks each pair of container name and image name (`container.image.name`, which includes the tag) in the Docker metrics, checking every 15 minutes. A pair that has not been seen in the previous 14 days raises one info alert, with the new image in the record's `change.to` attribute. Nothing resolves the alert. The first run registers existing pairs without recording them.\n\n**Next steps.** Confirm that the new image comes from an intended deployment. When the container misbehaves after the change, compare its page before and after the change time, and roll back to the previous tag.\n\n**Limits.** A new container also records an alert, because its pair is new. Pulling a new image under the same tag, such as `latest`, keeps the image name unchanged and records nothing. A return to an image used in the previous 14 days also records nothing.",
+      "version": 2,
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "delay": "1m"
+      },
+      "execute": {
+        "appears": {
+          "from": {
+            "from": "metrics_sum",
+            "select": [
+              "ContainerName",
+              {
+                "as": {
+                  "Image": "ImageName",
+                  "_ts": "TimeUnix"
+                }
+              }
+            ],
+            "where": "MetricName = 'container.restarts' AND ContainerName != '' AND ImageName != ''"
+          },
+          "group_by": ["ContainerName", "Image"],
+          "remember": "14d",
+          "alert": {
+            "levels": {
+              "info": "1"
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "container"
+            },
+            "subject.name": {
+              "sql": "ContainerName"
+            }
+          },
+          "change": {
+            "of": {
+              "literal": "image"
+            },
+            "to": {
+              "sql": "Image"
+            }
+          }
+        }
+      }
+    },
+    "container_no_memory_limit": {
+      "title": "Container has no memory limit",
+      "guide": "Reads each container's latest `container.memory.usage.limit` once a day. A container receives an info recommendation when its limit equals the largest limit among all containers and at least one other container reports the same limit. Docker reports the host's memory as the limit of a container started without `--memory`, so a shared largest limit suggests that those containers are unlimited.\n\n**Next steps.** Check the container with `docker inspect --format '{{.HostConfig.Memory}}'`; `0` means no memory limit. Set a limit with `--memory`, or with the memory limit of the service in Compose.\n\n**Limits.** The Docker daemon's total memory is not collected, so several containers with the same deliberate limit also match. The rule ships disabled for this reason.",
+      "version": 2,
+      "enabled": false,
+      "schedule": {
+        "every": "1d",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "from": {
+                "query": {
+                  "from": "metrics_sum",
+                  "select": [
+                    "ContainerName",
+                    {
+                      "as": {
+                        "Limit": "MemLimitBytes"
+                      }
+                    }
+                  ],
+                  "where": "MetricName = 'container.memory.usage.limit' AND ContainerName != ''",
+                  "group_by": "ContainerName"
+                }
+              },
+              "select": [
+                "ContainerName",
+                "Limit",
+                {
+                  "as": {
+                    "LargestLimit": "max(Limit) OVER ()"
+                  }
+                },
+                {
+                  "as": {
+                    "PeersWithLimit": "count() OVER (PARTITION BY Limit)"
+                  }
+                }
+              ]
+            }
+          },
+          "group_by": "ContainerName",
+          "value": "any(Limit) / nullif(any(LargestLimit), 0)",
+          "require": "any(PeersWithLimit) >= 2",
+          "attributes": {
+            "subject.type": {
+              "literal": "container"
+            }
+          },
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 0.999999
+              }
+            }
+          },
+          "recommend": {
+            "title": {
+              "literal": "Verify the container memory limit"
+            },
+            "body": {
+              "literal": "Verify this shared limit against the Docker daemon's memory; set --memory if the container is unlimited."
+            }
+          }
+        }
+      }
+    },
+    "container_cpu_limit_low": {
+      "title": "Container CPU limit causes avoidable throttling",
+      "guide": "Reads CPU usage, CFS throttling, and the declared CPU limit (`container.cpu.limit`) of each container once a day over the previous day. A container receives an info recommendation when more than 25% of its CPU periods were throttled while its average usage stayed below half its limit. The rule needs at least two CPU samples and a declared CPU limit.\n\n**Next steps.** A throttled container that uses less than half its limit on average uses CPU in bursts that exceed the quota. These bursts add latency. Open the CPU panel on the container's page to see when the bursts happen. Raise the limit with `--cpus`, or reduce the workload's parallelism when the bursts come from many busy threads.\n\n**Limits.** `container.cpu.limit` is reported only for containers that declare a limit, so containers without a limit are not evaluated.",
+      "version": 2,
+      "enabled": true,
+      "schedule": {
+        "every": "1d",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "from": {
+                "query": {
+                  "from": "metrics_sum",
+                  "select": [
+                    "ContainerName",
+                    {
+                      "as": {
+                        "Throttled": "CpuThrottledShare"
+                      }
+                    },
+                    {
+                      "as": {
+                        "UsedCores": "CpuCoresUsed"
+                      }
+                    },
+                    {
+                      "as": {
+                        "CPUSampleCount": "uniqExactIf(TimeUnix, MetricName = 'container.cpu.usage.total')"
+                      }
+                    }
+                  ],
+                  "where": "ContainerName != ''",
+                  "group_by": "ContainerName"
+                }
+              },
+              "as": "usage",
+              "left_join": {
+                "from": {
+                  "query": {
+                    "from": "metrics_gauge",
+                    "select": [
+                      "ContainerName",
+                      {
+                        "as": {
+                          "CpuLimit": "CpuLimitCores"
+                        }
+                      }
+                    ],
+                    "where": "ContainerName != ''",
+                    "group_by": "ContainerName"
+                  }
+                },
+                "as": "limits",
+                "on": "usage.ContainerName = limits.ContainerName"
+              },
+              "select": [
+                {
+                  "as": {
+                    "ContainerName": "usage.ContainerName"
+                  }
+                },
+                "Throttled",
+                "UsedCores",
+                "CPUSampleCount",
+                "CpuLimit"
+              ]
+            }
+          },
+          "group_by": "ContainerName",
+          "value": "any(Throttled)",
+          "require": "any(CPUSampleCount) >= 2 AND any(CpuLimit) > 0 AND any(UsedCores) < any(CpuLimit) * 0.5",
+          "attributes": {
+            "subject.type": {
+              "literal": "container"
+            }
+          },
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 0.25
+              }
+            }
+          },
+          "recommend": {
+            "title": {
+              "literal": "Raise the container CPU limit"
+            },
+            "body": {
+              "literal": "Raise this container's Docker CPU limit with --cpus."
+            }
+          }
+        }
+      }
+    },
+    "container_pids_unlimited": {
+      "title": "Container has no process limit",
+      "guide": "Reads each container's latest `container.pids.limit` once a day. A container whose limit is not positive receives an info recommendation, because a non-positive limit means the container has no PID limit. The live cgroup v2 daemon reports `-1` for an unlimited container.\n\n**Next steps.** Set a limit with `--pids-limit`, or with the PID limit of the service in Compose. A PID limit counts threads as well as processes, so size the limit above the workload's peak thread count. A limit stops a fork bomb or thread leak in one container from exhausting the host's process table.\n\n**Limits.** The right limit depends on the workload, so the rule ships disabled.",
+      "enabled": false,
+      "schedule": {
+        "every": "1d",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "metrics_sum",
+          "where": "MetricName = 'container.pids.limit' AND ContainerName != ''",
+          "group_by": "ContainerName",
+          "value": "PidsLimit",
+          "attributes": {
+            "subject.type": {
+              "literal": "container"
+            }
+          },
+          "alert": {
+            "levels": {
+              "info": {
+                "below": 0.5
+              }
+            }
+          },
+          "recommend": {
+            "title": {
+              "literal": "Set a process limit"
+            },
+            "body": {
+              "literal": "Set a Docker process limit with --pids-limit."
+            }
+          }
+        }
+      }
+    }
+  }
+}

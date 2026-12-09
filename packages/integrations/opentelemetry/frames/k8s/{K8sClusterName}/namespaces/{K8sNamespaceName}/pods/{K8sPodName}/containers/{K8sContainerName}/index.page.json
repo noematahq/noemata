@@ -1,0 +1,197 @@
+{
+  "title": "Container {{K8sContainerName}}",
+  "routes": {
+    "default": "overview",
+    "children": {
+      "overview": {
+        "title": "Overview",
+        "@block/use": "@frames/@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/pods/{K8sPodName}/containers/{K8sContainerName}/container.templates.json#/block/container_overview"
+      },
+      "logs": {
+        "title": "Logs",
+        "@block/use": "@frames/@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/pods/{K8sPodName}/containers/{K8sContainerName}/container.templates.json#/block/container_logs"
+      },
+      "events": {
+        "title": "Events",
+        "@block/use": "@frames/@opentelemetry/k8s/events.templates.json#/block/object_events"
+      }
+    }
+  },
+  "page": {
+    "@block/page": {
+      "title": {
+        "@expr/handlebars": "{{K8sContainerName}}"
+      },
+      "@block/context": {
+        "extend": {
+          "container_identity": {
+            "@expr/query": {
+              "from": "k8s_container_restarts",
+              "select": [
+                "K8sNodeName",
+                "K8sWorkloadName",
+                "K8sWorkloadKind",
+                "ContainerReady",
+                {
+                  "as": {
+                    "Image": "if(ContainerImageTag != '', concat(ContainerImageName, ':', ContainerImageTag), ContainerImageName)",
+                    "TotalRestarts": "toUInt32(ContainerRestartCount)",
+                    "ReadyText": "if(ContainerReady = 1, 'ready', 'not ready')",
+                    "LastTerminatedReason": "argMax(K8sContainerLastTerminatedReason, TimeUnix)"
+                  }
+                }
+              ],
+              "where": "ServiceName = ''",
+              "group_by": [
+                "K8sNodeName",
+                "K8sWorkloadName",
+                "K8sWorkloadKind",
+                "ContainerImageName",
+                "ContainerImageTag"
+              ],
+              "order_by": {
+                "by": {
+                  "Image": "asc"
+                }
+              },
+              "limit": 1
+            }
+          },
+          "container_state": {
+            "@expr/query": {
+              "from": "metrics_sum",
+              "select": {
+                "as": {
+                  "ContainerState": "argMax(Attributes['k8s.container.status.state'], TimeUnix)"
+                }
+              },
+              "where": "ServiceName = '' AND MetricName = 'k8s.container.status.state' AND Value = 1"
+            }
+          }
+        },
+        "@block/column": {
+          "items": [
+            {
+              "@block/row": [
+                {
+                  "@block/query_bar": { "comparison": true }
+                }
+              ]
+            },
+            {
+              "@block/kv": {
+                "id": "container_kv",
+                "from": "container_identity",
+                "direction": "row",
+                "empty": "No cluster-receiver samples for this container in the window.",
+                "columns": [
+                  {
+                    "title": "State",
+                    "column": "ContainerState",
+                    "@block/context": {
+                      "extend": {
+                        "ContainerState": {
+                          "@expr/get": "container_state.ContainerState"
+                        }
+                      },
+                      "@block/use": "@frames/@opentelemetry/badges.templates.json#/block/k8s_container_state_badge"
+                    }
+                  },
+                  {
+                    "title": "Last exit",
+                    "column": "LastTerminatedReason",
+                    "@block/use": "@frames/@opentelemetry/badges.templates.json#/block/k8s_last_terminated_badge"
+                  },
+                  {
+                    "title": "Ready",
+                    "value": "ReadyText"
+                  },
+                  {
+                    "title": "Image",
+                    "value": "Image"
+                  },
+                  {
+                    "title": "Pod",
+                    "@block/link": {
+                      "route": {
+                        "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/pods/{K8sPodName}",
+                        "params": {
+                          "K8sClusterName": {
+                            "@expr/get": "K8sClusterName"
+                          },
+                          "K8sNamespaceName": {
+                            "@expr/get": "K8sNamespaceName"
+                          },
+                          "K8sPodName": {
+                            "@expr/get": "K8sPodName"
+                          }
+                        },
+                        "text": {
+                          "@expr/get": "K8sPodName"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "title": "Workload",
+                    "column": "K8sWorkloadName",
+                    "@block/case": {
+                      "lookup": {
+                        "from": { "@expr/get": "K8sWorkloadName" },
+                        "cases": { "": { "@block/text": "—" } },
+                        "default": {
+                          "@block/link": {
+                            "route": {
+                              "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/workloads/{K8sWorkloadKind}/{K8sWorkloadName}",
+                              "params": {
+                                "K8sClusterName": { "@expr/get": "K8sClusterName" },
+                                "K8sNamespaceName": { "@expr/get": "K8sNamespaceName" },
+                                "K8sWorkloadKind": { "@expr/get": "K8sWorkloadKind" },
+                                "K8sWorkloadName": { "@expr/get": "K8sWorkloadName" }
+                              },
+                              "text": { "@expr/get": "K8sWorkloadName" }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "title": "Node",
+                    "column": "K8sNodeName",
+                    "@block/link": {
+                      "route": {
+                        "route": "@opentelemetry/k8s/{K8sClusterName}/nodes/{K8sNodeName}",
+                        "params": {
+                          "K8sClusterName": {
+                            "@expr/get": "K8sClusterName"
+                          },
+                          "K8sNodeName": {
+                            "@expr/get": "K8sNodeName"
+                          }
+                        },
+                        "text": {
+                          "@expr/get": "K8sNodeName"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "title": "Lifetime restarts",
+                    "value": "TotalRestarts"
+                  }
+                ],
+                "chrome": false
+              }
+            },
+            {
+              "@block/tabs": {
+                "children": ["overview", "logs", "events"]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

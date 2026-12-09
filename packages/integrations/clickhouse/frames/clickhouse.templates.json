@@ -1,0 +1,689 @@
+{
+  "templates": {
+    "blocks": {
+      "query_kind_badge": {
+        "reference": {
+          "@block/case": {
+            "lookup": {
+              "from": { "@expr/get": "QueryKind" },
+              "cases": {
+                "Select": {
+                  "@block/badge": { "color": "info", "title": "SELECT", "variant": "outline" }
+                },
+                "Insert": {
+                  "@block/badge": { "color": "success", "title": "INSERT", "variant": "outline" }
+                },
+                "AsyncInsertFlush": {
+                  "@block/badge": { "color": "muted", "title": "async flush", "variant": "outline" }
+                }
+              },
+              "default": {
+                "@block/badge": {
+                  "color": "default",
+                  "title": { "@expr/handlebars": "{{QueryKind}}" },
+                  "variant": "outline"
+                }
+              }
+            }
+          }
+        }
+      },
+      "query_outcome_badge": {
+        "reference": {
+          "@block/case": {
+            "lookup": {
+              "from": { "@expr/get": "Outcome" },
+              "cases": {
+                "finished": {
+                  "@block/badge": { "color": "success", "title": "finished", "variant": "status" }
+                },
+                "cancelled": {
+                  "@block/badge": { "color": "muted", "title": "cancelled", "variant": "status" }
+                },
+                "failed before start": {
+                  "@block/badge": {
+                    "color": "warning",
+                    "title": "before start",
+                    "variant": "status"
+                  }
+                },
+                "failed": {
+                  "@block/badge": { "color": "error", "title": "failed", "variant": "status" }
+                }
+              },
+              "default": {
+                "@block/badge": {
+                  "color": "muted",
+                  "title": { "@expr/handlebars": "{{Outcome}}" },
+                  "variant": "status"
+                }
+              }
+            }
+          }
+        }
+      },
+      "mutation_status_badge": {
+        "reference": {
+          "@block/case": {
+            "lookup": {
+              "from": { "@expr/get": "MutationStatus" },
+              "cases": {
+                "stuck": {
+                  "@block/badge": { "color": "error", "title": "stuck", "variant": "status" }
+                }
+              },
+              "default": {
+                "@block/badge": { "color": "info", "title": "applying", "variant": "status" }
+              }
+            }
+          }
+        }
+      },
+      "server_errors_chart": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "id": "server_errors",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "error_events",
+                  "select": ["ErrorCount", "ErrorName"],
+                  "group_by": "ErrorName"
+                }
+              },
+              "y": "ErrorCount",
+              "color": "ErrorName",
+              "scales": {
+                "y": {
+                  "label": "Errors / bucket"
+                }
+              },
+              "title": "Server errors",
+              "description": "Server errors grouped by name from `system.error_log`, including errors from merges and background jobs. Requires ClickHouse 24.8 or later."
+            }
+          }
+        }
+      },
+      "table_detail_frame": {
+        "reference": {
+          "@block/frame": {
+            "route": "@clickhouse/tables/{Database}/{Table}",
+            "params": {
+              "Database": {
+                "@expr/get": "Database"
+              },
+              "Table": {
+                "@expr/get": "Table"
+              }
+            },
+            "block": {
+              "@block/context": {
+                "extend": {
+                  "peek_meta": {
+                    "@expr/unbound_query": {
+                      "from": "tables",
+                      "select": [
+                        {
+                          "as": {
+                            "TableEngine": "any(Engine)",
+                            "TablePartitionKey": "any(PartitionKey)",
+                            "TableSortingKey": "any(SortingKey)"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "peek_totals": {
+                    "@expr/unbound_query": {
+                      "from": "parts",
+                      "select": ["BytesOnDiskTotal", "PartRowsTotal", "ActivePartCount"]
+                    }
+                  }
+                },
+                "@block/column": {
+                  "items": [
+                    {
+                      "@block/kv": {
+                        "from": "peek_meta",
+                        "direction": "row",
+                        "columns": [
+                          {
+                            "title": "Engine",
+                            "value": "TableEngine"
+                          },
+                          {
+                            "title": "Partition by",
+                            "value": "TablePartitionKey"
+                          },
+                          {
+                            "title": "Order by",
+                            "value": "TableSortingKey"
+                          }
+                        ],
+                        "chrome": false
+                      }
+                    },
+                    {
+                      "@block/kv": {
+                        "from": "peek_totals",
+                        "direction": "row",
+                        "columns": [
+                          {
+                            "title": "On disk",
+                            "value": "BytesOnDiskTotal",
+                            "format": "bytes"
+                          },
+                          {
+                            "title": "Rows",
+                            "value": "PartRowsTotal",
+                            "format": {
+                              "number": {
+                                "compact": true
+                              }
+                            }
+                          },
+                          {
+                            "title": "Active parts",
+                            "value": "ActivePartCount"
+                          }
+                        ],
+                        "chrome": false
+                      }
+                    },
+                    {
+                      "@block/plot": {
+                        "area_y": {
+                          "from": {
+                            "@expr/timeseries_query": {
+                              "from": "part_events",
+                              "select": ["NewPartRowsTotal"],
+                              "where": "IsNewPart"
+                            }
+                          },
+                          "y": "NewPartRowsTotal",
+                          "label": "Rows",
+                          "empty": "No new parts written to this table in the selected range.",
+                          "scales": {
+                            "y": {
+                              "label": "Rows / bucket",
+                              "format": {
+                                "number": {
+                                  "compact": true
+                                }
+                              }
+                            }
+                          },
+                          "title": "Writes",
+                          "height": "45r"
+                        }
+                      }
+                    },
+                    {
+                      "@block/link": {
+                        "route": {
+                          "route": "@clickhouse/tables/{Database}/{Table}",
+                          "params": {
+                            "Database": {
+                              "@expr/get": "Database"
+                            },
+                            "Table": {
+                              "@expr/get": "Table"
+                            }
+                          },
+                          "display": "button",
+                          "text": "Open table dashboard"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "query_shape_link": {
+        "reference": {
+          "@block/link": {
+            "route": {
+              "route": "@clickhouse/queries/{QueryHash}",
+              "params": {
+                "QueryHash": {
+                  "@expr/get": "QueryHash"
+                }
+              },
+              "display": "button",
+              "text": "Open query shape"
+            }
+          }
+        }
+      },
+      "execution_trace": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "trace_lookup": {
+                "@expr/query": {
+                  "from": "query_spans",
+                  "select": [
+                    {
+                      "as": {
+                        "FoundTraceId": "coalesce(any(TraceIdText), '')",
+                        "TraceState": "if(count() > 0, 'traced', 'untraced')"
+                      }
+                    }
+                  ],
+                  "where": "SpanQueryId = {QueryId:String} AND OperationName = 'query'"
+                }
+              }
+            },
+            "@block/context": {
+              "extend": {
+                "TraceId": {
+                  "@expr/get": "trace_lookup.FoundTraceId"
+                },
+                "trace_state": {
+                  "@expr/get": "trace_lookup.TraceState"
+                }
+              },
+              "@block/case": {
+                "lookup": {
+                  "from": { "@expr/get": "trace_state" },
+                  "cases": {
+                    "traced": {
+                      "@block/waterfall": {
+                        "from": {
+                          "@expr/query": {
+                            "from": "query_spans",
+                            "select": [
+                              "SpanIdText",
+                              "ParentSpanIdText",
+                              "OperationName",
+                              "StartMs",
+                              "FinishMs",
+                              "SpanDurationMs"
+                            ],
+                            "where": "{TraceId:String} != '' AND TraceIdText = {TraceId:String}",
+                            "order_by": { "by": { "StartMs": "asc" } },
+                            "limit": 2000
+                          }
+                        },
+                        "x1": "StartMs",
+                        "x2": "FinishMs",
+                        "y": "SpanIdText",
+                        "parent_id": "ParentSpanIdText",
+                        "label": "OperationName",
+                        "title": "Execution trace",
+                        "description": "Server-side spans from system.opentelemetry_span_log for this execution."
+                      }
+                    }
+                  },
+                  "default": {
+                    "@block/panel": {
+                      "title": "Execution trace",
+                      "@block/text": {
+                        "color": "muted",
+                        "text": "No linked trace — only queries sent with a traceparent (Noemata's own are) leave a server-side trace."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "entity_detections": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "caption_events": {
+                "@expr/query": {
+                  "from": "entity_detections",
+                  "where": "RecommendationName = ''",
+                  "select": [
+                    {
+                      "as": {
+                        "at": "Timestamp",
+                        "rule": "WorkflowTitle",
+                        "event": "Label",
+                        "kind": "Transition",
+                        "rank": "LevelRank",
+                        "detail": "Summary",
+                        "severity": "DisplaySeverity",
+                        "before_value": "multiIf(match(DisplayBefore, '^[0-9]{15,}$'), '', toFloat64OrNull(DisplayBefore) IS NOT NULL AND position(DisplayBefore, '.') > 0, toString(round(toFloat64OrNull(DisplayBefore), 1)), DisplayBefore)",
+                        "after_value": "multiIf(match(DisplayAfter, '^[0-9]{15,}$'), '', toFloat64OrNull(DisplayAfter) IS NOT NULL AND position(DisplayAfter, '.') > 0, toString(round(toFloat64OrNull(DisplayAfter), 1)), DisplayAfter)",
+                        "owner_frame_id": "OwnerFrameId",
+                        "target_workflow": "WorkflowName",
+                        "target_key": "InstanceKey",
+                        "is_window": "IsWindow",
+                        "resolved_at": "anyIf(toNullable(Timestamp), Transition IN ('resolved', 'retired')) OVER (PARTITION BY WorkflowRef, Instance, FiredAt)",
+                        "row": "DisplayRow",
+                        "shown_at": "greatest(at, fromUnixTimestamp64Milli(_time_start))"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "at": "desc"
+                    }
+                  },
+                  "limit": 200
+                }
+              }
+            },
+            "@block/use": {
+              "ref": "@frames/@core/detections.templates.json#/block/detections_rail",
+              "params": {
+                "description": "When a rule fired, resolved, or recorded a change for this page. A bar spans the time an alert was firing. Select a marker to open its record."
+              }
+            }
+          }
+        }
+      },
+      "execution_profile": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "execution_profile": {
+                "@expr/query": {
+                  "from": "queries",
+                  "where": "QueryId = {QueryId:String}",
+                  "select": [
+                    {
+                      "as": {
+                        "CpuUserMs": "any(ProfileEvents['UserTimeMicroseconds']) / 1000",
+                        "CpuSystemMs": "any(ProfileEvents['SystemTimeMicroseconds']) / 1000",
+                        "CpuWaitMs": "any(ProfileEvents['OSCPUWaitMicroseconds']) / 1000",
+                        "IoWaitMs": "any(ProfileEvents['OSIOWaitMicroseconds']) / 1000",
+                        "DiskReadMs": "any(ProfileEvents['DiskReadElapsedMicroseconds']) / 1000",
+                        "NetworkSendMs": "any(ProfileEvents['NetworkSendElapsedMicroseconds']) / 1000",
+                        "SelectedParts": "any(ProfileEvents['SelectedParts'])",
+                        "SelectedRanges": "any(ProfileEvents['SelectedRanges'])",
+                        "SelectedMarks": "any(ProfileEvents['SelectedMarks'])",
+                        "MarkCacheMisses": "any(ProfileEvents['MarkCacheMisses'])",
+                        "ThreadCount": "any(length(thread_ids))"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "@block/column": {
+              "items": [
+                {
+                  "@block/kv": {
+                    "title": "Where the time went",
+                    "description": "Execution timings summed across its threads. CPU wait is time a thread could run but had no core. I/O wait requires host delay accounting; it reads 0 when accounting is off.",
+                    "from": "execution_profile",
+                    "direction": "row",
+                    "columns": [
+                      {
+                        "title": "CPU user",
+                        "value": "CpuUserMs",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "CPU system",
+                        "value": "CpuSystemMs",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "CPU wait",
+                        "value": "CpuWaitMs",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "I/O wait",
+                        "value": "IoWaitMs",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "Disk read",
+                        "value": "DiskReadMs",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "Network send",
+                        "value": "NetworkSendMs",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "Threads",
+                        "value": "ThreadCount"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/kv": {
+                    "title": "What it read",
+                    "description": "Parts, ranges, and marks selected after index pruning. Mark cache misses count mark files loaded from disk.",
+                    "from": "execution_profile",
+                    "direction": "row",
+                    "columns": [
+                      {
+                        "title": "Parts",
+                        "value": "SelectedParts",
+                        "format": {
+                          "number": {
+                            "compact": true
+                          }
+                        }
+                      },
+                      {
+                        "title": "Ranges",
+                        "value": "SelectedRanges",
+                        "format": {
+                          "number": {
+                            "compact": true
+                          }
+                        }
+                      },
+                      {
+                        "title": "Marks",
+                        "value": "SelectedMarks",
+                        "format": {
+                          "number": {
+                            "compact": true
+                          }
+                        }
+                      },
+                      {
+                        "title": "Mark cache misses",
+                        "value": "MarkCacheMisses",
+                        "format": {
+                          "number": {
+                            "compact": true
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/table": {
+                    "id": "execution_settings",
+                    "title": "Settings",
+                    "description": "Settings from the session, profile, and request that differed from their defaults during this execution.",
+                    "empty": "This execution ran with default settings.",
+                    "compact": true,
+                    "content_height": "auto",
+                    "overflow": {
+                      "scroll": {}
+                    },
+                    "from": {
+                      "@expr/query": {
+                        "from": {
+                          "query": {
+                            "from": "queries",
+                            "where": "QueryId = {QueryId:String}",
+                            "select": [
+                              {
+                                "as": {
+                                  "Pair": "arrayJoin(Settings)"
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "select": [
+                          {
+                            "as": {
+                              "Name": "Pair.1",
+                              "Value": "Pair.2"
+                            }
+                          }
+                        ],
+                        "order_by": {
+                          "by": {
+                            "Name": "asc"
+                          }
+                        },
+                        "limit": 200
+                      }
+                    },
+                    "columns": [
+                      {
+                        "title": "Setting",
+                        "value": "Name"
+                      },
+                      {
+                        "title": "Value",
+                        "value": "Value"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/table": {
+                    "id": "execution_profile_events",
+                    "title": "All profile events",
+                    "description": "Profile event counters recorded for this execution, listed by name.",
+                    "empty": "This execution recorded no profile events.",
+                    "compact": true,
+                    "content_height": "auto",
+                    "overflow": {
+                      "pagination": {
+                        "page_size": 10
+                      }
+                    },
+                    "from": {
+                      "@expr/query": {
+                        "from": {
+                          "query": {
+                            "from": "queries",
+                            "where": "QueryId = {QueryId:String}",
+                            "select": [
+                              {
+                                "as": {
+                                  "Pair": "arrayJoin(ProfileEvents)"
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "select": [
+                          {
+                            "as": {
+                              "Name": "Pair.1",
+                              "Value": "Pair.2"
+                            }
+                          }
+                        ],
+                        "order_by": {
+                          "by": {
+                            "Name": "asc"
+                          }
+                        },
+                        "limit": 500
+                      }
+                    },
+                    "columns": [
+                      {
+                        "title": "Event",
+                        "value": "Name"
+                      },
+                      {
+                        "title": "Value",
+                        "value": "Value",
+                        "format": {
+                          "number": {
+                            "compact": false
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    },
+    "expressions": {
+      "system_source": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "source": {
+                "type": "string",
+                "description": "A table or table function on one server, such as `system.part_log`."
+              }
+            },
+            "required": ["source"]
+          },
+          "template": {
+            "@expr/case": {
+              "lookup": {
+                "from": {
+                  "@expr/get": {
+                    "from": {
+                      "@expr/from_settings": { "filter": { "keys": ["db.clickhouse.cluster"] } }
+                    },
+                    "path": "value"
+                  }
+                },
+                "null": { "@expr/get_context": "source" },
+                "default": {
+                  "@expr/struct/query": {
+                    "table_function": {
+                      "name": "clusterAllReplicas",
+                      "arguments": ["_cluster_name", { "@expr/get_context": "source" }]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

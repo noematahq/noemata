@@ -1,0 +1,45 @@
+<?xml version="1.0"?>
+<!--
+  Single-node embedded ClickHouse Keeper for the integration-test container,
+  so the `KeeperMap`-backed coordination tests run under
+  `NOEMATA_CH_ENGINE=docker` (chDB has no Keeper, so they skip there). Merged
+  into the server config via the `config.d/` drop-in mechanism. Storage dirs
+  under the data volume are auto-created by Keeper on first start. Mirrors the
+  keeper sections `noemata compose up` writes for the managed local binary
+  (apps/noemata-cli/src/services/clickhouse/write_config.ts).
+-->
+<clickhouse>
+  <keeper_server>
+    <tcp_port>9181</tcp_port>
+    <server_id>1</server_id>
+    <log_storage_path>/var/lib/clickhouse/coordination/log</log_storage_path>
+    <snapshot_storage_path>/var/lib/clickhouse/coordination/snapshots</snapshot_storage_path>
+    <coordination_settings>
+      <operation_timeout_ms>10000</operation_timeout_ms>
+      <session_timeout_ms>30000</session_timeout_ms>
+      <raft_logs_level>warning</raft_logs_level>
+      <!-- Bound the Raft log and snapshots on disk: snapshot every 10k ops, keep three, truncate the log behind them. -->
+      <snapshot_distance>10000</snapshot_distance>
+      <reserved_log_items>10000</reserved_log_items>
+      <snapshots_to_keep>3</snapshots_to_keep>
+    </coordination_settings>
+    <raft_configuration>
+      <server>
+        <id>1</id>
+        <hostname>127.0.0.1</hostname>
+        <port>9234</port>
+      </server>
+    </raft_configuration>
+  </keeper_server>
+
+  <!-- Point the server's own ZooKeeper client at the embedded Keeper. -->
+  <zookeeper>
+    <node>
+      <host>127.0.0.1</host>
+      <port>9181</port>
+    </node>
+  </zookeeper>
+
+  <!-- Required root for the KeeperMap table engine. -->
+  <keeper_map_path_prefix>/keeper_map</keeper_map_path_prefix>
+</clickhouse>

@@ -1,0 +1,164 @@
+{
+  "view": {
+    "imports": {
+      "@opentelemetry/views/metrics_sum": {
+        "tables": ["metrics_sum"]
+      },
+      "@opentelemetry/views/metrics_histogram": {
+        "tables": ["metrics_histogram"]
+      },
+      "@opentelemetry/views/metrics_gauge": {
+        "tables": ["metrics_gauge"]
+      }
+    },
+    "tables": {
+      "nodejs_runtime_counters": {
+        "table": {
+          "from": "metrics_sum",
+          "where": "MetricName LIKE 'nodejs.%' OR MetricName LIKE 'v8js.%'",
+          "with": {
+            "NodejsEventLoopState": {
+              "value": {
+                "expression": "Attributes['nodejs.eventloop.state']",
+                "title": "Event-loop state"
+              }
+            }
+          }
+        }
+      },
+      "nodejs_runtime_histograms": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_histogram"
+          },
+          "where": "MetricName LIKE 'nodejs.%' OR MetricName LIKE 'v8js.%'",
+          "with": {
+            "V8GcType": {
+              "value": {
+                "expression": "Attributes['v8js.gc.type']",
+                "title": "GC type"
+              }
+            },
+            "V8GcPauses": {
+              "distribution": {
+                "buckets": "BucketCounts",
+                "bounds": "ExplicitBounds",
+                "sum": "Sum",
+                "temporality": "cumulative",
+                "where": "MetricName = 'v8js.gc.duration'",
+                "title": "GC pauses"
+              }
+            },
+            "V8GcCollectionCount": {
+              "observations": {
+                "of": "V8GcPauses",
+                "title": "Collections"
+              }
+            },
+            "V8GcMeanPause": {
+              "mean": {
+                "of": "V8GcPauses",
+                "title": "Mean pause",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "V8GcP95Pause": {
+              "quantile": {
+                "of": "V8GcPauses",
+                "at": 0.95,
+                "title": "p95 pause",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "nodejs_runtime_gauges": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_gauge"
+          },
+          "where": "MetricName LIKE 'nodejs.%' OR MetricName LIKE 'v8js.%'",
+          "with": {
+            "V8HeapSpaceName": {
+              "value": {
+                "expression": "Attributes['v8js.heap.space.name']",
+                "title": "Heap space"
+              }
+            },
+            "V8HeapUsed": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'v8js.memory.heap.used'",
+                "combine": "sum",
+                "title": "Heap used",
+                "format": {
+                  "bytes": {}
+                }
+              }
+            },
+            "NodejsEventLoopUtilization": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName IN ('nodejs.eventloop.utilization', 'nodejs.event_loop.utilization')",
+                "reduce": "avg",
+                "combine": "avg",
+                "title": "Event-loop utilization",
+                "format": "percent"
+              }
+            },
+            "NodejsEventLoopDelayMean": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'nodejs.eventloop.delay.mean'",
+                "reduce": "avg",
+                "combine": "avg",
+                "title": "Event-loop delay (mean)",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "NodejsEventLoopDelayP99": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'nodejs.eventloop.delay.p99'",
+                "combine": "max",
+                "title": "Event-loop delay (p99)",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "NodejsEventLoopDelayMax": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'nodejs.eventloop.delay.max'",
+                "reduce": "max",
+                "combine": "max",
+                "title": "Event-loop delay (max)",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

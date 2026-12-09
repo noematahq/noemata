@@ -1,0 +1,158 @@
+{
+  "resources": {
+    "otel_metrics_gauge": {
+      "enabled": {
+        "@expr/use": "@frames/@opentelemetry/collector_tables.templates.json#/expr/enabled"
+      },
+      "table": {
+        "managed": true,
+        "columns": {
+          "ResourceAttributes": {
+            "type": "Map(LowCardinality(String), String)",
+            "codec": "ZSTD(1)"
+          },
+          "ResourceSchemaUrl": {
+            "type": "String",
+            "codec": "ZSTD(1)"
+          },
+          "ScopeName": {
+            "type": "String",
+            "codec": "ZSTD(1)"
+          },
+          "ScopeVersion": {
+            "type": "String",
+            "codec": "ZSTD(1)"
+          },
+          "ScopeAttributes": {
+            "type": "Map(LowCardinality(String), String)",
+            "codec": "ZSTD(1)"
+          },
+          "ScopeDroppedAttrCount": {
+            "type": "UInt32",
+            "codec": "ZSTD(1)"
+          },
+          "ScopeSchemaUrl": {
+            "type": "String",
+            "codec": "ZSTD(1)"
+          },
+          "ServiceName": {
+            "type": "LowCardinality(String)",
+            "codec": "ZSTD(1)"
+          },
+          "MetricName": {
+            "type": "LowCardinality(String)",
+            "codec": "ZSTD(1)"
+          },
+          "MetricDescription": {
+            "type": "String",
+            "codec": "ZSTD(1)"
+          },
+          "MetricUnit": {
+            "type": "String",
+            "codec": "ZSTD(1)"
+          },
+          "Attributes": {
+            "type": "Map(LowCardinality(String), String)",
+            "codec": "ZSTD(1)"
+          },
+          "StartTimeUnix": {
+            "type": "DateTime",
+            "codec": "Delta(4), ZSTD(1)"
+          },
+          "TimeUnix": {
+            "type": "DateTime",
+            "codec": "Delta(4), ZSTD(1)"
+          },
+          "Value": {
+            "type": "Float64",
+            "codec": "ZSTD(1)"
+          },
+          "Flags": {
+            "type": "UInt32",
+            "codec": "ZSTD(1)"
+          },
+          "Exemplars.FilteredAttributes": {
+            "type": "Array(Map(LowCardinality(String), String))",
+            "codec": "ZSTD(1)"
+          },
+          "Exemplars.TimeUnix": {
+            "type": "Array(DateTime)",
+            "codec": "ZSTD(1)"
+          },
+          "Exemplars.Value": {
+            "type": "Array(Float64)",
+            "codec": "ZSTD(1)"
+          },
+          "Exemplars.SpanId": {
+            "type": "Array(String)",
+            "codec": "ZSTD(1)"
+          },
+          "Exemplars.TraceId": {
+            "type": "Array(String)",
+            "codec": "ZSTD(1)"
+          }
+        },
+        "engine": {
+          "merge_tree": {}
+        },
+        "partition_by": "toDate(TimeUnix)",
+        "order_by": [
+          "ServiceName",
+          "MetricName",
+          "toStartOfHour(TimeUnix)",
+          "cityHash64(Attributes)",
+          "TimeUnix"
+        ],
+        "retention": {
+          "@expr/use": {
+            "ref": "@frames/@opentelemetry/collector_tables.templates.json#/expr/retention",
+            "params": {
+              "column": "TimeUnix"
+            }
+          }
+        },
+        "indexes": {
+          "idx_res_attr_key": {
+            "expression": "mapKeys(ResourceAttributes)",
+            "type": "bloom_filter(0.01)",
+            "granularity": 1
+          },
+          "idx_res_attr_value": {
+            "expression": "mapValues(ResourceAttributes)",
+            "type": "bloom_filter(0.01)",
+            "granularity": 1
+          },
+          "idx_scope_attr_key": {
+            "expression": "mapKeys(ScopeAttributes)",
+            "type": "bloom_filter(0.01)",
+            "granularity": 1
+          },
+          "idx_scope_attr_value": {
+            "expression": "mapValues(ScopeAttributes)",
+            "type": "bloom_filter(0.01)",
+            "granularity": 1
+          },
+          "idx_attr_key": {
+            "expression": "mapKeys(Attributes)",
+            "type": "bloom_filter(0.01)",
+            "granularity": 1
+          },
+          "idx_attr_value": {
+            "expression": "mapValues(Attributes)",
+            "type": "bloom_filter(0.01)",
+            "granularity": 1
+          },
+          "idx_time_minmax": {
+            "expression": "TimeUnix",
+            "type": "minmax",
+            "granularity": 1
+          }
+        },
+        "settings": {
+          "index_granularity": 8192,
+          "ttl_only_drop_parts": 1
+        }
+      }
+    }
+  }
+}

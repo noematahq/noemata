@@ -1,0 +1,445 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`clickhouseRollupOffer > builds a table spec over the target with the bucket as its timestamp 1`] = `
+{
+  "aggregates": [
+    "ErrorRate",
+    "Errors",
+    "Requests",
+    "SlowCount",
+    "SuccessRate",
+  ],
+  "scalars": [],
+  "table": "noemata_test.noemata_rollup_red_1m_ca1cf7__feecddbd",
+  "window": "_bucket >= fromUnixTimestamp64Milli({_window_start:Int64}) AND _bucket < fromUnixTimestamp64Milli({_window_end:Int64})",
+}
+`;
+
+exports[`clickhouseRollupOffer > derives the scalars that read only dimensions listed by their source names, and defines them on the target 1`] = `
+{
+  "derived": {
+    "AttributeKey": "refused: the scalar AttributeKey calls arrayJoin(), which can return a different value for each row",
+    "Device": "Attributes['device'] reads Attributes series=true epoch=true",
+    "Mode": "Attributes['mode'] reads Attributes series=true epoch=true",
+    "ReadOnly": "Mode = 'ro' reads Attributes series=true epoch=true",
+    "Sampled": "refused: the scalar Sampled calls rand(), which can return a different value for each row",
+    "SampledDevice": "refused: the scalar SampledDevice reads Sampled, which the rollup cannot define",
+  },
+  "names": {
+    "AttributeKey": {
+      "reads": [
+        "Attributes",
+      ],
+      "through": [],
+    },
+    "Device": {
+      "reads": [
+        "Attributes",
+      ],
+      "through": [],
+    },
+    "Mode": {
+      "reads": [
+        "Attributes",
+      ],
+      "through": [],
+    },
+    "ReadOnly": {
+      "reads": [
+        "Attributes",
+      ],
+      "through": [
+        "Mode",
+      ],
+    },
+    "Sampled": {
+      "reads": [],
+      "through": [],
+    },
+    "SampledDevice": {
+      "reads": [
+        "Attributes",
+      ],
+      "through": [
+        "Sampled",
+        "Device",
+      ],
+    },
+  },
+  "relation": {
+    "Device": "Attributes['device']",
+    "Mode": "Attributes['mode']",
+    "ReadOnly": "Mode = 'ro'",
+  },
+}
+`;
+
+exports[`clickhouseRollupOffer > lists the target columns a level reads for a demand and refuses a name the rollup lacks 1`] = `
+{
+  "errorRate": {
+    "columns": [
+      "ServiceName",
+      "_bucket",
+      "Errors__0",
+      "Requests__0",
+    ],
+  },
+  "missingDimension": {
+    "refused": "@frames/views/spans/acceleration.resources.json#red stores no dimension Route",
+  },
+  "missingMeasure": {
+    "refused": "@frames/views/spans/acceleration.resources.json#red stores no measure Latency",
+  },
+  "served": {
+    "columns": [
+      "_bucket",
+      "Errors__0",
+      "Requests__0",
+    ],
+  },
+}
+`;
+
+exports[`clickhouseRollupOffer > offers the names, reads, where and variants of a rollup with scalar dimensions and an as aggregate 1`] = `
+{
+  "computed": [],
+  "derived": {},
+  "dimensions": {
+    "ServiceName": "declared scalar series=false epoch=false",
+    "Slow": "as scalar series=false epoch=false",
+    "StatusCode": "declared column series=false epoch=false",
+  },
+  "filters": [],
+  "measures": {
+    "ErrorRate": {
+      "columns": [
+        "Errors__0",
+        "Requests__0",
+      ],
+      "from": "declared scalar",
+      "requires": {
+        "nonNullable": [],
+        "window": false,
+        "within": null,
+      },
+      "scalars": [
+        "Errors",
+        "Requests",
+        "ErrorRate",
+      ],
+    },
+    "Errors": {
+      "columns": [
+        "Errors__0",
+      ],
+      "from": "stored scalar",
+      "requires": {
+        "nonNullable": [],
+        "window": false,
+        "within": null,
+      },
+      "scalars": [
+        "Errors",
+      ],
+    },
+    "Requests": {
+      "columns": [
+        "Requests__0",
+      ],
+      "from": "declared scalar",
+      "requires": {
+        "nonNullable": [],
+        "window": false,
+        "within": null,
+      },
+      "scalars": [
+        "Requests",
+      ],
+    },
+    "SlowCount": {
+      "columns": [
+        "SlowCount__0",
+      ],
+      "from": "as scalar",
+      "requires": {
+        "nonNullable": [],
+        "window": false,
+        "within": null,
+      },
+      "scalars": [
+        "SlowCount",
+      ],
+    },
+    "SuccessRate": {
+      "columns": [
+        "Requests__0",
+        "Errors__0",
+      ],
+      "from": "served scalar",
+      "requires": {
+        "nonNullable": [],
+        "window": false,
+        "within": null,
+      },
+      "scalars": [
+        "Requests",
+        "Errors",
+        "SuccessRate",
+      ],
+    },
+  },
+  "relation": {
+    "scalars": {
+      "ErrorRate": "Errors / Requests",
+      "Errors": "sum(Errors__0)",
+      "Requests": "sum(Requests__0)",
+      "SlowCount": "sum(SlowCount__0)",
+      "SuccessRate": "(Requests - Errors) / Requests",
+    },
+    "table": "noemata_test.noemata_rollup_red_1m_ca1cf7__feecddbd",
+    "timestamp": "_bucket",
+  },
+  "variants": [
+    {
+      "finer": undefined,
+      "grainMs": 60000,
+      "name": "@frames/views/spans/acceleration.resources.json#red/1m",
+      "target": "noemata_test.noemata_rollup_red_1m_ca1cf7__feecddbd",
+    },
+    {
+      "finer": "@frames/views/spans/acceleration.resources.json#red/1m",
+      "grainMs": 300000,
+      "name": "@frames/views/spans/acceleration.resources.json#red/5m",
+      "target": "noemata_test.noemata_rollup_red_5m_ca1cf7__81acc241",
+    },
+    {
+      "finer": "@frames/views/spans/acceleration.resources.json#red/5m",
+      "grainMs": 900000,
+      "name": "@frames/views/spans/acceleration.resources.json#red/15m",
+      "target": "noemata_test.noemata_rollup_red_15m_ca1cf7__08f7a2ae",
+    },
+    {
+      "finer": "@frames/views/spans/acceleration.resources.json#red/15m",
+      "grainMs": 3600000,
+      "name": "@frames/views/spans/acceleration.resources.json#red/1h",
+      "target": "noemata_test.noemata_rollup_red_1h_ca1cf7__2add1a4a",
+    },
+  ],
+  "where": [
+    "ServiceName != '' reads ServiceName",
+    "Route != '' reads Route",
+  ],
+}
+`;
+
+exports[`clickhouseRollupOffer > reads the names of an offer and answers which aggregates it could serve without planning a measure 1`] = `
+{
+  "lowerings": {
+    "again": true,
+    "names": 0,
+    "planned": true,
+  },
+  "names": {
+    "dimensions": {
+      "ServiceName": "declared scalar",
+      "Slow": "as scalar",
+      "StatusCode": "declared column",
+    },
+    "measures": {
+      "ErrorRate": "declared scalar",
+      "Requests": "declared scalar",
+      "SlowCount": "as scalar",
+    },
+    "where": [
+      "ServiceName != '' reads ServiceName",
+      "Route != '' reads Route",
+    ],
+  },
+  "serves": {
+    "ErrorRate": true,
+    "Errors": true,
+    "ExactLatency": true,
+    "Requests": true,
+    "Route": false,
+    "SlowCount": true,
+    "SuccessRate": true,
+  },
+}
+`;
+
+exports[`clickhouseRollupOffer > refuses a measure the target cannot read back and every variant installation refuses 1`] = `
+{
+  "computed": [],
+  "derived": {},
+  "dimensions": {
+    "ServiceName": "declared scalar series=false epoch=false",
+  },
+  "filters": [],
+  "measures": {
+    "ExactLatency": "declared scalar refused: measure ExactLatency: quantileExact over a quantileDD state",
+    "Requests": {
+      "columns": [
+        "Requests__0",
+      ],
+      "from": "declared scalar",
+      "requires": {
+        "nonNullable": [],
+        "window": false,
+        "within": null,
+      },
+      "scalars": [
+        "Requests",
+      ],
+    },
+  },
+  "relation": undefined,
+  "variants": [
+    {
+      "finer": undefined,
+      "name": "@frames/views/spans/acceleration.resources.json#exact/1m",
+      "refused": [
+        "measure ExactLatency: quantileExact over a quantileDD state",
+      ],
+    },
+  ],
+  "where": [],
+}
+`;
+
+exports[`clickhouseRollupOffer > requires a series read to group within the series and offers the dimensions that keep it whole 1`] = `
+{
+  "computed": [],
+  "derived": {},
+  "dimensions": {
+    "Attributes": "declared column series=true epoch=true",
+    "Host": "declared scalar series=false epoch=false",
+    "MetricName": "declared column series=true epoch=true",
+    "ServiceName": "declared column series=true epoch=true",
+  },
+  "filters": [],
+  "measures": {
+    "Bytes": {
+      "columns": [
+        "Bytes__first",
+        "Bytes__last",
+        "ServiceName",
+        "MetricName",
+        "Attributes",
+      ],
+      "from": "stored measure",
+      "requires": {
+        "nonNullable": [],
+        "window": false,
+        "within": "series",
+      },
+      "scalars": [
+        "_series_key",
+        "BytesPrev",
+        "Bytes",
+      ],
+    },
+    "BytesRate": {
+      "columns": [
+        "Bytes__first",
+        "Bytes__last",
+        "ServiceName",
+        "MetricName",
+        "Attributes",
+      ],
+      "from": "declared measure",
+      "requires": {
+        "nonNullable": [],
+        "window": false,
+        "within": "series",
+      },
+      "scalars": [
+        "_series_key",
+        "BytesPrev",
+        "Bytes",
+        "BytesRate",
+      ],
+    },
+  },
+  "relation": {
+    "scalars": {
+      "Bytes": "sumIf(greatest(0., tupleElement(Bytes__last, 3) - CASE WHEN tupleElement(BytesPrev, 1) = 1 THEN tupleElement(BytesPrev, 3) ELSE tupleElement(Bytes__first, 3) END), tupleElement(Bytes__last, 1) = 1)",
+      "BytesPrev": "max(Bytes__last) OVER (PARTITION BY _series_key ORDER BY _bucket, Bytes__first ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING)",
+      "BytesRate": "arraySum(arrayMap((rise, seconds) -> if(seconds > 0, rise / seconds, 0.), mapValues(sumMapIf(map(_series_key, greatest(0., assumeNotNull(tupleElement(Bytes__last, 3)) - CASE WHEN tupleElement(BytesPrev, 1) = 1 THEN assumeNotNull(tupleElement(BytesPrev, 3)) ELSE assumeNotNull(tupleElement(Bytes__first, 3)) END)), tupleElement(Bytes__last, 1) = 1)), mapValues(sumMapIf(map(_series_key, greatest(0., (tupleElement(Bytes__last, 2) - CASE WHEN tupleElement(BytesPrev, 1) = 1 THEN tupleElement(BytesPrev, 2) ELSE tupleElement(Bytes__first, 2) END) / 1e9)), tupleElement(Bytes__last, 1) = 1))))",
+      "_series_key": "cityHash64(ServiceName, MetricName, Attributes)",
+    },
+    "table": "noemata_test.noemata_rollup_series_1m_f422db__be08c471",
+    "timestamp": "_bucket",
+  },
+  "variants": [
+    {
+      "finer": undefined,
+      "grainMs": 60000,
+      "name": "@frames/views/metrics/acceleration.resources.json#series/1m",
+      "target": "noemata_test.noemata_rollup_series_1m_f422db__be08c471",
+    },
+  ],
+  "where": [],
+}
+`;
+
+exports[`clickhouseRollupOffer > serves an expression scalar over stored measures, which the view table classifies as an aggregate 1`] = `
+{
+  "Total": {
+    "columns": [
+      "Total__last",
+      "HostName",
+      "MetricName",
+      "Attributes",
+    ],
+    "from": "declared measure",
+    "requires": {
+      "nonNullable": [],
+      "window": false,
+      "within": null,
+    },
+    "scalars": [
+      "_series_key",
+      "Total",
+    ],
+  },
+  "Used": {
+    "columns": [
+      "Used__last",
+      "HostName",
+      "MetricName",
+      "Attributes",
+    ],
+    "from": "declared measure",
+    "requires": {
+      "nonNullable": [],
+      "window": false,
+      "within": null,
+    },
+    "scalars": [
+      "_series_key",
+      "Used",
+    ],
+  },
+  "UsedShare": {
+    "columns": [
+      "Used__last",
+      "HostName",
+      "MetricName",
+      "Attributes",
+      "Total__last",
+    ],
+    "from": "served scalar",
+    "requires": {
+      "nonNullable": [],
+      "window": false,
+      "within": null,
+    },
+    "scalars": [
+      "_series_key",
+      "Used",
+      "Total",
+      "UsedShare",
+    ],
+  },
+}
+`;

@@ -1,0 +1,239 @@
+{
+  "resources": {
+    "metrics_sum_agent_name": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['agent.name']"
+      }
+    },
+    "metrics_sum_app_entrypoint": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['app.entrypoint']"
+      }
+    },
+    "metrics_sum_decision": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['decision']"
+      }
+    },
+    "metrics_sum_effort": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['effort']"
+      }
+    },
+    "metrics_sum_language": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['language']"
+      }
+    },
+    "metrics_sum_mcp_server_name": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['mcp_server.name']"
+      }
+    },
+    "metrics_sum_model": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['model']"
+      }
+    },
+    "metrics_sum_query_source": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['query_source']"
+      }
+    },
+    "metrics_sum_session_id": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['session.id']"
+      }
+    },
+    "metrics_sum_skill_name": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['skill.name']"
+      }
+    },
+    "metrics_sum_type": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['type']"
+      }
+    },
+    "metrics_sum_user_email": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['user.email']"
+      }
+    },
+    "metrics_sum_user_id": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['user.id']"
+      }
+    },
+    "model_first_seen": {
+      "enabled": false,
+      "rollup": {
+        "from": "cost_usage",
+        "dimensions": ["Model"],
+        "measures": [
+          {
+            "as": {
+              "ModelFirstAt": "min(TimeUnix)",
+              "ModelLastAt": "max(TimeUnix)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "session_usage": {
+      "enabled": false,
+      "rollup": {
+        "from": "metrics_sum",
+        "dimensions": ["SessionId"],
+        "measures": [
+          "Cost",
+          "Tokens",
+          "CostOrNull",
+          "TokensOrNull",
+          "InputTokens",
+          "CacheReadTokens",
+          "CacheCreationTokens",
+          "CacheWriteShare",
+          "CostPerMTok",
+          "ModelList",
+          "LinesAdded",
+          "LinesRemoved",
+          "CommitCount",
+          "PullRequestCount",
+          "CliActiveSeconds",
+          "LastActive",
+          "EditDecisionCount",
+          "AcceptedEditCount",
+          "EditAcceptRate"
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "usage": {
+      "enabled": false,
+      "rollup": {
+        "from": "metrics_sum",
+        "dimensions": [
+          "Model",
+          "Effort",
+          "QuerySource",
+          "AgentName",
+          "SkillName",
+          "McpServerName",
+          "Entrypoint",
+          "UserEmail",
+          "Surface",
+          {
+            "as": {
+              "MetricType": "Attributes['type']",
+              "EditLanguage": "Attributes['language']"
+            }
+          }
+        ],
+        "measures": [
+          "Cost",
+          "Tokens",
+          "InputTokens",
+          "OutputTokens",
+          "CacheReadTokens",
+          "CacheCreationTokens",
+          "CacheWriteShare",
+          "CostPerMTok",
+          "LinesAdded",
+          "LinesRemoved",
+          "LinesChanged",
+          "CommitCount",
+          "PullRequestCount",
+          "EditDecisionCount",
+          "AcceptedEditCount",
+          "RejectedEditCount",
+          "EditAcceptRate",
+          "CliActiveSeconds",
+          "LastActive",
+          "SessionCount",
+          "UserCount",
+          "ActiveSessionCount"
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    }
+  }
+}

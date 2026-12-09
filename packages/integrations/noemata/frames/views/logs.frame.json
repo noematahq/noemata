@@ -1,0 +1,119 @@
+{
+  "view": {
+    "imports": {
+      "@opentelemetry/views/logs": {
+        "tables": ["logs", "app_logs", "k8s_events"],
+        "where": "ServiceName LIKE 'noemata-%'",
+        "with": {
+          "IsServerService": "ServiceName NOT IN ('noemata-client', 'noemata-cli', 'noemata-dev-cli')",
+          "IsClientService": "ServiceName = 'noemata-client'",
+          "IsApiServerService": "ServiceName NOT IN ('noemata-client', 'noemata-cli', 'noemata-dev-cli', 'noemata-workflow-runner') AND Role != 'runner'",
+          "Role": {
+            "value": {
+              "expression": "ResourceAttributes['noemata.role']",
+              "title": "Role"
+            }
+          },
+          "WorkspaceName": {
+            "value": {
+              "expression": "if(DeploymentEnvironment != 'development' OR NOT endsWith(ResourceAttributes['process.command'], '/apps/noemata-app/src/server/start.ts'), '', if(position(ResourceAttributes['process.command'], '.claude/worktrees/') > 0, arrayElement(splitByString('/', arrayElement(splitByString('.claude/worktrees/', ResourceAttributes['process.command']), 2)), 1), 'main'))",
+              "title": "Workspace"
+            }
+          },
+          "ServerLabel": {
+            "value": {
+              "expression": "if(WorkspaceName != '', WorkspaceName, InstanceId)",
+              "title": "Server"
+            }
+          },
+          "Component": {
+            "value": {
+              "expression": "LogAttributes['noemata.component']",
+              "title": "Component"
+            }
+          },
+          "LoggerName": {
+            "value": {
+              "expression": "coalesce(nullif(LogAttributes['noemata.logger.name'], ''), ScopeName)",
+              "title": "Logger"
+            }
+          },
+          "ExceptionType": {
+            "value": {
+              "expression": "LogAttributes['exception.type']",
+              "title": "Exception"
+            }
+          },
+          "ExceptionMessage": "LogAttributes['exception.message']",
+          "ExceptionStacktrace": "LogAttributes['exception.stacktrace']",
+          "IsException": "LogAttributes['exception.type'] != '' OR LogAttributes['exception.message'] != ''",
+          "SessionId": "ResourceAttributes['session.id']",
+          "UserId": "ResourceAttributes['noemata.user.id']",
+          "RunId": {
+            "value": {
+              "expression": "LogAttributes['noemata.run.id']",
+              "title": "Run"
+            }
+          },
+          "IsHeadless": "ResourceAttributes['noemata.headless'] = 'true'",
+          "BrowserName": {
+            "value": {
+              "expression": "ResourceAttributes['browser.name']",
+              "title": "Browser"
+            }
+          },
+          "BuildId": {
+            "value": {
+              "expression": "ResourceAttributes['noemata.build.id']",
+              "title": "Build"
+            }
+          },
+          "SourcePath": {
+            "value": {
+              "expression": "LogAttributes['noemata.source.path']",
+              "title": "Source file"
+            }
+          },
+          "SourcePointer": "LogAttributes['noemata.source.pointer']",
+          "NodePath": {
+            "value": {
+              "expression": "LogAttributes['noemata.node.path']",
+              "title": "Block"
+            }
+          },
+          "LogCause": {
+            "value": {
+              "expression": "substring(splitByChar('\\n', Body)[1], 1, 160)",
+              "title": "Error"
+            }
+          },
+          "ErrorRecordCount": {
+            "value": {
+              "expression": "toUInt32(countIf(IsError))",
+              "title": "Errors"
+            }
+          },
+          "ProblemRecordCount": {
+            "value": {
+              "expression": "toUInt32(countIf(SeverityNumber >= 13))",
+              "title": "Warnings and errors"
+            }
+          },
+          "WarningRecordCount": {
+            "value": {
+              "expression": "toUInt32(countIf(SeverityNumber >= 13 AND NOT IsError))",
+              "title": "Warnings"
+            }
+          },
+          "ClientErrorCount": {
+            "value": {
+              "expression": "countIf(IsError AND NOT IsHeadless)",
+              "title": "Client errors"
+            }
+          }
+        }
+      }
+    },
+    "tables": {}
+  }
+}

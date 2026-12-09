@@ -1,0 +1,60 @@
+{
+  "name": "@noemata/vitest-instrumentation",
+  "version": "0.2.0",
+  "description": "A Vitest reporter that exports test runs as OpenTelemetry spans and metrics",
+  "keywords": [
+    "vitest",
+    "opentelemetry",
+    "reporter",
+    "testing",
+    "observability"
+  ],
+  "license": "Apache-2.0",
+  "homepage": "https://noemata.sh",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/noematahq/noemata.git",
+    "directory": "packages/instrumentations/vitest"
+  },
+  "bugs": "https://github.com/noematahq/noemata/issues",
+  "type": "module",
+  "files": [
+    "dist"
+  ],
+  "exports": {
+    ".": "./src/opentelemetry_reporter.ts",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/opentelemetry_reporter.d.ts",
+        "default": "./dist/opentelemetry_reporter.js"
+      },
+      "./package.json": "./package.json"
+    }
+  },
+  "scripts": {
+    "build": "node ./build.ts",
+    "prepack": "pnpm run build"
+  },
+  "peerDependencies": {
+    "vitest": ">=4.0.17 <6"
+  },
+  "dependencies": {
+    "@opentelemetry/api": "catalog:",
+    "@opentelemetry/core": "catalog:",
+    "@opentelemetry/exporter-metrics-otlp-proto": "catalog:",
+    "@opentelemetry/exporter-trace-otlp-proto": "catalog:",
+    "@opentelemetry/resources": "catalog:",
+    "@opentelemetry/sdk-metrics": "catalog:",
+    "@opentelemetry/sdk-trace-base": "catalog:",
+    "@opentelemetry/semantic-conventions": "catalog:"
+  },
+  "devDependencies": {
+    "@noemata/dev-config": "workspace:^",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  }
+}

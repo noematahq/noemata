@@ -1,0 +1,433 @@
+{
+  "title": "Claude Code · Session",
+  "routes": {
+    "default": "usage",
+    "children": {
+      "conversation": {
+        "title": "Conversation",
+        "@block/use": {
+          "ref": "@frames/@claude_code/sessions/session.templates.json#/block/conversation",
+          "id": "conversation"
+        }
+      },
+      "usage": {
+        "title": "Usage",
+        "@block/use": {
+          "ref": "@frames/@claude_code/sessions/session.templates.json#/block/usage_body",
+          "id": "usage_body"
+        }
+      },
+      "tools": {
+        "title": "Tools",
+        "@block/use": {
+          "ref": "@frames/@claude_code/sessions/session.templates.json#/block/tools_body",
+          "id": "tools_body"
+        }
+      },
+      "reliability": {
+        "title": "Reliability",
+        "@block/use": {
+          "ref": "@frames/@claude_code/sessions/session.templates.json#/block/reliability_body",
+          "id": "reliability_body"
+        }
+      },
+      "linked": {
+        "title": "Linked spans",
+        "@block/use": {
+          "ref": "@frames/@claude_code/sessions/session.templates.json#/block/linked_spans",
+          "id": "linked_spans"
+        }
+      },
+      "timeline": {
+        "title": "Trace",
+        "@block/use": "@frames/@claude_code/sessions/session.templates.json#/block/timeline"
+      }
+    }
+  },
+  "page": {
+    "padding": "none",
+    "@block/context": {
+      "extend": {
+        "titles": {
+          "@expr/unbound_query": {
+            "from": "session_titles",
+            "select": ["SessionLabel"]
+          }
+        },
+        "meta": {
+          "@expr/unbound_query": {
+            "from": "messages",
+            "select": [
+              "SessionWorkspace",
+              "SessionBranch",
+              {
+                "as": {
+                  "Via": "SessionEntrypoint"
+                }
+              },
+              "MessageCount"
+            ]
+          }
+        },
+        "session_span": {
+          "@expr/unbound_query": {
+            "from": "logs",
+            "select": [
+              "LastActive",
+              {
+                "as": {
+                  "StartedAt": "minOrNull(Timestamp)"
+                }
+              }
+            ]
+          }
+        },
+        "metric_totals": {
+          "@expr/unbound_query": {
+            "from": "metrics_sum",
+            "select": [
+              "CostOrNull",
+              "TokensOrNull",
+              {
+                "as": {
+                  "ActiveSeconds": "nullif(CliActiveSeconds, 0)"
+                }
+              }
+            ]
+          }
+        },
+        "models": {
+          "@expr/unbound_query": {
+            "from": "metrics_sum",
+            "select": [
+              {
+                "as": {
+                  "ModelName": "replaceAll(concat(upper(substring(ModelFamily, 1, 1)), substring(replaceRegexpOne(ModelFamily, '-([0-9]+)-([0-9]+)$', ' \\\\1.\\\\2'), 2)), '-', ' ')"
+                }
+              }
+            ],
+            "where": "Model != ''",
+            "group_by": "ModelName",
+            "order_by": {
+              "by": {
+                "ModelName": "asc"
+              }
+            }
+          }
+        }
+      },
+      "@block/page": {
+        "title": {
+          "@expr/get": "titles.SessionLabel"
+        },
+        "@block/column": {
+          "items": [
+            {
+              "@block/panel": {
+                "@block/column": {
+                  "gap": "xl",
+                  "items": [
+                    {
+                      "@block/column": {
+                        "gap": "lg",
+                        "items": [
+                          {
+                            "@block/text": {
+                              "text": {
+                                "@expr/handlebars": "Started {{format session_span.StartedAt \"date\" absolute=\"d MMM yyyy, HH:mm\"}} · last active {{format session_span.LastActive \"relative\"}}"
+                              },
+                              "size": "sm",
+                              "color": "muted"
+                            }
+                          },
+                          {
+                            "@block/row": {
+                              "gap": "lg",
+                              "align_items": "center",
+                              "items": [
+                                {
+                                  "@block/case": {
+                                    "lookup": {
+                                      "from": {
+                                        "@expr/get": "meta.SessionWorkspace"
+                                      },
+                                      "cases": {
+                                        "": {
+                                          "@block/fragment": null
+                                        }
+                                      },
+                                      "default": {
+                                        "@block/row": {
+                                          "gap": "xs",
+                                          "align_items": "center",
+                                          "items": [
+                                            {
+                                              "@block/icon": {
+                                                "icon_type": "folder",
+                                                "size": "sm",
+                                                "color": "muted"
+                                              }
+                                            },
+                                            {
+                                              "@block/text": {
+                                                "text": {
+                                                  "@expr/get": "meta.SessionWorkspace"
+                                                },
+                                                "size": "sm"
+                                              }
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                {
+                                  "@block/case": {
+                                    "lookup": {
+                                      "from": {
+                                        "@expr/get": "meta.SessionBranch"
+                                      },
+                                      "cases": {
+                                        "": {
+                                          "@block/fragment": null
+                                        }
+                                      },
+                                      "default": {
+                                        "@block/row": {
+                                          "gap": "xs",
+                                          "align_items": "center",
+                                          "items": [
+                                            {
+                                              "@block/icon": {
+                                                "icon_type": "git-branch",
+                                                "size": "sm",
+                                                "color": "muted"
+                                              }
+                                            },
+                                            {
+                                              "@block/text": {
+                                                "text": {
+                                                  "@expr/get": "meta.SessionBranch"
+                                                },
+                                                "size": "sm"
+                                              }
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                {
+                                  "@block/row": {
+                                    "gap": "xs",
+                                    "align_items": "center",
+                                    "items": [
+                                      {
+                                        "@block/case": {
+                                          "lookup": {
+                                            "from": {
+                                              "@expr/get": "meta.Via"
+                                            },
+                                            "cases": {
+                                              "cli": {
+                                                "@block/badge": {
+                                                  "color": "muted",
+                                                  "title": "CLI",
+                                                  "icon": "square-terminal"
+                                                }
+                                              },
+                                              "claude-desktop": {
+                                                "@block/badge": {
+                                                  "color": "muted",
+                                                  "title": "Desktop",
+                                                  "icon": "monitor"
+                                                }
+                                              },
+                                              "claude-vscode": {
+                                                "@block/badge": {
+                                                  "color": "muted",
+                                                  "title": "VS Code",
+                                                  "icon": "code"
+                                                }
+                                              },
+                                              "sdk-ts": {
+                                                "@block/badge": {
+                                                  "color": "muted",
+                                                  "title": "SDK",
+                                                  "icon": "braces"
+                                                }
+                                              },
+                                              "sdk-cli": {
+                                                "@block/badge": {
+                                                  "color": "muted",
+                                                  "title": "SDK",
+                                                  "icon": "braces"
+                                                }
+                                              }
+                                            },
+                                            "default": {
+                                              "@block/badge": {
+                                                "color": "muted",
+                                                "title": {
+                                                  "@expr/get": "meta.Via"
+                                                },
+                                                "icon": "circle"
+                                              }
+                                            }
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "@block/foreach": {
+                                          "fragment": {
+                                            "from": "models",
+                                            "as": "model",
+                                            "key": "ModelName",
+                                            "@block/badge": {
+                                              "color": "muted",
+                                              "title": {
+                                                "@expr/get": "model.ModelName"
+                                              },
+                                              "icon": "sparkles"
+                                            }
+                                          }
+                                        }
+                                      }
+                                    ]
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "@block/row": {
+                        "gap": "xl",
+                        "divider": true,
+                        "items": [
+                          {
+                            "@block/column": {
+                              "gap": "xs",
+                              "items": [
+                                {
+                                  "@block/text": {
+                                    "text": "Cost",
+                                    "size": "xs",
+                                    "color": "muted"
+                                  }
+                                },
+                                {
+                                  "@block/text": {
+                                    "text": {
+                                      "@expr/get": "metric_totals.CostOrNull"
+                                    },
+                                    "format": {
+                                      "currency": "USD"
+                                    },
+                                    "size": "lg"
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "@block/column": {
+                              "gap": "xs",
+                              "items": [
+                                {
+                                  "@block/text": {
+                                    "text": "Tokens",
+                                    "size": "xs",
+                                    "color": "muted"
+                                  }
+                                },
+                                {
+                                  "@block/text": {
+                                    "text": {
+                                      "@expr/get": "metric_totals.TokensOrNull"
+                                    },
+                                    "format": {
+                                      "number": {
+                                        "compact": true
+                                      }
+                                    },
+                                    "size": "lg"
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "@block/column": {
+                              "gap": "xs",
+                              "items": [
+                                {
+                                  "@block/text": {
+                                    "text": "Messages",
+                                    "size": "xs",
+                                    "color": "muted"
+                                  }
+                                },
+                                {
+                                  "@block/text": {
+                                    "text": {
+                                      "@expr/get": "meta.MessageCount"
+                                    },
+                                    "format": {
+                                      "number": {}
+                                    },
+                                    "size": "lg"
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "@block/column": {
+                              "gap": "xs",
+                              "items": [
+                                {
+                                  "@block/text": {
+                                    "text": "Active time",
+                                    "size": "xs",
+                                    "color": "muted"
+                                  }
+                                },
+                                {
+                                  "@block/text": {
+                                    "text": {
+                                      "@expr/get": "metric_totals.ActiveSeconds"
+                                    },
+                                    "format": {
+                                      "duration": {
+                                        "input": "seconds"
+                                      }
+                                    },
+                                    "size": "lg"
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            {
+              "@block/tabs": {
+                "children": ["usage", "conversation", "tools", "reliability", "linked", "timeline"]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

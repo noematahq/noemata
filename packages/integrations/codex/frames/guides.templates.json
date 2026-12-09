@@ -1,0 +1,995 @@
+{
+  "templates": {
+    "blocks": {
+      "thread_context": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "token_updates",
+                  "select": ["LatestContextUsed"]
+                }
+              },
+              "y": "LatestContextUsed",
+              "height": "56r",
+              "title": "Context used",
+              "description": "The share of the model's context window the thread's latest turn used, per bucket. Shaded spans are the detection's firing windows; dotted rules its change records.",
+              "scales": {
+                "y": {
+                  "label": "Context used",
+                  "format": "percent",
+                  "domain": [0, 1]
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "thread_cost": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "from": {
+                "@expr/query": {
+                  "resolution": "high",
+                  "from": {
+                    "timeseries_query": {
+                      "from": "native_events",
+                      "where": "EventName = 'codex.sse_event' AND EventKind = 'response.completed' AND ErrorMessage = ''",
+                      "select": [
+                        "Timestamp",
+                        "Model",
+                        "ServiceTier",
+                        "InputTokens",
+                        "CachedInputTokens",
+                        "CacheWriteTokens",
+                        "OutputTokens"
+                      ],
+                      "group_by": [
+                        "Timestamp",
+                        "Model",
+                        "ServiceTier",
+                        "InputTokens",
+                        "CachedInputTokens",
+                        "CacheWriteTokens",
+                        "OutputTokens"
+                      ]
+                    }
+                  },
+                  "as": "response",
+                  "left_join": {
+                    "from": {
+                      "@expr/from_arrow": {
+                        "file": "./llm_pricing.arrow"
+                      }
+                    },
+                    "as": "price",
+                    "on": "price.model = response.Model AND price.service_tier = response.ServiceTier AND (price.valid_from IS NULL OR toDate(response.Timestamp) >= price.valid_from) AND (price.valid_until IS NULL OR toDate(response.Timestamp) < price.valid_until)"
+                  },
+                  "select": {
+                    "as": {
+                      "_time_bucket": "response._time_bucket",
+                      "EstimatedCostUsd": "sumIf((greatest(toFloat64(ifNull(response.InputTokens, 0)) - ifNull(response.CachedInputTokens, 0) - ifNull(response.CacheWriteTokens, 0), 0) * if(price.long_context_above_input_tokens IS NOT NULL AND response.InputTokens > price.long_context_above_input_tokens, price.long_input, price.input) + ifNull(response.CachedInputTokens, 0) * if(price.long_context_above_input_tokens IS NOT NULL AND response.InputTokens > price.long_context_above_input_tokens, price.long_cached_input, price.cached_input) + ifNull(response.CacheWriteTokens, 0) * if(price.long_context_above_input_tokens IS NOT NULL AND response.InputTokens > price.long_context_above_input_tokens, coalesce(price.long_cache_write, price.long_input), coalesce(price.cache_write, price.input)) + ifNull(response.OutputTokens, 0) * if(price.long_context_above_input_tokens IS NOT NULL AND response.InputTokens > price.long_context_above_input_tokens, price.long_output, price.output)) / 1000000, price.model IS NOT NULL)"
+                    }
+                  },
+                  "group_by": "_time_bucket",
+                  "order_by": {
+                    "by": {
+                      "_time_bucket": "asc"
+                    }
+                  },
+                  "settings": {
+                    "clickhouse": {
+                      "query_plan_direct_read_from_text_index": 0
+                    }
+                  }
+                }
+              },
+              "y": "EstimatedCostUsd",
+              "height": "56r",
+              "title": "Estimated cost",
+              "description": "The estimated cost of this thread's completed responses per bucket, from `llm_pricing.arrow`. Responses from a model or service tier without a price row are left out. Shaded spans are the detection's firing windows; dotted rules its change records.",
+              "scales": {
+                "y": {
+                  "label": "USD"
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "mcp_server_calls": {
+        "reference": {
+          "@block/column": {
+            "gap": "md",
+            "items": [
+              {
+                "@block/plot": {
+                  "bar_y": {
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "mcp_item_calls",
+                        "select": ["McpItemCallCount", "McpItemFailureCount"],
+                        "where": "McpServerName = {McpServer:String}"
+                      }
+                    },
+                    "y": "McpItemCallCount",
+                    "height": "56r",
+                    "title": "Calls",
+                    "description": "MCP tool calls to this server per bucket. Shaded spans are the detection's firing windows; dotted rules its change records.",
+                    "scales": {
+                      "y": {
+                        "label": "Calls"
+                      }
+                    },
+                    "annotations": [
+                      {
+                        "range": {
+                          "from": {
+                            "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                          },
+                          "x1": "Start",
+                          "x2": "End",
+                          "label": "Label",
+                          "color": {
+                            "severity": "Severity"
+                          },
+                          "fill_opacity": 0.1
+                        }
+                      },
+                      {
+                        "point": {
+                          "from": {
+                            "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                          },
+                          "x": "At",
+                          "label": "Label",
+                          "color": {
+                            "severity": {
+                              "literal": "info"
+                            }
+                          },
+                          "line": {
+                            "literal": "dotted"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "@block/table": {
+                  "from": {
+                    "@expr/query": {
+                      "from": "mcp_item_calls",
+                      "where": "McpServerName = {McpServer:String}",
+                      "select": [
+                        "McpToolName",
+                        "McpItemCallCount",
+                        "McpItemFailureCount",
+                        {
+                          "as": {
+                            "DurationP95": "quantile(0.95)(ItemDurationMs)",
+                            "LastAt": "max(Timestamp)"
+                          }
+                        }
+                      ],
+                      "group_by": "McpToolName",
+                      "order_by": {
+                        "by": {
+                          "McpItemCallCount": "desc"
+                        }
+                      },
+                      "limit": 20
+                    }
+                  },
+                  "title": "Tools called",
+                  "description": "This server's tools over the selected range, most called first, with their failures and p95 duration.",
+                  "empty": "No call to this server in the selected range.",
+                  "content_height": "auto",
+                  "columns": [
+                    {
+                      "title": "Tool",
+                      "value": "McpToolName"
+                    },
+                    {
+                      "title": "Calls",
+                      "value": "McpItemCallCount"
+                    },
+                    {
+                      "title": "Failed",
+                      "value": "McpItemFailureCount"
+                    },
+                    {
+                      "title": "p95",
+                      "value": "DurationP95",
+                      "format": {
+                        "duration": {
+                          "input": "milliseconds"
+                        }
+                      }
+                    },
+                    {
+                      "title": "Last",
+                      "value": "LastAt",
+                      "format": "relative"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "plan_credits": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "token_updates",
+                  "select": [
+                    {
+                      "as": {
+                        "Credits": "argMax(CreditBalance, Timestamp)"
+                      }
+                    }
+                  ],
+                  "where": "RateLimitPlan = {RateLimitPlan:String}"
+                }
+              },
+              "y": "Credits",
+              "height": "56r",
+              "title": "Credit balance",
+              "description": "The latest credit balance reported for this plan, per bucket. Shaded spans are the detection's firing windows; dotted rules its change records.",
+              "scales": {
+                "y": {
+                  "label": "Credits"
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "plan_rate_limit": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "token_updates",
+                  "select": ["MaxRateLimitUsed"],
+                  "where": "RateLimitPlan = {RateLimitPlan:String}"
+                }
+              },
+              "y": "MaxRateLimitUsed",
+              "height": "56r",
+              "title": "Primary rate limit used",
+              "description": "The highest primary rate-limit use reported for this plan, per bucket. Shaded spans are the detection's firing windows; dotted rules its change records.",
+              "scales": {
+                "y": {
+                  "label": "Used",
+                  "format": "percent",
+                  "domain": [0, 1]
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "version_startup_failures": {
+        "reference": {
+          "@block/column": {
+            "gap": "md",
+            "items": [
+              {
+                "@block/plot": {
+                  "bar_y": {
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "native_events",
+                        "select": [
+                          {
+                            "as": {
+                              "Failures": "toUInt64(count())"
+                            }
+                          }
+                        ],
+                        "where": "IsStartupFailure AND AppVersion = {AppVersion:String}"
+                      }
+                    },
+                    "y": "Failures",
+                    "height": "56r",
+                    "title": "Failed startup phases",
+                    "description": "Failed startup phases for this Codex version, by bucket. Shading marks firing windows; dotted lines mark change records.",
+                    "scales": {
+                      "y": {
+                        "label": "Failures"
+                      }
+                    },
+                    "annotations": [
+                      {
+                        "range": {
+                          "from": {
+                            "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                          },
+                          "x1": "Start",
+                          "x2": "End",
+                          "label": "Label",
+                          "color": {
+                            "severity": "Severity"
+                          },
+                          "fill_opacity": 0.1
+                        }
+                      },
+                      {
+                        "point": {
+                          "from": {
+                            "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                          },
+                          "x": "At",
+                          "label": "Label",
+                          "color": {
+                            "severity": {
+                              "literal": "info"
+                            }
+                          },
+                          "line": {
+                            "literal": "dotted"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "@block/table": {
+                  "from": {
+                    "@expr/query": {
+                      "from": "native_events",
+                      "where": "IsStartupFailure AND AppVersion = {AppVersion:String}",
+                      "select": [
+                        "Timestamp",
+                        "HostName",
+                        "SessionId",
+                        "StartupPhase",
+                        "StartupStatus"
+                      ],
+                      "order_by": {
+                        "by": {
+                          "Timestamp": "desc"
+                        }
+                      },
+                      "limit": 20
+                    }
+                  },
+                  "title": "Failed startup phases",
+                  "description": "Failed startup phases for this version, newest first, with phase and status.",
+                  "empty": "No failed startup phase on this version in the selected range.",
+                  "content_height": "auto",
+                  "columns": [
+                    {
+                      "title": "Time",
+                      "value": "Timestamp",
+                      "format": "relative"
+                    },
+                    {
+                      "title": "Host",
+                      "value": "HostName"
+                    },
+                    {
+                      "title": "Thread",
+                      "value": "SessionId"
+                    },
+                    {
+                      "title": "Phase",
+                      "value": "StartupPhase"
+                    },
+                    {
+                      "title": "Status",
+                      "value": "StartupStatus"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "version_threads": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "native_events",
+                  "select": [
+                    {
+                      "as": {
+                        "Threads": "toUInt64(uniq(SessionId))"
+                      }
+                    }
+                  ],
+                  "where": "AppVersion = {AppVersion:String}"
+                }
+              },
+              "y": "Threads",
+              "height": "56r",
+              "title": "Threads on this version",
+              "description": "Distinct threads that ran this Codex version per bucket. Shaded spans are the detection's firing windows; dotted rules its change records.",
+              "scales": {
+                "y": {
+                  "label": "Threads"
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "host_versions": {
+        "reference": {
+          "@block/table": {
+            "from": {
+              "@expr/query": {
+                "from": "native_events",
+                "where": "HostName = {Host:String}",
+                "select": [
+                  "AppVersion",
+                  {
+                    "as": {
+                      "FirstSeen": "min(Timestamp)",
+                      "LastSeen": "max(Timestamp)",
+                      "Threads": "toUInt64(uniq(SessionId))"
+                    }
+                  }
+                ],
+                "group_by": "AppVersion",
+                "order_by": {
+                  "by": {
+                    "LastSeen": "desc"
+                  }
+                },
+                "limit": 10
+              }
+            },
+            "title": "Versions on this host",
+            "description": "The Codex versions this host ran over the selected range, newest first.",
+            "empty": "No native event from this host in the selected range.",
+            "content_height": "auto",
+            "columns": [
+              {
+                "title": "Version",
+                "value": "AppVersion"
+              },
+              {
+                "title": "First seen",
+                "value": "FirstSeen",
+                "format": "relative"
+              },
+              {
+                "title": "Last seen",
+                "value": "LastSeen",
+                "format": "relative"
+              },
+              {
+                "title": "Threads",
+                "value": "Threads"
+              }
+            ]
+          }
+        }
+      },
+      "request_failure_rate": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "native_events",
+                  "select": ["ModelRequestFailureRate"]
+                }
+              },
+              "y": "ModelRequestFailureRate",
+              "height": "56r",
+              "title": "Model request failure rate",
+              "description": "The share of model requests that failed per bucket across the deployment. Shaded spans are the detection's firing windows; dotted rules its change records.",
+              "scales": {
+                "y": {
+                  "label": "Failure rate",
+                  "format": "percent"
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "command_failure_series": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "item_events",
+                  "select": ["CommandFailureRate"]
+                }
+              },
+              "y": "CommandFailureRate",
+              "height": "56r",
+              "title": "Command failure rate",
+              "description": "The share of completed commands that failed per bucket across the deployment. Shaded spans are the detection's firing windows; dotted rules its change records.",
+              "scales": {
+                "y": {
+                  "label": "Failure rate",
+                  "format": "percent"
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "turn_aborts": {
+        "reference": {
+          "@block/column": {
+            "gap": "md",
+            "items": [
+              {
+                "@block/plot": {
+                  "line_y": {
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "task_events",
+                        "select": ["AbortRate"]
+                      }
+                    },
+                    "y": "AbortRate",
+                    "height": "56r",
+                    "title": "Turn abort rate",
+                    "description": "Aborted turns as a share of completed and aborted turns per bucket. Shaded spans are the detection's firing windows; dotted rules its change records.",
+                    "scales": {
+                      "y": {
+                        "label": "Abort rate",
+                        "format": "percent"
+                      }
+                    },
+                    "annotations": [
+                      {
+                        "range": {
+                          "from": {
+                            "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                          },
+                          "x1": "Start",
+                          "x2": "End",
+                          "label": "Label",
+                          "color": {
+                            "severity": "Severity"
+                          },
+                          "fill_opacity": 0.1
+                        }
+                      },
+                      {
+                        "point": {
+                          "from": {
+                            "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                          },
+                          "x": "At",
+                          "label": "Label",
+                          "color": {
+                            "severity": {
+                              "literal": "info"
+                            }
+                          },
+                          "line": {
+                            "literal": "dotted"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "@block/table": {
+                  "from": {
+                    "@expr/query": {
+                      "from": "task_events",
+                      "where": "AbortReason != ''",
+                      "select": [
+                        "AbortReason",
+                        {
+                          "as": {
+                            "Aborts": "toUInt64(count())",
+                            "Threads": "toUInt64(uniq(SessionId))",
+                            "LastAt": "max(Timestamp)"
+                          }
+                        }
+                      ],
+                      "group_by": "AbortReason",
+                      "order_by": {
+                        "by": {
+                          "Aborts": "desc"
+                        }
+                      },
+                      "limit": 10
+                    }
+                  },
+                  "title": "Abort reasons",
+                  "description": "Aborted turns over the selected range grouped by the reason the transcript recorded.",
+                  "empty": "No aborted turn in the selected range.",
+                  "content_height": "auto",
+                  "columns": [
+                    {
+                      "title": "Reason",
+                      "value": "AbortReason"
+                    },
+                    {
+                      "title": "Aborts",
+                      "value": "Aborts"
+                    },
+                    {
+                      "title": "Threads",
+                      "value": "Threads"
+                    },
+                    {
+                      "title": "Last",
+                      "value": "LastAt",
+                      "format": "relative"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "model_threads": {
+        "reference": {
+          "@block/column": {
+            "gap": "md",
+            "items": [
+              {
+                "@block/plot": {
+                  "bar_y": {
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "turn_contexts",
+                        "select": ["TurnContextCount"],
+                        "where": "TurnModel = {TurnModel:String}"
+                      }
+                    },
+                    "y": "TurnContextCount",
+                    "height": "56r",
+                    "title": "Turns on this model",
+                    "description": "Turns that ran on this model per bucket. Shaded spans are the detection's firing windows; dotted rules its change records.",
+                    "scales": {
+                      "y": {
+                        "label": "Turns"
+                      }
+                    },
+                    "annotations": [
+                      {
+                        "range": {
+                          "from": {
+                            "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                          },
+                          "x1": "Start",
+                          "x2": "End",
+                          "label": "Label",
+                          "color": {
+                            "severity": "Severity"
+                          },
+                          "fill_opacity": 0.1
+                        }
+                      },
+                      {
+                        "point": {
+                          "from": {
+                            "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                          },
+                          "x": "At",
+                          "label": "Label",
+                          "color": {
+                            "severity": {
+                              "literal": "info"
+                            }
+                          },
+                          "line": {
+                            "literal": "dotted"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "@block/table": {
+                  "from": {
+                    "@expr/query": {
+                      "from": "turn_contexts",
+                      "where": "TurnModel = {TurnModel:String}",
+                      "select": [
+                        "SessionId",
+                        "TurnContextCount",
+                        {
+                          "as": {
+                            "FirstAt": "min(Timestamp)",
+                            "LastAt": "max(Timestamp)"
+                          }
+                        }
+                      ],
+                      "group_by": "SessionId",
+                      "order_by": {
+                        "by": {
+                          "LastAt": "desc"
+                        }
+                      },
+                      "limit": 15
+                    }
+                  },
+                  "title": "Threads using the model",
+                  "description": "The threads whose turns ran on this model over the selected range, newest first.",
+                  "empty": "No turn on this model in the selected range.",
+                  "content_height": "auto",
+                  "columns": [
+                    {
+                      "title": "Thread",
+                      "value": "SessionId"
+                    },
+                    {
+                      "title": "Turns",
+                      "value": "TurnContextCount"
+                    },
+                    {
+                      "title": "First",
+                      "value": "FirstAt",
+                      "format": "relative"
+                    },
+                    {
+                      "title": "Last",
+                      "value": "LastAt",
+                      "format": "relative"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

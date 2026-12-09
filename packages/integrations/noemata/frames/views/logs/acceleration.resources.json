@@ -1,0 +1,230 @@
+{
+  "resources": {
+    "error_logs": {
+      "enabled": false,
+      "rollup": {
+        "from": "logs",
+        "dimensions": [
+          "DeploymentEnvironment",
+          "ServiceName",
+          "Role",
+          "IsHeadless",
+          "ScopeName",
+          "SeverityNumber",
+          "IsError",
+          "LogCause",
+          "SourcePath"
+        ],
+        "measures": [
+          "ErrorRecordCount",
+          "ProblemRecordCount",
+          "WarningRecordCount",
+          "ClientErrorCount",
+          {
+            "as": {
+              "LastProblemAt": "maxIf(Timestamp, SeverityNumber >= 13)"
+            }
+          },
+          {
+            "as": {
+              "ClientErrorCauseCount": "uniqIf(LogCause, IsError AND NOT IsHeadless)"
+            }
+          },
+          {
+            "as": {
+              "ClientErrorSessionCount": "uniqIf(SessionId, IsError AND NOT IsHeadless)"
+            }
+          },
+          {
+            "as": {
+              "ClientErrorFileCount": "uniqIf(SourcePath, IsError AND NOT IsHeadless AND SourcePath != '')"
+            }
+          },
+          {
+            "as": {
+              "ClientErrorType": "anyIf(ExceptionType, IsError AND NOT IsHeadless)"
+            }
+          },
+          {
+            "as": {
+              "ClientErrorScope": "anyIf(if(ScopeName = '', 'no scope', replaceOne(ScopeName, '@noemata/', '')), IsError AND NOT IsHeadless)"
+            }
+          },
+          {
+            "as": {
+              "ClientErrorFirstAt": "minIf(Timestamp, IsError AND NOT IsHeadless)"
+            }
+          },
+          {
+            "as": {
+              "ClientErrorLastAt": "maxIf(Timestamp, IsError AND NOT IsHeadless)"
+            }
+          },
+          {
+            "as": {
+              "ProblemCauseCount": "uniqIf(LogCause, SeverityNumber >= 13)"
+            }
+          },
+          {
+            "as": {
+              "ProblemServerCount": "uniqIf(InstanceId, SeverityNumber >= 13)"
+            }
+          },
+          {
+            "as": {
+              "ProblemType": "anyIf(ExceptionType, SeverityNumber >= 13)"
+            }
+          },
+          {
+            "as": {
+              "ProblemFirstAt": "minIf(Timestamp, SeverityNumber >= 13)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "logs_by_service_time": {
+      "enabled": false,
+      "projection": {
+        "table": "logs",
+        "order_by": ["ServiceName", "Timestamp"],
+        "columns": [
+          "ScopeName",
+          "EventName",
+          "SeverityNumber",
+          "SeverityText",
+          "LogAttributes['noemata.detection.name']",
+          "LogAttributes['noemata.detection.kind']",
+          "LogAttributes['noemata.detection.instance']",
+          "LogAttributes['noemata.alert.transition']",
+          "LogAttributes['noemata.alert.state']",
+          "LogAttributes['noemata.alert.level']",
+          "LogAttributes['noemata.event.id']",
+          "LogAttributes['noemata.component']",
+          "LogAttributes['exception.type']",
+          "ResourceAttributes['noemata.role']",
+          "ResourceAttributes['noemata.headless']",
+          "ResourceAttributes['noemata.build.id']",
+          "ResourceAttributes['process.command']",
+          "ResourceAttributes['session.id']"
+        ]
+      }
+    },
+    "logs_exception_type": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['exception.type']"
+      }
+    },
+    "logs_noemata_alert_level": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['noemata.alert.level']"
+      }
+    },
+    "logs_noemata_alert_state": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['noemata.alert.state']"
+      }
+    },
+    "logs_noemata_alert_transition": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['noemata.alert.transition']"
+      }
+    },
+    "logs_noemata_build_id": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "ResourceAttributes['noemata.build.id']"
+      }
+    },
+    "logs_noemata_component": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['noemata.component']"
+      }
+    },
+    "logs_noemata_detection_instance": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['noemata.detection.instance']"
+      }
+    },
+    "logs_noemata_detection_kind": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['noemata.detection.kind']"
+      }
+    },
+    "logs_noemata_detection_name": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['noemata.detection.name']"
+      }
+    },
+    "logs_noemata_event_id": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['noemata.event.id']"
+      }
+    },
+    "logs_noemata_headless": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "ResourceAttributes['noemata.headless']"
+      }
+    },
+    "logs_noemata_role": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "ResourceAttributes['noemata.role']"
+      }
+    },
+    "logs_process_command": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "ResourceAttributes['process.command']"
+      }
+    },
+    "logs_resource_session_id": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "ResourceAttributes['session.id']"
+      }
+    }
+  }
+}

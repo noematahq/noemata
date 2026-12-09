@@ -1,0 +1,45 @@
+{
+  "resources": {
+    "part_log": {
+      "enabled": true,
+      "inline_view": {
+        "query": {
+          "from": {
+            "@expr/use": {
+              "ref": "@frames/@clickhouse/clickhouse.templates.json#/expr/system_source",
+              "params": { "source": "merge('system', '^part_log(_[0-9]+)?$')" }
+            }
+          }
+        }
+      }
+    },
+    "part_log_all": {
+      "enabled": false,
+      "inline_view": {
+        "name": "part_log",
+        "query": {
+          "from": {
+            "@expr/use": {
+              "ref": "@frames/@clickhouse/clickhouse.templates.json#/expr/system_source",
+              "params": { "source": "system.all_part_log" }
+            }
+          }
+        }
+      }
+    },
+    "part_log_current": {
+      "enabled": false,
+      "inline_view": {
+        "name": "part_log",
+        "query": {
+          "from": {
+            "@expr/use": {
+              "ref": "@frames/@clickhouse/clickhouse.templates.json#/expr/system_source",
+              "params": { "source": "system.part_log" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

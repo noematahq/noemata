@@ -1,0 +1,12 @@
+# Applies the base, OBI, node-pool scheduling, and GCP cluster identity to GKE.
+# Run `./deploy.sh infra` to apply these resources.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: otel-demo
+resources:
+  - ../../base
+  - obi.yaml
+patches:
+  - path: patches/clickhouse-scheduling.yaml
+  - path: patches/agent-toleration.yaml
+  - path: patches/cluster-identity.yaml

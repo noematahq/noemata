@@ -1,0 +1,163 @@
+{
+  "$schema": "../../../../.data/schemas/resources.json",
+  "resources": {
+    "traces_http_status": {
+      "enabled": true,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['http.response.status_code']",
+        "type": "LowCardinality(String)"
+      }
+    },
+    "traces_http_status_legacy": {
+      "enabled": true,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['http.status_code']",
+        "type": "LowCardinality(String)"
+      }
+    },
+    "traces_grpc_status": {
+      "enabled": true,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['rpc.grpc.status_code']",
+        "type": "LowCardinality(String)"
+      }
+    },
+    "traces_session_id": {
+      "enabled": true,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['session.id']",
+        "type": "LowCardinality(String)"
+      }
+    },
+    "traces_page_url": {
+      "enabled": true,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['location.href']",
+        "type": "LowCardinality(String)"
+      }
+    },
+    "traces_http_url": {
+      "enabled": true,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['http.url']",
+        "type": "LowCardinality(String)"
+      }
+    },
+    "traces_service_namespace": {
+      "enabled": true,
+      "column": {
+        "table": "traces",
+        "expression": "ResourceAttributes['service.namespace']",
+        "type": "LowCardinality(String)"
+      }
+    },
+    "traces_service_instance": {
+      "enabled": true,
+      "column": {
+        "table": "traces",
+        "expression": "ResourceAttributes['service.instance.id']",
+        "type": "LowCardinality(String)"
+      }
+    },
+    "traces_pod_name": {
+      "enabled": true,
+      "column": {
+        "table": "traces",
+        "expression": "ResourceAttributes['k8s.pod.name']",
+        "type": "LowCardinality(String)"
+      }
+    },
+    "traces_host_name": {
+      "enabled": true,
+      "column": {
+        "table": "traces",
+        "expression": "ResourceAttributes['host.name']",
+        "type": "LowCardinality(String)"
+      }
+    },
+    "traces_environment": {
+      "enabled": true,
+      "column": {
+        "table": "traces",
+        "expression": "ResourceAttributes['deployment.environment.name']",
+        "type": "LowCardinality(String)"
+      }
+    },
+    "traces_environment_legacy": {
+      "enabled": true,
+      "column": {
+        "table": "traces",
+        "expression": "ResourceAttributes['deployment.environment']",
+        "type": "LowCardinality(String)"
+      }
+    },
+    "traces_TelemetrySdkLanguage": {
+      "enabled": true,
+      "column": {
+        "table": "traces",
+        "expression": "ResourceAttributes['telemetry.sdk.language']",
+        "type": "LowCardinality(String)"
+      }
+    },
+    "traces_ServiceVersion": {
+      "enabled": true,
+      "column": {
+        "table": "traces",
+        "expression": "ResourceAttributes['service.version']",
+        "type": "LowCardinality(String)"
+      }
+    },
+    "traces_PeerService": {
+      "enabled": true,
+      "column": {
+        "table": "traces",
+        "expression": "coalesce(nullIf(SpanAttributes['peer.service'], ''), nullIf(SpanAttributes['rpc.service'], ''), nullIf(SpanAttributes['db.system.name'], ''), nullIf(SpanAttributes['db.system'], ''), nullIf(SpanAttributes['server.address'], ''), SpanAttributes['net.peer.name'])",
+        "type": "String"
+      }
+    },
+    "traces_KafkaPartition": {
+      "enabled": true,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['messaging.kafka.destination.partition']",
+        "type": "LowCardinality(String)"
+      }
+    },
+    "traces_ProductName": {
+      "enabled": true,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['demo.product.name']",
+        "type": "LowCardinality(String)"
+      }
+    },
+    "traces_ProductId": {
+      "enabled": true,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['demo.product.id']",
+        "type": "LowCardinality(String)"
+      }
+    },
+    "traces_catalog": {
+      "enabled": true,
+      "projection": {
+        "table": "traces",
+        "order_by": ["Timestamp"],
+        "columns": [
+          "ServiceName",
+          "Timestamp",
+          "ResourceAttributes['service.namespace']",
+          "ResourceAttributes['telemetry.sdk.language']",
+          "ResourceAttributes['deployment.environment.name']"
+        ]
+      }
+    }
+  }
+}

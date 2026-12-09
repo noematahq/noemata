@@ -1,0 +1,262 @@
+{
+  "title": "Skills",
+  "page": {
+    "@block/page": {
+      "title": "Skills",
+      "@block/column": {
+        "items": [
+          {
+            "@block/query_bar": { "comparison": true }
+          },
+          {
+            "@block/context": {
+              "extend": {
+                "skill_totals": {
+                  "@expr/paired_query": {
+                    "from": "skill_metrics",
+                    "select": [
+                      "SkillInjectionCount",
+                      "SkillInjectionFailureCount",
+                      "ShadowSelectionCount"
+                    ],
+                    "where": "MetricName IN ('codex.skill.injected', 'codex.skills.shadow_selection')",
+                    "resolution": "none",
+                    "background": {
+                      "@expr/use": "@frames/@codex/codex.templates.json#/expr/previous_period"
+                    }
+                  }
+                },
+                "selection_totals": {
+                  "@expr/paired_query": {
+                    "from": "skill_selection",
+                    "select": [
+                      "SkillSelectionDurationP50",
+                      "MeanSkillCatalogEntries",
+                      "MeanSelectedSkills"
+                    ],
+                    "where": "MetricName IN ('codex.skills.shadow_selection.duration_ms', 'codex.skills.shadow_selection.catalog_entries', 'codex.skills.shadow_selection.selected_entries')",
+                    "resolution": "none",
+                    "background": {
+                      "@expr/use": "@frames/@codex/codex.templates.json#/expr/previous_period"
+                    }
+                  }
+                }
+              },
+              "@block/grid": {
+                "cols": 3,
+                "default_rows": 1,
+                "items": [
+                  {
+                    "@block/stat": {
+                      "id": "skills_injections",
+                      "title": "Skill injections",
+                      "from": "skill_totals",
+                      "value": "SkillInjectionCount"
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "skills_failures",
+                      "title": "Injection failures",
+                      "from": "skill_totals",
+                      "value": "SkillInjectionFailureCount",
+                      "polarity": "negative"
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "skills_selections",
+                      "title": "Selection evaluations",
+                      "from": "skill_totals",
+                      "value": "ShadowSelectionCount"
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "skills_selection_duration",
+                      "title": "Selection duration p50",
+                      "from": "selection_totals",
+                      "value": "SkillSelectionDurationP50",
+                      "format": {
+                        "duration": {
+                          "input": "milliseconds"
+                        }
+                      },
+                      "polarity": "negative"
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "skills_catalog_entries",
+                      "title": "Catalog entries",
+                      "from": "selection_totals",
+                      "value": "MeanSkillCatalogEntries",
+                      "description": "Mean skill catalog size seen by the selector."
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "skills_selected_entries",
+                      "title": "Selected skills",
+                      "from": "selection_totals",
+                      "value": "MeanSelectedSkills",
+                      "description": "Mean number of entries retained by skill selection."
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "@block/grid": {
+              "cols": 2,
+              "default_rows": 3,
+              "items": [
+                {
+                  "@block/plot": {
+                    "bar_y": {
+                      "id": "skills_injections_over_time",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "skill_metrics",
+                          "select": ["SkillInjectionCount", "SkillName"],
+                          "where": "MetricName = 'codex.skill.injected' AND SkillName != ''",
+                          "group_by": "SkillName"
+                        }
+                      },
+                      "y": "SkillInjectionCount",
+                      "color": "SkillName",
+                      "scales": {
+                        "y": {
+                          "label": "Injections"
+                        }
+                      },
+                      "title": "Skill injections",
+                      "description": "Named skill instructions injected into turns."
+                    }
+                  }
+                },
+                {
+                  "@block/plot": {
+                    "line_y": {
+                      "id": "skills_selection_over_time",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "skill_selection",
+                          "select": ["MeanSkillCatalogEntries", "MeanSelectedSkills"],
+                          "where": "MetricName IN ('codex.skills.shadow_selection.catalog_entries', 'codex.skills.shadow_selection.selected_entries')"
+                        }
+                      },
+                      "y": ["MeanSkillCatalogEntries", "MeanSelectedSkills"],
+                      "scales": {
+                        "y": {
+                          "label": "Skills"
+                        }
+                      },
+                      "title": "Selection reduction",
+                      "description": "Mean catalog size and selected skill count over time."
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "@block/grid": {
+              "cols": 1,
+              "items": [
+                {
+                  "rows": 9,
+                  "@block/table": {
+                    "id": "skills_table",
+                    "from": {
+                      "@expr/query": {
+                        "from": "skill_metrics",
+                        "select": [
+                          "SkillName",
+                          "SkillInvokeType",
+                          "SkillStatus",
+                          "SkillInjectionCount",
+                          "SkillInjectionFailureCount"
+                        ],
+                        "where": "MetricName = 'codex.skill.injected' AND SkillName != ''",
+                        "group_by": ["SkillName", "SkillInvokeType", "SkillStatus"],
+                        "order_by": {
+                          "by": {
+                            "SkillInjectionCount": "desc"
+                          }
+                        }
+                      }
+                    },
+                    "row_trigger": {
+                      "click": {
+                        "@block/drawer": {
+                          "title": {
+                            "@expr/handlebars": "{{SkillName}}"
+                          },
+                          "size": "sm",
+                          "@block/column": {
+                            "items": [
+                              {
+                                "@block/text": "Open the detail page for model, surface, session-source, invocation-mode, and status breakdowns."
+                              },
+                              {
+                                "@block/link": {
+                                  "route": {
+                                    "route": "@codex/skills/{SkillName}",
+                                    "params": {
+                                      "SkillName": {
+                                        "@expr/get_context": "SkillName"
+                                      }
+                                    },
+                                    "display": "button",
+                                    "text": "Open skill"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "overflow": {
+                      "pagination": {
+                        "page_size": {
+                          "@expr/state": 15
+                        }
+                      }
+                    },
+                    "columns": [
+                      {
+                        "title": "Skill",
+                        "value": "SkillName"
+                      },
+                      {
+                        "title": "Invocation",
+                        "value": "SkillInvokeType"
+                      },
+                      {
+                        "title": "Status",
+                        "value": "SkillStatus"
+                      },
+                      {
+                        "title": "Injections",
+                        "value": "SkillInjectionCount"
+                      },
+                      {
+                        "title": "Failures",
+                        "value": "SkillInjectionFailureCount"
+                      }
+                    ],
+                    "title": "Injected skills",
+                    "description": "Skill activity by name, invocation mode, and status. Click a row for its model and surface breakdown."
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

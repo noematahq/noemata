@@ -1,0 +1,107 @@
+{
+  "title": "HPA {{K8sHpaName}}",
+  "page": {
+    "@block/page": {
+      "title": {
+        "@expr/handlebars": "{{K8sHpaName}}"
+      },
+      "@block/column": {
+        "items": [
+          {
+            "@block/query_bar": { "comparison": true }
+          },
+          {
+            "@block/context": {
+              "extend": {
+                "entity_frame": {
+                  "@expr/handlebars": "@opentelemetry/k8s/{{K8sClusterName}}/namespaces/{{K8sNamespaceName}}/hpas/{{K8sHpaName}}"
+                }
+              },
+              "@block/use": "@frames/@opentelemetry/detections.templates.json#/block/k8s_entity_detections"
+            }
+          },
+          {
+            "@block/table": {
+              "id": "hpa_status",
+              "from": {
+                "@expr/query": {
+                  "from": "k8s_hpa",
+                  "select": [
+                    "K8sClusterName",
+                    "K8sNamespaceName",
+                    {
+                      "as": {
+                        "K8sWorkloadKind": "anyIf(K8sHpaTargetKind, K8sHpaTargetKind != '')",
+                        "K8sWorkloadName": "anyIf(K8sHpaTargetName, K8sHpaTargetName != '')"
+                      }
+                    },
+                    "HpaCurrentReplicas",
+                    "HpaDesiredReplicas",
+                    "HpaMinReplicas",
+                    "HpaMaxReplicas"
+                  ],
+                  "where": "ServiceName = ''",
+                  "group_by": ["K8sClusterName", "K8sNamespaceName"]
+                }
+              },
+              "sort": {},
+              "content_height": "auto",
+              "empty": "No cluster-receiver HPA metrics in the window.",
+              "columns": [
+                {
+                  "title": "Target kind",
+                  "value": "K8sWorkloadKind"
+                },
+                {
+                  "title": "Target",
+                  "value": "K8sWorkloadName"
+                },
+                {
+                  "title": "Current",
+                  "value": "HpaCurrentReplicas"
+                },
+                {
+                  "title": "Desired",
+                  "value": "HpaDesiredReplicas"
+                },
+                {
+                  "title": "Min",
+                  "value": "HpaMinReplicas"
+                },
+                {
+                  "title": "Max",
+                  "value": "HpaMaxReplicas"
+                }
+              ],
+              "title": "Scale target",
+              "row_trigger": {
+                "link": {
+                  "route": {
+                    "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/workloads/{K8sWorkloadKind}/{K8sWorkloadName}",
+                    "params": {
+                      "K8sClusterName": {
+                        "@expr/get": "K8sClusterName"
+                      },
+                      "K8sNamespaceName": {
+                        "@expr/get": "K8sNamespaceName"
+                      },
+                      "K8sWorkloadKind": {
+                        "@expr/get": "K8sWorkloadKind"
+                      },
+                      "K8sWorkloadName": {
+                        "@expr/get": "K8sWorkloadName"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "@block/use": "@frames/@opentelemetry/k8s/events.templates.json#/block/object_events"
+          }
+        ]
+      }
+    }
+  }
+}

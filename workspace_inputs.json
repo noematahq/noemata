@@ -1,0 +1,491 @@
+{
+  "development_sources": [
+    "apps/dev-cli/checks/**",
+    "apps/dev-cli/src/deploy/**",
+    "apps/dev-cli/src/dev_project.ts",
+    "apps/dev-cli/src/specs/**",
+    "apps/dev-cli/src/profile_startup.ts",
+    "apps/noemata-app/src/server/assets/vite_asset_server.ts",
+    "apps/website/**",
+    "packages/dev-config/**",
+    "packages/clickhouse/src/server/workflows/planner_coverage_setup.ts",
+    "packages/clickhouse/src/server/benchmarks/**",
+    "packages/docs/src/node/validate_doc_snippets.ts",
+    "apps/noemata-app/benchmarks/**"
+  ],
+  "shared_dev_dependencies": [
+    "@eslint/compat",
+    "@eslint/js",
+    "@testing-library/dom",
+    "@testing-library/react",
+    "eslint",
+    "eslint-config-prettier",
+    "fake-indexeddb",
+    "globals",
+    "typescript-eslint",
+    "vitest"
+  ],
+  "full_run_triggers": [
+    "**/package.json",
+    "**/pnpm-lock.yaml",
+    "**/pnpm-workspace.yaml",
+    "**/.pnpmfile.mjs",
+    "**/.npmrc",
+    "**/.nvmrc",
+    "**/.node-version",
+    "**/.tool-versions",
+    "**/patches/**",
+    "**/tsconfig*.json",
+    "**/{vitest,vite}.config.*",
+    "**/vitest.*.config.*",
+    "**/vitest.projects.ts",
+    "**/vitest.sequencer.ts",
+    "**/vitest.temp_directory.ts",
+    "**/vitest.git_environment.ts",
+    "**/vitest.agent_environment.ts",
+    "**/vitest.compile_cache.ts",
+    "**/vitest.integration_parallelism.ts",
+    "**/workspace_inputs.json",
+    "**/*.setup.ts",
+    "**/test_setup.ts",
+    "**/src/testing/**"
+  ],
+  "lint_full_run_triggers": [
+    "**/eslint.config.mjs",
+    "packages/dev-config/src/eslint/**",
+    "**/.prettierrc",
+    "**/.prettierignore",
+    "**/.gitignore",
+    "**/package.json",
+    "**/pnpm-lock.yaml",
+    "**/pnpm-workspace.yaml",
+    "**/tsconfig*.json",
+    "**/workspace_inputs.json"
+  ],
+  "tasks": [
+    {
+      "id": "app:build",
+      "owner": "apps/noemata-app",
+      "kind": "build",
+      "entry_points": [
+        "apps/noemata-app/build_server.ts",
+        "apps/noemata-app/vite.config.ts",
+        "apps/noemata-app/src/browser/main.tsx"
+      ],
+      "inputs": [
+        "apps/noemata-app/src/**",
+        "apps/noemata-app/index.html",
+        "apps/noemata-app/pwa_assets.config.ts",
+        "apps/noemata-app/compress_assets.ts",
+        "apps/noemata-app/verify_chunk_execution.ts",
+        "apps/noemata-app/src/browser/public/**"
+      ]
+    },
+    {
+      "id": "cli:dist",
+      "owner": "apps/noemata-cli",
+      "kind": "build",
+      "entry_points": ["apps/noemata-cli/build_cli.ts"],
+      "dependencies": ["app:build", "dev:schema", "dev:skill-docs"],
+      "inputs": [
+        "apps/noemata-app/.build/**",
+        "packages/integrations/**",
+        "packages/demo/**",
+        "packages/docs/content/**",
+        "packages/docs/schema/**",
+        "LICENSE",
+        "pnpm-workspace.yaml"
+      ]
+    },
+    {
+      "id": "gantry:run",
+      "owner": "apps/gantry",
+      "kind": "runtime",
+      "entry_points": [
+        "apps/gantry/src/products/noemata/noemata_product.ts",
+        "apps/gantry/src/products/noemata/noemata_build.ts"
+      ],
+      "dependencies": ["app:build"],
+      "inputs": [
+        "apps/noemata-cli/src/**",
+        "apps/noemata-app/.build/**",
+        "packages/*/src/**",
+        "apps/noemata-app/vite.config.ts",
+        "apps/noemata-app/build_server.ts"
+      ]
+    },
+    {
+      "id": "dev:profile-startup",
+      "owner": "apps/dev-cli",
+      "kind": "development",
+      "entry_points": ["apps/dev-cli/src/profile_startup.ts"],
+      "inputs": ["apps/profiler/src/**", "apps/noemata-app/.build/**"],
+      "dependencies": ["app:build"]
+    },
+    {
+      "id": "dev:integrations",
+      "owner": "apps/dev-cli",
+      "kind": "development",
+      "entry_points": ["apps/dev-cli/checks/integrations_check.mts"],
+      "inputs": [
+        "apps/noemata-cli/src/**",
+        "projects/*/package.json",
+        "projects/*/noemata.json",
+        "packages/integrations/**",
+        "packages/integration-docker/**",
+        "packages/docs/content/**"
+      ],
+      "dependencies": ["dev:skill-docs"]
+    },
+    {
+      "id": "dev:schema",
+      "owner": "apps/dev-cli",
+      "kind": "generated",
+      "entry_points": ["apps/dev-cli/src/specs/generate_schemas.ts"],
+      "inputs": [
+        "packages/frames-schema/src/**",
+        "packages/format/src/format.ts",
+        "packages/table/src/**",
+        "packages/sql/src/shared/**"
+      ]
+    },
+    {
+      "id": "dev:schema-versions",
+      "owner": "apps/dev-cli",
+      "kind": "generated",
+      "entry_points": ["apps/dev-cli/src/specs/sync_schema_versions.ts"],
+      "inputs": [
+        "packages/frames-schema/src/**",
+        "packages/format/src/format.ts",
+        "packages/table/src/**",
+        "packages/sql/src/shared/**",
+        "packages/cwd/src/shared/deployment/deployment_schema_version.json",
+        "packages/deployment/src/schema_versions/snapshots/**"
+      ]
+    },
+    {
+      "id": "dev:skill-docs",
+      "owner": "apps/dev-cli",
+      "kind": "generated",
+      "entry_points": ["apps/dev-cli/src/specs/generate_skill_docs.ts"],
+      "inputs": ["packages/docs/content/docs/**", "packages/frames-schema/src/blocks/**"]
+    },
+    {
+      "id": "dev:ch-pins",
+      "owner": "apps/dev-cli",
+      "kind": "generated",
+      "entry_points": ["apps/dev-cli/checks/sync_ch_pins.mts"],
+      "inputs": ["packages/clickhouse-sql/scripts/pin.ts"]
+    },
+    {
+      "id": "dev:distribution-snapshot",
+      "owner": "apps/dev-cli",
+      "kind": "generated",
+      "entry_points": ["apps/dev-cli/checks/build_check.mts"],
+      "dependencies": ["cli:dist"],
+      "inputs": ["apps/noemata-cli/.build/dist/**", "apps/noemata-cli/distribution_snapshot.json"]
+    },
+    {
+      "id": "integrations:build",
+      "owner": "packages/integrations",
+      "kind": "build",
+      "entry_points": ["packages/integrations/build.ts", "packages/integrations/build_dist.ts"],
+      "inputs": [
+        "packages/integrations/*/frames/**",
+        "packages/integrations/*/skills/**",
+        "packages/integrations/*/settings.schema.json",
+        "packages/docs/content/**",
+        "LICENSE",
+        "pnpm-workspace.yaml",
+        "packages/integrations/package.json",
+        "packages/integrations/README.md"
+      ],
+      "dependencies": ["dev:skill-docs"]
+    },
+    {
+      "id": "sql:artifacts",
+      "owner": "packages/clickhouse-sql",
+      "kind": "generated",
+      "entry_points": ["packages/clickhouse-sql/scripts/generate_artifacts.ts"],
+      "inputs": ["packages/clickhouse-sql/scripts/pin.ts"]
+    },
+    {
+      "id": "ui:types",
+      "owner": "packages/ui",
+      "kind": "generated",
+      "entry_points": ["packages/ui/src/theme.ts"],
+      "inputs": ["packages/ui/src/**"]
+    },
+    {
+      "id": "stories:build",
+      "owner": "packages/stories",
+      "kind": "build",
+      "entry_points": ["packages/stories/.storybook/main.ts"],
+      "inputs": [
+        "apps/**/*.stories.*",
+        "packages/**/*.stories.*",
+        "apps/**/stories/**/*.mdx",
+        "packages/**/stories/**/*.mdx",
+        "apps/noemata-app/src/browser/public/**",
+        "packages/docs/content/**",
+        "packages/docs/schema/**"
+      ],
+      "dependencies": ["dev:schema"]
+    },
+    {
+      "id": "website:build",
+      "owner": "apps/website",
+      "kind": "build",
+      "entry_points": ["apps/website/astro.config.mjs"],
+      "inputs": ["packages/docs/content/**"]
+    },
+    {
+      "id": "watcher:run",
+      "owner": "packages/watcher",
+      "kind": "development",
+      "entry_points": ["packages/watcher/src/bin/watch.ts"],
+      "inputs": ["packages/watcher/src/init_hooks.ts", "packages/watcher/src/module_hook.ts"]
+    },
+    {
+      "id": "docs:test",
+      "owner": "packages/docs",
+      "kind": "test",
+      "entry_points": ["packages/docs/src/node/validate_doc_snippets.test.ts"],
+      "inputs": ["packages/docs/content/**"]
+    },
+    {
+      "id": "demo:test",
+      "owner": "packages/demo",
+      "kind": "test",
+      "entry_points": [
+        "packages/demo/src/clickhouse_scheduling.test.ts",
+        "packages/demo/src/cluster_identity.test.ts",
+        "packages/demo/src/exporter_tables.test.ts",
+        "packages/demo/src/k8s_attributes_parity.test.ts",
+        "packages/demo/src/k8s_events_reload.test.ts",
+        "packages/demo/src/rendered_inputs.test.ts"
+      ],
+      "inputs": ["packages/demo/k8s/**", "packages/demo/shop/**"]
+    },
+    {
+      "id": "packs:test",
+      "owner": "packages/integration-testing",
+      "kind": "test",
+      "entry_points": [
+        "packages/integration-testing/src/pack_dirs.ts",
+        "packages/integration-testing/src/*.test.ts"
+      ],
+      "inputs": [
+        "packages/integrations/*/frames/**",
+        "packages/integrations/core/**",
+        "packages/integrations/*/skills/**",
+        "packages/integrations/*/*.json",
+        "packages/integrations/**/*.{yaml,yml}",
+        "packages/integration-*/frames/**",
+        "packages/integration-*/settings.schema.json",
+        "packages/integration-*/**/*.{yaml,yml}"
+      ]
+    },
+    {
+      "id": "integrations:test",
+      "owner": "packages/integrations",
+      "kind": "test",
+      "entry_points": [
+        "packages/integrations/*/src/*.test.ts",
+        "packages/integrations/build_dist.ts"
+      ],
+      "inputs": [
+        "packages/integrations/*/frames/**",
+        "packages/integrations/core/**",
+        "packages/integrations/*/skills/**",
+        "packages/integrations/*/*.json",
+        "packages/integrations/**/*.{yaml,yml}"
+      ]
+    },
+    {
+      "id": "docker:test",
+      "owner": "packages/integration-docker",
+      "kind": "test",
+      "entry_points": ["packages/integration-docker/src/*.test.ts"],
+      "inputs": [
+        "packages/integration-docker/frames/**",
+        "packages/integration-docker/settings.schema.json",
+        "packages/integration-docker/**/*.{yaml,yml}"
+      ]
+    },
+    {
+      "id": "cli:test",
+      "owner": "apps/noemata-cli",
+      "kind": "test",
+      "entry_points": ["apps/noemata-cli/src/integrations/package_dir.ts"],
+      "inputs": [
+        "packages/integrations/*/frames/**",
+        "packages/integrations/core/**",
+        "packages/integrations/*/skills/**",
+        "packages/integrations/*/*.json",
+        "packages/integrations/**/*.{yaml,yml}",
+        "packages/docs/content/**"
+      ]
+    },
+    {
+      "id": "cli:docker-test",
+      "owner": "apps/noemata-cli",
+      "kind": "test",
+      "entry_points": [
+        "apps/noemata-cli/src/init/active_integration_frames.test.ts",
+        "apps/noemata-cli/src/integrations/command/check.test.ts"
+      ],
+      "inputs": [
+        "packages/integration-docker/frames/**",
+        "packages/integration-docker/settings.schema.json",
+        "packages/integration-docker/**/*.{yaml,yml}"
+      ]
+    },
+    {
+      "id": "frames:packs-test",
+      "owner": "packages/frames",
+      "kind": "test",
+      "entry_points": [
+        "packages/frames/src/shared/blocks/nodes/expressions/handlebars/pack_report_subjects.test.ts",
+        "packages/frames/src/shared/blocks/runtime/engine_runaway.test.ts",
+        "packages/frames/src/shared/store/pack_resources.test.ts"
+      ],
+      "inputs": ["packages/integrations/*/frames/**"]
+    },
+    {
+      "id": "frames:records-test",
+      "owner": "packages/frames",
+      "kind": "test",
+      "entry_points": ["packages/frames/src/shared/workflows/records/record_ids.test.ts"],
+      "inputs": ["packages/frames/src/shared/workflows/records/*.ts"]
+    },
+    {
+      "id": "clickhouse:compiler-benchmarks",
+      "owner": "packages/clickhouse",
+      "kind": "development",
+      "entry_points": [
+        "packages/clickhouse/src/server/benchmarks/run.ts",
+        "packages/clickhouse/src/server/benchmarks/worker.ts",
+        "packages/clickhouse/src/server/benchmarks/compare.ts",
+        "packages/clickhouse/src/server/benchmarks/soak/run.ts",
+        "packages/clickhouse/src/server/benchmarks/soak/matrix.ts",
+        "packages/clickhouse/src/server/benchmarks/soak/worker.ts",
+        "packages/clickhouse/src/server/benchmarks/soak/control_worker.ts",
+        "packages/clickhouse/src/server/benchmarks/soak/native_summary.ts",
+        "packages/clickhouse/src/server/benchmarks/fleet/run.ts",
+        "packages/clickhouse/src/server/benchmarks/fleet/worker.ts",
+        "packages/clickhouse/src/server/benchmarks/fleet/evaluate.ts",
+        "packages/clickhouse/src/server/benchmarks/fleet/attribute.ts",
+        "packages/clickhouse/src/server/benchmarks/soak/prototypes/register.ts"
+      ],
+      "inputs": [
+        "packages/integrations/*/frames/**",
+        "packages/integrations/core/**",
+        "packages/clickhouse/src/server/benchmarks/soak/prototypes/*.patch",
+        "packages/clickhouse/src/server/benchmarks/soak/prototypes/variants.json",
+        "packages/clickhouse/src/server/benchmarks/soak/native_profile.sh"
+      ]
+    },
+    {
+      "id": "clickhouse:test",
+      "owner": "packages/clickhouse",
+      "kind": "test",
+      "entry_points": [
+        "packages/clickhouse/src/shared/db/rollup/pack_rollups.test.ts",
+        "packages/clickhouse/src/shared/testing/pack_tables.ts",
+        "packages/clickhouse/src/server/workflows/core_workflows_view.ts"
+      ],
+      "inputs": [
+        "packages/integrations/*/frames/**",
+        "packages/integrations/core/**",
+        "packages/integration-docker/frames/**"
+      ]
+    },
+    {
+      "id": "dev:test",
+      "owner": "apps/dev-cli",
+      "kind": "test",
+      "entry_points": ["apps/dev-cli/src/specs/skill_authoring_types.test.ts"],
+      "inputs": [
+        "packages/integrations/noemata/skills/noemata-overview/SKILL.md",
+        "packages/docs/content/noemata-overview.md"
+      ]
+    },
+    {
+      "id": "app:assets-test",
+      "owner": "apps/noemata-app",
+      "kind": "test",
+      "entry_points": ["apps/noemata-app/src/server/assets/static_asset_server.test.ts"],
+      "dependencies": ["app:build"],
+      "inputs": ["apps/noemata-app/.build/client/**"]
+    },
+    {
+      "id": "workspace:references",
+      "owner": "packages/workspace",
+      "kind": "generated",
+      "entry_points": ["packages/workspace/src/bootstrap/build_project_references.ts"],
+      "inputs": ["pnpm-lock.yaml", "**/package.json", "**/tsconfig.json"]
+    },
+    {
+      "id": "dev:license-notices",
+      "owner": "apps/dev-cli",
+      "kind": "generated",
+      "entry_points": ["apps/dev-cli/checks/license_check.mts"],
+      "inputs": ["pnpm-lock.yaml", "**/package.json"]
+    },
+    {
+      "id": "cli:remote-deployment-tests",
+      "owner": "apps/noemata-cli",
+      "kind": "test",
+      "entry_points": [
+        "apps/noemata-cli/src/project/deployment/remote_deployment.integration.test.ts"
+      ],
+      "inputs": [
+        "apps/noemata-cli/src/**",
+        "packages/clickhouse/src/server/dev-cli/.env",
+        "packages/clickhouse/src/server/dev-cli/keeper.xml"
+      ]
+    },
+    {
+      "id": "cli:command-tests",
+      "owner": "apps/noemata-cli",
+      "kind": "test",
+      "entry_points": ["apps/noemata-cli/src/main.test.ts"],
+      "inputs": ["apps/noemata-cli/src/**", "packages/app-bootstrap/src/**"]
+    },
+    {
+      "id": "cli:upgrade-history-rehearsal",
+      "owner": "apps/noemata-cli",
+      "kind": "development",
+      "entry_points": ["apps/noemata-cli/src/upgrade/testing/history_rehearsal.ts"],
+      "inputs": [
+        "apps/noemata-cli/src/**",
+        "packages/integrations/**",
+        "packages/integration-docker/**",
+        "packages/docs/content/**"
+      ]
+    },
+    {
+      "id": "noemata-app:server-memory",
+      "owner": "apps/noemata-app",
+      "kind": "development",
+      "entry_points": [
+        "apps/noemata-app/benchmarks/server_memory/prepare.ts",
+        "apps/noemata-app/benchmarks/server_memory/bundle.ts",
+        "apps/noemata-app/benchmarks/server_memory/environment.ts",
+        "apps/noemata-app/benchmarks/server_memory/run.mjs",
+        "apps/noemata-app/benchmarks/server_memory/matrix.mjs",
+        "apps/noemata-app/benchmarks/server_memory/probe.mjs",
+        "apps/noemata-app/benchmarks/server_memory/browser.mjs",
+        "apps/noemata-app/benchmarks/server_memory/sink.mjs",
+        "apps/noemata-app/benchmarks/server_memory/seed.mjs",
+        "apps/noemata-app/benchmarks/server_memory/allocation_summary.mjs"
+      ],
+      "inputs": [
+        "packages/integrations/*/frames/**",
+        "apps/noemata-app/.build/**",
+        "apps/noemata-cli/.build/dist/**"
+      ]
+    }
+  ]
+}

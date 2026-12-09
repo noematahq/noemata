@@ -1,0 +1,1411 @@
+{
+  "view": {
+    "tables": {
+      "queries": {
+        "table": {
+          "from": "query_log",
+          "timestamp": "event_time",
+          "where": "type != 'QueryStart' AND is_initial_query",
+          "with": {
+            "Host": {
+              "value": {
+                "expression": "hostname",
+                "title": "Host"
+              }
+            },
+            "QueryId": {
+              "value": {
+                "expression": "query_id",
+                "title": "Query ID"
+              }
+            },
+            "QueryKind": {
+              "value": {
+                "expression": "query_kind",
+                "title": "Query kind"
+              }
+            },
+            "User": {
+              "value": {
+                "expression": "user",
+                "title": "User"
+              }
+            },
+            "CurrentDatabase": {
+              "value": {
+                "expression": "current_database",
+                "title": "Current database"
+              }
+            },
+            "Databases": {
+              "value": {
+                "expression": "databases",
+                "title": "Databases"
+              }
+            },
+            "Tables": {
+              "value": {
+                "expression": "tables",
+                "title": "Tables"
+              }
+            },
+            "TableList": {
+              "value": {
+                "expression": "arrayStringConcat(tables, ', ')",
+                "title": "Tables"
+              }
+            },
+            "Columns": {
+              "value": {
+                "expression": "columns",
+                "title": "Columns"
+              }
+            },
+            "Projections": {
+              "value": {
+                "expression": "projections",
+                "title": "Projections"
+              }
+            },
+            "QueryHash": {
+              "value": {
+                "expression": "toString(normalized_query_hash)",
+                "title": "Query shape"
+              }
+            },
+            "QueryText": {
+              "value": {
+                "expression": "query",
+                "title": "Query"
+              }
+            },
+            "Outcome": {
+              "value": {
+                "expression": "multiIf(type = 'QueryFinish', 'finished', exception_code = 394, 'cancelled', type = 'ExceptionBeforeStart', 'failed before start', 'failed')",
+                "title": "Outcome"
+              }
+            },
+            "IsInitialQuery": {
+              "value": {
+                "expression": "is_initial_query = 1",
+                "title": "Initial query"
+              }
+            },
+            "ServerRevision": {
+              "value": {
+                "expression": "revision",
+                "title": "Server revision"
+              }
+            },
+            "Client": {
+              "value": {
+                "expression": "multiIf(client_name != '', arrayElement(splitByChar(' ', client_name), 1), interface = 2 AND http_user_agent != '', arrayElement(splitByChar(' ', http_user_agent), 1), interface = 2, 'http', 'tcp')",
+                "title": "Client"
+              }
+            },
+            "ExceptionCode": {
+              "value": {
+                "expression": "exception_code",
+                "title": "Exception code"
+              }
+            },
+            "ExceptionName": {
+              "value": {
+                "expression": "errorCodeToName(exception_code)",
+                "title": "Exception name"
+              }
+            },
+            "Exception": {
+              "value": {
+                "expression": "exception",
+                "title": "Exception"
+              }
+            },
+            "LogComment": {
+              "value": {
+                "expression": "log_comment",
+                "title": "Log comment"
+              }
+            },
+            "IsFinished": {
+              "value": {
+                "expression": "type = 'QueryFinish'",
+                "title": "Finished"
+              }
+            },
+            "IsException": {
+              "value": {
+                "expression": "type IN ('ExceptionBeforeStart', 'ExceptionWhileProcessing')",
+                "title": "Exception"
+              }
+            },
+            "IsCancelled": {
+              "value": {
+                "expression": "IsException AND exception_code = 394",
+                "title": "Cancelled"
+              }
+            },
+            "IsFailed": {
+              "value": {
+                "expression": "IsException AND exception_code != 394",
+                "title": "Failed"
+              }
+            },
+            "IsSelect": {
+              "value": {
+                "expression": "query_kind = 'Select'",
+                "title": "Select"
+              }
+            },
+            "IsInsert": {
+              "value": {
+                "expression": "query_kind = 'Insert'",
+                "title": "Insert"
+              }
+            },
+            "IsInsertFlush": {
+              "value": {
+                "expression": "query_kind = 'AsyncInsertFlush'",
+                "title": "Async insert flush"
+              }
+            },
+            "IsAsyncInsert": {
+              "value": {
+                "expression": "ProfileEvents['AsyncInsertQuery'] > 0",
+                "title": "Async insert"
+              }
+            },
+            "ViewNames": {
+              "value": {
+                "expression": "views",
+                "title": "Views"
+              }
+            },
+            "ViewCount": {
+              "value": {
+                "expression": "length(views)",
+                "title": "Views"
+              }
+            },
+            "DurationMs": {
+              "value": {
+                "expression": "query_duration_ms",
+                "title": "Duration",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "CpuMs": {
+              "value": {
+                "expression": "ProfileEvents['OSCPUVirtualTimeMicroseconds'] / 1000",
+                "title": "CPU time",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "CpuWaitMs": {
+              "value": {
+                "expression": "ProfileEvents['OSCPUWaitMicroseconds'] / 1000",
+                "title": "CPU wait",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "PeakMemoryBytes": {
+              "value": {
+                "expression": "memory_usage",
+                "title": "Peak memory",
+                "format": "bytes"
+              }
+            },
+            "ReadRows": {
+              "value": {
+                "expression": "read_rows",
+                "title": "Rows read"
+              }
+            },
+            "ReadBytes": {
+              "value": {
+                "expression": "read_bytes",
+                "title": "Bytes read",
+                "format": "bytes"
+              }
+            },
+            "WrittenRows": {
+              "value": {
+                "expression": "written_rows",
+                "title": "Rows written"
+              }
+            },
+            "WrittenBytes": {
+              "value": {
+                "expression": "written_bytes",
+                "title": "Bytes written",
+                "format": "bytes"
+              }
+            },
+            "ResultRows": {
+              "value": {
+                "expression": "result_rows",
+                "title": "Result rows"
+              }
+            },
+            "ResultBytes": {
+              "value": {
+                "expression": "result_bytes",
+                "title": "Result bytes",
+                "format": "bytes"
+              }
+            },
+            "QueryCount": {
+              "counter": {
+                "title": "Queries",
+                "value": "1",
+                "temporality": "delta",
+                "nullable": false
+              }
+            },
+            "SelectCount": {
+              "value": {
+                "expression": "countIf(IsSelect)",
+                "title": "Selects"
+              }
+            },
+            "InsertCount": {
+              "value": {
+                "expression": "countIf(IsInsert)",
+                "title": "Inserts"
+              }
+            },
+            "InsertFlushCount": {
+              "value": {
+                "expression": "countIf(IsInsertFlush)",
+                "title": "Async insert flushes"
+              }
+            },
+            "FailedQueryCount": {
+              "value": {
+                "expression": "countIf(IsFailed)",
+                "title": "Failed queries"
+              }
+            },
+            "CancelledQueryCount": {
+              "value": {
+                "expression": "countIf(IsCancelled)",
+                "title": "Cancelled queries"
+              }
+            },
+            "FailedBeforeStartCount": {
+              "value": {
+                "expression": "countIf(type = 'ExceptionBeforeStart' AND exception_code != 394)",
+                "title": "Failed before start"
+              }
+            },
+            "FailedWhileProcessingCount": {
+              "value": {
+                "expression": "countIf(type = 'ExceptionWhileProcessing' AND exception_code != 394)",
+                "title": "Failed while processing"
+              }
+            },
+            "FailureRate": {
+              "value": {
+                "expression": "FailedQueryCount / nullif(QueryCount, 0)",
+                "title": "Failure rate",
+                "format": {
+                  "percent": {
+                    "decimals": 2
+                  }
+                }
+              }
+            },
+            "UserCount": {
+              "value": {
+                "expression": "uniqExact(User)",
+                "title": "Users"
+              }
+            },
+            "QueryShapeCount": {
+              "value": {
+                "expression": "uniqExact(QueryHash)",
+                "title": "Query shapes"
+              }
+            },
+            "DurationP50": {
+              "value": {
+                "expression": "quantileDDOrNullIf(0.01, 0.5)(DurationMs, IsFinished)",
+                "title": "Duration p50",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "DurationP95": {
+              "value": {
+                "expression": "quantileDDOrNullIf(0.01, 0.95)(DurationMs, IsFinished)",
+                "title": "Duration p95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "DurationP99": {
+              "value": {
+                "expression": "quantileDDOrNullIf(0.01, 0.99)(DurationMs, IsFinished)",
+                "title": "Duration p99",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "DurationTotal": {
+              "value": {
+                "expression": "sum(DurationMs)",
+                "title": "Total query time",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "CpuTimeTotal": {
+              "value": {
+                "expression": "sum(CpuMs)",
+                "title": "Total CPU time",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ReadRowsTotal": {
+              "value": {
+                "expression": "sum(ReadRows)",
+                "title": "Rows read"
+              }
+            },
+            "ReadBytesTotal": {
+              "value": {
+                "expression": "sum(ReadBytes)",
+                "title": "Bytes read",
+                "format": "bytes"
+              }
+            },
+            "WrittenRowsTotal": {
+              "value": {
+                "expression": "sum(WrittenRows)",
+                "title": "Rows written"
+              }
+            },
+            "WrittenBytesTotal": {
+              "value": {
+                "expression": "sum(WrittenBytes)",
+                "title": "Bytes written",
+                "format": "bytes"
+              }
+            },
+            "WrittenRowsAvg": {
+              "value": {
+                "expression": "avgOrNull(WrittenRows)",
+                "title": "Rows written per query"
+              }
+            },
+            "ReadRowsP95": {
+              "value": {
+                "expression": "quantileDDOrNull(0.01, 0.95)(ReadRows)",
+                "title": "Rows read p95"
+              }
+            },
+            "PeakMemoryP95": {
+              "value": {
+                "expression": "quantileDDOrNullIf(0.01, 0.95)(PeakMemoryBytes, IsFinished)",
+                "title": "Peak memory p95",
+                "format": "bytes"
+              }
+            },
+            "PeakMemoryMax": {
+              "value": {
+                "expression": "maxOrNull(PeakMemoryBytes)",
+                "title": "Peak memory max",
+                "format": "bytes"
+              }
+            },
+            "QueryParseMs": {
+              "value": {
+                "expression": "if(mapContains(ProfileEvents, 'QueryParseMicroseconds'), ProfileEvents['QueryParseMicroseconds'] / 1000, NULL)",
+                "title": "Parsing",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "QueryParseTotal": {
+              "value": {
+                "expression": "sumOrNull(QueryParseMs)",
+                "title": "Total parsing",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "QueryParseP95": {
+              "value": {
+                "expression": "quantileDDOrNullIf(0.01, 0.95)(QueryParseMs, IsFinished)",
+                "title": "Parsing p95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "QueryAnalysisMs": {
+              "value": {
+                "expression": "if(mapContains(ProfileEvents, 'QueryAnalysisMicroseconds'), ProfileEvents['QueryAnalysisMicroseconds'] / 1000, NULL)",
+                "title": "Analysis",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "QueryAnalysisTotal": {
+              "value": {
+                "expression": "sumOrNull(QueryAnalysisMs)",
+                "title": "Total analysis",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "QueryAnalysisP95": {
+              "value": {
+                "expression": "quantileDDOrNullIf(0.01, 0.95)(QueryAnalysisMs, IsFinished)",
+                "title": "Analysis p95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "QueryPlanBuildMs": {
+              "value": {
+                "expression": "if(mapContains(ProfileEvents, 'QueryPlanBuildMicroseconds'), ProfileEvents['QueryPlanBuildMicroseconds'] / 1000, NULL)",
+                "title": "Plan construction",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "QueryPlanBuildTotal": {
+              "value": {
+                "expression": "sumOrNull(QueryPlanBuildMs)",
+                "title": "Total plan construction",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "QueryPlanBuildP95": {
+              "value": {
+                "expression": "quantileDDOrNullIf(0.01, 0.95)(QueryPlanBuildMs, IsFinished)",
+                "title": "Plan construction p95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "QueryPlanOptimizeMs": {
+              "value": {
+                "expression": "if(mapContains(ProfileEvents, 'QueryPlanOptimizeMicroseconds'), ProfileEvents['QueryPlanOptimizeMicroseconds'] / 1000, NULL)",
+                "title": "Plan optimization",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "QueryPlanOptimizeTotal": {
+              "value": {
+                "expression": "sumOrNull(QueryPlanOptimizeMs)",
+                "title": "Total plan optimization",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "QueryPlanOptimizeP95": {
+              "value": {
+                "expression": "quantileDDOrNullIf(0.01, 0.95)(QueryPlanOptimizeMs, IsFinished)",
+                "title": "Plan optimization p95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "QueryPipelineBuildMs": {
+              "value": {
+                "expression": "if(mapContains(ProfileEvents, 'QueryPipelineBuildMicroseconds'), ProfileEvents['QueryPipelineBuildMicroseconds'] / 1000, NULL)",
+                "title": "Pipeline construction",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "QueryPipelineBuildTotal": {
+              "value": {
+                "expression": "sumOrNull(QueryPipelineBuildMs)",
+                "title": "Total pipeline construction",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "QueryPipelineBuildP95": {
+              "value": {
+                "expression": "quantileDDOrNullIf(0.01, 0.95)(QueryPipelineBuildMs, IsFinished)",
+                "title": "Pipeline construction p95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "LoadedStatisticsMs": {
+              "value": {
+                "expression": "if(mapContains(ProfileEvents, 'LoadedStatisticsMicroseconds'), ProfileEvents['LoadedStatisticsMicroseconds'] / 1000, NULL)",
+                "title": "Statistics loading",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "LoadedStatisticsTotal": {
+              "value": {
+                "expression": "sumOrNull(LoadedStatisticsMs)",
+                "title": "Total statistics loading",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "LoadedStatisticsP95": {
+              "value": {
+                "expression": "quantileDDOrNullIf(0.01, 0.95)(LoadedStatisticsMs, IsFinished)",
+                "title": "Statistics loading p95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "UserCpuMs": {
+              "value": {
+                "expression": "if(mapContains(ProfileEvents, 'UserTimeMicroseconds'), ProfileEvents['UserTimeMicroseconds'] / 1000, NULL)",
+                "title": "User CPU time",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "UserCpuTotal": {
+              "value": {
+                "expression": "sumOrNull(UserCpuMs)",
+                "title": "Total user cpu time",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "SystemCpuMs": {
+              "value": {
+                "expression": "if(mapContains(ProfileEvents, 'SystemTimeMicroseconds'), ProfileEvents['SystemTimeMicroseconds'] / 1000, NULL)",
+                "title": "System CPU time",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "SystemCpuTotal": {
+              "value": {
+                "expression": "sumOrNull(SystemCpuMs)",
+                "title": "Total system cpu time",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "IOWaitMs": {
+              "value": {
+                "expression": "if(mapContains(ProfileEvents, 'OSIOWaitMicroseconds'), ProfileEvents['OSIOWaitMicroseconds'] / 1000, NULL)",
+                "title": "I/O wait",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "IOWaitTotal": {
+              "value": {
+                "expression": "sumOrNull(IOWaitMs)",
+                "title": "Total i/o wait",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ConcurrencyControlWaitMs": {
+              "value": {
+                "expression": "if(mapContains(ProfileEvents, 'ConcurrencyControlWaitMicroseconds'), ProfileEvents['ConcurrencyControlWaitMicroseconds'] / 1000, NULL)",
+                "title": "CPU slot wait",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ConcurrencyControlWaitTotal": {
+              "value": {
+                "expression": "sumOrNull(ConcurrencyControlWaitMs)",
+                "title": "Total cpu slot wait",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ConcurrentQueryWaitMs": {
+              "value": {
+                "expression": "if(mapContains(ProfileEvents, 'ConcurrentQueryWaitMicroseconds'), ProfileEvents['ConcurrentQueryWaitMicroseconds'] / 1000, NULL)",
+                "title": "Concurrent query wait",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ConcurrentQueryWaitTotal": {
+              "value": {
+                "expression": "sumOrNull(ConcurrentQueryWaitMs)",
+                "title": "Total concurrent query wait",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "NetworkReceiveElapsedMs": {
+              "value": {
+                "expression": "if(mapContains(ProfileEvents, 'NetworkReceiveElapsedMicroseconds'), ProfileEvents['NetworkReceiveElapsedMicroseconds'] / 1000, NULL)",
+                "title": "Network receive elapsed time",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "NetworkReceiveElapsedTotal": {
+              "value": {
+                "expression": "sumOrNull(NetworkReceiveElapsedMs)",
+                "title": "Total network receive elapsed time",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "NetworkSendElapsedMs": {
+              "value": {
+                "expression": "if(mapContains(ProfileEvents, 'NetworkSendElapsedMicroseconds'), ProfileEvents['NetworkSendElapsedMicroseconds'] / 1000, NULL)",
+                "title": "Network send elapsed time",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "NetworkSendElapsedTotal": {
+              "value": {
+                "expression": "sumOrNull(NetworkSendElapsedMs)",
+                "title": "Total network send elapsed time",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "StatisticsCacheHitCount": {
+              "value": {
+                "expression": "ProfileEvents['StatisticsCacheHits']",
+                "title": "Statistics cache hits"
+              }
+            },
+            "StatisticsCacheHitCountTotal": {
+              "value": {
+                "expression": "sum(StatisticsCacheHitCount)",
+                "title": "Total statistics cache hits"
+              }
+            },
+            "StatisticsCacheMissCount": {
+              "value": {
+                "expression": "ProfileEvents['StatisticsCacheMisses']",
+                "title": "Statistics cache misses"
+              }
+            },
+            "StatisticsCacheMissCountTotal": {
+              "value": {
+                "expression": "sum(StatisticsCacheMissCount)",
+                "title": "Total statistics cache misses"
+              }
+            },
+            "LoadedStatisticsCount": {
+              "value": {
+                "expression": "ProfileEvents['LoadedStatistics']",
+                "title": "Statistics loaded"
+              }
+            },
+            "LoadedStatisticsCountTotal": {
+              "value": {
+                "expression": "sum(LoadedStatisticsCount)",
+                "title": "Total statistics loaded"
+              }
+            },
+            "SuccessfulQueryCount": {
+              "counter": {
+                "title": "Successful queries",
+                "value": "1",
+                "temporality": "delta",
+                "nullable": false,
+                "where": "NOT IsFailed"
+              }
+            },
+            "QueryAvailability": {
+              "sli": {
+                "title": "Query availability",
+                "good": "SuccessfulQueryCount",
+                "total": "QueryCount",
+                "format": "percent"
+              }
+            }
+          }
+        }
+      },
+      "selects": {
+        "table": {
+          "from": "queries",
+          "where": "query_kind = 'Select'",
+          "with": {
+            "EligibleSelectCount": {
+              "counter": {
+                "title": "SELECTs eligible for availability",
+                "value": "1",
+                "temporality": "delta",
+                "nullable": false,
+                "where": "NOT IsCancelled"
+              }
+            },
+            "SuccessfulSelectCount": {
+              "counter": {
+                "title": "Successful SELECTs",
+                "value": "1",
+                "temporality": "delta",
+                "nullable": false,
+                "where": "NOT IsCancelled AND NOT IsFailed"
+              }
+            },
+            "FinishedQueryCount": {
+              "counter": {
+                "title": "Finished queries",
+                "value": "1",
+                "temporality": "delta",
+                "nullable": false,
+                "where": "IsFinished"
+              }
+            },
+            "SelectAvailability": {
+              "sli": {
+                "title": "SELECT availability",
+                "good": "SuccessfulSelectCount",
+                "total": "EligibleSelectCount",
+                "format": "percent"
+              }
+            }
+          }
+        }
+      },
+      "inserts": {
+        "table": {
+          "from": "queries",
+          "where": "query_kind = 'Insert'"
+        }
+      },
+      "insert_flushes": {
+        "table": {
+          "from": "queries",
+          "where": "query_kind = 'AsyncInsertFlush'"
+        }
+      },
+      "insert_executions": {
+        "table": {
+          "from": "queries",
+          "where": "query_kind = 'AsyncInsertFlush' OR (query_kind = 'Insert' AND ProfileEvents['AsyncInsertQuery'] = 0)"
+        }
+      },
+      "running_queries": {
+        "table": {
+          "from": "processes_by_host",
+          "where": "is_initial_query",
+          "with": {
+            "Host": { "value": { "expression": "host", "title": "Host" } },
+            "User": {
+              "value": {
+                "expression": "user",
+                "title": "User"
+              }
+            },
+            "QueryId": {
+              "value": {
+                "expression": "query_id",
+                "title": "Query ID"
+              }
+            },
+            "QueryKind": {
+              "value": {
+                "expression": "query_kind",
+                "title": "Query kind"
+              }
+            },
+            "CurrentDatabase": {
+              "value": {
+                "expression": "current_database",
+                "title": "Current database"
+              }
+            },
+            "QueryHash": {
+              "value": {
+                "expression": "toString(normalizedQueryHash(query))",
+                "title": "Query shape"
+              }
+            },
+            "QueryText": {
+              "value": {
+                "expression": "query",
+                "title": "Query"
+              }
+            },
+            "ElapsedSec": {
+              "value": {
+                "expression": "elapsed",
+                "title": "Elapsed",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "MemoryBytes": {
+              "value": {
+                "expression": "memory_usage",
+                "title": "Memory",
+                "format": "bytes"
+              }
+            },
+            "PeakMemoryBytes": {
+              "value": {
+                "expression": "peak_memory_usage",
+                "title": "Peak memory",
+                "format": "bytes"
+              }
+            },
+            "ReadRows": {
+              "value": {
+                "expression": "read_rows",
+                "title": "Rows read"
+              }
+            },
+            "ReadBytes": {
+              "value": {
+                "expression": "read_bytes",
+                "title": "Bytes read",
+                "format": "bytes"
+              }
+            },
+            "TotalRowsApprox": {
+              "value": {
+                "expression": "total_rows_approx",
+                "title": "Rows to read (estimate)"
+              }
+            },
+            "ScanProgress": {
+              "value": {
+                "expression": "coalesce(least(read_rows / nullif(total_rows_approx, 0), 1.0), 0)",
+                "title": "Scan progress",
+                "format": "percent"
+              }
+            },
+            "ScanProgressLabel": {
+              "value": {
+                "expression": "concat(toString(toUInt8(round(ScanProgress * 100))), '%')",
+                "title": "Scan progress"
+              }
+            },
+            "RunningQueryCount": {
+              "value": {
+                "expression": "count()",
+                "title": "Running queries"
+              }
+            },
+            "LongestRunningSec": {
+              "value": {
+                "expression": "maxOrNull(elapsed)",
+                "title": "Longest running",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "RunningMemoryBytes": {
+              "value": {
+                "expression": "sum(memory_usage)",
+                "title": "Memory in use",
+                "format": "bytes"
+              }
+            }
+          }
+        }
+      },
+      "query_spans": {
+        "table": {
+          "from": "opentelemetry_span_log",
+          "timestamp": "toDateTime(intDiv(finish_time_us, 1000000))",
+          "with": {
+            "Host": {
+              "value": {
+                "expression": "hostname",
+                "title": "Host"
+              }
+            },
+            "TraceIdText": {
+              "value": {
+                "expression": "toString(trace_id)",
+                "title": "Trace ID"
+              }
+            },
+            "SpanIdText": {
+              "value": {
+                "expression": "toString(span_id)",
+                "title": "Span ID"
+              }
+            },
+            "ParentSpanIdText": {
+              "value": {
+                "expression": "if(parent_span_id = 0, NULL, toString(parent_span_id))",
+                "title": "Parent span ID"
+              }
+            },
+            "OperationName": {
+              "value": {
+                "expression": "operation_name",
+                "title": "Operation"
+              }
+            },
+            "StartMs": {
+              "value": {
+                "expression": "start_time_us / 1000",
+                "title": "Start"
+              }
+            },
+            "FinishMs": {
+              "value": {
+                "expression": "finish_time_us / 1000",
+                "title": "Finish"
+              }
+            },
+            "SpanDurationMs": {
+              "value": {
+                "expression": "(finish_time_us - start_time_us) / 1000",
+                "title": "Duration",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "SpanQueryId": {
+              "value": {
+                "expression": "attribute['clickhouse.query_id']",
+                "title": "Query ID"
+              }
+            }
+          },
+          "disable_auto_scope": true
+        }
+      },
+      "view_executions": {
+        "table": {
+          "from": "query_views_log",
+          "timestamp": "event_time",
+          "where": "status != 'QueryStart' AND (length(ProfileEvents) > 0 OR view_duration_ms > 0 OR read_rows > 0 OR written_rows > 0 OR peak_memory_usage != 0)",
+          "with": {
+            "Host": {
+              "value": {
+                "expression": "hostname",
+                "title": "Host"
+              }
+            },
+            "ViewName": {
+              "value": {
+                "expression": "view_name",
+                "title": "View"
+              }
+            },
+            "ViewDatabase": {
+              "value": {
+                "expression": "splitByChar('.', view_name)[1]",
+                "title": "View database"
+              }
+            },
+            "ViewTarget": {
+              "value": {
+                "expression": "view_target",
+                "title": "Target table"
+              }
+            },
+            "ViewType": {
+              "value": {
+                "expression": "toString(view_type)",
+                "title": "View type"
+              }
+            },
+            "QueryId": {
+              "value": {
+                "expression": "initial_query_id",
+                "title": "Query ID"
+              }
+            },
+            "ViewDurationMs": {
+              "value": {
+                "expression": "view_duration_ms",
+                "title": "View duration",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ReadRows": {
+              "value": {
+                "expression": "read_rows",
+                "title": "Rows read"
+              }
+            },
+            "WrittenRows": {
+              "value": {
+                "expression": "written_rows",
+                "title": "Rows written"
+              }
+            },
+            "WrittenBytes": {
+              "value": {
+                "expression": "written_bytes",
+                "title": "Bytes written",
+                "format": "bytes"
+              }
+            },
+            "PeakMemoryBytes": {
+              "value": {
+                "expression": "peak_memory_usage",
+                "title": "Peak memory",
+                "format": "bytes"
+              }
+            },
+            "ExceptionCode": {
+              "value": {
+                "expression": "exception_code",
+                "title": "Exception code"
+              }
+            },
+            "Exception": {
+              "value": {
+                "expression": "exception",
+                "title": "Exception"
+              }
+            },
+            "IsFailed": {
+              "value": {
+                "expression": "status IN ('ExceptionBeforeStart', 'ExceptionWhileProcessing') AND exception_code != 394",
+                "title": "Failed"
+              }
+            },
+            "ViewExecutionCount": {
+              "value": {
+                "expression": "count()",
+                "title": "View executions"
+              }
+            },
+            "FailedViewExecutionCount": {
+              "value": {
+                "expression": "countIf(IsFailed)",
+                "title": "Failed view executions"
+              }
+            },
+            "ViewDurationTotal": {
+              "value": {
+                "expression": "sum(ViewDurationMs)",
+                "title": "Total view time",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ViewDurationAvg": {
+              "value": {
+                "expression": "avgOrNull(ViewDurationMs)",
+                "title": "View duration avg",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ViewDurationP95": {
+              "value": {
+                "expression": "quantileDDOrNull(0.01, 0.95)(ViewDurationMs)",
+                "title": "View duration p95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "WrittenRowsTotal": {
+              "value": {
+                "expression": "sum(WrittenRows)",
+                "title": "Rows written"
+              }
+            },
+            "WrittenBytesTotal": {
+              "value": {
+                "expression": "sum(WrittenBytes)",
+                "title": "Bytes written",
+                "format": "bytes"
+              }
+            }
+          }
+        }
+      },
+      "async_inserts": {
+        "table": {
+          "from": "asynchronous_insert_log",
+          "timestamp": "event_time",
+          "with": {
+            "Host": {
+              "value": {
+                "expression": "hostname",
+                "title": "Host"
+              }
+            },
+            "Database": {
+              "value": {
+                "expression": "database",
+                "title": "Database"
+              }
+            },
+            "Table": {
+              "value": {
+                "expression": "table",
+                "title": "Table"
+              }
+            },
+            "Format": {
+              "value": {
+                "expression": "format",
+                "title": "Format"
+              }
+            },
+            "Status": {
+              "value": {
+                "expression": "toString(status)",
+                "title": "Status"
+              }
+            },
+            "QueryId": {
+              "value": {
+                "expression": "query_id",
+                "title": "Query ID"
+              }
+            },
+            "FlushQueryId": {
+              "value": {
+                "expression": "flush_query_id",
+                "title": "Flush query ID"
+              }
+            },
+            "InsertRows": {
+              "value": {
+                "expression": "rows",
+                "title": "Rows"
+              }
+            },
+            "InsertBytes": {
+              "value": {
+                "expression": "bytes",
+                "title": "Bytes",
+                "format": "bytes"
+              }
+            },
+            "Exception": {
+              "value": {
+                "expression": "exception",
+                "title": "Exception"
+              }
+            },
+            "IsFailed": {
+              "value": {
+                "expression": "status != 'Ok'",
+                "title": "Failed"
+              }
+            },
+            "FlushDelayMs": {
+              "value": {
+                "expression": "dateDiff('microsecond', event_time_microseconds, flush_time_microseconds) / 1000",
+                "title": "Flush delay",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "AsyncInsertCount": {
+              "value": {
+                "expression": "count()",
+                "title": "Async inserts"
+              }
+            },
+            "FailedAsyncInsertCount": {
+              "value": {
+                "expression": "countIf(IsFailed)",
+                "title": "Failed async inserts"
+              }
+            },
+            "InsertRowsTotal": {
+              "value": {
+                "expression": "sum(InsertRows)",
+                "title": "Rows inserted"
+              }
+            },
+            "InsertBytesTotal": {
+              "value": {
+                "expression": "sum(InsertBytes)",
+                "title": "Bytes inserted",
+                "format": "bytes"
+              }
+            },
+            "FlushCount": {
+              "value": {
+                "expression": "uniqExact(flush_query_id)",
+                "title": "Flushes"
+              }
+            },
+            "InsertsPerFlush": {
+              "value": {
+                "expression": "AsyncInsertCount / nullif(FlushCount, 0)",
+                "title": "Inserts per flush",
+                "format": {
+                  "number": {
+                    "decimals": 1
+                  }
+                }
+              }
+            },
+            "FlushDelayP95": {
+              "value": {
+                "expression": "quantileDDOrNull(0.01, 0.95)(FlushDelayMs)",
+                "title": "Flush delay p95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

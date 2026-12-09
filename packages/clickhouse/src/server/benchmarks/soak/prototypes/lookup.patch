@@ -1,0 +1,14 @@
+--- a/packages/frames/src/shared/db/create_frame_runtime.ts
++++ b/packages/frames/src/shared/db/create_frame_runtime.ts
+@@ -86,8 +86,9 @@
+       // reading, or a helper it lowers to — is a real column of the compiled
+       // query, and a column bound to one wants its title/format.
+       for (const tableBinding of db.view.tables.values()) {
+-        for (const [name, binding] of tableBinding.scalars) {
+-          if (wanted.has(name)) {
++        for (const name of wanted) {
++          const binding = tableBinding.scalars.get(name);
++          if (binding !== undefined) {
+             found.set(name, binding);
+           }
+         }

@@ -1,0 +1,259 @@
+{
+  "templates": {
+    "blocks": {
+      "filesystems": {
+        "reference": {
+          "@block/table": {
+            "id": "disk_filesystems",
+            "from": {
+              "@expr/query": {
+                "from": "hostmetrics",
+                "select": [
+                  "Mountpoint",
+                  {
+                    "as": {
+                      "Volume": "concat(Device, ' · ', FsType)"
+                    }
+                  },
+                  "FsUsedBytes",
+                  "FsBytes",
+                  "FsUsedShare",
+                  "FsInodesUsedShare"
+                ],
+                "where": "MetricName IN ('system.filesystem.usage', 'system.filesystem.inodes.usage') AND Mountpoint != ''",
+                "group_by": ["Mountpoint", "Volume"],
+                "order_by": {
+                  "by": {
+                    "FsBytes": "desc"
+                  }
+                },
+                "limit": 50
+              }
+            },
+            "columns": [
+              {
+                "title": "Mount",
+                "value": "Mountpoint",
+                "subtitle": "Volume"
+              },
+              {
+                "title": "Used",
+                "value": "FsUsedBytes",
+                "format": "bytes"
+              },
+              {
+                "title": "Total",
+                "value": "FsBytes",
+                "format": "bytes"
+              },
+              {
+                "title": "Used %",
+                "value": "FsUsedShare",
+                "format": "percent"
+              },
+              {
+                "title": "",
+                "column": "FsUsedShare",
+                "@block/progress": {
+                  "value": {
+                    "@expr/get": "FsUsedShare"
+                  }
+                }
+              },
+              {
+                "title": "Inodes used",
+                "value": "FsInodesUsedShare",
+                "format": "percent"
+              }
+            ],
+            "compact": true,
+            "content_height": "auto",
+            "overflow": {
+              "pagination": {
+                "page_size": 10
+              }
+            },
+            "sort": {},
+            "empty": "No filesystem samples for this host in the window.",
+            "title": "Filesystems",
+            "description": "Capacity per mount from the latest scrape, largest first; the second line is the device and filesystem type. Pseudo-filesystems are excluded at collection. On APFS every volume of one container reports the container's figures, so `/` and `/System/Volumes/*` repeat the same numbers."
+          }
+        }
+      },
+      "throughput": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "id": "disk_throughput",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "hostmetrics",
+                  "select": ["DiskReadRate", "DiskWriteRate"],
+                  "where": "MetricName = 'system.disk.io'",
+                  "resolution": {
+                    "high": {
+                      "min_interval": {
+                        "value": 1,
+                        "unit": "minutes"
+                      }
+                    }
+                  }
+                }
+              },
+              "y": ["DiskReadRate", "DiskWriteRate"],
+              "label": ["read", "write"],
+              "scales": {
+                "y": {
+                  "label": "Bytes / s",
+                  "format": "bytes"
+                }
+              },
+              "empty": "No disk I/O counters for this host in the window.",
+              "title": "Throughput",
+              "description": "Bytes read and written per second across all disks. A prebuilt darwin collector without cgo reports zero here; a Homebrew build reports real numbers."
+            }
+          }
+        }
+      },
+      "operations": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "id": "disk_operations",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "hostmetrics",
+                  "select": ["Direction", "DiskOpsTotalRate"],
+                  "where": "MetricName = 'system.disk.operations'",
+                  "group_by": "Direction",
+                  "resolution": {
+                    "high": {
+                      "min_interval": {
+                        "value": 1,
+                        "unit": "minutes"
+                      }
+                    }
+                  }
+                }
+              },
+              "y": "DiskOpsTotalRate",
+              "color": "Direction",
+              "scales": {
+                "y": {
+                  "label": "Operations / s"
+                }
+              },
+              "empty": "No disk operation counters for this host in the window.",
+              "title": "Operations",
+              "description": "Read and write operations per second across all disks."
+            }
+          }
+        }
+      },
+      "pending": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "id": "disk_pending",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "hostmetrics",
+                  "select": ["DiskPendingOps"],
+                  "where": "MetricName = 'system.disk.pending_operations'"
+                }
+              },
+              "y": "DiskPendingOps",
+              "curve": "step",
+              "fill": null,
+              "scales": {
+                "y": {
+                  "label": "Operations"
+                }
+              },
+              "empty": "No pending operation samples. The receiver reports them on Linux and Windows only.",
+              "title": "Pending operations",
+              "description": "Queued I/O across all disks at each scrape. A sustained queue means the disks cannot keep up. Linux and Windows only."
+            }
+          }
+        }
+      },
+      "latency": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "id": "disk_latency",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "hostmetrics",
+                  "select": ["Direction", "DiskLatencySeconds"],
+                  "where": "MetricName IN ('system.disk.operations', 'system.disk.operation_time')",
+                  "group_by": "Direction",
+                  "resolution": {
+                    "high": {
+                      "min_interval": {
+                        "value": 1,
+                        "unit": "minutes"
+                      }
+                    }
+                  }
+                }
+              },
+              "y": "DiskLatencySeconds",
+              "color": "Direction",
+              "scales": {
+                "y": {
+                  "label": "Latency",
+                  "format": {
+                    "duration": {
+                      "input": "seconds"
+                    }
+                  }
+                }
+              },
+              "empty": "No disk operation time counters for this host in the window.",
+              "title": "Operation latency",
+              "description": "Average time per operation in each bucket: operation time divided by operations, per direction. A rising write latency with flat throughput is a saturated or degraded disk."
+            }
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": "@frames/@opentelemetry/hosts/{HostName}/tabs/disk.templates.json#/block/filesystems"
+              },
+              {
+                "@block/crosshair": {
+                  "top_n": 8,
+                  "block": {
+                    "@block/grid": {
+                      "cols": 2,
+                      "default_rows": 1,
+                      "row_height": "56r",
+                      "items": [
+                        {
+                          "@block/use": "@frames/@opentelemetry/hosts/{HostName}/tabs/disk.templates.json#/block/throughput"
+                        },
+                        {
+                          "@block/use": "@frames/@opentelemetry/hosts/{HostName}/tabs/disk.templates.json#/block/operations"
+                        },
+                        {
+                          "@block/use": "@frames/@opentelemetry/hosts/{HostName}/tabs/disk.templates.json#/block/latency"
+                        },
+                        {
+                          "@block/use": "@frames/@opentelemetry/hosts/{HostName}/tabs/disk.templates.json#/block/pending"
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

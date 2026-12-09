@@ -1,0 +1,739 @@
+{
+  "workflows": {
+    "mcp_server_unused": {
+      "title": "Unused MCP server",
+      "description": "An MCP server in a thread's startup inventory with no native or transcript calls over the last seven days, checked daily.",
+      "guide": {
+        "text": "Reads the comma-separated `McpServers` startup inventory from `codex.conversation_starts` events in `native_events` over the seven days before each daily run. Only threads that recorded at least one MCP call count toward coverage. Calls from native `codex.tool_result` events and from transcript MCP work items (`mcp_item_calls`) both count, and a call in any thread clears the server for the whole deployment. Each server has its own recommendation.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@codex\",\"block\":{\"@block/use_lazy\":\"@frames/@codex/guides.templates.json#/block/mcp_server_calls\"}}}}}}\n```\n\nOpen the [server page](frame:@codex/mcp/servers/{McpServer}).\n\n**Next steps.** The chart confirms that no calls reach the server. Remove the server from the Codex configuration if no one needs it. Each configured MCP server starts with every thread and adds its tool definitions to the model's context.\n\n**Limits.** Threads without any MCP calls don't establish that a server is unused. Missing user IDs prevent attribution of a server to a user.",
+        "extend": {
+          "Server_row": {
+            "@expr/use_lazy": {
+              "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+              "params": {
+                "name": "Server"
+              }
+            }
+          },
+          "Server": {
+            "@expr/get": "Server_row.Value"
+          },
+          "McpServer": {
+            "@expr/get": "Server"
+          }
+        }
+      },
+      "enabled": true,
+      "schedule": {
+        "every": "1d",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "sql": "WITH observed_mcp_calls AS (SELECT SessionId AS CallThread, McpServerName AS CallServer FROM mcp_item_calls WHERE SessionId != '' GROUP BY CallThread, CallServer HAVING McpItemCallCount > 0 UNION DISTINCT SELECT SessionId AS CallThread, McpServerName AS CallServer FROM native_events WHERE SessionId != '' AND McpServerName != '' GROUP BY CallThread, CallServer HAVING EventToolCallCount > 0), registered_servers AS (SELECT InventoryThread, arrayJoin(arrayFilter(server -> server != '', arrayMap(server -> trimBoth(server), splitByChar(',', Inventory)))) AS Server FROM (SELECT SessionId AS InventoryThread, McpServers AS Inventory FROM native_events WHERE SessionId != '' GROUP BY InventoryThread, Inventory HAVING ConversationStartCount > 0)), covered_inventory AS (SELECT registered.Server, uniqExact(registered.InventoryThread) AS ConfiguredThreadCount FROM registered_servers AS registered INNER JOIN (SELECT DISTINCT CallThread FROM observed_mcp_calls WHERE CallServer != '') AS covered ON registered.InventoryThread = covered.CallThread GROUP BY registered.Server) SELECT inventory.Server, inventory.ConfiguredThreadCount, coalesce(calls.ToolCallCount, 0) AS ToolCallCount FROM covered_inventory AS inventory LEFT JOIN (SELECT CallServer AS ServerKey, count() AS ToolCallCount FROM observed_mcp_calls WHERE CallServer != '' GROUP BY ServerKey) AS calls ON inventory.Server = calls.ServerKey",
+              "timerange": {
+                "transform": {
+                  "window": {
+                    "value": 7,
+                    "unit": "days"
+                  }
+                }
+              }
+            }
+          },
+          "group_by": "Server",
+          "observed_route": "@codex/mcp/servers/{Server}",
+          "value": "toFloat64(any(ToolCallCount) = 0)",
+          "attributes": {
+            "subject.type": {
+              "literal": "mcp_server"
+            }
+          },
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 0
+              }
+            }
+          },
+          "recommend": {
+            "title": {
+              "literal": "Disable the unused MCP server"
+            },
+            "body": {
+              "literal": "Review and disable this configured MCP server if it is no longer needed; no calls were recorded in seven days."
+            }
+          }
+        }
+      }
+    },
+    "credit_balance_low": {
+      "title": "Low credit balance",
+      "description": "The latest credit balance per rate-limit plan over the last hour, below 10 credits by default.",
+      "guide": "Reads the credit balance (`rate_limits.credits.balance`) from Codex token-count snapshots in `token_updates`. Each rate-limit plan (`RateLimitPlan`) has its own alert, and the value is the latest balance reported during the hourly window. Snapshots without a balance are ignored.\n\n**Levels.** A warning starts when the latest balance is below the `minimum_credits` parameter and ends when it is at or above that parameter.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"RateLimitPlan_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"RateLimitPlan\"}}},\"RateLimitPlan\":{\"@expr/get\":\"RateLimitPlan_row.Value\"}},\"@block/frame\":{\"route\":\"@codex\",\"block\":{\"@block/use_lazy\":\"@frames/@codex/guides.templates.json#/block/plan_credits\"}}}}}}}\n```\n\n**Next steps.** The chart shows how the balance declined. Add credits to the plan before the balance runs out, or reduce usage on the plan. The [Usage tab](frame:@codex/usage) shows rate-limit utilization per plan.\n\n**Limits.** The rule ships disabled because the right minimum depends on the site. Enable it and set `minimum_credits` in `detectors.workflows.overrides.json`.",
+      "enabled": false,
+      "schedule": {
+        "every": "1h",
+        "delay": "1m"
+      },
+      "use": {
+        "ref": "./workflows.templates.json#/workflow/credit_balance_low",
+        "params": {}
+      }
+    },
+    "context_utilization_high": {
+      "title": "High context use",
+      "description": "The latest context utilization per thread over five minutes, over 90%.",
+      "guide": {
+        "text": "Reads Codex token-count snapshots in `token_updates`. The value for each thread is the latest snapshot's last-turn total tokens divided by the model's context window, so 0.9 means the most recent turn used 90% of the window. Each thread has its own alert, and at most 20 threads are tracked.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@codex/threads/{SessionId}\",\"params\":{\"SessionId\":{\"@expr/get\":\"SessionId\"}},\"block\":{\"@block/use_lazy\":\"@frames/@codex/guides.templates.json#/block/thread_context\"}}}}}}\n```\n\n**Next steps.** The Context used chart shows how close the thread is to its window, and the [thread page](frame:@codex/threads/{SessionId}) shows what each turn did. Codex compacts the conversation as it approaches the context limit, and each compaction loses detail. For a long task, start a new thread with a summary of the current state, or narrow the files and tool output the thread reads.",
+        "extend": {
+          "SessionId": {
+            "@expr/get": "instance_key"
+          }
+        }
+      },
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "token_updates",
+          "where": "SessionId != ''",
+          "group_by": "SessionId",
+          "value": "LatestContextUsed",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 0.9
+              }
+            },
+            "limit": 20
+          },
+          "resource_attributes": {
+            "session.id": {
+              "sql": "SessionId"
+            }
+          }
+        }
+      }
+    },
+    "rate_limit_utilization_high": {
+      "title": "High rate limit use",
+      "description": "The highest primary rate-limit utilization per plan over five minutes, over 90%.",
+      "guide": "Reads Codex token-count snapshots in `token_updates` and takes the highest primary rate-limit use (`rate_limits.primary.used_percent`) reported in each five-minute window. Each rate-limit plan (`RateLimitPlan`) has its own alert. A value of 0.9 means 90% of the primary window's allowance is used.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"RateLimitPlan_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"RateLimitPlan\"}}},\"RateLimitPlan\":{\"@expr/get\":\"RateLimitPlan_row.Value\"}},\"@block/frame\":{\"route\":\"@codex\",\"block\":{\"@block/use_lazy\":\"@frames/@codex/guides.templates.json#/block/plan_rate_limit\"}}}}}}}\n```\n\n**Next steps.** The chart shows the plan's primary rate-limit use over time. When the allowance runs out, Codex requests fail until the window resets. Reduce the number of parallel threads on the plan, move heavy work to a later window, or move to a plan with a larger allowance.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "token_updates",
+          "where": "RateLimitPlan != ''",
+          "group_by": "RateLimitPlan",
+          "value": "MaxRateLimitUsed",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 0.9
+              }
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "agent"
+            }
+          }
+        }
+      }
+    },
+    "startup_failures": {
+      "title": "Startup failures",
+      "description": "Startup-phase events with status `failed` or `join_failed`, grouped by app version over five minutes.",
+      "guide": "Counts `codex.startup_phase` events in `native_events` with `startup.status` equal to `failed` or `join_failed` during the five minutes before each run. Other statuses do not count. The detection groups alerts by Codex app version (`AppVersion`).\n\n**Levels.** A warning starts on the first failed startup phase and ends after a five-minute window without one.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"AppVersion_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"AppVersion\"}}},\"AppVersion\":{\"@expr/get\":\"AppVersion_row.Value\"}},\"@block/frame\":{\"route\":\"@codex\",\"block\":{\"@block/use_lazy\":\"@frames/@codex/guides.templates.json#/block/version_startup_failures\"}}}}}}}\n```\n\n**Next steps.** The Failed startup phases table shows the phase, status, and host of each failure. When the failures begin with a new app version, compare the configuration and startup phases with the previous version; the [Reliability tab](frame:@codex/reliability) shows startup phase latency.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "native_events",
+          "where": "IsStartupFailure AND AppVersion != ''",
+          "group_by": "AppVersion",
+          "value": "count()",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 0
+              }
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "agent"
+            }
+          }
+        }
+      }
+    },
+    "compaction_storm": {
+      "title": "Compaction storm",
+      "description": "Compactions per thread over the last hour, five or more.",
+      "guide": {
+        "text": "Counts explicit `compacted` rollout records (the `compactions` table) per thread over the hour before each run. Each thread has its own alert, and at most 20 threads are tracked. Codex compacts a thread by replacing its earlier conversation with a summary, usually when the context window fills.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@codex/threads/{SessionId}\",\"params\":{\"SessionId\":{\"@expr/get\":\"SessionId\"}},\"block\":{\"@block/column\":{\"gap\":\"md\",\"items\":[{\"@block/use_lazy\":\"@frames/@codex/threads/thread.templates.json#/block/activity\"},{\"@block/use_lazy\":\"@frames/@codex/guides.templates.json#/block/thread_context\"}]}}}}}}}\n```\n\nOpen the [thread page](frame:@codex/threads/{SessionId}).\n\n**Next steps.** The activity panel shows the compactions and nearby work. The Context used chart shows the token trajectory. Repeated compaction usually means each turn reads more than the context window holds, for example large command output or whole files. Split the task into smaller threads or narrow what each turn reads. Each compaction loses detail from earlier turns.",
+        "extend": {
+          "SessionId": {
+            "@expr/get": "instance_key"
+          }
+        }
+      },
+      "enabled": true,
+      "schedule": {
+        "every": "1h",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "compactions",
+          "where": "SessionId != ''",
+          "group_by": "SessionId",
+          "value": "count()",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 4
+              }
+            },
+            "limit": 20
+          },
+          "resource_attributes": {
+            "session.id": {
+              "sql": "SessionId"
+            }
+          }
+        }
+      }
+    },
+    "sandbox_escalations": {
+      "title": "Sandbox escalations",
+      "description": "Escalated sandbox outcomes per thread over the last hour, more than five.",
+      "guide": {
+        "text": "Counts `codex.sandbox_outcome` events in `native_events` whose `outcome` attribute is `escalated`, per thread over the hour before each run. Each thread has its own alert, and at most 20 threads are tracked.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@codex/threads/{SessionId}\",\"params\":{\"SessionId\":{\"@expr/get\":\"SessionId\"}},\"block\":{\"@block/column\":{\"gap\":\"md\",\"items\":[{\"@block/use_lazy\":\"@frames/@codex/threads/thread.templates.json#/block/configuration\"},{\"@block/use_lazy\":\"@frames/@codex/threads/thread.templates.json#/block/activity\"}]}}}}}}}\n```\n\nOpen the [thread page](frame:@codex/threads/{SessionId}).\n\n**Next steps.** The configuration table shows the thread's sandbox mode and approval policy. The activity panel shows commands that ran around the escalations. Many escalations in one thread usually mean the sandbox blocks work the task needs, such as network access or writes outside the workspace. Adjust the sandbox configuration for that work instead of approving each escalation.",
+        "extend": {
+          "SessionId": {
+            "@expr/get": "instance_key"
+          }
+        }
+      },
+      "enabled": true,
+      "schedule": {
+        "every": "1h",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "sandbox_outcomes",
+          "where": "SessionId != ''",
+          "group_by": "SessionId",
+          "value": "SandboxEscalationCount",
+          "alert": {
+            "limit": 20,
+            "levels": {
+              "warning": {
+                "above": 5
+              }
+            }
+          },
+          "resource_attributes": {
+            "session.id": {
+              "sql": "SessionId"
+            }
+          }
+        }
+      }
+    },
+    "new_app_version": {
+      "title": "New app version",
+      "description": "An app version not seen in the last 30 days appears in native events, recorded as a version change.",
+      "guide": "Tracks the app versions (`AppVersion`) reported by Codex native events. A version that was not seen during the previous 30 days records one info-level appearance with a `version` change to that version. The first run registers every version seen in the previous 30 days without recording anything.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"AppVersion_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"AppVersion\"}}},\"AppVersion\":{\"@expr/get\":\"AppVersion_row.Value\"}},\"@block/frame\":{\"route\":\"@codex\",\"block\":{\"@block/use_lazy\":\"@frames/@codex/guides.templates.json#/block/version_threads\"}}}}}}}\n```\n\n**Next steps.** The chart shows the rollout of the version. Use the record as a marker when other detectors change at the same time. Startup failures, model request failures, and first-token latency changes that begin with a new version point at the upgrade. The Outdated Codex rule recommends updates for hosts that stay on older versions.",
+      "enabled": true,
+      "schedule": {
+        "every": "1h",
+        "delay": "1m"
+      },
+      "execute": {
+        "appears": {
+          "from": "native_events",
+          "group_by": "AppVersion",
+          "where": "AppVersion != ''",
+          "remember": "30d",
+          "alert": {
+            "levels": {
+              "info": "1"
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "agent"
+            }
+          },
+          "change": {
+            "of": {
+              "literal": "version"
+            },
+            "to": {
+              "sql": "AppVersion"
+            }
+          }
+        }
+      }
+    },
+    "sandbox_relaxed": {
+      "title": "Sandbox relaxed",
+      "description": "A thread runs with full sandbox access or enabled network access, once per thread and mode in 30 days.",
+      "guide": {
+        "text": "Reads turn contexts (`turn_contexts`) from Codex rollout transcripts. A thread records an appearance when one of its turns runs in `danger-full-access` sandbox mode or with network access enabled. Each combination of thread, sandbox mode, and network access records once in 30 days. A policy without an explicit `network_access` field uses the Codex default, which is enabled only for `danger-full-access`.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"SandboxMode_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"SandboxMode\"}}},\"SandboxMode\":{\"@expr/get\":\"SandboxMode_row.Value\"},\"NetworkAccess_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"NetworkAccess\"}}},\"NetworkAccess\":{\"@expr/get\":\"NetworkAccess_row.Value\"}},\"@block/frame\":{\"route\":\"@codex/threads/{SessionId}\",\"params\":{\"SessionId\":{\"@expr/get\":\"SessionId\"}},\"block\":{\"@block/use_lazy\":\"@frames/@codex/threads/thread.templates.json#/block/configuration\"}}}}}}}\n```\n\nOpen the [thread page](frame:@codex/threads/{SessionId}).\n\n**Next steps.** The configuration table shows which turns relaxed the sandbox and under which approval policy. Full access lets commands write anywhere and reach the network without sandbox restrictions. Confirm that the thread ran in an isolated environment, such as a container or a disposable worktree, or switch it back to `workspace-write`.",
+        "extend": {
+          "SessionId_row": {
+            "@expr/use_lazy": {
+              "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+              "params": {
+                "name": "SessionId"
+              }
+            }
+          },
+          "SessionId": {
+            "@expr/get": "SessionId_row.Value"
+          }
+        }
+      },
+      "enabled": true,
+      "schedule": {
+        "every": "1h",
+        "delay": "1m"
+      },
+      "execute": {
+        "appears": {
+          "from": "turn_contexts",
+          "group_by": ["SessionId", "SandboxMode", "NetworkAccess"],
+          "where": "SessionId != '' AND (SandboxMode = 'danger-full-access' OR NetworkAccess = 'enabled')",
+          "remember": "30d",
+          "alert": {
+            "levels": {
+              "warning": "1"
+            }
+          },
+          "resource_attributes": {
+            "session.id": {
+              "sql": "SessionId"
+            }
+          }
+        }
+      }
+    },
+    "approval_policy_never": {
+      "title": "Approval policy never",
+      "description": "A thread runs with the approval policy set to never, once per thread in 30 days.",
+      "guide": {
+        "text": "Reads turn contexts (`turn_contexts`) from Codex rollout transcripts. A thread records an appearance when one of its turns runs with the `never` approval policy. Each thread records once in 30 days. Under `never`, Codex doesn't ask the user before running a command, and the sandbox mode alone limits what commands can do.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"ApprovalPolicy_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"ApprovalPolicy\"}}},\"ApprovalPolicy\":{\"@expr/get\":\"ApprovalPolicy_row.Value\"}},\"@block/frame\":{\"route\":\"@codex/threads/{SessionId}\",\"params\":{\"SessionId\":{\"@expr/get\":\"SessionId\"}},\"block\":{\"@block/use_lazy\":\"@frames/@codex/threads/thread.templates.json#/block/configuration\"}}}}}}}\n```\n\nOpen the [thread page](frame:@codex/threads/{SessionId}).\n\n**Next steps.** The configuration table shows the sandbox mode next to the approval policy. The combination of `never` with `danger-full-access` gives commands unrestricted access without review. Confirm that the thread ran in an isolated environment, or use `on-request` so that Codex asks before actions outside the sandbox.",
+        "extend": {
+          "SessionId_row": {
+            "@expr/use_lazy": {
+              "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+              "params": {
+                "name": "SessionId"
+              }
+            }
+          },
+          "SessionId": {
+            "@expr/get": "SessionId_row.Value"
+          }
+        }
+      },
+      "enabled": true,
+      "schedule": {
+        "every": "1h",
+        "delay": "1m"
+      },
+      "execute": {
+        "appears": {
+          "from": "turn_contexts",
+          "group_by": ["SessionId", "ApprovalPolicy"],
+          "where": "SessionId != '' AND ApprovalPolicy = 'never'",
+          "remember": "30d",
+          "alert": {
+            "levels": {
+              "warning": "1"
+            }
+          },
+          "resource_attributes": {
+            "session.id": {
+              "sql": "SessionId"
+            }
+          }
+        }
+      }
+    },
+    "thread_cost_outlier": {
+      "title": "Thread cost outlier",
+      "version": 3,
+      "description": "Alerts when a thread's estimated cost in the last hour is at least $1 and exceeds ten times the median among priced threads.",
+      "guide": {
+        "text": "The rule estimates each completed response (`codex.sse_event` with `response.completed`) from its token counts and the dated rates in `llm_pricing.arrow`. Rates depend on the model, requested service tier, response date, and whether input tokens exceed the model's long-context threshold. The rule sums priced responses by thread and compares each thread's cost with the median among priced threads in the hour. It evaluates threads with at least $1 in estimated cost and tracks up to 20 alerts.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@codex/threads/{SessionId}\",\"params\":{\"SessionId\":{\"@expr/get\":\"SessionId\"}},\"block\":{\"@block/column\":{\"gap\":\"md\",\"items\":[{\"@block/use_lazy\":\"@frames/@codex/guides.templates.json#/block/thread_cost\"},{\"@block/use_lazy\":\"@frames/@codex/threads/thread.templates.json#/block/activity\"}]}}}}}}}\n```\n\nOpen the [thread page](frame:@codex/threads/{SessionId}).\n\n**Next steps.** Compare the thread's Usage and Activity tabs with a typical thread. High cost can result from many turns over a large context, repeated compaction, failing-command loops, or an expensive model or service tier. Stop or redirect a thread when it is not making progress.\n\n**Limits.** Estimates use API list prices for the tier Codex requested. A Fast request that the API downgrades to standard is priced at Fast rates. ChatGPT sign-ins (`AuthMode` `Chatgpt`) use plan limits and credits rather than per-token billing; their estimates show API-equivalent costs. Responses without a matching price row are excluded from totals. Estimates exclude regional processing and data residency surcharges.",
+        "extend": {
+          "SessionId": {
+            "@expr/get": "instance_key"
+          }
+        }
+      },
+      "enabled": true,
+      "schedule": {
+        "every": "1h",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "from": {
+                "@expr/use": "./codex.templates.json#/expr/response_costs"
+              },
+              "where": "SessionId != '' AND PricedResponses > 0",
+              "group_by": "SessionId",
+              "select": {
+                "as": {
+                  "SessionId": "SessionId",
+                  "Spend": "sum(EstimatedCostUsd)",
+                  "CohortMedian": "median(sum(EstimatedCostUsd)) OVER ()"
+                }
+              }
+            }
+          },
+          "group_by": "SessionId",
+          "value": "any(Spend) / nullif(any(CohortMedian), 0)",
+          "require": "any(Spend) >= 1",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 10
+              }
+            },
+            "limit": 20
+          },
+          "resource_attributes": {
+            "session.id": {
+              "sql": "SessionId"
+            }
+          }
+        }
+      }
+    },
+    "ttft_change": {
+      "title": "First token change",
+      "description": "The p95 time to first token per model, hourly over 24 hours, on a step in either direction.",
+      "guide": "Joins completed turns (`task_complete` events in `task_events`) with their model from `turn_contexts`, and computes the hourly p95 time to first token per model over the previous 24 hours. A step in either direction records once five complete hourly buckets follow it, so a change confirms about five hours after it starts. The rule records changes without alerting.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{},\"@block/frame\":{\"route\":\"@codex\",\"block\":{\"@block/use_lazy\":\"@frames/@codex/tabs/reliability.templates.json#/block/charts\"}}}}}}}\n```\n\n**Next steps.** Compare the step's time with model changes, app version changes, and the Responses API latency in the charts. A step that affects every model points at the network or the provider. A step on one model usually follows a provider-side change to that model.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "changes": {
+          "from": {
+            "@expr/query": {
+              "sql": "SELECT tasks.Timestamp AS _ts, toDateTime64(toStartOfHour(tasks.Timestamp), 3) AS _time_bucket, contexts.ModelName, tasks.Latency FROM (SELECT Timestamp, SessionId, TurnId, TaskTtftMs AS Latency FROM task_events WHERE EventName = 'codex.transcript.event_msg.task_complete' AND TaskTtftMs IS NOT NULL) AS tasks INNER JOIN (SELECT SessionId, TurnId, any(TurnModel) AS ModelName FROM turn_contexts WHERE TurnModel != '' GROUP BY SessionId, TurnId) AS contexts ON tasks.SessionId = contexts.SessionId AND tasks.TurnId = contexts.TurnId",
+              "timerange": {
+                "transform": {
+                  "window": {
+                    "value": 24,
+                    "unit": "hours"
+                  }
+                }
+              }
+            }
+          },
+          "group_by": "ModelName",
+          "value": "quantile(0.95)(Latency)",
+          "interval": "1h",
+          "window": "24h",
+          "kinds": ["step"],
+          "attributes": {
+            "subject.type": {
+              "literal": "agent"
+            }
+          }
+        }
+      }
+    },
+    "codex_outdated": {
+      "title": "Outdated Codex",
+      "description": "The latest app version per host trails the newest version in the deployment for seven days.",
+      "guide": "Reads the latest app version reported by each host (`host.name`) in Codex native events during each daily run, and compares it with the newest version reported by any host in that run. Versions compare by their numeric release components and prerelease identifiers, a prerelease sorts below its release, and build metadata is ignored. Each host has its own recommendation.\n\n**Levels.** The recommendation records after a host stays behind for seven days. A host that moves to a newer version that is still behind keeps its seven-day count.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"Host_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Host\"}}},\"Host\":{\"@expr/get\":\"Host_row.Value\"}},\"@block/frame\":{\"route\":\"@codex\",\"block\":{\"@block/use_lazy\":\"@frames/@codex/guides.templates.json#/block/host_versions\"}}}}}}}\n```\n\n**Next steps.** The table shows the versions the host ran. Update Codex on the host. The newest version is the newest one that any host reported during the run, so one host on a newer prerelease marks every host on the latest release as behind.",
+      "enabled": true,
+      "schedule": {
+        "every": "1d",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "sql": "SELECT Host, CurrentVersion, VersionKey < max(VersionKey) OVER () AS Behind FROM (SELECT Host, CurrentVersion, tuple(arrayMap(segment -> toUInt64OrZero(segment), splitByChar('.', extract(CurrentVersion, '^([0-9]+[.][0-9]+[.][0-9]+)'))), empty(extract(CurrentVersion, '^[0-9]+[.][0-9]+[.][0-9]+-([^+]+)')), arrayMap(part -> tuple(NOT match(part, '^[0-9]+$'), toUInt64OrZero(part), if(match(part, '^[0-9]+$'), '', part)), splitByChar('.', extract(CurrentVersion, '^[0-9]+[.][0-9]+[.][0-9]+-([^+]+)')))) AS VersionKey FROM (SELECT HostName AS Host, argMax(AppVersion, Timestamp) AS CurrentVersion FROM native_events WHERE AppVersion != '' AND HostName != '' GROUP BY Host))"
+            }
+          },
+          "group_by": "Host",
+          "value": "max(toFloat64(Behind))",
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 0
+              }
+            },
+            "for": "7d"
+          },
+          "recommend": {
+            "title": {
+              "literal": "Update Codex"
+            },
+            "body": {
+              "literal": "Update Codex to the deployment's newest version."
+            }
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "Host"
+            }
+          }
+        }
+      }
+    },
+    "model_request_failures": {
+      "title": "Model request failures",
+      "description": "The share of failed model requests over five minutes, over 20% with at least ten requests and sustained for two consecutive runs, resolving under 10%.",
+      "guide": "Computes the share of failed model requests across the deployment over the five minutes before each run. Requests are `codex.api_request` and `codex.websocket_request` events in `native_events`. A request fails when its `success` attribute is `false` or its HTTP status code is outside 2xx. A run is evaluated only when it saw at least ten requests.\n\n**Levels.** A warning starts when the rate stays above 20% for two consecutive runs and ends when the rate falls below 10%.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{},\"@block/frame\":{\"route\":\"@codex\",\"block\":{\"@block/use_lazy\":\"@frames/@codex/guides.templates.json#/block/request_failure_rate\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{},\"@block/frame\":{\"route\":\"@codex\",\"block\":{\"@block/use_lazy\":\"@frames/@codex/tabs/reliability.templates.json#/block/failures\"}}}}}}}\n```\n\n**Next steps.** The chart shows the failure rate over time. The failures table shows the status codes and error messages. A 401 or 403 points at expired authentication, a 429 at rate limits, and 5xx codes or connection errors at the provider or the network.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "native_events",
+          "value": "ModelRequestFailureRate",
+          "require": "ModelRequestCount >= 10",
+          "alert": {
+            "levels": {
+              "warning": {
+                "enter": {
+                  "above": 0.2
+                },
+                "leave": {
+                  "below": 0.1
+                }
+              }
+            },
+            "for": 2
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "agent"
+            }
+          }
+        }
+      }
+    },
+    "command_failure_rate": {
+      "title": "Command failures",
+      "description": "The share of failed command executions over 15 minutes, over 50% with at least ten executions, sustained for two consecutive runs.",
+      "guide": "Computes the share of failed command executions across the deployment over the 15 minutes before each run. Commands are completed `CommandExecution` work items in `item_events`. A command fails when it did not complete or its exit code is not 0. A run is evaluated only when it saw at least ten commands.\n\n**Levels.** A warning starts when the rate stays above 50% for two consecutive runs. Agents run commands that fail as part of normal work, such as a failing test, so the threshold targets a broken environment.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{},\"@block/frame\":{\"route\":\"@codex\",\"block\":{\"@block/use_lazy\":\"@frames/@codex/guides.templates.json#/block/command_failure_series\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{},\"@block/frame\":{\"route\":\"@codex\",\"block\":{\"@block/use_lazy\":\"@frames/@codex/tabs/work.templates.json#/block/breakdowns\"}}}}}}}\n```\n\n**Next steps.** The chart shows the failure rate over time. The breakdowns show the command sources. Look for a shared cause, such as a missing tool, a sandbox that blocks the command, or a broken dependency installation.",
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "item_events",
+          "value": "CommandFailureRate",
+          "require": "CommandExecutionCount >= 10",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 0.5
+              }
+            },
+            "for": 2
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "agent"
+            }
+          }
+        }
+      }
+    },
+    "mcp_call_errors": {
+      "title": "MCP call errors",
+      "version": 2,
+      "description": "The share of failed MCP calls per server over 15 minutes, over 30% with at least five calls.",
+      "guide": {
+        "text": "Computes the share of failed MCP tool calls per server over the 15 minutes before each run. Calls are `McpToolCall` work items in `mcp_item_calls`, and a call fails when its status is not `completed`. A server is evaluated only when it received at least five calls in the window. Each server has its own alert.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@codex\",\"block\":{\"@block/use_lazy\":\"@frames/@codex/guides.templates.json#/block/mcp_server_calls\"}}}}}}\n```\n\nOpen the [server page](frame:@codex/mcp/servers/{McpServer}).\n\n**Next steps.** The Tools called table shows which tools fail and their latency. A server where every call fails is usually unreachable or rejects its credentials. Failures limited to one tool usually come from invalid arguments or an error inside that tool. Restart or reauthenticate the server, and check its own logs.",
+        "extend": {
+          "McpServer_row": {
+            "@expr/use_lazy": {
+              "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+              "params": {
+                "name": "McpServer"
+              }
+            }
+          },
+          "McpServer": {
+            "@expr/get": "McpServer_row.Value"
+          }
+        }
+      },
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "from": "mcp_item_calls",
+            "select": [
+              "McpServerName",
+              {
+                "as": {
+                  "CallCount": "toFloat64(count())"
+                }
+              },
+              {
+                "as": {
+                  "FailureCount": "toFloat64(countIf(NOT McpSuccess))"
+                }
+              }
+            ],
+            "group_by": "McpServerName"
+          },
+          "group_by": "McpServerName",
+          "value": "sum(FailureCount) / greatest(sum(CallCount), 1)",
+          "require": "sum(CallCount) >= 5",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 0.3
+              }
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "mcp_server"
+            }
+          }
+        }
+      }
+    },
+    "turn_abort_rate": {
+      "title": "Turn aborts",
+      "description": "The share of aborted turns over the last hour, over 50% with at least ten turns.",
+      "guide": "Computes the share of aborted turns across the deployment over the hour before each run. The rate divides `turn_aborted` transcript events by the sum of `task_complete` and `turn_aborted` events in `task_events`. A run is evaluated only when it saw at least ten turns. A turn aborts when it ends before completion, for example when the user interrupts it.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{},\"@block/frame\":{\"route\":\"@codex\",\"block\":{\"@block/use_lazy\":\"@frames/@codex/guides.templates.json#/block/turn_aborts\"}}}}}}}\n```\n\n**Next steps.** The chart shows the abort rate over time. The Abort reasons table shows why turns ended. Occasional interrupts are normal. A rate above half usually means turns hang or repeatedly go wrong; the Activity tab of a thread shows its completed and aborted turns.",
+      "enabled": true,
+      "schedule": {
+        "every": "1h"
+      },
+      "execute": {
+        "threshold": {
+          "from": "task_events",
+          "value": "AbortRate",
+          "require": "CompletedTurnCount + AbortedTurnCount >= 10",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 0.5
+              }
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "agent"
+            }
+          }
+        }
+      }
+    },
+    "new_mcp_server": {
+      "title": "MCP server first seen",
+      "description": "An MCP server not seen in the last 30 days is called.",
+      "guide": {
+        "text": "Tracks MCP servers (`McpServerName`) that receive calls in transcript MCP work items (`mcp_item_calls`). A server that was not called during the previous 30 days records one info-level appearance at its first call. The first run registers every server called in the previous 30 days without recording anything.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@codex\",\"block\":{\"@block/use_lazy\":\"@frames/@codex/guides.templates.json#/block/mcp_server_calls\"}}}}}}\n```\n\nOpen the [server page](frame:@codex/mcp/servers/{McpServer}).\n\n**Next steps.** The table shows which tools the server provides and how often they fail. Confirm that the server is one the team expects to run, because the output of its tools enters the model's context.",
+        "extend": {
+          "McpServer_row": {
+            "@expr/use_lazy": {
+              "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+              "params": {
+                "name": "McpServer"
+              }
+            }
+          },
+          "McpServer": {
+            "@expr/get": "McpServer_row.Value"
+          }
+        }
+      },
+      "enabled": true,
+      "schedule": {
+        "every": "1h"
+      },
+      "execute": {
+        "appears": {
+          "from": "mcp_item_calls",
+          "where": "McpServerName != ''",
+          "group_by": "McpServerName",
+          "remember": "30d",
+          "alert": {
+            "levels": {
+              "info": "1"
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "mcp_server"
+            }
+          }
+        }
+      }
+    },
+    "new_model": {
+      "title": "Model first seen",
+      "description": "A model not seen in the last 30 days appears in turn contexts.",
+      "guide": "Tracks the models (`TurnModel`) recorded in Codex turn contexts. A model that was not seen during the previous 30 days records one info-level appearance at its first turn. The first run registers every model seen in the previous 30 days without recording anything.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"TurnModel_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"TurnModel\"}}},\"TurnModel\":{\"@expr/get\":\"TurnModel_row.Value\"}},\"@block/frame\":{\"route\":\"@codex\",\"block\":{\"@block/use_lazy\":\"@frames/@codex/guides.templates.json#/block/model_threads\"}}}}}}}\n```\n\n**Next steps.** Use the record as a marker for a model rollout or a configuration change; the table shows which threads use the model. The [Usage tab](frame:@codex/usage) shows token usage by model, which compares the new model with the models it replaces.",
+      "enabled": true,
+      "schedule": {
+        "every": "1h"
+      },
+      "execute": {
+        "appears": {
+          "from": "turn_contexts",
+          "where": "TurnModel != ''",
+          "group_by": "TurnModel",
+          "remember": "30d",
+          "alert": {
+            "levels": {
+              "info": "1"
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "model"
+            }
+          }
+        }
+      }
+    }
+  }
+}

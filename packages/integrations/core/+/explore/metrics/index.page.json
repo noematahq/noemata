@@ -1,0 +1,835 @@
+{
+  "title": "Metrics",
+  "icon": "chart-line",
+  "templates": {
+    "blocks": {
+      "measure_tile": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "measure": {
+                "type": "object",
+                "description": "A row of `@expr/from_view_measures` with `Table`, `Name`, `Title`, `Kind`, `Format`, and a boolean `Splittable`."
+              },
+              "mode": {
+                "type": "string",
+                "enum": ["overview", "breakdown", "compare"]
+              },
+              "breakdown": {
+                "type": "string",
+                "description": "The dimension that `breakdown` mode groups by."
+              }
+            },
+            "required": ["measure", "mode", "breakdown"]
+          },
+          "template": {
+            "@block/case": {
+              "lookup": {
+                "from": {
+                  "@expr/get": "mode"
+                },
+                "cases": {
+                  "compare": {
+                    "@block/plot": {
+                      "multi": {
+                        "title": {
+                          "@expr/get": "measure.Title"
+                        },
+                        "description": {
+                          "@expr/get": "measure.Kind"
+                        },
+                        "height": "fill",
+                        "scales": {
+                          "y": {
+                            "label": "",
+                            "zero": {
+                              "@expr/case": {
+                                "lookup": {
+                                  "from": {
+                                    "@expr/get": "measure.Kind"
+                                  },
+                                  "cases": {
+                                    "counter": true,
+                                    "rate": true,
+                                    "observations": true
+                                  },
+                                  "default": false
+                                }
+                              }
+                            },
+                            "format": {
+                              "@expr/get": "measure.Format"
+                            }
+                          }
+                        },
+                        "marks": [
+                          {
+                            "line_y": {
+                              "from": {
+                                "@expr/timeseries_query": {
+                                  "from": {
+                                    "@expr/struct/query": {
+                                      "identifier": {
+                                        "@expr/get": "measure.Table"
+                                      }
+                                    }
+                                  },
+                                  "select": [
+                                    {
+                                      "as": {
+                                        "Value": {
+                                          "@expr/get": "measure.Name"
+                                        }
+                                      }
+                                    }
+                                  ],
+                                  "timerange": {
+                                    "transform": {
+                                      "shift": "previous_period"
+                                    }
+                                  }
+                                }
+                              },
+                              "y": "Value",
+                              "color": {
+                                "literal": "gray"
+                              },
+                              "stroke_dasharray": "4 3",
+                              "label": "Earlier"
+                            }
+                          },
+                          {
+                            "line_y": {
+                              "from": {
+                                "@expr/timeseries_query": {
+                                  "from": {
+                                    "@expr/struct/query": {
+                                      "identifier": {
+                                        "@expr/get": "measure.Table"
+                                      }
+                                    }
+                                  },
+                                  "select": [
+                                    {
+                                      "as": {
+                                        "Value": {
+                                          "@expr/get": "measure.Name"
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              },
+                              "y": "Value",
+                              "label": "Current"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "breakdown": {
+                    "@block/case": {
+                      "lookup": {
+                        "from": {
+                          "@expr/get": "measure.Splittable"
+                        },
+                        "cases": {
+                          "true": {
+                            "@block/plot": {
+                              "line_y": {
+                                "title": {
+                                  "@expr/get": "measure.Title"
+                                },
+                                "description": {
+                                  "@expr/get": "measure.Kind"
+                                },
+                                "height": "fill",
+                                "from": {
+                                  "@expr/timeseries_query": {
+                                    "from": {
+                                      "@expr/struct/query": {
+                                        "identifier": {
+                                          "@expr/get": "measure.Table"
+                                        }
+                                      }
+                                    },
+                                    "select": [
+                                      {
+                                        "as": {
+                                          "Value": {
+                                            "@expr/get": "measure.Name"
+                                          }
+                                        }
+                                      }
+                                    ],
+                                    "group_by": {
+                                      "@expr/get": "breakdown"
+                                    }
+                                  }
+                                },
+                                "y": "Value",
+                                "color": {
+                                  "@expr/get": "breakdown"
+                                },
+                                "scales": {
+                                  "y": {
+                                    "label": "",
+                                    "zero": {
+                                      "@expr/case": {
+                                        "lookup": {
+                                          "from": {
+                                            "@expr/get": "measure.Kind"
+                                          },
+                                          "cases": {
+                                            "counter": true,
+                                            "rate": true,
+                                            "observations": true
+                                          },
+                                          "default": false
+                                        }
+                                      }
+                                    },
+                                    "format": {
+                                      "@expr/get": "measure.Format"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "default": {
+                          "@block/use": {
+                            "ref": "#/block/measure_line",
+                            "params": {
+                              "measure": {
+                                "@expr/get": "measure"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "default": {
+                  "@block/use": {
+                    "ref": "#/block/measure_line",
+                    "params": {
+                      "measure": {
+                        "@expr/get": "measure"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "measure_line": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "measure": {
+                "type": "object",
+                "description": "A row of `@expr/from_view_measures` with `Table`, `Name`, `Title`, `Kind`, and `Format`."
+              }
+            },
+            "required": ["measure"]
+          },
+          "template": {
+            "@block/plot": {
+              "line_y": {
+                "title": {
+                  "@expr/get": "measure.Title"
+                },
+                "description": {
+                  "@expr/get": "measure.Kind"
+                },
+                "height": "fill",
+                "from": {
+                  "@expr/timeseries_query": {
+                    "from": {
+                      "@expr/struct/query": {
+                        "identifier": {
+                          "@expr/get": "measure.Table"
+                        }
+                      }
+                    },
+                    "select": [
+                      {
+                        "as": {
+                          "Value": {
+                            "@expr/get": "measure.Name"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                "y": "Value",
+                "scales": {
+                  "y": {
+                    "label": "",
+                    "zero": {
+                      "@expr/case": {
+                        "lookup": {
+                          "from": {
+                            "@expr/get": "measure.Kind"
+                          },
+                          "cases": {
+                            "counter": true,
+                            "rate": true,
+                            "observations": true
+                          },
+                          "default": false
+                        }
+                      }
+                    },
+                    "format": {
+                      "@expr/get": "measure.Format"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "page": {
+    "@block/page": {
+      "title": "Metrics",
+      "@block/context": {
+        "extend": {
+          "measures": {
+            "@expr/from_view_measures": {
+              "where": "Readable"
+            }
+          },
+          "table": {
+            "@expr/state": {
+              "defaults": ""
+            }
+          },
+          "kind": {
+            "@expr/state": {
+              "defaults": ""
+            }
+          },
+          "selected": {
+            "@expr/state": {
+              "defaults": {
+                "@expr/literal": []
+              }
+            }
+          },
+          "mode": {
+            "@expr/state": "overview"
+          },
+          "breakdown": {
+            "@expr/state": {
+              "defaults": "ServiceName"
+            }
+          }
+        },
+        "@block/context": {
+          "extend": {
+            "selected_json": {
+              "@expr/handlebars": "[{{#each selected}}\"{{this}}\"{{#unless @last}},{{/unless}}{{/each}}]"
+            },
+            "listed": {
+              "@expr/query": {
+                "from": "measures",
+                "where": "({table:String} = '' AND Table = DeclaredIn) OR Table = {table:String}"
+              }
+            },
+            "visible": {
+              "@expr/query": {
+                "from": "listed",
+                "where": "({kind:String} = '' OR Kind = {kind:String}) AND (JSONLength({selected_json:String}) = 0 OR has(JSONExtract({selected_json:String}, 'Array(String)'), Name))"
+              }
+            },
+            "visible_tables": {
+              "@expr/query": {
+                "from": "visible",
+                "select": {
+                  "as": {
+                    "Table": "Table",
+                    "Measures": "concat(toString(count()), if(count() = 1, ' measure', ' measures'))"
+                  }
+                },
+                "group_by": "Table",
+                "order_by": {
+                  "by": {
+                    "Table": "ASC"
+                  }
+                }
+              }
+            },
+            "table_options": {
+              "@expr/query": {
+                "from": "measures",
+                "select": {
+                  "as": {
+                    "value": "Table"
+                  }
+                },
+                "group_by": "Table",
+                "order_by": {
+                  "by": {
+                    "value": "ASC"
+                  }
+                }
+              }
+            },
+            "kind_options": {
+              "@expr/query": {
+                "from": "measures",
+                "select": {
+                  "as": {
+                    "value": "Kind"
+                  }
+                },
+                "group_by": "Kind",
+                "order_by": {
+                  "by": {
+                    "value": "ASC"
+                  }
+                }
+              }
+            },
+            "measure_options": {
+              "@expr/query": {
+                "from": "listed",
+                "select": {
+                  "as": {
+                    "value": "Name",
+                    "title": "min(Title)"
+                  }
+                },
+                "group_by": "Name",
+                "order_by": {
+                  "by": {
+                    "title": "ASC"
+                  }
+                }
+              }
+            },
+            "dimension_options": {
+              "@expr/query": {
+                "from": "measures",
+                "select": {
+                  "as": {
+                    "value": "arrayJoin(Identity)"
+                  }
+                },
+                "group_by": "value",
+                "order_by": {
+                  "by": {
+                    "value": "ASC"
+                  }
+                }
+              }
+            }
+          },
+          "@block/column": {
+            "gap": "md",
+            "items": [
+              {
+                "@block/column": {
+                  "gap": "sm",
+                  "items": [
+                    {
+                      "@block/row": {
+                        "gap": "sm",
+                        "align_items": "center",
+                        "items": [
+                          {
+                            "@block/option": {
+                              "single": {
+                                "placeholder": "Table",
+                                "clearable": {
+                                  "empty_label": "All tables"
+                                },
+                                "options": {
+                                  "@expr/get": "table_options"
+                                },
+                                "selected": {
+                                  "@expr/context_state": "table"
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "@block/option": {
+                              "single": {
+                                "placeholder": "Kind",
+                                "clearable": {
+                                  "empty_label": "All kinds"
+                                },
+                                "options": {
+                                  "@expr/get": "kind_options"
+                                },
+                                "selected": {
+                                  "@expr/context_state": "kind"
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "@block/option": {
+                              "multiple": {
+                                "placeholder": "All measures",
+                                "searchable": {
+                                  "placeholder": "Find a measure…"
+                                },
+                                "clearable": true,
+                                "options": {
+                                  "@expr/get": "measure_options"
+                                },
+                                "selected": {
+                                  "@expr/context_state": "selected"
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    {
+                      "@block/row": {
+                        "gap": "sm",
+                        "align_items": "center",
+                        "items": [
+                          {
+                            "@block/switch": {
+                              "mode": {
+                                "overview": "Overview",
+                                "breakdown": "Break down",
+                                "compare": "Compare"
+                              }
+                            }
+                          },
+                          {
+                            "@block/case": {
+                              "lookup": {
+                                "from": {
+                                  "@expr/get": "mode"
+                                },
+                                "cases": {
+                                  "breakdown": {
+                                    "@block/option": {
+                                      "single": {
+                                        "placeholder": "Dimension",
+                                        "searchable": true,
+                                        "options": {
+                                          "@expr/get": "dimension_options"
+                                        },
+                                        "selected": {
+                                          "@expr/context_state": "breakdown"
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "@block/timerange": {
+                              "comparison": true
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "@block/case": {
+                  "when": {
+                    "from": {
+                      "@expr/get": "visible"
+                    },
+                    "branches": [
+                      {
+                        "is": {
+                          "empty": {}
+                        },
+                        "then": {
+                          "@block/text": {
+                            "text": "No measures match. Measures come from the timeseries tables this frame declares.",
+                            "color": "muted"
+                          }
+                        }
+                      }
+                    ],
+                    "else": {
+                      "@block/crosshair": {
+                        "top_n": 5,
+                        "block": {
+                          "@block/foreach": {
+                            "fragment": {
+                              "from": {
+                                "@expr/get": "visible_tables"
+                              },
+                              "as": "section",
+                              "key": "Table",
+                              "block": {
+                                "@block/context": {
+                                  "extend": {
+                                    "section_table": {
+                                      "@expr/get": "section.Table"
+                                    },
+                                    "section_measures": {
+                                      "@expr/query": {
+                                        "from": "visible",
+                                        "select": {
+                                          "as": {
+                                            "Table": "Table",
+                                            "Name": "Name",
+                                            "Title": "Title",
+                                            "Kind": "Kind",
+                                            "Format": "Format",
+                                            "Splittable": "has(Identity, {breakdown:String})"
+                                          }
+                                        },
+                                        "where": "Table = {section_table:String}",
+                                        "order_by": {
+                                          "@expr/case": {
+                                            "lookup": {
+                                              "from": {
+                                                "@expr/get": "mode"
+                                              },
+                                              "cases": {
+                                                "breakdown": {
+                                                  "by": {
+                                                    "Splittable": "DESC",
+                                                    "Title": "ASC"
+                                                  }
+                                                }
+                                              },
+                                              "default": {
+                                                "by": {
+                                                  "Title": "ASC"
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "probe": {
+                                      "@expr/query": {
+                                        "from": {
+                                          "@expr/struct/query": {
+                                            "identifier": {
+                                              "@expr/get": "section_table"
+                                            }
+                                          }
+                                        },
+                                        "select": {
+                                          "as": {
+                                            "HasRows": "1"
+                                          }
+                                        },
+                                        "limit": 1,
+                                        "timeout": {
+                                          "ms": 2000,
+                                          "on_timeout": "partial"
+                                        }
+                                      }
+                                    },
+                                    "has_rows": {
+                                      "@expr/case": {
+                                        "when": {
+                                          "from": {
+                                            "@expr/get": "probe"
+                                          },
+                                          "branches": [
+                                            {
+                                              "is": {
+                                                "empty": {}
+                                              },
+                                              "then": {
+                                                "@expr/case": {
+                                                  "lookup": {
+                                                    "from": {
+                                                      "@expr/get": "mode"
+                                                    },
+                                                    "cases": {
+                                                      "compare": {
+                                                        "@expr/case": {
+                                                          "when": {
+                                                            "from": {
+                                                              "@expr/query": {
+                                                                "from": {
+                                                                  "@expr/struct/query": {
+                                                                    "identifier": {
+                                                                      "@expr/get": "section_table"
+                                                                    }
+                                                                  }
+                                                                },
+                                                                "select": {
+                                                                  "as": {
+                                                                    "HasRows": "1"
+                                                                  }
+                                                                },
+                                                                "limit": 1,
+                                                                "timeout": {
+                                                                  "ms": 2000,
+                                                                  "on_timeout": "partial"
+                                                                },
+                                                                "timerange": {
+                                                                  "transform": {
+                                                                    "shift": "previous_period"
+                                                                  }
+                                                                }
+                                                              }
+                                                            },
+                                                            "branches": [
+                                                              {
+                                                                "is": {
+                                                                  "empty": {}
+                                                                },
+                                                                "then": false
+                                                              }
+                                                            ],
+                                                            "else": true
+                                                          }
+                                                        }
+                                                      }
+                                                    },
+                                                    "default": false
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          ],
+                                          "else": true
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "@block/accordion": {
+                                    "items": [
+                                      {
+                                        "title": {
+                                          "@expr/get": "section_table"
+                                        },
+                                        "aside": {
+                                          "@block/text": {
+                                            "text": {
+                                              "@expr/case": {
+                                                "lookup": {
+                                                  "from": {
+                                                    "@expr/get": "has_rows"
+                                                  },
+                                                  "cases": {
+                                                    "false": {
+                                                      "@expr/case": {
+                                                        "lookup": {
+                                                          "from": {
+                                                            "@expr/get": "mode"
+                                                          },
+                                                          "cases": {
+                                                            "compare": {
+                                                              "@expr/handlebars": "No rows found for this route in either period · {{section.Measures}}"
+                                                            }
+                                                          },
+                                                          "default": {
+                                                            "@expr/handlebars": "No rows found for this route and time range · {{section.Measures}}"
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  },
+                                                  "default": {
+                                                    "@expr/handlebars": "{{section.Measures}}"
+                                                  }
+                                                }
+                                              }
+                                            },
+                                            "color": "muted",
+                                            "size": "sm"
+                                          }
+                                        },
+                                        "open": {
+                                          "@expr/get": "has_rows"
+                                        },
+                                        "block": {
+                                          "@block/foreach": {
+                                            "grid": {
+                                              "from": {
+                                                "@expr/get": "section_measures"
+                                              },
+                                              "as": "measure",
+                                              "cols": 3,
+                                              "row_height": {
+                                                "@expr/case": {
+                                                  "lookup": {
+                                                    "from": {
+                                                      "@expr/get": "mode"
+                                                    },
+                                                    "cases": {
+                                                      "overview": "44r"
+                                                    },
+                                                    "default": "56r"
+                                                  }
+                                                }
+                                              },
+                                              "gap": "sm",
+                                              "item": {
+                                                "cols": 1,
+                                                "rows": 1,
+                                                "block": {
+                                                  "@block/lazy": {
+                                                    "block": {
+                                                      "@block/use": {
+                                                        "ref": "#/block/measure_tile",
+                                                        "params": {
+                                                          "measure": {
+                                                            "@expr/get": "measure"
+                                                          },
+                                                          "mode": {
+                                                            "@expr/get": "mode"
+                                                          },
+                                                          "breakdown": {
+                                                            "@expr/get": "breakdown"
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

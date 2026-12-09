@@ -1,0 +1,70 @@
+{
+  "title": "{{AgentName}}",
+  "page": {
+    "@block/page": {
+      "title": {
+        "@expr/handlebars": "{{AgentName}}"
+      },
+      "@block/context": {
+        "extend": {
+          "runs": {
+            "@expr/query": {
+              "from": "subagent_runs",
+              "select": [
+                "SubagentCount",
+                "AgentDurationP50",
+                "AgentTokens",
+                {
+                  "as": {
+                    "ToolUses": "toUInt32(AgentToolUseTotal)"
+                  }
+                }
+              ]
+            }
+          },
+          "spend": {
+            "@expr/query": {
+              "from": "llm_requests",
+              "select": ["ApiRequestCount", "ApiCostTotal"]
+            }
+          }
+        },
+        "@block/column": {
+          "items": [
+            {
+              "@block/query_bar": { "comparison": true }
+            },
+            {
+              "@block/use": {
+                "ref": "@frames/@claude_code/agents/agent.templates.json#/block/kpis",
+                "id": "agent_kpis"
+              }
+            },
+            {
+              "@block/grid": {
+                "cols": 1,
+                "default_rows": 3,
+                "items": [
+                  {
+                    "@block/use": "@frames/@claude_code/agents/agent.templates.json#/block/agent_spend_ts"
+                  }
+                ]
+              }
+            },
+            {
+              "@block/grid": {
+                "cols": 1,
+                "items": [
+                  {
+                    "rows": 6,
+                    "@block/use": "@frames/@claude_code/agents/agent.templates.json#/block/agent_runs_table"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

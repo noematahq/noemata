@@ -1,0 +1,180 @@
+{
+  "templates": {
+    "blocks": {
+      "subagent_tokens_over_time": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "agents_by": {
+                "@expr/url_state": {
+                  "key": "agents_by",
+                  "schema": {
+                    "type": "string"
+                  },
+                  "defaults": "By agent"
+                }
+              }
+            },
+            "block": {
+              "@block/plot": {
+                "bar_y": {
+                  "id": "subagent_tokens_over_time",
+                  "from": {
+                    "@expr/timeseries_query": {
+                      "from": "subagent_runs",
+                      "select": {
+                        "@expr/case": {
+                          "lookup": {
+                            "from": { "@expr/get": "agents_by" },
+                            "cases": {
+                              "By source": [
+                                "AgentTokens",
+                                { "as": { "Key": "coalesce(nullif(AgentSource, ''), 'unknown')" } }
+                              ],
+                              "By mode": [
+                                "AgentTokens",
+                                { "as": { "Key": "if(IsAsyncAgent, 'async', 'sync')" } }
+                              ],
+                              "None": ["AgentTokens", { "as": { "Key": "'all agents'" } }]
+                            },
+                            "default": ["AgentTokens", { "as": { "Key": "SubagentLabel" } }]
+                          }
+                        }
+                      },
+                      "group_by": {
+                        "@expr/case": {
+                          "lookup": {
+                            "from": { "@expr/get": "agents_by" },
+                            "cases": { "None": "" },
+                            "default": "Key"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "y": "AgentTokens",
+                  "color": "Key",
+                  "scales": {
+                    "y": {
+                      "label": "Tokens",
+                      "format": {
+                        "number": {
+                          "compact": true
+                        }
+                      }
+                    }
+                  },
+                  "title": "Sub-agent token burn",
+                  "description": "Tokens attributed to delegated agents over time (from subagent_completed events), stacked by the selected breakdown.",
+                  "aside": {
+                    "@block/option": {
+                      "single": {
+                        "placeholder": "Breakdown",
+                        "options": [
+                          {
+                            "value": "By agent"
+                          },
+                          {
+                            "value": "By source"
+                          },
+                          {
+                            "value": "By mode"
+                          },
+                          {
+                            "value": "None"
+                          }
+                        ],
+                        "selected": {
+                          "@expr/context_state": "agents_by"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "subagents_table": {
+        "reference": {
+          "@block/table": {
+            "id": "subagents_table",
+            "from": {
+              "query": {
+                "from": "subagent_runs",
+                "select": [
+                  "SubagentLabel",
+                  "SubagentCount",
+                  "AgentDurationP50",
+                  "AgentTokens",
+                  "AgentToolUseTotal"
+                ],
+                "group_by": "SubagentLabel",
+                "order_by": {
+                  "by": {
+                    "SubagentCount": "desc"
+                  }
+                },
+                "limit": 25
+              }
+            },
+            "columns": [
+              {
+                "title": "Agent",
+                "column": "AgentName",
+                "@block/link": {
+                  "route": {
+                    "route": "@claude_code/agents/{AgentName}",
+                    "params": {
+                      "AgentName": {
+                        "@expr/get": "SubagentLabel"
+                      }
+                    },
+                    "text": {
+                      "@expr/get": "SubagentLabel"
+                    }
+                  }
+                }
+              },
+              {
+                "title": "Runs",
+                "value": "SubagentCount",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
+                "title": "p50 duration",
+                "value": "AgentDurationP50"
+              },
+              {
+                "title": "Tokens",
+                "value": "AgentTokens",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
+                "title": "Tool calls",
+                "value": "AgentToolUseTotal",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              }
+            ],
+            "compact": true,
+            "title": "Sub-agent runs",
+            "description": "Delegated agents (Task tool), with the tokens and tool calls each burned."
+          }
+        }
+      }
+    }
+  }
+}

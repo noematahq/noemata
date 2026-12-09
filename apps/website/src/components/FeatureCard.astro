@@ -1,0 +1,36 @@
+---
+import type { AstroComponent } from '@lucide/astro';
+
+interface Props {
+  /** A `@lucide/astro` icon component. */
+  icon: AstroComponent;
+  title: string;
+  body: string;
+}
+
+const { icon: Icon, title, body } = Astro.props;
+---
+
+<article
+  class:list={[
+    'group relative flex flex-col gap-6 border bg-black/20 p-5 sm:p-6',
+    'transition-[translate,border-color,background-color] duration-300 ease-out',
+    'border-white/10 hover:-translate-y-0.5 hover:border-white/25 hover:bg-white/[0.04]',
+    // A gradient line sweeps along the bottom edge, in the command pill's gradient.
+    "before:absolute before:-inset-x-px before:-bottom-px before:h-px before:origin-left before:scale-x-0 before:content-['']",
+    'before:bg-[linear-gradient(120deg,#ffd60a,#ff45a3,#22d3ee)] before:transition-transform before:duration-500 before:ease-out',
+    'hover:before:scale-x-100',
+    'motion-reduce:transition-none motion-reduce:hover:translate-y-0 motion-reduce:before:transition-none',
+  ]}
+>
+  <Icon
+    class:list={[
+      'size-5 text-pink transition-[scale] duration-300 ease-out group-hover:scale-110 group-hover:animate-wiggle',
+      'motion-reduce:transition-none motion-reduce:group-hover:scale-100 motion-reduce:group-hover:animate-none',
+    ]}
+  />
+  <div class="flex flex-col gap-3">
+    <h3 class="text-base font-medium text-white sm:text-lg">{title}</h3>
+    <p class="text-sm font-light leading-relaxed text-muted">{body}</p>
+  </div>
+</article>

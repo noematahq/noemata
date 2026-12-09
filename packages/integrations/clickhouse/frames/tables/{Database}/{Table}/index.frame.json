@@ -1,0 +1,45 @@
+{
+  "scope": {
+    "params": ["Database", "Table"]
+  },
+  "view": {
+    "imports": {
+      "@clickhouse/views/parts": {
+        "tables": ["parts", "part_events", "running_merges", "mutations", "detached_parts"]
+      },
+      "@clickhouse/views/catalog": {
+        "tables": ["tables", "columns"]
+      },
+      "@clickhouse/views/queries": {
+        "tables": {
+          "queries": {
+            "disable_auto_scope": true
+          }
+        },
+        "where": "has(Tables, concat({Database:String}, '.', {Table:String}))"
+      },
+      "@core/views/detections": {
+        "tables": ["frame_detections", "detections", "alert_readings"]
+      },
+      "@core/views/workflows": {
+        "tables": ["workflow_readings"]
+      }
+    },
+    "tables": {
+      "table_queries": {
+        "table": {
+          "from": "queries",
+          "disable_auto_scope": true,
+          "where": "has(Tables, concat({Database:String}, '.', {Table:String}))"
+        }
+      },
+      "entity_detections": {
+        "table": {
+          "from": "frame_detections",
+          "disable_auto_scope": true,
+          "where": "WorkflowFrameId = '@clickhouse' AND LogAttributes['noemata.detection.group.Database'] = {Database:String} AND LogAttributes['noemata.detection.group.Table'] = {Table:String}"
+        }
+      }
+    }
+  }
+}

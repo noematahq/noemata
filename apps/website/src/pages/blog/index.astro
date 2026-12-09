@@ -1,0 +1,30 @@
+---
+import BlogGlow from '../../components/BlogGlow.astro';
+import BlogPostItem from '../../components/BlogPostItem.astro';
+import Footer from '../../components/Footer.astro';
+import Header from '../../components/Header.astro';
+import Base from '../../layouts/base.astro';
+import { getBlogPosts } from '../../lib/blog.ts';
+import { isPublicSite } from '../../site.ts';
+
+// The public site has no blog.
+if (isPublicSite) {
+  return Astro.redirect('/');
+}
+
+const posts = await getBlogPosts();
+---
+
+<Base title="Blog — Noemata">
+  <Header />
+  <main class="relative flex-1 overflow-hidden">
+    <BlogGlow />
+    <div class="relative mx-auto max-w-[848px] px-6 py-16 sm:py-20 lg:py-24">
+      <h1 class="text-3xl font-medium text-white sm:text-4xl xl:text-6xl">Blog</h1>
+      <div class="mt-10 border-b border-white/10 sm:mt-12">
+        {posts.map((post) => <BlogPostItem post={post} />)}
+      </div>
+    </div>
+  </main>
+  <Footer />
+</Base>

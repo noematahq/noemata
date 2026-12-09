@@ -1,0 +1,275 @@
+{
+  "$schema": "../../../../../../.data/schemas/page.json",
+  "title": "Order {{OrderId}}",
+  "page": {
+    "@block/context": {
+      "extend": {
+        "order_facts": {
+          "@expr/unbound_query": {
+            "from": "place_orders",
+            "select": [
+              {
+                "as": {
+                  "PlacedAt": "maxOrNull(Timestamp)"
+                }
+              },
+              {
+                "as": {
+                  "OrderTraceId": "argMax(TraceId, Timestamp)"
+                }
+              },
+              {
+                "as": {
+                  "Amount": "argMaxOrNull(OrderAmount, Timestamp)"
+                }
+              },
+              {
+                "as": {
+                  "Shipping": "argMaxOrNull(ShippingAmount, Timestamp)"
+                }
+              },
+              {
+                "as": {
+                  "Items": "argMaxOrNull(OrderItemCount, Timestamp)"
+                }
+              },
+              {
+                "as": {
+                  "InCart": "argMaxOrNull(CartSize, Timestamp)"
+                }
+              },
+              {
+                "as": {
+                  "Currency": "argMax(UserCurrency, Timestamp)"
+                }
+              },
+              {
+                "as": {
+                  "Tracking": "argMax(TrackingId, Timestamp)"
+                }
+              },
+              {
+                "as": {
+                  "CheckoutTookMs": "argMaxOrNull(DurationMs, Timestamp)"
+                }
+              },
+              {
+                "as": {
+                  "Found": "if(count() = 0, 'missing', 'found')"
+                }
+              }
+            ],
+            "where": "OrderId = {OrderId:String}",
+            "timerange": {
+              "start": "now-7d"
+            }
+          }
+        },
+        "OrderTraceId": {
+          "@expr/get": "order_facts.OrderTraceId"
+        },
+        "order_found": {
+          "@expr/get": "order_facts.Found"
+        }
+      },
+      "@block/column": {
+        "items": [
+          {
+            "@block/kv": {
+              "id": "order_facts_kv",
+              "from": "order_facts",
+              "direction": "row",
+              "empty": "No order with this id in the last 7 days — orders age out with the 7-day trace retention.",
+              "columns": [
+                {
+                  "title": "Placed",
+                  "value": "PlacedAt",
+                  "format": "relative"
+                },
+                {
+                  "title": "Order value",
+                  "value": "Amount",
+                  "format": {
+                    "currency": "USD"
+                  }
+                },
+                {
+                  "title": "Shipping",
+                  "value": "Shipping",
+                  "format": {
+                    "currency": "USD"
+                  }
+                },
+                {
+                  "title": "Line items",
+                  "value": "Items"
+                },
+                {
+                  "title": "Cart size",
+                  "value": "InCart"
+                },
+                {
+                  "title": "Currency",
+                  "value": "Currency"
+                },
+                {
+                  "title": "Tracking id",
+                  "value": "Tracking"
+                },
+                {
+                  "title": "Checkout took",
+                  "value": "CheckoutTookMs",
+                  "format": {
+                    "duration": {
+                      "input": "milliseconds"
+                    }
+                  }
+                }
+              ],
+              "chrome": false
+            }
+          },
+          {
+            "@block/case": {
+              "lookup": {
+                "from": { "@expr/get": "order_found" },
+                "cases": {
+                  "found": {
+                    "@block/column": {
+                      "items": [
+                        {
+                          "@block/table": {
+                            "id": "order_stages",
+                            "from": {
+                              "@expr/unbound_query": {
+                                "from": "journey_spans",
+                                "select": [
+                                  {
+                                    "as": {
+                                      "StageOrder": "multiIf(SpanName = 'oteldemo.CheckoutService/PlaceOrder', 1, SpanName = 'grpc.oteldemo.PaymentService/Charge', 2, SpanName = 'oteldemo.ShippingService/ShipOrder', 3, SpanName = 'orders publish', 4, SpanName = 'orders process', 5, 6)"
+                                    }
+                                  },
+                                  {
+                                    "as": {
+                                      "Stage": "multiIf(SpanName = 'oteldemo.CheckoutService/PlaceOrder', 'Order placed', SpanName = 'grpc.oteldemo.PaymentService/Charge', 'Card charged', SpanName = 'oteldemo.ShippingService/ShipOrder', 'Shipped', SpanName = 'orders publish', 'Published to Kafka', SpanName = 'orders process', 'Fraud-screened', 'Confirmation emailed')"
+                                    }
+                                  },
+                                  "ServiceName",
+                                  "Timestamp",
+                                  "DurationMs",
+                                  {
+                                    "as": {
+                                      "Outcome": "if(ifNull(IsError, false), 'failed', 'ok')"
+                                    }
+                                  }
+                                ],
+                                "where": "TraceId = {OrderTraceId:String} AND ((ServiceName = 'checkout' AND SpanName IN ('oteldemo.CheckoutService/PlaceOrder', 'orders publish')) OR (ServiceName = 'payment' AND SpanName = 'grpc.oteldemo.PaymentService/Charge' AND IsServerSpan) OR (ServiceName = 'shipping' AND SpanName = 'oteldemo.ShippingService/ShipOrder' AND IsServerSpan) OR (ServiceName = 'fraud-detection' AND SpanName = 'orders process') OR (ServiceName = 'email' AND SpanName = 'POST /send_order_confirmation' AND IsServerSpan))",
+                                "order_by": { "by": { "StageOrder": "asc" } },
+                                "timerange": { "start": "now-7d" }
+                              }
+                            },
+                            "columns": [
+                              { "title": "Stage", "value": "Stage" },
+                              {
+                                "title": "Service",
+                                "column": "ServiceName",
+                                "@block/link": {
+                                  "route": {
+                                    "route": "@opentelemetry/services/{ServiceName}",
+                                    "params": { "ServiceName": { "@expr/get": "ServiceName" } },
+                                    "text": { "@expr/get": "ServiceName" }
+                                  }
+                                }
+                              },
+                              { "title": "At", "value": "Timestamp" },
+                              { "title": "Took", "value": "DurationMs" },
+                              {
+                                "title": "",
+                                "@block/case": {
+                                  "lookup": {
+                                    "from": { "@expr/get": "Outcome" },
+                                    "cases": {
+                                      "ok": {
+                                        "@block/badge": { "color": "success", "title": "ok" }
+                                      }
+                                    },
+                                    "default": {
+                                      "@block/badge": { "color": "error", "title": "failed" }
+                                    }
+                                  }
+                                }
+                              }
+                            ],
+                            "compact": true,
+                            "empty": "The order's trace has aged out — stages are reconstructed from spans, which expire after 7 days.",
+                            "title": "Order journey",
+                            "description": "The order's lifecycle stages, extracted from its distributed trace: placed at checkout, charged at payment, shipped, published to the `orders` topic, screened by fraud detection, confirmed by email. A missing stage means the order never got there."
+                          }
+                        },
+                        {
+                          "@block/frame": {
+                            "route": "@opentelemetry/traces/{TraceId}",
+                            "params": { "TraceId": { "@expr/get_context": "OrderTraceId" } },
+                            "block": {
+                              "@block/context": {
+                                "extend": {
+                                  "spans": {
+                                    "@expr/use": "@frames/@opentelemetry/spans.templates.json#/expr/trace_spans"
+                                  }
+                                },
+                                "@block/column": [
+                                  {
+                                    "@block/waterfall": {
+                                      "id": "order_waterfall",
+                                      "from": "spans",
+                                      "x1": "Start",
+                                      "x2": "End",
+                                      "y": "SpanId",
+                                      "label": "SpanName",
+                                      "parent_id": "ParentSpanId",
+                                      "as": "selected",
+                                      "click": {
+                                        "@block/drawer": {
+                                          "title": {
+                                            "@expr/handlebars": "{{ServiceName}} · {{SpanName}}"
+                                          },
+                                          "size": "lg",
+                                          "@block/use": "@frames/@opentelemetry/spans.templates.json#/block/span_detail"
+                                        }
+                                      },
+                                      "title": "Everything this order touched",
+                                      "description": "The order's full distributed trace — browser request through the checkout fan-out (cart, currency, catalog, payment, shipping and its quote call), the Kafka hop into fraud detection, and the confirmation email. Click a span for its detail."
+                                    }
+                                  },
+                                  {
+                                    "@block/link": {
+                                      "route": {
+                                        "route": "@opentelemetry/traces/{TraceId}",
+                                        "params": {
+                                          "TraceId": { "@expr/get_context": "OrderTraceId" }
+                                        },
+                                        "text": "Open the full trace (spans table & logs) →",
+                                        "display": "button"
+                                      }
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                "default": {
+                  "@block/md": "No order with this id was placed in the last 7 days. Order pages are reconstructed from trace data, which carries a 7-day retention — older order ids resolve to nothing."
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

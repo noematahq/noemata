@@ -1,0 +1,62 @@
+{
+  "templates": {
+    "expressions": {
+      "prices": {
+        "reference": {
+          "@expr/query": {
+            "from": {
+              "@expr/from_arrow": {
+                "file": "@frames/@opentelemetry/cloud_pricing.arrow"
+              }
+            },
+            "where": "(valid_from IS NULL OR valid_from <= toDate(fromUnixTimestamp64Milli(_time_end))) AND (valid_until IS NULL OR valid_until > toDate(fromUnixTimestamp64Milli(_time_end)))"
+          }
+        }
+      },
+      "compute_prices": {
+        "reference": {
+          "@expr/query": {
+            "from": {
+              "query": {
+                "from": {
+                  "@expr/get": "cost_price_hosts"
+                },
+                "select": [
+                  "CloudProvider",
+                  "CloudRegion",
+                  "HostType",
+                  {
+                    "as": {
+                      "PriceFamily": "multiIf(startsWith(HostType, 'Standard_'), concat(extract(HostType, '^Standard_([A-Z]+)'), extract(HostType, '^Standard_[A-Z]+[0-9]+([a-z]*)_'), extract(HostType, '_(v[0-9]+)$')), CloudProvider = 'gcp', arrayStringConcat(arraySlice(splitByChar('-', HostType), 1, 2), '-'), splitByRegexp('[-.]', HostType)[1])"
+                    }
+                  }
+                ],
+                "group_by": ["CloudProvider", "CloudRegion", "HostType"]
+              }
+            },
+            "as": "h",
+            "left_join": {
+              "from": {
+                "@expr/get": "cost_pricing"
+              },
+              "as": "price",
+              "on": "price.provider = h.CloudProvider AND price.region = h.CloudRegion AND price.family = h.PriceFamily AND price.category = 'compute'"
+            },
+            "select": [
+              {
+                "as": {
+                  "CloudProvider": "h.CloudProvider",
+                  "CloudRegion": "h.CloudRegion",
+                  "HostType": "h.HostType",
+                  "PriceFamily": "h.PriceFamily",
+                  "PriceUsd": "price.price_usd",
+                  "PriceSource": "multiIf(price.price_usd IS NOT NULL, concat(h.PriceFamily, ' in ', h.CloudRegion), h.CloudProvider = '', 'the host reports no cloud.provider', h.HostType = '', 'the host reports no host.type', h.CloudRegion = '', 'the host reports no cloud.region', concat('the pricing table has no ', h.CloudProvider, ' ', h.PriceFamily, ' price in ', h.CloudRegion))"
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

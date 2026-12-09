@@ -1,0 +1,25 @@
+# The `clickhouse` node-pool configuration applies the label and taint
+# to its nodes, including nodes created during upgrades and repairs. Preferred
+# affinity lets ClickHouse run on a shared node when the pool label is absent.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: clickhouse
+spec:
+  template:
+    spec:
+      affinity:
+        nodeAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              preference:
+                matchExpressions:
+                  - key: noemata.io/workload
+                    operator: In
+                    values:
+                      - clickhouse
+      tolerations:
+        - key: noemata.io/workload
+          operator: Equal
+          value: clickhouse
+          effect: NoSchedule

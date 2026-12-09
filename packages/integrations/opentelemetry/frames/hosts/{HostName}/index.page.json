@@ -1,0 +1,89 @@
+{
+  "title": "{{HostName}}",
+  "routes": {
+    "default": "overview",
+    "children": {
+      "overview": {
+        "title": "Overview",
+        "@block/use": "@frames/@opentelemetry/hosts/{HostName}/tabs/overview.templates.json#/block/body"
+      },
+      "memory": {
+        "title": "Memory",
+        "@block/use": "@frames/@opentelemetry/hosts/{HostName}/tabs/memory.templates.json#/block/body"
+      },
+      "disk": {
+        "title": "Disk",
+        "@block/use": "@frames/@opentelemetry/hosts/{HostName}/tabs/disk.templates.json#/block/body"
+      },
+      "network": {
+        "title": "Network",
+        "@block/use": "@frames/@opentelemetry/hosts/{HostName}/tabs/network.templates.json#/block/body"
+      },
+      "processes": {
+        "title": "Processes",
+        "@block/use": "@frames/@opentelemetry/hosts/{HostName}/tabs/processes.templates.json#/block/body"
+      }
+    }
+  },
+  "page": {
+    "@block/page": {
+      "title": {
+        "@expr/handlebars": "{{HostName}}"
+      },
+      "@block/context": {
+        "extend": {
+          "host_facts": {
+            "@expr/use": "@frames/@opentelemetry/hosts/{HostName}/host.templates.json#/expr/host_facts"
+          },
+          "host_uptime": {
+            "@expr/use": "@frames/@opentelemetry/hosts/{HostName}/host.templates.json#/expr/host_uptime"
+          },
+          "sections": {
+            "@expr/get": "host_facts.Sections"
+          },
+          "detail": {
+            "@expr/get": "host_facts.Detail"
+          }
+        },
+        "@block/column": {
+          "items": [
+            {
+              "@block/row": [
+                {
+                  "@block/query_bar": { "comparison": true }
+                }
+              ]
+            },
+            {
+              "@block/use": "@frames/@opentelemetry/hosts/{HostName}/host.templates.json#/block/identity"
+            },
+            {
+              "@block/use": "@frames/@opentelemetry/hosts/{HostName}/host.templates.json#/block/rail"
+            },
+            {
+              "@block/case": {
+                "lookup": {
+                  "from": { "@expr/get": "sections" },
+                  "cases": {
+                    "all": {
+                      "@block/tabs": {
+                        "children": ["overview", "memory", "disk", "network", "processes"]
+                      }
+                    },
+                    "network": {
+                      "@block/tabs": { "children": ["overview", "memory", "disk", "network"] }
+                    },
+                    "processes": {
+                      "@block/tabs": { "children": ["overview", "memory", "disk", "processes"] }
+                    }
+                  },
+                  "default": { "@block/tabs": { "children": ["overview", "memory", "disk"] } }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

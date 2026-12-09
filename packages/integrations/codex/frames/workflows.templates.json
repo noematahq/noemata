@@ -1,0 +1,45 @@
+{
+  "templates": {
+    "workflows": {
+      "credit_balance_low": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "minimum_credits": {
+                "type": "number",
+                "minimum": 0,
+                "default": 10
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "execute": {
+              "threshold": {
+                "from": "token_updates",
+                "group_by": "RateLimitPlan",
+                "where": "CreditBalance IS NOT NULL",
+                "value": "argMax(CreditBalance, Timestamp)",
+                "alert": {
+                  "levels": {
+                    "warning": {
+                      "below": {
+                        "@expr/get_context": "minimum_credits"
+                      }
+                    }
+                  }
+                },
+                "attributes": {
+                  "subject.type": {
+                    "literal": "agent"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

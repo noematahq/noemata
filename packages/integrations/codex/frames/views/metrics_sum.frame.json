@@ -1,0 +1,273 @@
+{
+  "view": {
+    "imports": {
+      "@opentelemetry/views/metrics_sum": {
+        "tables": ["metrics_sum"]
+      }
+    },
+    "tables": {
+      "codex_counters": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_sum"
+          },
+          "where": "ServiceName = 'codex'",
+          "with": {
+            "Originator": "Attributes['originator']",
+            "Surface": {
+              "value": {
+                "expression": "coalesce(nullif(ResourceAttributes['codex.surface'], ''), multiIf(lower(Originator) = 'codex_desktop', 'desktop', Originator = 'codex_vscode', 'ide', Originator IN ('codex-tui', 'codex_cli_rs', 'codex-cli'), 'cli', Originator = 'codex_exec', 'exec', Originator IN ('codex_sdk_ts', 'codex-app-server-sdk'), 'sdk', Originator))",
+                "title": "Surface"
+              }
+            },
+            "SessionSource": "Attributes['session_source']",
+            "Model": "Attributes['model']",
+            "AppVersion": "coalesce(nullif(Attributes['app.version'], ''), ResourceAttributes['service.version'])",
+            "AuthMode": "Attributes['auth_mode']",
+            "ToolName": "Attributes['tool']",
+            "ToolSuccess": "Attributes['success'] = 'true'",
+            "CommandCategory": "Attributes['command_category']",
+            "Sandbox": "Attributes['sandbox']",
+            "SandboxPolicy": "Attributes['sandbox_policy']",
+            "McpServerName": "Attributes['server']",
+            "McpToolName": "Attributes['tool']",
+            "MetricStatus": "Attributes['status']",
+            "GuardianAction": "Attributes['action']",
+            "GuardianDecision": "Attributes['decision']",
+            "GuardianOutcome": "Attributes['outcome']",
+            "GuardianRiskLevel": "Attributes['risk_level']",
+            "GuardianModel": "Attributes['guardian_model']",
+            "GuardianReasoningEffort": "Attributes['guardian_reasoning_effort']",
+            "ApprovalRequestSource": "Attributes['approval_request_source']",
+            "UserAuthorization": "Attributes['user_authorization']",
+            "SkillName": "Attributes['skill']",
+            "SkillStatus": "Attributes['status']",
+            "SkillInvokeType": "Attributes['invoke_type']",
+            "SelectionMethod": "Attributes['method']",
+            "SelectionStatus": "Attributes['status']",
+            "SelectionHit": "Attributes['hit'] = 'true'",
+            "SelectionRank": "toUInt32OrNull(Attributes['rank'])",
+            "FeatureName": "Attributes['feature']",
+            "FeatureValue": "Attributes['value']",
+            "StartedThreadCount": {
+              "counter": {
+                "value": "Value",
+                "temporality": "delta",
+                "nullable": false,
+                "where": "MetricName = 'codex.thread.started'",
+                "title": "Threads started"
+              }
+            },
+            "ConversationTurnCount": {
+              "counter": {
+                "value": "Value",
+                "temporality": "delta",
+                "nullable": false,
+                "where": "MetricName = 'codex.conversation.turn.count'",
+                "title": "Turns"
+              }
+            },
+            "MetricToolCallCount": {
+              "counter": {
+                "value": "Value",
+                "temporality": "delta",
+                "nullable": false,
+                "where": "MetricName = 'codex.tool.call'",
+                "title": "Tool calls"
+              }
+            },
+            "MetricToolFailureCount": {
+              "counter": {
+                "value": "Value",
+                "temporality": "delta",
+                "nullable": false,
+                "where": "MetricName = 'codex.tool.call' AND Attributes['success'] != 'true'",
+                "title": "Tool failures"
+              }
+            },
+            "MetricToolFailureRate": {
+              "value": {
+                "expression": "MetricToolFailureCount / nullif(MetricToolCallCount, 0)",
+                "title": "Tool failure rate",
+                "format": "percent"
+              }
+            },
+            "McpCallCount": {
+              "counter": {
+                "value": "Value",
+                "temporality": "delta",
+                "nullable": false,
+                "where": "MetricName = 'codex.mcp.call'",
+                "title": "MCP calls"
+              }
+            },
+            "McpFailureCount": {
+              "counter": {
+                "value": "Value",
+                "temporality": "delta",
+                "nullable": false,
+                "where": "MetricName = 'codex.mcp.call' AND Attributes['status'] NOT IN ('', 'ok', 'success', 'completed')",
+                "title": "MCP failures"
+              }
+            },
+            "McpErrorEventCount": {
+              "counter": {
+                "value": "Value",
+                "temporality": "delta",
+                "nullable": false,
+                "where": "MetricName = 'codex.mcp.call.error'",
+                "title": "MCP error events"
+              }
+            },
+            "McpFailureRate": {
+              "value": {
+                "expression": "McpFailureCount / nullif(McpCallCount, 0)",
+                "title": "MCP failure rate",
+                "format": "percent"
+              }
+            },
+            "GuardianReviewCount": {
+              "counter": {
+                "value": "Value",
+                "temporality": "delta",
+                "nullable": false,
+                "where": "MetricName = 'codex.guardian.review'",
+                "title": "Reviewer decisions"
+              }
+            },
+            "GuardianDenialCount": {
+              "counter": {
+                "value": "Value",
+                "temporality": "delta",
+                "nullable": false,
+                "where": "MetricName = 'codex.guardian.review' AND Attributes['decision'] IN ('denied', 'deny')",
+                "title": "Reviewer denials"
+              }
+            },
+            "GuardianDenialRate": {
+              "value": {
+                "expression": "GuardianDenialCount / nullif(GuardianReviewCount, 0)",
+                "title": "Reviewer denial rate",
+                "format": "percent"
+              }
+            },
+            "SkillInjectionCount": {
+              "counter": {
+                "value": "Value",
+                "temporality": "delta",
+                "nullable": false,
+                "where": "MetricName = 'codex.skill.injected'",
+                "title": "Skill injections"
+              }
+            },
+            "SkillInjectionFailureCount": {
+              "counter": {
+                "value": "Value",
+                "temporality": "delta",
+                "nullable": false,
+                "where": "MetricName = 'codex.skill.injected' AND Attributes['status'] NOT IN ('', 'ok', 'success', 'injected')",
+                "title": "Skill injection failures"
+              }
+            },
+            "ShadowSelectionCount": {
+              "counter": {
+                "value": "Value",
+                "temporality": "delta",
+                "nullable": false,
+                "where": "MetricName = 'codex.skills.shadow_selection'",
+                "title": "Skill selections"
+              }
+            },
+            "ShadowSelectionInvocationCount": {
+              "counter": {
+                "value": "Value",
+                "temporality": "delta",
+                "nullable": false,
+                "where": "MetricName = 'codex.skills.shadow_selection.invocation'",
+                "title": "Selected-skill invocations"
+              }
+            },
+            "MetricCompactionCount": {
+              "counter": {
+                "value": "Value",
+                "temporality": "delta",
+                "nullable": false,
+                "where": "MetricName = 'codex.task.compact'",
+                "title": "Compactions"
+              }
+            },
+            "WebsocketRequestCount": {
+              "counter": {
+                "value": "Value",
+                "temporality": "delta",
+                "nullable": false,
+                "where": "MetricName = 'codex.websocket.request'",
+                "title": "WebSocket requests"
+              }
+            },
+            "WebsocketRequestFailureCount": {
+              "counter": {
+                "value": "Value",
+                "temporality": "delta",
+                "nullable": false,
+                "where": "MetricName = 'codex.websocket.request' AND Attributes['success'] != 'true'",
+                "title": "WebSocket request failures"
+              }
+            },
+            "ShellSnapshotCount": {
+              "counter": {
+                "value": "Value",
+                "temporality": "delta",
+                "nullable": false,
+                "where": "MetricName = 'codex.shell_snapshot'",
+                "title": "Shell snapshots"
+              }
+            },
+            "SqliteInitFailureCount": {
+              "counter": {
+                "value": "Value",
+                "temporality": "delta",
+                "nullable": false,
+                "where": "MetricName = 'codex.sqlite.init.count' AND Attributes['status'] NOT IN ('', 'ok', 'success')",
+                "title": "SQLite initialization failures"
+              }
+            },
+            "MemoryEventCount": {
+              "counter": {
+                "value": "Value",
+                "temporality": "delta",
+                "nullable": false,
+                "where": "MetricName = 'codex.turn.memory'",
+                "title": "Memory events"
+              }
+            }
+          }
+        }
+      },
+      "tool_metrics": {
+        "table": {
+          "from": "codex_counters",
+          "where": "MetricName IN ('codex.tool.call', 'codex.tool.unified_exec')"
+        }
+      },
+      "mcp_metrics": {
+        "table": {
+          "from": "codex_counters",
+          "where": "MetricName IN ('codex.mcp.call', 'codex.mcp.call.error', 'codex.mcp.protocol_discovery')"
+        }
+      },
+      "review_metrics": {
+        "table": {
+          "from": "codex_counters",
+          "where": "MetricName = 'codex.guardian.review'"
+        }
+      },
+      "skill_metrics": {
+        "table": {
+          "from": "codex_counters",
+          "where": "MetricName IN ('codex.skill.injected', 'codex.skills.shadow_selection', 'codex.skills.shadow_selection.invocation')"
+        }
+      }
+    }
+  }
+}

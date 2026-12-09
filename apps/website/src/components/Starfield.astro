@@ -1,0 +1,37 @@
+---
+/**
+ * A pointer-reactive starfield with an edge vignette that fills its positioned
+ * parent. The pointer over the closest `[data-starfield-host]` ancestor pushes
+ * the stars.
+ */
+---
+
+<canvas data-starfield aria-hidden="true" class="pointer-events-none absolute inset-0 size-full"
+></canvas>
+<div
+  aria-hidden="true"
+  class="pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_90%_80%_at_50%_50%,transparent_40%,color-mix(in_srgb,var(--color-ink)_92%,transparent)_100%)]"
+>
+</div>
+
+<script>
+  import { DEFAULT_STARFIELD, runStarfield } from '../lib/starfield.ts';
+
+  let controller: AbortController | null = null;
+
+  // `pageshow` also fires when the page returns from the back/forward cache, after `pagehide` stopped the stars.
+  window.addEventListener('pageshow', () => {
+    controller?.abort();
+    controller = new AbortController();
+    for (const canvas of document.querySelectorAll<HTMLCanvasElement>('canvas[data-starfield]')) {
+      const host = canvas.closest<HTMLElement>('[data-starfield-host]') ?? canvas.parentElement;
+      if (host !== null) {
+        runStarfield({ canvas, host, settings: DEFAULT_STARFIELD, signal: controller.signal });
+      }
+    }
+  });
+  window.addEventListener('pagehide', () => {
+    controller?.abort();
+    controller = null;
+  });
+</script>

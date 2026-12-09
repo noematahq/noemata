@@ -1,0 +1,1014 @@
+{
+  "resources": {
+    "db_calls": {
+      "enabled": false,
+      "rollup": {
+        "from": "db_calls",
+        "dimensions": ["ServiceName", "DbSystem", "DbNamespace", "DbOperation", "DbCollection"],
+        "measures": [
+          "RequestCount",
+          "Throughput",
+          "ErrorRate",
+          "DurationP50",
+          "DurationP95",
+          "DurationP99",
+          "TotalDuration",
+          {
+            "as": {
+              "AnyServiceName": "any(ServiceName)",
+              "AnyPeerService": "anyIf(PeerService, PeerService != '')"
+            }
+          },
+          {
+            "as": {
+              "CallingServiceCount": "uniq(ServiceName)"
+            }
+          },
+          {
+            "as": {
+              "DbOperationCount": "uniq((DbOperation, DbCollection))"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "entry_latency": {
+      "enabled": false,
+      "rollup": {
+        "from": "entry_requests",
+        "dimensions": ["ServiceName", "IsRootSpan", "DurationBucket"],
+        "measures": ["RequestCount"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "entry_outcomes": {
+      "enabled": false,
+      "rollup": {
+        "from": "entry_requests",
+        "dimensions": ["ServiceName", "Operation", "ResponseStatusClass"],
+        "measures": [
+          "RequestCount",
+          "EntryRequestCount",
+          "Throughput",
+          {
+            "as": {
+              "FirstAt": "min(Timestamp)",
+              "LastAt": "max(Timestamp)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "entry_requests": {
+      "enabled": false,
+      "rollup": {
+        "from": "entry_requests",
+        "dimensions": ["ServiceName", "Operation", "ServiceVersion", "IsError", "IsBrowser"],
+        "measures": [
+          "EntryRequestCount",
+          "ErrorCount",
+          "ErrorRate",
+          "Throughput",
+          "DurationAvg",
+          "DurationP50",
+          "DurationP75",
+          "DurationP90",
+          "DurationP95",
+          "DurationP99",
+          "DurationMax",
+          "TotalDuration",
+          "FirstSeen",
+          "LastSeen",
+          "ExampleErrorTraceId",
+          "RequestCount"
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "messaging_publishes": {
+      "enabled": false,
+      "rollup": {
+        "from": "messaging_publishes",
+        "dimensions": ["ServiceName", "MessagingSystem", "MessagingDestination"],
+        "measures": ["RequestCount", "Throughput", "DurationP95", "ErrorRate"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "messaging_receives": {
+      "enabled": false,
+      "rollup": {
+        "from": "messaging_receives",
+        "dimensions": ["ServiceName", "MessagingSystem", "MessagingDestination"],
+        "measures": ["RequestCount", "Throughput", "DurationP95", "ErrorRate"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "messaging_traffic": {
+      "enabled": false,
+      "rollup": {
+        "from": "traces",
+        "dimensions": [
+          "MessagingSystem",
+          "MessagingDestination",
+          "IsProducerSpan",
+          "IsConsumerSpan"
+        ],
+        "measures": ["RequestCount"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "operation_latency": {
+      "enabled": false,
+      "rollup": {
+        "from": "entry_requests",
+        "dimensions": [
+          "ServiceName",
+          "Operation",
+          {
+            "as": {
+              "OperationDurationBucket": "roundDown(DurationMs, [0., 0.1, 0.3, 1., 3., 10., 30., 100., 300., 1000., 3000., 10000., 30000.])"
+            }
+          }
+        ],
+        "measures": ["RequestCount"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "outbound_calls": {
+      "enabled": false,
+      "rollup": {
+        "from": "outbound_calls",
+        "dimensions": ["ServiceName", "PeerService"],
+        "measures": [
+          "RequestCount",
+          "Throughput",
+          "ErrorRate",
+          "DurationP50",
+          "DurationP95",
+          "DurationP99",
+          "TotalDuration",
+          "PeerKind"
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "rum_errors": {
+      "enabled": false,
+      "rollup": {
+        "from": "browser_errors",
+        "dimensions": ["ServiceName", "PagePath", "ErrorType"],
+        "measures": [
+          "RequestCount",
+          {
+            "as": {
+              "FirstErrorAt": "min(toDateTime64(Timestamp, 3, 'UTC'))"
+            }
+          },
+          {
+            "as": {
+              "LastErrorAt": "max(toDateTime64(Timestamp, 3, 'UTC'))"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "rum_long_tasks": {
+      "enabled": false,
+      "rollup": {
+        "from": "long_tasks",
+        "dimensions": ["ServiceName", "PagePath"],
+        "measures": ["RequestCount"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "rum_page_loads": {
+      "enabled": false,
+      "rollup": {
+        "from": "page_loads",
+        "dimensions": ["ServiceName", "PagePath"],
+        "measures": ["RequestCount", "DurationP75", "RumSessionCount"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "rum_session_vitals": {
+      "enabled": false,
+      "rollup": {
+        "from": "web_vitals",
+        "dimensions": ["ServiceName", "RumSessionId"],
+        "measures": [
+          "RequestCount",
+          "LcpMax",
+          "FidMax",
+          "InpMax",
+          "ClsMax",
+          {
+            "as": {
+              "UserId": "anyIf(BrowserUserId, BrowserUserId != '')"
+            }
+          },
+          {
+            "as": {
+              "UserEmail": "anyIf(BrowserUserEmail, BrowserUserEmail != '')"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "rum_sessions": {
+      "enabled": false,
+      "rollup": {
+        "from": "traces",
+        "dimensions": ["ServiceName", "RumSessionId"],
+        "measures": [
+          "FirstSeen",
+          "LastSeen",
+          "SessionSeconds",
+          "RequestCount",
+          "PageLoadCount",
+          "InteractionCount",
+          "ClientRequestCount",
+          "JsErrorCount",
+          "DistinctPageCount",
+          "RouteChangeCount",
+          "LongTaskCount",
+          "ClientErrorCount",
+          {
+            "as": {
+              "EntryPagePath": "argMinOrNull(PagePath, Timestamp)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "rum_vitals": {
+      "enabled": false,
+      "rollup": {
+        "from": "web_vitals",
+        "dimensions": ["ServiceName", "PagePath"],
+        "measures": ["RequestCount", "LcpP75", "InpP75", "ClsP75"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "service_header": {
+      "enabled": false,
+      "rollup": {
+        "from": "traces",
+        "dimensions": ["ServiceName"],
+        "measures": [
+          "LastSeen",
+          {
+            "as": {
+              "Environment": "anyIf(DeploymentEnvironment, DeploymentEnvironment != '')",
+              "Language": "anyIf(TelemetrySdkLanguage, TelemetrySdkLanguage != '')",
+              "Namespace": "anyIf(ServiceNamespace, ServiceNamespace != '')"
+            }
+          },
+          "ServiceVersions",
+          "ServiceKind",
+          "ServiceConsumerKind",
+          "RequestCount",
+          "EntryRequestCount",
+          "EntryErrorRate",
+          {
+            "as": {
+              "ReportEntryDurationP95": "quantileIf(0.95)(DurationMs, IsEntrySpan)"
+            }
+          },
+          {
+            "as": {
+              "MissingEnvironmentSpans": "countIf(DeploymentEnvironment = '')"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "service_hosts": {
+      "enabled": false,
+      "rollup": {
+        "from": "traces",
+        "dimensions": ["ServiceName", "HostName"],
+        "measures": ["RequestCount", "LastSeen"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "service_instances": {
+      "enabled": false,
+      "rollup": {
+        "from": "traces",
+        "dimensions": ["ServiceName", "InstanceId"],
+        "measures": [
+          "EntryThroughput",
+          "EntryDurationP95",
+          "EntryErrorRate",
+          "LastSeen",
+          {
+            "as": {
+              "Host": "anyIf(HostName, HostName != '')",
+              "Pod": "anyIf(K8sPodName, K8sPodName != '')",
+              "Namespace": "anyIf(K8sNamespaceName, K8sNamespaceName != '')",
+              "Version": "anyIf(ServiceVersion, ServiceVersion != '')"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "service_overview": {
+      "enabled": false,
+      "rollup": {
+        "from": "entry_requests",
+        "dimensions": ["ServiceName", "TelemetrySdkLanguage", "IsBrowser"],
+        "measures": [
+          "RequestCount",
+          "ErrorCount",
+          "ErrorRate",
+          "DurationP50",
+          "DurationP95",
+          "DurationP99",
+          "LastSeen",
+          {
+            "as": {
+              "AnyServiceNamespace": "anyIf(ServiceNamespace, ServiceNamespace != '')",
+              "AnyDeploymentEnvironment": "anyIf(DeploymentEnvironment, DeploymentEnvironment != '')",
+              "AnyTelemetrySdkLanguage": "anyIf(TelemetrySdkLanguage, TelemetrySdkLanguage != '')"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "span_exceptions": {
+      "enabled": false,
+      "rollup": {
+        "from": "traces",
+        "dimensions": [
+          "ServiceName",
+          {
+            "as": {
+              "HasException": "has(Events.Name, 'exception')"
+            }
+          }
+        ],
+        "measures": ["RequestCount"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "span_names": {
+      "enabled": false,
+      "rollup": {
+        "from": "traces",
+        "dimensions": ["ServiceName"],
+        "measures": [
+          {
+            "as": {
+              "SpanNameCount": "uniq(SpanName)"
+            }
+          },
+          {
+            "as": {
+              "DynamicSpanNameCount": "uniqIf(SpanName, match(SpanName, '[0-9]') OR match(SpanName, '[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}'))"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        },
+        "where": "SpanName != ''"
+      }
+    },
+    "traces_db_collection_name": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['db.collection.name']"
+      }
+    },
+    "traces_db_name": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['db.name']"
+      }
+    },
+    "traces_db_namespace": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['db.namespace']"
+      }
+    },
+    "traces_db_operation": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['db.operation']"
+      }
+    },
+    "traces_db_operation_name": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['db.operation.name']"
+      }
+    },
+    "traces_db_sql_table": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['db.sql.table']"
+      }
+    },
+    "traces_db_system": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['db.system']"
+      }
+    },
+    "traces_db_system_name": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['db.system.name']"
+      }
+    },
+    "traces_deployment_environment": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "ResourceAttributes['deployment.environment']"
+      }
+    },
+    "traces_deployment_environment_name": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "ResourceAttributes['deployment.environment.name']"
+      }
+    },
+    "traces_event_type": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['event_type']"
+      }
+    },
+    "traces_host_name": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "ResourceAttributes['host.name']"
+      }
+    },
+    "traces_http_method": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['http.method']"
+      }
+    },
+    "traces_http_request_method": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['http.request.method']"
+      }
+    },
+    "traces_http_response_status_code": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['http.response.status_code']"
+      }
+    },
+    "traces_http_route": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['http.route']"
+      }
+    },
+    "traces_http_status_code": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['http.status_code']"
+      }
+    },
+    "traces_http_target": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['http.target']"
+      }
+    },
+    "traces_http_url": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['http.url']"
+      }
+    },
+    "traces_k8s_namespace_name": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "ResourceAttributes['k8s.namespace.name']"
+      }
+    },
+    "traces_k8s_node_name": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "ResourceAttributes['k8s.node.name']"
+      }
+    },
+    "traces_k8s_pod_name": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "ResourceAttributes['k8s.pod.name']"
+      }
+    },
+    "traces_location_href": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['location.href']"
+      }
+    },
+    "traces_messaging_destination_name": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['messaging.destination.name']"
+      }
+    },
+    "traces_messaging_system": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['messaging.system']"
+      }
+    },
+    "traces_net_peer_name": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['net.peer.name']"
+      }
+    },
+    "traces_peer_service": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['peer.service']"
+      }
+    },
+    "traces_rpc_grpc_status_code": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['rpc.grpc.status_code']"
+      }
+    },
+    "traces_rpc_service": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['rpc.service']"
+      }
+    },
+    "traces_rpc_system": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['rpc.system']"
+      }
+    },
+    "traces_server_address": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['server.address']"
+      }
+    },
+    "traces_service_instance_id": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "ResourceAttributes['service.instance.id']"
+      }
+    },
+    "traces_service_namespace": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "ResourceAttributes['service.namespace']"
+      }
+    },
+    "traces_service_version": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "ResourceAttributes['service.version']"
+      }
+    },
+    "traces_session_id": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['session.id']"
+      }
+    },
+    "traces_telemetry_sdk_language": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "ResourceAttributes['telemetry.sdk.language']"
+      }
+    },
+    "traces_telemetry_sdk_version": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "ResourceAttributes['telemetry.sdk.version']"
+      }
+    },
+    "traces_url_full": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['url.full']"
+      }
+    },
+    "traces_url_path": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['url.path']"
+      }
+    }
+  }
+}

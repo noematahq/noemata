@@ -1,0 +1,264 @@
+{
+  "templates": {
+    "workflows": {
+      "filesystem_filling_up": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "critical_threshold": {
+                "type": "number",
+                "default": 2
+              },
+              "threshold": {
+                "type": "number",
+                "default": 24
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "execute": {
+              "threshold": {
+                "from": {
+                  "@expr/query": {
+                    "from": {
+                      "query": {
+                        "from": "hostmetrics",
+                        "select": [
+                          "HostName",
+                          {
+                            "as": {
+                              "Mount": "Mountpoint"
+                            }
+                          },
+                          {
+                            "as": {
+                              "Dev": "Device"
+                            }
+                          },
+                          {
+                            "as": {
+                              "UsedThen": "argMinIf(Value, TimeUnix, MetricName = 'system.filesystem.usage' AND FsState = 'used')"
+                            }
+                          },
+                          {
+                            "as": {
+                              "UsedHourAgo": "argMinIf(Value, TimeUnix, MetricName = 'system.filesystem.usage' AND FsState = 'used' AND TimeUnix >= fromUnixTimestamp64Milli(_time_end) - INTERVAL 1 HOUR)"
+                            }
+                          },
+                          {
+                            "as": {
+                              "UsedNow": "FsUsedBytes"
+                            }
+                          },
+                          {
+                            "as": {
+                              "FreeNow": "FsFreeBytes"
+                            }
+                          },
+                          {
+                            "as": {
+                              "SpanSec": "dateDiff('nanosecond', min(TimeUnix), max(TimeUnix)) / 1e9"
+                            }
+                          },
+                          {
+                            "as": {
+                              "HourSpanSec": "dateDiff('nanosecond', minIf(TimeUnix, TimeUnix >= fromUnixTimestamp64Milli(_time_end) - INTERVAL 1 HOUR), max(TimeUnix)) / 1e9"
+                            }
+                          }
+                        ],
+                        "where": "MetricName = 'system.filesystem.usage' AND HostName != '' AND FsMode != 'ro'",
+                        "group_by": ["HostName", "Mount", "Dev"],
+                        "timerange": {
+                          "transform": {
+                            "window": {
+                              "value": 6,
+                              "unit": "hours"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "select": [
+                      "HostName",
+                      {
+                        "as": {
+                          "Container": "replaceRegexpOne(Dev, '^(/dev/disk\\\\d+)(s\\\\d+)+$', '\\\\1')"
+                        }
+                      },
+                      {
+                        "as": {
+                          "Growth6h": "sum(UsedNow - UsedThen)"
+                        }
+                      },
+                      {
+                        "as": {
+                          "Growth1h": "sum(UsedNow - UsedHourAgo)"
+                        }
+                      },
+                      {
+                        "as": {
+                          "UsedBytes": "sum(UsedNow)"
+                        }
+                      },
+                      {
+                        "as": {
+                          "FreeBytes": "max(FreeNow)"
+                        }
+                      },
+                      {
+                        "as": {
+                          "Span6h": "max(SpanSec)"
+                        }
+                      },
+                      {
+                        "as": {
+                          "Span1h": "max(HourSpanSec)"
+                        }
+                      }
+                    ],
+                    "group_by": ["HostName", "Container"]
+                  }
+                },
+                "group_by": ["HostName", "Container"],
+                "value": "greatest(any(FreeBytes) / greatest(any(Growth6h) / greatest(any(Span6h), 1), 1e-9), any(FreeBytes) / greatest(any(Growth1h) / greatest(any(Span1h), 1), 1e-9)) / 3600",
+                "require": "any(Growth6h) > 0 AND any(Growth1h) > 0 AND any(Span6h) >= 3600 AND any(Span1h) >= 600 AND any(FreeBytes) > 0 AND any(FreeBytes) / (any(UsedBytes) + any(FreeBytes)) < 0.15",
+                "alert": {
+                  "levels": {
+                    "critical": {
+                      "below": {
+                        "@expr/get_context": "critical_threshold"
+                      }
+                    },
+                    "warning": {
+                      "below": {
+                        "@expr/get_context": "threshold"
+                      }
+                    }
+                  },
+                  "for": 2
+                },
+                "attributes": {
+                  "subject.type": {
+                    "literal": "filesystem"
+                  },
+                  "subject.host.name": {
+                    "sql": "HostName"
+                  },
+                  "subject.name": {
+                    "sql": "Container"
+                  }
+                },
+                "resource_attributes": {
+                  "host.name": {
+                    "sql": "HostName"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "runaway_process": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "threshold": {
+                "type": "number",
+                "default": 4
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "execute": {
+              "threshold": {
+                "from": "host_processes",
+                "where": "HostName != '' AND ProcessName != ''",
+                "group_by": ["HostName", "ProcessName"],
+                "value": "ProcCpuCores",
+                "alert": {
+                  "levels": {
+                    "warning": {
+                      "above": {
+                        "@expr/get_context": "threshold"
+                      }
+                    }
+                  },
+                  "for": 3,
+                  "limit": 50
+                },
+                "attributes": {
+                  "subject.type": {
+                    "literal": "process"
+                  },
+                  "subject.host.name": {
+                    "sql": "HostName"
+                  },
+                  "subject.name": {
+                    "sql": "ProcessName"
+                  }
+                },
+                "resource_attributes": {
+                  "host.name": {
+                    "sql": "HostName"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "watched_process_gone": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "process_names": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": []
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "execute": {
+              "disappears": {
+                "from": "host_processes",
+                "where": "HostName != '' AND ProcessName IN {process_names:Array(String)}",
+                "group_by": ["HostName", "ProcessName"],
+                "forget": "7d",
+                "alert": {
+                  "levels": {
+                    "warning": "misses >= 2"
+                  }
+                },
+                "attributes": {
+                  "subject.type": {
+                    "literal": "process"
+                  },
+                  "subject.host.name": {
+                    "sql": "HostName"
+                  },
+                  "subject.name": {
+                    "sql": "ProcessName"
+                  }
+                },
+                "resource_attributes": {
+                  "host.name": {
+                    "sql": "HostName"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

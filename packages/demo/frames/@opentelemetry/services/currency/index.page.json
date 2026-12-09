@@ -1,0 +1,429 @@
+{
+  "$schema": "../../../../.data/schemas/page.json",
+  "title": "currency",
+  "page": {
+    "@block/context": {
+      "extend": {
+        "facts": {
+          "@expr/query": {
+            "from": "traces",
+            "select": [
+              {
+                "as": {
+                  "Environment": "anyIf(DeploymentEnvironment, DeploymentEnvironment != '')"
+                }
+              },
+              {
+                "as": {
+                  "Versions": "arrayStringConcat(arraySort(groupUniqArrayIf(ServiceVersion, ServiceVersion != '')), ', ')"
+                }
+              },
+              {
+                "as": {
+                  "Language": "anyIf(TelemetrySdkLanguage, TelemetrySdkLanguage != '')"
+                }
+              },
+              {
+                "as": {
+                  "LastSeen": "maxOrNull(Timestamp)"
+                }
+              }
+            ]
+          }
+        },
+        "tab": {
+          "@expr/url_state": {
+            "key": "tab",
+            "schema": {
+              "type": "string"
+            },
+            "defaults": "overview"
+          }
+        }
+      },
+      "@block/column": {
+        "items": [
+          {
+            "@block/row": [
+              {
+                "@block/field_filter": {
+                  "placeholder": "Environment",
+                  "field": "DeploymentEnvironment"
+                }
+              },
+              {
+                "@block/field_filter": {
+                  "placeholder": "Version",
+                  "field": "ServiceVersion"
+                }
+              },
+              {
+                "@block/field_filter": {
+                  "placeholder": "Instance",
+                  "field": "ServiceInstanceId"
+                }
+              },
+              {
+                "@block/query_bar": { "comparison": true }
+              }
+            ]
+          },
+          {
+            "@block/kv": {
+              "id": "service_facts",
+              "from": "facts",
+              "direction": "row",
+              "empty": "Nothing reported for this service in the window.",
+              "columns": [
+                {
+                  "title": "Environment",
+                  "value": "Environment",
+                  "column": "DeploymentEnvironment"
+                },
+                {
+                  "title": "Version",
+                  "value": "Versions",
+                  "column": "ServiceVersion"
+                },
+                {
+                  "title": "Language",
+                  "value": "Language",
+                  "column": "TelemetrySdkLanguage"
+                },
+                {
+                  "title": "Last seen",
+                  "value": "LastSeen",
+                  "format": "relative"
+                }
+              ],
+              "chrome": false
+            }
+          },
+          {
+            "@block/tabs": {
+              "tabs": {
+                "selected": {
+                  "@expr/context_state": "tab"
+                },
+                "items": {
+                  "overview": {
+                    "title": "Overview",
+                    "@block/context": {
+                      "extend": {
+                        "conversion_kpis": {
+                          "@expr/paired_query": {
+                            "from": "conversions",
+                            "select": [
+                              "Conversions",
+                              "EntryThroughput",
+                              "DurationP95",
+                              "EntryErrorRate"
+                            ],
+                            "resolution": "low",
+                            "background": {
+                              "timerange": {
+                                "transform": {
+                                  "shift": "previous_period"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "@block/column": {
+                        "items": [
+                          {
+                            "@block/grid": {
+                              "cols": 12,
+                              "default_cols": 3,
+                              "default_rows": 1,
+                              "items": [
+                                {
+                                  "@block/stat": {
+                                    "id": "currency_conversions",
+                                    "title": "Conversions",
+                                    "from": "conversion_kpis",
+                                    "value": "Conversions",
+                                    "series": {
+                                      "mark": "line"
+                                    }
+                                  }
+                                },
+                                {
+                                  "@block/stat": {
+                                    "id": "currency_rate",
+                                    "title": "Conversion rate",
+                                    "format": {
+                                      "rate": {
+                                        "output": "seconds"
+                                      }
+                                    },
+                                    "from": "conversion_kpis",
+                                    "value": "EntryThroughput",
+                                    "series": {
+                                      "mark": "line"
+                                    }
+                                  }
+                                },
+                                {
+                                  "@block/stat": {
+                                    "id": "currency_p95",
+                                    "title": "p95 latency",
+                                    "format": {
+                                      "duration": {
+                                        "input": "milliseconds"
+                                      }
+                                    },
+                                    "from": "conversion_kpis",
+                                    "value": "DurationP95",
+                                    "polarity": "negative",
+                                    "series": {
+                                      "mark": "line"
+                                    }
+                                  }
+                                },
+                                {
+                                  "@block/stat": {
+                                    "id": "currency_error_rate",
+                                    "title": "Error rate",
+                                    "format": "percent",
+                                    "from": "conversion_kpis",
+                                    "value": "EntryErrorRate",
+                                    "polarity": "negative",
+                                    "series": {
+                                      "mark": "line"
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "@block/grid": {
+                              "cols": 12,
+                              "default_rows": 4,
+                              "items": [
+                                {
+                                  "cols": 7,
+                                  "@block/plot": {
+                                    "area_y": {
+                                      "id": "currency_calls_over_time",
+                                      "from": {
+                                        "@expr/timeseries_query": {
+                                          "from": "currency_requests",
+                                          "select": [
+                                            "EntryThroughput",
+                                            {
+                                              "as": {
+                                                "Call": "if(Operation = 'Currency/Convert', 'Convert', if(Operation = 'Currency/GetSupportedCurrencies', 'GetSupportedCurrencies', 'other'))"
+                                              }
+                                            }
+                                          ],
+                                          "group_by": "Call"
+                                        }
+                                      },
+                                      "y": "EntryThroughput",
+                                      "color": "Call",
+                                      "empty": "No currency requests in the window.",
+                                      "scales": {
+                                        "y": {
+                                          "label": "Requests",
+                                          "format": {
+                                            "rate": {
+                                              "output": "seconds"
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "title": "Currency traffic by call",
+                                      "description": "Convert dominates: the frontend converts every displayed price and checkout converts three more times per order (cart total, shipping, tax). GetSupportedCurrencies only feeds the currency picker. Currency traffic is therefore a leading indicator of *browsing* volume, not order volume."
+                                    }
+                                  }
+                                },
+                                {
+                                  "cols": 5,
+                                  "@block/plot": {
+                                    "line_y": {
+                                      "id": "currency_latency",
+                                      "from": {
+                                        "@expr/timeseries_query": {
+                                          "from": "conversions",
+                                          "select": ["DurationP95"]
+                                        }
+                                      },
+                                      "y": "DurationP95",
+                                      "empty": "No conversions in the window.",
+                                      "scales": {
+                                        "y": {
+                                          "label": "p95",
+                                          "format": {
+                                            "duration": {
+                                              "input": "milliseconds"
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "title": "Convert p95",
+                                      "description": "The C++ service is the demo's fastest hop — sub-millisecond. Any visible drift here is infrastructure (node pressure, network), not the service."
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "@block/grid": {
+                              "cols": 12,
+                              "default_rows": 4,
+                              "items": [
+                                {
+                                  "cols": 6,
+                                  "@block/table": {
+                                    "id": "currency_pairs",
+                                    "from": {
+                                      "@expr/query": {
+                                        "from": "conversions",
+                                        "select": [
+                                          "ConversionPair",
+                                          "Conversions",
+                                          "DurationP95",
+                                          "ErrorCount",
+                                          {
+                                            "as": {
+                                              "LastSeen": "maxOrNull(Timestamp)"
+                                            }
+                                          }
+                                        ],
+                                        "where": "FromCurrency != ''",
+                                        "group_by": "ConversionPair",
+                                        "order_by": {
+                                          "by": {
+                                            "Conversions": "desc"
+                                          }
+                                        },
+                                        "limit": 20
+                                      }
+                                    },
+                                    "columns": [
+                                      {
+                                        "title": "Pair",
+                                        "value": "ConversionPair"
+                                      },
+                                      {
+                                        "title": "Conversions",
+                                        "value": "Conversions"
+                                      },
+                                      {
+                                        "title": "p95",
+                                        "value": "DurationP95"
+                                      },
+                                      {
+                                        "title": "Errors",
+                                        "value": "ErrorCount"
+                                      },
+                                      {
+                                        "title": "Last seen",
+                                        "value": "LastSeen",
+                                        "format": "relative"
+                                      }
+                                    ],
+                                    "compact": true,
+                                    "empty": "No conversion carried its currency pair in the window.",
+                                    "title": "Conversion pairs",
+                                    "description": "Source → target currency on each Convert call. The load generator converts from USD, mostly to CHF, with smaller USD → USD and USD → CAD shares."
+                                  }
+                                },
+                                {
+                                  "cols": 6,
+                                  "@block/plot": {
+                                    "bar_y": {
+                                      "id": "currency_counter",
+                                      "from": {
+                                        "@expr/query": {
+                                          "from": {
+                                            "query": {
+                                              "from": "metrics_sum",
+                                              "select": [
+                                                {
+                                                  "as": {
+                                                    "CurrencyCode": "Attributes['currency_code']"
+                                                  }
+                                                },
+                                                {
+                                                  "as": {
+                                                    "SeriesDelta": "greatest(0., toFloat64(max(Value)) - toFloat64(min(Value)))"
+                                                  }
+                                                },
+                                                {
+                                                  "as": {
+                                                    "Series": "Attributes"
+                                                  }
+                                                }
+                                              ],
+                                              "where": "ServiceName = 'currency' AND MetricName = 'demo.exchange.conversions_counter'",
+                                              "group_by": ["CurrencyCode", "Series"]
+                                            }
+                                          },
+                                          "select": [
+                                            "CurrencyCode",
+                                            {
+                                              "as": {
+                                                "CounterConversions": "toUInt32(sum(SeriesDelta))"
+                                              }
+                                            }
+                                          ],
+                                          "group_by": "CurrencyCode",
+                                          "order_by": {
+                                            "by": {
+                                              "CounterConversions": "desc"
+                                            }
+                                          },
+                                          "limit": 15
+                                        }
+                                      },
+                                      "x": "CurrencyCode",
+                                      "y": "CounterConversions",
+                                      "empty": "The demo.exchange.conversions_counter metric reported nothing in the window.",
+                                      "scales": {
+                                        "y": {
+                                          "label": "Conversions",
+                                          "zero": true
+                                        }
+                                      },
+                                      "title": "Conversions by target currency (SDK counter)",
+                                      "description": "The service's own demo.exchange.conversions_counter, as the windowed increase of the cumulative sum per series. It should agree with the span-derived total above — a gap between the two means dropped telemetry, not dropped conversions."
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "operations": {
+                    "title": "Operations",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_operations"
+                  },
+                  "traces": {
+                    "title": "Traces",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_traces"
+                  },
+                  "logs": {
+                    "title": "Logs",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_logs"
+                  },
+                  "infrastructure": {
+                    "title": "Infrastructure",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_infrastructure"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

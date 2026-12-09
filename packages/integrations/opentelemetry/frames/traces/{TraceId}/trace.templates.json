@@ -1,0 +1,553 @@
+{
+  "templates": {
+    "blocks": {
+      "trace_summary": {
+        "reference": {
+          "@block/panel": {
+            "@block/column": {
+              "gap": "xl",
+              "items": [
+                {
+                  "@block/column": {
+                    "gap": "lg",
+                    "items": [
+                      {
+                        "@block/row": {
+                          "gap": "md",
+                          "align_items": "center",
+                          "items": [
+                            {
+                              "@block/case": {
+                                "lookup": {
+                                  "from": {
+                                    "@expr/get": "summary.TraceStatus"
+                                  },
+                                  "cases": {
+                                    "error": {
+                                      "@block/badge": {
+                                        "color": "error",
+                                        "title": "error",
+                                        "variant": "status"
+                                      }
+                                    },
+                                    "ok": {
+                                      "@block/badge": {
+                                        "color": "success",
+                                        "title": "ok",
+                                        "variant": "status"
+                                      }
+                                    }
+                                  },
+                                  "default": {
+                                    "@block/badge": {
+                                      "color": "muted",
+                                      "title": "not found",
+                                      "variant": "status"
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "@block/text": {
+                                "text": {
+                                  "@expr/handlebars": "Started {{format summary.StartedAt \"date\" absolute=\"d MMM yyyy, HH:mm:ss\"}} · {{format summary.StartedAt \"relative\"}}"
+                                },
+                                "size": "sm",
+                                "color": "muted"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "@block/row": {
+                          "gap": "lg",
+                          "align_items": "center",
+                          "items": [
+                            {
+                              "@block/case": {
+                                "lookup": {
+                                  "from": {
+                                    "@expr/get": "summary.RootService"
+                                  },
+                                  "cases": {
+                                    "": {
+                                      "@block/fragment": null
+                                    }
+                                  },
+                                  "default": {
+                                    "@block/row": {
+                                      "gap": "xs",
+                                      "align_items": "center",
+                                      "items": [
+                                        {
+                                          "@block/icon": {
+                                            "icon_type": "layers",
+                                            "size": "sm",
+                                            "color": "muted"
+                                          }
+                                        },
+                                        {
+                                          "@block/link": {
+                                            "route": {
+                                              "route": "@opentelemetry/services/{ServiceName}",
+                                              "params": {
+                                                "ServiceName": {
+                                                  "@expr/get": "summary.RootService"
+                                                }
+                                              },
+                                              "text": {
+                                                "@expr/get": "summary.RootService"
+                                              }
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "@block/case": {
+                                "lookup": {
+                                  "from": {
+                                    "@expr/get": "summary.RootPod"
+                                  },
+                                  "cases": {
+                                    "": {
+                                      "@block/fragment": null
+                                    }
+                                  },
+                                  "default": {
+                                    "@block/row": {
+                                      "gap": "xs",
+                                      "align_items": "center",
+                                      "items": [
+                                        {
+                                          "@block/icon": {
+                                            "icon_type": "box",
+                                            "size": "sm",
+                                            "color": "muted"
+                                          }
+                                        },
+                                        {
+                                          "@block/case": {
+                                            "lookup": {
+                                              "from": {
+                                                "@expr/get": "summary.RootCluster"
+                                              },
+                                              "cases": {
+                                                "": {
+                                                  "@block/text": {
+                                                    "@expr/get": "summary.RootPod"
+                                                  }
+                                                }
+                                              },
+                                              "default": {
+                                                "@block/link": {
+                                                  "route": {
+                                                    "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/pods/{K8sPodName}",
+                                                    "params": {
+                                                      "K8sClusterName": {
+                                                        "@expr/get": "summary.RootCluster"
+                                                      },
+                                                      "K8sNamespaceName": {
+                                                        "@expr/get": "summary.RootNamespace"
+                                                      },
+                                                      "K8sPodName": {
+                                                        "@expr/get": "summary.RootPod"
+                                                      }
+                                                    },
+                                                    "text": {
+                                                      "@expr/get": "summary.RootPod"
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "@block/case": {
+                                "lookup": {
+                                  "from": {
+                                    "@expr/get": "summary.RootNode"
+                                  },
+                                  "cases": {
+                                    "": {
+                                      "@block/fragment": null
+                                    }
+                                  },
+                                  "default": {
+                                    "@block/row": {
+                                      "gap": "xs",
+                                      "align_items": "center",
+                                      "items": [
+                                        {
+                                          "@block/icon": {
+                                            "icon_type": "server",
+                                            "size": "sm",
+                                            "color": "muted"
+                                          }
+                                        },
+                                        {
+                                          "@block/case": {
+                                            "lookup": {
+                                              "from": {
+                                                "@expr/get": "summary.RootCluster"
+                                              },
+                                              "cases": {
+                                                "": {
+                                                  "@block/text": {
+                                                    "@expr/get": "summary.RootNode"
+                                                  }
+                                                }
+                                              },
+                                              "default": {
+                                                "@block/link": {
+                                                  "route": {
+                                                    "route": "@opentelemetry/k8s/{K8sClusterName}/nodes/{K8sNodeName}",
+                                                    "params": {
+                                                      "K8sClusterName": {
+                                                        "@expr/get": "summary.RootCluster"
+                                                      },
+                                                      "K8sNodeName": {
+                                                        "@expr/get": "summary.RootNode"
+                                                      }
+                                                    },
+                                                    "text": {
+                                                      "@expr/get": "summary.RootNode"
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/row": {
+                    "gap": "xl",
+                    "divider": true,
+                    "items": [
+                      {
+                        "@block/column": {
+                          "gap": "xs",
+                          "items": [
+                            {
+                              "@block/text": {
+                                "text": "Duration",
+                                "size": "xs",
+                                "color": "muted"
+                              }
+                            },
+                            {
+                              "@block/text": {
+                                "text": {
+                                  "@expr/get": "summary.TraceDurationMs"
+                                },
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                },
+                                "size": "lg"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "@block/column": {
+                          "gap": "xs",
+                          "items": [
+                            {
+                              "@block/text": {
+                                "text": "Spans",
+                                "size": "xs",
+                                "color": "muted"
+                              }
+                            },
+                            {
+                              "@block/text": {
+                                "text": {
+                                  "@expr/get": "summary.SpanCount"
+                                },
+                                "size": "lg"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "@block/column": {
+                          "gap": "xs",
+                          "items": [
+                            {
+                              "@block/text": {
+                                "text": "Services",
+                                "size": "xs",
+                                "color": "muted"
+                              }
+                            },
+                            {
+                              "@block/text": {
+                                "text": {
+                                  "@expr/get": "summary.ServiceCount"
+                                },
+                                "size": "lg"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "@block/column": {
+                          "gap": "xs",
+                          "items": [
+                            {
+                              "@block/text": {
+                                "text": "Errors",
+                                "size": "xs",
+                                "color": "muted"
+                              }
+                            },
+                            {
+                              "@block/text": {
+                                "text": {
+                                  "@expr/get": "summary.ErrorCount"
+                                },
+                                "size": "lg",
+                                "color": {
+                                  "@expr/get": "summary.ErrorTone"
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "trace_waterfall": {
+        "reference": {
+          "@block/panel": {
+            "title": "Waterfall",
+            "description": "Every span, nested by parent. Red bars failed; the rest are neutral. Hover a span for its service and timings; click it for attributes, events and status message. The card shows up to 16 rows and scrolls beyond that.",
+            "@block/waterfall": {
+              "id": "trace_waterfall",
+              "from": "spans",
+              "chrome": false,
+              "height": {
+                "@expr/handlebars": "{{summary.WaterfallHeight}}"
+              },
+              "x1": "Start",
+              "x2": "End",
+              "y": "SpanId",
+              "label": "SpanName",
+              "color": "StatusCode",
+              "scales": {
+                "color": {
+                  "range": {
+                    "palette": "outcome"
+                  }
+                }
+              },
+              "parent_id": "ParentSpanId",
+              "as": "selected",
+              "empty": "No spans carry this trace id in the ±48 h window.",
+              "click": {
+                "@block/drawer": {
+                  "title": {
+                    "@expr/handlebars": "{{ServiceName}} · {{SpanName}}"
+                  },
+                  "size": "lg",
+                  "@block/use": "@frames/@opentelemetry/spans.templates.json#/block/span_detail"
+                }
+              }
+            }
+          }
+        }
+      },
+      "trace_logs": {
+        "reference": {
+          "@block/grid": {
+            "cols": 12,
+            "default_rows": 1,
+            "row_height": "135r",
+            "items": [
+              {
+                "cols": 6,
+                "@block/table": {
+                  "id": "trace_spans_table",
+                  "as": "selected",
+                  "from": "spans",
+                  "columns": [
+                    {
+                      "title": "Span",
+                      "value": "substring(SpanName, 1, 44)",
+                      "id": "SpanShort",
+                      "column": "SpanName",
+                      "subtitle": "substring(SpanTarget, 1, 56)"
+                    },
+                    {
+                      "title": "Service",
+                      "column": "ServiceName",
+                      "@block/link": {
+                        "route": {
+                          "route": "@opentelemetry/services/{ServiceName}",
+                          "params": {
+                            "ServiceName": {
+                              "@expr/get": "ServiceName"
+                            }
+                          },
+                          "text": {
+                            "@expr/get": "ServiceName"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "title": "Kind",
+                      "@block/use": "@frames/@opentelemetry/badges.templates.json#/block/span_kind_badge"
+                    },
+                    {
+                      "title": "Status",
+                      "@block/use": "@frames/@opentelemetry/badges.templates.json#/block/status_code_badge"
+                    },
+                    {
+                      "title": "Duration",
+                      "value": "DurationMs"
+                    }
+                  ],
+                  "row_trigger": {
+                    "click": {
+                      "@block/drawer": {
+                        "title": {
+                          "@expr/handlebars": "{{ServiceName}} · {{SpanName}}"
+                        },
+                        "size": "lg",
+                        "@block/use": "@frames/@opentelemetry/spans.templates.json#/block/span_detail"
+                      }
+                    }
+                  },
+                  "compact": true,
+                  "overflow": {
+                    "pagination": {
+                      "page_size": 8
+                    }
+                  },
+                  "empty": "No spans carry this trace id in the ±48 h window.",
+                  "title": "Spans",
+                  "description": "The waterfall's rows in start order, with the route, statement or topic the span acted on beneath its name; both are cut to fit the card. Click a row for the full attributes."
+                }
+              },
+              {
+                "cols": 6,
+                "@block/table": {
+                  "id": "trace_logs",
+                  "from": {
+                    "@expr/query": {
+                      "from": "app_logs",
+                      "select": [
+                        "Timestamp",
+                        "ServiceName",
+                        "SeverityText",
+                        "SeverityRank",
+                        "Body"
+                      ],
+                      "order_by": {
+                        "by": {
+                          "Timestamp": "asc"
+                        }
+                      },
+                      "limit": 500,
+                      "timerange": {
+                        "transform": {
+                          "expand": {
+                            "unit": "hours",
+                            "value": 48
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "empty": "No log lines carry this trace id in the ±48 h window.",
+                  "columns": [
+                    {
+                      "title": "Time",
+                      "value": "Timestamp",
+                      "format": {
+                        "date": {
+                          "absolute": "HH:mm:ss.SSS"
+                        }
+                      }
+                    },
+                    {
+                      "title": "Severity",
+                      "@block/use": "@frames/@opentelemetry/badges.templates.json#/block/severity_badge"
+                    },
+                    {
+                      "title": "Message",
+                      "value": "substring(Body, 1, 56)",
+                      "id": "BodyShort",
+                      "subtitle": "ServiceName"
+                    }
+                  ],
+                  "row_trigger": {
+                    "click": {
+                      "@block/drawer": {
+                        "title": {
+                          "@expr/handlebars": "{{ServiceName}} · {{SeverityText}}"
+                        },
+                        "size": "lg",
+                        "@block/code": {
+                          "language": "text",
+                          "code": {
+                            "@expr/get": "Body"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "compact": true,
+                  "overflow": {
+                    "pagination": {
+                      "page_size": 8
+                    }
+                  },
+                  "title": "Logs in this trace",
+                  "description": "Log lines carrying this trace id, in time order, with the emitting service beneath each message. Messages are cut to 56 characters; click a row for the full line. Looked up across the same ±48 h window as the spans."
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

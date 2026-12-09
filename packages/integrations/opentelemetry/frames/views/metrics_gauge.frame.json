@@ -1,0 +1,999 @@
+{
+  "view": {
+    "tables": {
+      "metrics_gauge": {
+        "timeseries": {
+          "from": "otel_metrics_gauge",
+          "timestamp": "TimeUnix",
+          "identity": ["ServiceName", "ResourceAttributes", "MetricName", "Attributes"],
+          "with": {
+            "ServiceNamespace": "ResourceAttributes['service.namespace']",
+            "ServiceInstanceId": "ResourceAttributes['service.instance.id']",
+            "ServiceVersion": "ResourceAttributes['service.version']",
+            "DeploymentEnvironment": "coalesce(nullif(ResourceAttributes['deployment.environment.name'], ''), ResourceAttributes['deployment.environment'])",
+            "TelemetrySdkLanguage": "ResourceAttributes['telemetry.sdk.language']",
+            "ProcessRuntimeName": "ResourceAttributes['process.runtime.name']",
+            "ProcessRuntimeVersion": "ResourceAttributes['process.runtime.version']",
+            "HostName": "coalesce(nullif(ResourceAttributes['k8s.node.name'], ''), ResourceAttributes['host.name'])",
+            "HostId": "ResourceAttributes['host.id']",
+            "HostArch": "ResourceAttributes['host.arch']",
+            "OsType": "ResourceAttributes['os.type']",
+            "K8sClusterName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.cluster.name']",
+                "title": "Cluster"
+              }
+            },
+            "K8sClusterUid": "ResourceAttributes['k8s.cluster.uid']",
+            "K8sNamespaceName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.namespace.name']",
+                "title": "Namespace"
+              }
+            },
+            "K8sNodeName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.node.name']",
+                "title": "Node"
+              }
+            },
+            "K8sNodeUid": "ResourceAttributes['k8s.node.uid']",
+            "K8sPodName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.pod.name']",
+                "title": "Pod"
+              }
+            },
+            "K8sPodUid": "ResourceAttributes['k8s.pod.uid']",
+            "K8sPodIp": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.pod.ip']",
+                "title": "Pod IP"
+              }
+            },
+            "K8sContainerName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.container.name']",
+                "title": "Container"
+              }
+            },
+            "K8sWorkloadKind": {
+              "value": {
+                "expression": "multiIf(ResourceAttributes['k8s.deployment.name'] != '', 'Deployment', ResourceAttributes['k8s.statefulset.name'] != '', 'StatefulSet', ResourceAttributes['k8s.daemonset.name'] != '', 'DaemonSet', ResourceAttributes['k8s.cronjob.name'] != '', 'CronJob', ResourceAttributes['k8s.job.name'] != '', 'Job', ResourceAttributes['k8s.replicaset.name'] != '', 'ReplicaSet', '')",
+                "title": "Workload kind"
+              }
+            },
+            "K8sWorkloadName": {
+              "value": {
+                "expression": "coalesce(nullif(ResourceAttributes['k8s.deployment.name'], ''), nullif(ResourceAttributes['k8s.statefulset.name'], ''), nullif(ResourceAttributes['k8s.daemonset.name'], ''), nullif(ResourceAttributes['k8s.cronjob.name'], ''), nullif(ResourceAttributes['k8s.job.name'], ''), nullif(ResourceAttributes['k8s.replicaset.name'], ''), '')",
+                "title": "Workload"
+              }
+            },
+            "K8sWorkloadUid": "coalesce(nullif(ResourceAttributes['k8s.deployment.uid'], ''), nullif(ResourceAttributes['k8s.statefulset.uid'], ''), nullif(ResourceAttributes['k8s.daemonset.uid'], ''), nullif(ResourceAttributes['k8s.cronjob.uid'], ''), nullif(ResourceAttributes['k8s.job.uid'], ''), nullif(ResourceAttributes['k8s.replicaset.uid'], ''), '')",
+            "K8sDeploymentName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.deployment.name']",
+                "title": "Deployment"
+              }
+            },
+            "K8sDeploymentUid": "ResourceAttributes['k8s.deployment.uid']",
+            "K8sStatefulSetName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.statefulset.name']",
+                "title": "StatefulSet"
+              }
+            },
+            "K8sStatefulSetUid": "ResourceAttributes['k8s.statefulset.uid']",
+            "K8sDaemonSetName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.daemonset.name']",
+                "title": "DaemonSet"
+              }
+            },
+            "K8sDaemonSetUid": "ResourceAttributes['k8s.daemonset.uid']",
+            "K8sCronJobName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.cronjob.name']",
+                "title": "CronJob"
+              }
+            },
+            "K8sCronJobUid": "ResourceAttributes['k8s.cronjob.uid']",
+            "K8sJobName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.job.name']",
+                "title": "Job"
+              }
+            },
+            "K8sJobUid": "ResourceAttributes['k8s.job.uid']",
+            "K8sReplicaSetName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.replicaset.name']",
+                "title": "ReplicaSet"
+              }
+            },
+            "K8sReplicaSetUid": "ResourceAttributes['k8s.replicaset.uid']",
+            "K8sPodQosClass": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.pod.qos_class']",
+                "title": "QoS class"
+              }
+            },
+            "K8sPodAppName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.pod.label.app.kubernetes.io/name']",
+                "title": "App"
+              }
+            },
+            "K8sPodStartTime": {
+              "value": {
+                "expression": "parseDateTime64BestEffortOrNull(ResourceAttributes['k8s.pod.start_time'], 3)",
+                "title": "Started",
+                "format": "relative"
+              }
+            },
+            "K8sContainerLastTerminatedReason": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.container.status.last_terminated_reason']",
+                "title": "Last terminated reason"
+              }
+            },
+            "K8sHpaName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.hpa.name']",
+                "title": "HPA"
+              }
+            },
+            "K8sHpaUid": "ResourceAttributes['k8s.hpa.uid']",
+            "K8sHpaTargetKind": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.hpa.scaletargetref.kind']",
+                "title": "Target kind"
+              }
+            },
+            "K8sHpaTargetName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.hpa.scaletargetref.name']",
+                "title": "Target"
+              }
+            },
+            "K8sServiceName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.service.name']",
+                "title": "Service"
+              }
+            },
+            "K8sServiceUid": "ResourceAttributes['k8s.service.uid']",
+            "K8sServiceType": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.service.type']",
+                "title": "Service type"
+              }
+            },
+            "K8sResourceQuotaName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.resourcequota.name']",
+                "title": "Resource quota"
+              }
+            },
+            "K8sResourceQuotaUid": "ResourceAttributes['k8s.resourcequota.uid']",
+            "K8sPersistentVolumeName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.persistentvolume.name']",
+                "title": "Persistent volume"
+              }
+            },
+            "K8sPersistentVolumeUid": "ResourceAttributes['k8s.persistentvolume.uid']",
+            "K8sPersistentVolumeReclaimPolicy": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.persistentvolume.reclaim_policy']",
+                "title": "Reclaim policy"
+              }
+            },
+            "K8sPersistentVolumeClaimName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.persistentvolumeclaim.name']",
+                "title": "Claim"
+              }
+            },
+            "K8sPersistentVolumeClaimUid": "ResourceAttributes['k8s.persistentvolumeclaim.uid']",
+            "K8sStorageClassName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.storageclass.name']",
+                "title": "Storage class"
+              }
+            },
+            "K8sVolumeName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.volume.name']",
+                "title": "Volume"
+              }
+            },
+            "K8sVolumeType": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.volume.type']",
+                "title": "Volume type"
+              }
+            },
+            "K8sNodeKubeletVersion": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.kubelet.version']",
+                "title": "Kubelet"
+              }
+            },
+            "K8sNodeOsDescription": {
+              "value": {
+                "expression": "ResourceAttributes['os.description']",
+                "title": "OS"
+              }
+            },
+            "K8sNodeContainerRuntime": {
+              "value": {
+                "expression": "concat(ResourceAttributes['container.runtime'], ' ', ResourceAttributes['container.runtime.version'])",
+                "title": "Container runtime"
+              }
+            },
+            "CloudProvider": {
+              "value": {
+                "expression": "ResourceAttributes['cloud.provider']",
+                "title": "Cloud provider"
+              }
+            },
+            "CloudRegion": {
+              "value": {
+                "expression": "ResourceAttributes['cloud.region']",
+                "title": "Region"
+              }
+            },
+            "CloudAvailabilityZone": {
+              "value": {
+                "expression": "ResourceAttributes['cloud.availability_zone']",
+                "title": "Zone"
+              }
+            },
+            "CloudAccountId": "ResourceAttributes['cloud.account.id']",
+            "HostType": {
+              "value": {
+                "expression": "ResourceAttributes['host.type']",
+                "title": "Instance type"
+              }
+            },
+            "HostFamily": {
+              "value": {
+                "expression": "if(startsWith(HostType, 'Standard_'), concat(extract(HostType, '^Standard_([A-Z]+)'), extract(HostType, '^Standard_[A-Z]+[0-9]+([a-z]*)_'), extract(HostType, '_(v[0-9]+)$')), splitByRegexp('[-.]', HostType)[1])",
+                "title": "Instance family"
+              }
+            },
+            "ContainerImage": "ResourceAttributes['container.image.name']",
+            "ContainerImageTag": {
+              "value": {
+                "expression": "ResourceAttributes['container.image.tag']",
+                "title": "Image tag"
+              }
+            }
+          }
+        }
+      },
+      "k8s_pod_usage": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_gauge"
+          },
+          "identity": ["ServiceName", "K8sPodUid", "MetricName"],
+          "where": "MetricName IN ('k8s.pod.cpu.usage', 'k8s.pod.memory.usage', 'k8s.pod.memory.available', 'k8s.pod.memory.rss', 'k8s.pod.memory.working_set', 'k8s.pod.memory.page_faults', 'k8s.pod.memory.major_page_faults', 'k8s.pod.filesystem.available', 'k8s.pod.filesystem.capacity', 'k8s.pod.filesystem.usage', 'k8s.pod.memory_limit_utilization')",
+          "with": {
+            "PodCpuUsage": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.pod.cpu.usage'",
+                "combine": "sum",
+                "title": "CPU",
+                "format": {
+                  "number": {
+                    "decimals": 3,
+                    "compact": false
+                  }
+                }
+              }
+            },
+            "PodMemoryWorkingSet": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.pod.memory.working_set'",
+                "combine": "sum",
+                "title": "Working set",
+                "format": "bytes"
+              }
+            },
+            "PodCpuUsageAvg": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.pod.cpu.usage'",
+                "reduce": "avg",
+                "combine": "sum",
+                "title": "CPU (average)",
+                "format": {
+                  "number": {
+                    "decimals": 3,
+                    "compact": false
+                  }
+                }
+              }
+            },
+            "PodMemoryRss": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.pod.memory.rss'",
+                "combine": "sum",
+                "title": "RSS",
+                "format": "bytes"
+              }
+            },
+            "PodFsUsage": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.pod.filesystem.usage'",
+                "combine": "sum",
+                "title": "Filesystem used",
+                "format": "bytes"
+              }
+            },
+            "PodFsCapacity": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.pod.filesystem.capacity'",
+                "combine": "sum",
+                "title": "Filesystem capacity",
+                "format": "bytes"
+              }
+            },
+            "PodMemoryLimitUtilization": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.pod.memory_limit_utilization'",
+                "combine": "max",
+                "title": "Memory limit utilization",
+                "format": "percent"
+              }
+            }
+          }
+        }
+      },
+      "k8s_container_usage": {
+        "table": {
+          "from": "metrics_gauge",
+          "where": "MetricName IN ('container.cpu.usage', 'container.memory.usage', 'container.memory.available', 'container.memory.rss', 'container.memory.working_set', 'container.memory.page_faults', 'container.memory.major_page_faults', 'container.filesystem.available', 'container.filesystem.capacity', 'container.filesystem.usage')",
+          "with": {}
+        }
+      },
+      "k8s_node_usage": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_gauge"
+          },
+          "identity": ["ServiceName", "K8sClusterName", "K8sNodeName", "MetricName"],
+          "where": "MetricName IN ('k8s.node.cpu.usage', 'k8s.node.memory.usage', 'k8s.node.memory.available', 'k8s.node.memory.rss', 'k8s.node.memory.working_set', 'k8s.node.memory.page_faults', 'k8s.node.memory.major_page_faults', 'k8s.node.filesystem.available', 'k8s.node.filesystem.capacity', 'k8s.node.filesystem.usage')",
+          "with": {
+            "NodeCpuUsage": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.node.cpu.usage'",
+                "combine": "sum",
+                "title": "CPU",
+                "format": {
+                  "number": {
+                    "decimals": 3,
+                    "compact": false
+                  }
+                }
+              }
+            },
+            "NodeMemoryWorkingSet": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.node.memory.working_set'",
+                "combine": "sum",
+                "title": "Working set",
+                "format": "bytes"
+              }
+            },
+            "NodeMemoryAvailable": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.node.memory.available'",
+                "combine": "sum",
+                "title": "Memory available",
+                "format": "bytes"
+              }
+            },
+            "NodeFsUsage": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.node.filesystem.usage'",
+                "combine": "sum",
+                "title": "Filesystem used",
+                "format": "bytes"
+              }
+            },
+            "NodeFsCapacity": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.node.filesystem.capacity'",
+                "combine": "sum",
+                "title": "Filesystem capacity",
+                "format": "bytes"
+              }
+            }
+          }
+        }
+      },
+      "k8s_node_status": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_gauge"
+          },
+          "identity": ["ServiceName", "K8sClusterName", "K8sNodeName", "MetricName"],
+          "where": "MetricName IN ('k8s.node.allocatable_cpu', 'k8s.node.allocatable_memory', 'k8s.node.allocatable_pods', 'k8s.node.condition_ready', 'k8s.node.condition_disk_pressure', 'k8s.node.condition_memory_pressure', 'k8s.node.condition_pid_pressure')",
+          "with": {
+            "NodeConditionReady": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.node.condition_ready'",
+                "combine": "max",
+                "title": "Ready"
+              }
+            },
+            "NodeAllocatableCpu": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.node.allocatable_cpu'",
+                "combine": "sum",
+                "title": "Allocatable CPU"
+              }
+            },
+            "NodeAllocatableMemory": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.node.allocatable_memory'",
+                "combine": "sum",
+                "title": "Allocatable memory",
+                "format": "bytes"
+              }
+            },
+            "NodeAllocatablePods": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.node.allocatable_pods'",
+                "combine": "sum",
+                "title": "Allocatable pods"
+              }
+            },
+            "NodeDiskPressure": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.node.condition_disk_pressure'",
+                "combine": "max",
+                "title": "Disk pressure"
+              }
+            },
+            "NodeMemoryPressure": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.node.condition_memory_pressure'",
+                "combine": "max",
+                "title": "Memory pressure"
+              }
+            },
+            "NodePidPressure": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.node.condition_pid_pressure'",
+                "combine": "max",
+                "title": "PID pressure"
+              }
+            },
+            "NodePressure": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName IN ('k8s.node.condition_memory_pressure', 'k8s.node.condition_disk_pressure', 'k8s.node.condition_pid_pressure')",
+                "combine": "max",
+                "title": "Pressure condition"
+              }
+            }
+          }
+        }
+      },
+      "k8s_pod_phase": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_gauge"
+          },
+          "identity": ["ServiceName", "K8sPodUid", "MetricName"],
+          "where": "MetricName = 'k8s.pod.phase'",
+          "with": {
+            "K8sPodPhase": {
+              "value": {
+                "expression": "multiIf(Value = 1, 'Pending', Value = 2, 'Running', Value = 3, 'Succeeded', Value = 4, 'Failed', 'Unknown')",
+                "title": "Phase"
+              }
+            },
+            "PodPhaseCode": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.pod.phase'",
+                "combine": "max",
+                "title": "Phase code"
+              }
+            }
+          }
+        }
+      },
+      "k8s_container_status": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_gauge"
+          },
+          "identity": ["ServiceName", "K8sPodUid", "K8sContainerName", "MetricName"],
+          "where": "MetricName IN ('k8s.container.ready', 'k8s.container.restarts', 'k8s.container.cpu_limit', 'k8s.container.cpu_request', 'k8s.container.memory_limit', 'k8s.container.memory_request')",
+          "with": {
+            "ContainerId": "ResourceAttributes['container.id']",
+            "ContainerImageName": {
+              "value": {
+                "expression": "ResourceAttributes['container.image.name']",
+                "title": "Image"
+              }
+            },
+            "ContainerReady": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.container.ready'",
+                "combine": "min",
+                "title": "Ready"
+              }
+            },
+            "ContainerRestartCount": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.container.restarts'",
+                "reduce": "max",
+                "combine": "sum",
+                "title": "Total restarts"
+              }
+            },
+            "WindowRestartCount": {
+              "counter": {
+                "value": "Value",
+                "temporality": "cumulative",
+                "nullable": false,
+                "where": "MetricName = 'k8s.container.restarts'",
+                "title": "Restarts"
+              }
+            },
+            "ContainerCpuRequestCores": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.container.cpu_request'",
+                "combine": "sum",
+                "title": "CPU request"
+              }
+            },
+            "ContainerCpuLimitCores": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.container.cpu_limit'",
+                "combine": "sum",
+                "title": "CPU limit"
+              }
+            },
+            "ContainerMemoryRequestBytes": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.container.memory_request'",
+                "combine": "sum",
+                "title": "Memory request",
+                "format": "bytes"
+              }
+            },
+            "ContainerMemoryLimitBytes": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.container.memory_limit'",
+                "combine": "sum",
+                "title": "Memory limit",
+                "format": "bytes"
+              }
+            }
+          }
+        }
+      },
+      "k8s_workloads": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_gauge"
+          },
+          "identity": ["ServiceName", "K8sWorkloadUid", "MetricName"],
+          "where": "MetricName LIKE 'k8s.deployment.%' OR MetricName LIKE 'k8s.replicaset.%' OR MetricName LIKE 'k8s.daemonset.%' OR MetricName LIKE 'k8s.statefulset.%'",
+          "with": {
+            "WorkloadDesired": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName IN ('k8s.deployment.desired', 'k8s.statefulset.desired_pods', 'k8s.daemonset.desired_scheduled_nodes', 'k8s.replicaset.desired')",
+                "combine": "sum",
+                "title": "Desired"
+              }
+            },
+            "WorkloadAvailable": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName IN ('k8s.deployment.available', 'k8s.statefulset.ready_pods', 'k8s.daemonset.ready_nodes', 'k8s.replicaset.available')",
+                "combine": "sum",
+                "title": "Available"
+              }
+            },
+            "DeploymentDesiredMin": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.deployment.desired'",
+                "reduce": "min",
+                "combine": "sum",
+                "title": "Desired replicas (minimum)"
+              }
+            },
+            "DeploymentDesiredMax": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.deployment.desired'",
+                "reduce": "max",
+                "combine": "sum",
+                "title": "Desired replicas (maximum)"
+              }
+            }
+          }
+        }
+      },
+      "k8s_service_endpoints": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_gauge"
+          },
+          "identity": [
+            "ServiceName",
+            "K8sClusterName",
+            "K8sNamespaceName",
+            "K8sServiceName",
+            "MetricName",
+            "Attributes"
+          ],
+          "where": "MetricName = 'k8s.service.endpoint.count'",
+          "with": {
+            "K8sServiceEndpointCondition": {
+              "value": {
+                "expression": "Attributes['k8s.service.endpoint.condition']",
+                "title": "Endpoint condition"
+              }
+            },
+            "ServiceEndpoints": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.service.endpoint.count'",
+                "reduce": "max",
+                "combine": "max",
+                "title": "Endpoints"
+              }
+            }
+          }
+        }
+      },
+      "kafka_broker_gauges": {
+        "table": {
+          "from": "metrics_gauge",
+          "where": "MetricName LIKE 'kafka.%' AND MetricName NOT LIKE 'kafka.consumer.%'",
+          "with": {
+            "KafkaRequestType": {
+              "value": {
+                "expression": "Attributes['type']",
+                "title": "Request type"
+              }
+            }
+          }
+        }
+      },
+      "kafka_consumer": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_gauge"
+          },
+          "identity": ["ServiceName", "ServiceInstanceId", "MetricName", "Attributes"],
+          "where": "MetricName LIKE 'kafka.consumer.%'",
+          "with": {
+            "KafkaClientId": {
+              "value": {
+                "expression": "Attributes['client-id']",
+                "title": "Client ID"
+              }
+            },
+            "KafkaNodeId": {
+              "value": {
+                "expression": "Attributes['node-id']",
+                "title": "Broker node"
+              }
+            },
+            "KafkaTopic": {
+              "value": {
+                "expression": "Attributes['topic']",
+                "title": "Topic"
+              }
+            },
+            "KafkaPartition": {
+              "value": {
+                "expression": "Attributes['partition']",
+                "title": "Partition"
+              }
+            },
+            "KafkaConsumerLagMax": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'kafka.consumer.records_lag_max'",
+                "reduce": "max",
+                "combine": "max",
+                "title": "Max lag"
+              }
+            },
+            "KafkaConsumerPartitions": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'kafka.consumer.assigned_partitions'",
+                "combine": "sum",
+                "title": "Assigned partitions"
+              }
+            }
+          }
+        }
+      },
+      "k8s_hpa": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_gauge"
+          },
+          "identity": [
+            "ServiceName",
+            "K8sClusterName",
+            "K8sNamespaceName",
+            "K8sHpaName",
+            "MetricName"
+          ],
+          "where": "MetricName LIKE 'k8s.hpa.%'",
+          "with": {
+            "HpaCurrentReplicas": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.hpa.current_replicas'",
+                "combine": "max",
+                "title": "Current replicas"
+              }
+            },
+            "HpaMinReplicas": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.hpa.min_replicas'",
+                "combine": "max",
+                "title": "Minimum replicas"
+              }
+            },
+            "HpaMaxReplicas": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.hpa.max_replicas'",
+                "combine": "max",
+                "title": "Maximum replicas"
+              }
+            },
+            "HpaDesiredReplicas": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.hpa.desired_replicas'",
+                "combine": "max",
+                "title": "Desired replicas"
+              }
+            }
+          }
+        }
+      },
+      "k8s_volumes": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_gauge"
+          },
+          "identity": ["ServiceName", "K8sPodUid", "K8sVolumeName", "MetricName"],
+          "where": "MetricName LIKE 'k8s.volume.%'",
+          "with": {
+            "VolumeAvailable": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.volume.available'",
+                "combine": "sum",
+                "title": "Available",
+                "format": "bytes"
+              }
+            },
+            "VolumeCapacity": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.volume.capacity'",
+                "combine": "sum",
+                "title": "Capacity",
+                "format": "bytes"
+              }
+            }
+          }
+        }
+      },
+      "k8s_resource_quota": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_gauge"
+          },
+          "identity": [
+            "ServiceName",
+            "K8sClusterName",
+            "K8sNamespaceName",
+            "K8sResourceQuotaName",
+            "K8sQuotaResource",
+            "MetricName"
+          ],
+          "where": "MetricName LIKE 'k8s.resource_quota.%'",
+          "with": {
+            "K8sQuotaResource": "Attributes['resource']",
+            "QuotaUsed": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.resource_quota.used'",
+                "combine": "max",
+                "title": "Used"
+              }
+            },
+            "QuotaHardLimit": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.resource_quota.hard_limit'",
+                "combine": "max",
+                "title": "Hard limit"
+              }
+            }
+          }
+        }
+      },
+      "k8s_jobs": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_gauge"
+          },
+          "identity": [
+            "ServiceName",
+            "K8sClusterName",
+            "K8sNamespaceName",
+            "K8sJobName",
+            "MetricName"
+          ],
+          "where": "MetricName LIKE 'k8s.job.%'",
+          "with": {
+            "JobActivePods": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.job.active_pods'",
+                "combine": "sum",
+                "title": "Active pods"
+              }
+            },
+            "JobSuccessfulPods": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.job.successful_pods'",
+                "combine": "sum",
+                "title": "Successful pods"
+              }
+            },
+            "JobFailedPods": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.job.failed_pods'",
+                "combine": "sum",
+                "title": "Failed pods"
+              }
+            },
+            "JobDesiredSuccessfulPods": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.job.desired_successful_pods'",
+                "combine": "sum",
+                "title": "Desired successful pods"
+              }
+            },
+            "JobMaxParallelPods": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.job.max_parallel_pods'",
+                "combine": "sum",
+                "title": "Max parallel pods"
+              }
+            }
+          }
+        }
+      },
+      "k8s_cronjobs": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_gauge"
+          },
+          "identity": [
+            "ServiceName",
+            "K8sClusterName",
+            "K8sNamespaceName",
+            "K8sCronJobName",
+            "MetricName"
+          ],
+          "where": "MetricName = 'k8s.cronjob.active_jobs'",
+          "with": {
+            "CronJobActiveJobs": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.cronjob.active_jobs'",
+                "combine": "sum",
+                "title": "Active jobs"
+              }
+            }
+          }
+        }
+      },
+      "k8s_namespaces": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_gauge"
+          },
+          "identity": ["ServiceName", "K8sClusterName", "K8sNamespaceName", "MetricName"],
+          "where": "MetricName = 'k8s.namespace.phase'",
+          "with": {
+            "K8sNamespacePhase": {
+              "value": {
+                "expression": "if(Value = 1, 'Active', 'Terminating')",
+                "title": "Phase"
+              }
+            },
+            "NamespaceActive": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.namespace.phase'",
+                "combine": "max",
+                "title": "Active"
+              }
+            }
+          }
+        }
+      },
+      "k8s_pod_status": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_gauge"
+          },
+          "identity": ["ServiceName", "K8sPodUid", "MetricName"],
+          "where": "MetricName = 'k8s.pod.status_reason'",
+          "with": {
+            "K8sPodStatusReason": {
+              "value": {
+                "expression": "multiIf(Value = 1, 'Evicted', Value = 2, 'NodeAffinity', Value = 3, 'NodeLost', Value = 4, 'Shutdown', Value = 5, 'UnexpectedAdmissionError', Value = 6, 'Unknown', '')",
+                "title": "Status reason"
+              }
+            },
+            "PodStatusReasonCode": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.pod.status_reason'",
+                "combine": "max",
+                "title": "Status reason code"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

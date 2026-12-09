@@ -1,0 +1,333 @@
+{
+  "$id": "resources.overrides.json",
+  "$defs": {
+    "ResourcesFileOverride": {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "resources": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ResourceEntryOverride"
+          },
+          "propertyNames": {
+            "pattern": "^[a-zA-Z_][a-zA-Z0-9_-]*$",
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "templates": {
+          "$ref": "templates.json#/$defs/ResourceTemplatesDefinition"
+        }
+      }
+    },
+    "ResourceEntryOverride": {
+      "additionalProperties": false,
+      "minProperties": 1,
+      "dependentSchemas": {
+        "column": {
+          "type": "object",
+          "properties": {
+            "projection": {
+              "not": {}
+            },
+            "rollup": {
+              "not": {}
+            },
+            "inline_view": {
+              "not": {}
+            },
+            "table": {
+              "not": {}
+            },
+            "use": {
+              "not": {}
+            }
+          }
+        },
+        "projection": {
+          "type": "object",
+          "properties": {
+            "column": {
+              "not": {}
+            },
+            "rollup": {
+              "not": {}
+            },
+            "inline_view": {
+              "not": {}
+            },
+            "table": {
+              "not": {}
+            },
+            "use": {
+              "not": {}
+            }
+          }
+        },
+        "rollup": {
+          "type": "object",
+          "properties": {
+            "column": {
+              "not": {}
+            },
+            "projection": {
+              "not": {}
+            },
+            "inline_view": {
+              "not": {}
+            },
+            "table": {
+              "not": {}
+            },
+            "use": {
+              "not": {}
+            }
+          }
+        },
+        "inline_view": {
+          "type": "object",
+          "properties": {
+            "column": {
+              "not": {}
+            },
+            "projection": {
+              "not": {}
+            },
+            "rollup": {
+              "not": {}
+            },
+            "table": {
+              "not": {}
+            },
+            "use": {
+              "not": {}
+            }
+          }
+        },
+        "table": {
+          "type": "object",
+          "properties": {
+            "column": {
+              "not": {}
+            },
+            "projection": {
+              "not": {}
+            },
+            "rollup": {
+              "not": {}
+            },
+            "inline_view": {
+              "not": {}
+            },
+            "use": {
+              "not": {}
+            }
+          }
+        },
+        "use": {
+          "type": "object",
+          "properties": {
+            "column": {
+              "not": {}
+            },
+            "projection": {
+              "not": {}
+            },
+            "rollup": {
+              "not": {}
+            },
+            "inline_view": {
+              "not": {}
+            },
+            "table": {
+              "not": {}
+            }
+          }
+        }
+      },
+      "type": "object",
+      "properties": {
+        "column": {
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "table": {
+              "$ref": "resources.json#/$defs/ResourceTable"
+            },
+            "async": {
+              "$ref": "resources.json#/$defs/ResourceAsync"
+            },
+            "expression": {
+              "$ref": "resources.json#/$defs/ResourceExpression"
+            },
+            "type": {
+              "$ref": "resources.json#/$defs/ResourceColumnType"
+            },
+            "index": {
+              "$ref": "resources.json#/$defs/ResourceIndexKind"
+            }
+          }
+        },
+        "projection": {
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "table": {
+              "$ref": "resources.json#/$defs/ResourceTable"
+            },
+            "async": {
+              "$ref": "resources.json#/$defs/ResourceAsync"
+            },
+            "order_by": {
+              "$ref": "resources.json#/$defs/ResourceOrderBy"
+            },
+            "columns": {
+              "$ref": "resources.json#/$defs/ResourceColumns"
+            }
+          }
+        },
+        "rollup": {
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "from": {
+              "$ref": "resources.json#/$defs/ResourceFrom"
+            },
+            "async": {
+              "$ref": "resources.json#/$defs/ResourceAsync"
+            },
+            "dimensions": {
+              "$ref": "resources.json#/$defs/ResourceDimensions"
+            },
+            "measures": {
+              "$ref": "resources.json#/$defs/ResourceMeasures"
+            },
+            "where": {
+              "$ref": "resources.json#/$defs/ResourceWhere"
+            },
+            "variants": {
+              "$ref": "resources.json#/$defs/ResourceVariants"
+            }
+          }
+        },
+        "inline_view": {
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "name": {
+              "pattern": "^[a-zA-Z_][a-zA-Z0-9_-]*$",
+              "type": "string"
+            },
+            "query": {
+              "$ref": "resources.json#/$defs/InlineViewQuery"
+            }
+          }
+        },
+        "table": {
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "name": {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "description": "Table name. Defaults to the entry key.",
+              "type": "string"
+            },
+            "database": {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "description": "Database name. Defaults to the deployment's configured default database.",
+              "type": "string"
+            },
+            "managed": {
+              "$ref": "resources.json#/$defs/ResourceManaged"
+            },
+            "columns": {
+              "additionalProperties": {
+                "$ref": "resources.json#/$defs/TableColumn"
+              },
+              "propertyNames": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "minProperties": 1,
+              "description": "Columns by name, in table order.",
+              "type": "object"
+            },
+            "engine": {
+              "$ref": "resources.json#/$defs/TableEngine"
+            },
+            "order_by": {
+              "minItems": 1,
+              "type": "array",
+              "items": {
+                "allOf": [
+                  {
+                    "$ref": "db.json#/$defs/QueryValueExpressionText"
+                  },
+                  {
+                    "minLength": 1,
+                    "type": "string"
+                  }
+                ]
+              }
+            },
+            "partition_by": {
+              "allOf": [
+                {
+                  "$ref": "db.json#/$defs/QueryValueExpressionText"
+                },
+                {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              ],
+              "description": "Partition key expression, such as `toDate(Timestamp)`."
+            },
+            "retention": {
+              "$ref": "resources.json#/$defs/ResourceRetention"
+            },
+            "indexes": {
+              "additionalProperties": {
+                "$ref": "resources.json#/$defs/TableIndex"
+              },
+              "propertyNames": {
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "type": "string"
+              },
+              "description": "Skip indexes by name.",
+              "type": "object"
+            },
+            "settings": {
+              "additionalProperties": {
+                "oneOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "number"
+                  }
+                ]
+              },
+              "propertyNames": {
+                "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+                "type": "string"
+              },
+              "description": "Table settings by name, such as `index_granularity`.",
+              "type": "object"
+            }
+          }
+        },
+        "use": {
+          "$ref": "resources.json#/$defs/ResourceUse"
+        },
+        "enabled": {
+          "description": "Whether the deployment installs the resource. A disabled entry is validated and not installed.",
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "$ref": "#/$defs/ResourcesFileOverride"
+}

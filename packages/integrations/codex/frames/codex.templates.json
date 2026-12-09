@@ -1,0 +1,523 @@
+{
+  "templates": {
+    "expressions": {
+      "previous_period": {
+        "reference": {
+          "@expr/literal": {
+            "timerange": {
+              "transform": {
+                "shift": "previous_period"
+              }
+            }
+          }
+        }
+      },
+      "thread_title": {
+        "reference": {
+          "@expr/unbound_query": {
+            "from": "session_titles",
+            "select": [
+              {
+                "as": {
+                  "Title": "ThreadLabel"
+                }
+              }
+            ],
+            "where": "SessionId = {SessionId:String}"
+          }
+        }
+      },
+      "thread_basics": {
+        "reference": {
+          "@expr/unbound_query": {
+            "from": "transcripts",
+            "select": ["LastActive", "OpenSeconds", "ThreadTurnCount", "ThreadMessageCount"],
+            "where": "SessionId = {SessionId:String}"
+          }
+        }
+      },
+      "thread_metadata": {
+        "reference": {
+          "@expr/unbound_query": {
+            "from": "session_meta",
+            "select": [
+              {
+                "as": {
+                  "WorkspaceName": "ThreadWorkspace",
+                  "Branch": "ThreadBranch",
+                  "Parent": "ThreadParent",
+                  "Source": "ThreadOrigin",
+                  "Version": "ThreadCliVersion",
+                  "Provider": "ThreadModelProvider"
+                }
+              }
+            ],
+            "where": "SessionId = {SessionId:String}"
+          }
+        }
+      },
+      "thread_usage": {
+        "reference": {
+          "@expr/unbound_query": {
+            "from": "token_updates",
+            "select": ["ThreadTotalTokens", "PeakContextUsed", "LatestRateLimitUsed"],
+            "where": "SessionId = {SessionId:String}"
+          }
+        }
+      },
+      "visible_thread_titles": {
+        "reference": {
+          "@expr/unbound_query": {
+            "from": "visible",
+            "as": "v",
+            "left_join": {
+              "from": {
+                "unbound_query": {
+                  "from": "session_titles",
+                  "select": [
+                    "SessionId",
+                    {
+                      "as": {
+                        "IndexedTitle": "ThreadTitle"
+                      }
+                    }
+                  ],
+                  "where": "SessionId IN (SELECT SessionId FROM visible)",
+                  "group_by": "SessionId"
+                }
+              },
+              "as": "t",
+              "on": "v.SessionId = t.SessionId"
+            },
+            "select": [
+              "v.SessionId",
+              {
+                "as": {
+                  "Title": "coalesce(nullif(t.IndexedTitle, ''), 'Untitled thread')"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "response_costs": {
+        "reference": {
+          "@expr/query": {
+            "from": {
+              "query": {
+                "from": "native_events",
+                "where": "EventName = 'codex.sse_event' AND EventKind = 'response.completed' AND ErrorMessage = ''",
+                "select": [
+                  "Timestamp",
+                  "SessionId",
+                  "Model",
+                  "ServiceTier",
+                  "AuthMode",
+                  "InputTokens",
+                  "CachedInputTokens",
+                  "CacheWriteTokens",
+                  "OutputTokens"
+                ]
+              }
+            },
+            "as": "response",
+            "left_join": {
+              "from": {
+                "@expr/from_arrow": {
+                  "file": "./llm_pricing.arrow"
+                }
+              },
+              "as": "price",
+              "on": "price.model = response.Model AND price.service_tier = response.ServiceTier AND (price.valid_from IS NULL OR toDate(response.Timestamp) >= price.valid_from) AND (price.valid_until IS NULL OR toDate(response.Timestamp) < price.valid_until)"
+            },
+            "select": {
+              "as": {
+                "SessionId": "response.SessionId",
+                "Model": "response.Model",
+                "ServiceTier": "response.ServiceTier",
+                "AuthMode": "response.AuthMode",
+                "Responses": "count()",
+                "PricedResponses": "countIf(price.model IS NOT NULL)",
+                "LongContextResponses": "countIf(price.long_context_above_input_tokens IS NOT NULL AND response.InputTokens > price.long_context_above_input_tokens)",
+                "EstimatedCostUsd": "sumIf((greatest(toFloat64(ifNull(response.InputTokens, 0)) - ifNull(response.CachedInputTokens, 0) - ifNull(response.CacheWriteTokens, 0), 0) * if(price.long_context_above_input_tokens IS NOT NULL AND response.InputTokens > price.long_context_above_input_tokens, price.long_input, price.input) + ifNull(response.CachedInputTokens, 0) * if(price.long_context_above_input_tokens IS NOT NULL AND response.InputTokens > price.long_context_above_input_tokens, price.long_cached_input, price.cached_input) + ifNull(response.CacheWriteTokens, 0) * if(price.long_context_above_input_tokens IS NOT NULL AND response.InputTokens > price.long_context_above_input_tokens, coalesce(price.long_cache_write, price.long_input), coalesce(price.cache_write, price.input)) + ifNull(response.OutputTokens, 0) * if(price.long_context_above_input_tokens IS NOT NULL AND response.InputTokens > price.long_context_above_input_tokens, price.long_output, price.output)) / 1000000, price.model IS NOT NULL)"
+              }
+            },
+            "group_by": ["SessionId", "Model", "ServiceTier", "AuthMode"],
+            "settings": {
+              "clickhouse": {
+                "query_plan_direct_read_from_text_index": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "blocks": {
+      "metric_entity_kpis": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "calls": {
+                "type": ["number", "object", "null"]
+              },
+              "failure_rate": {
+                "type": ["number", "object", "null"]
+              },
+              "duration_p50": {
+                "type": ["number", "object", "null"]
+              },
+              "duration_p95": {
+                "type": ["number", "object", "null"]
+              }
+            },
+            "required": ["calls", "failure_rate", "duration_p50", "duration_p95"]
+          },
+          "template": {
+            "@block/grid": {
+              "cols": 4,
+              "default_rows": 1,
+              "items": [
+                {
+                  "@block/stat": {
+                    "title": "Calls",
+                    "value": {
+                      "@expr/get_context": "calls"
+                    }
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "title": "Failure rate",
+                    "value": {
+                      "@expr/get_context": "failure_rate"
+                    },
+                    "format": "percent",
+                    "polarity": "negative"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "title": "Duration p50",
+                    "value": {
+                      "@expr/get_context": "duration_p50"
+                    },
+                    "format": {
+                      "duration": {
+                        "input": "milliseconds"
+                      }
+                    }
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "title": "Duration p95",
+                    "value": {
+                      "@expr/get_context": "duration_p95"
+                    },
+                    "format": {
+                      "duration": {
+                        "input": "milliseconds"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "thread_kind_badge": {
+        "reference": {
+          "@block/case": {
+            "lookup": {
+              "from": { "@expr/get": "IsChildThread" },
+              "cases": {
+                "true": {
+                  "@block/badge": { "color": "info", "title": "child", "variant": "outline" }
+                }
+              },
+              "default": {
+                "@block/badge": { "color": "muted", "title": "primary", "variant": "outline" }
+              }
+            }
+          }
+        }
+      },
+      "thread_peek": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "thread_title": {
+                "@expr/use": "#/expr/thread_title"
+              },
+              "thread_basics": {
+                "@expr/use": "#/expr/thread_basics"
+              },
+              "thread_meta": {
+                "@expr/use": "#/expr/thread_metadata"
+              },
+              "thread_usage": {
+                "@expr/use": "#/expr/thread_usage"
+              }
+            },
+            "@block/column": {
+              "gap": "lg",
+              "items": [
+                {
+                  "@block/text": {
+                    "text": {
+                      "@expr/handlebars": "{{thread_title.Title}}"
+                    },
+                    "size": "lg"
+                  }
+                },
+                {
+                  "@block/kv": {
+                    "from": "thread_basics",
+                    "direction": "row",
+                    "chrome": false,
+                    "columns": [
+                      {
+                        "title": "Last active",
+                        "value": "LastActive",
+                        "format": "relative"
+                      },
+                      {
+                        "title": "Turns",
+                        "value": "ThreadTurnCount"
+                      },
+                      {
+                        "title": "Messages",
+                        "value": "ThreadMessageCount"
+                      },
+                      {
+                        "title": "Open time",
+                        "value": "OpenSeconds",
+                        "format": {
+                          "duration": {
+                            "input": "seconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "Tokens",
+                        "value": {
+                          "@expr/get": "thread_usage.ThreadTotalTokens"
+                        },
+                        "format": {
+                          "number": {
+                            "compact": true
+                          }
+                        }
+                      },
+                      {
+                        "title": "Peak context",
+                        "value": {
+                          "@expr/get": "thread_usage.PeakContextUsed"
+                        },
+                        "format": "percent"
+                      },
+                      {
+                        "title": "Workspace",
+                        "value": {
+                          "@expr/get": "thread_meta.WorkspaceName"
+                        }
+                      },
+                      {
+                        "title": "Branch",
+                        "value": {
+                          "@expr/get": "thread_meta.Branch"
+                        }
+                      },
+                      {
+                        "title": "Parent thread",
+                        "value": {
+                          "@expr/get": "thread_meta.Parent"
+                        }
+                      },
+                      {
+                        "title": "Codex version",
+                        "value": {
+                          "@expr/get": "thread_meta.Version"
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/link": {
+                    "route": {
+                      "route": "@codex/threads/{SessionId}",
+                      "params": {
+                        "SessionId": {
+                          "@expr/get_context": "SessionId"
+                        }
+                      },
+                      "display": "button",
+                      "text": "Open thread"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "threads_table": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "page_size": {
+                "type": "number"
+              },
+              "link_to_all": {
+                "type": "boolean"
+              }
+            },
+            "required": ["page_size", "link_to_all"]
+          },
+          "template": {
+            "@block/table": {
+              "id": "codex_threads_table",
+              "overflow": {
+                "pagination": {
+                  "page_size": {
+                    "@expr/state": {
+                      "defaults": {
+                        "@expr/get_context": "page_size"
+                      }
+                    }
+                  }
+                }
+              },
+              "from": {
+                "@expr/query": {
+                  "from": "transcripts",
+                  "select": ["SessionId", "LastActive", "ThreadTurnCount", "ThreadMessageCount"],
+                  "group_by": "SessionId",
+                  "order_by": {
+                    "by": {
+                      "LastActive": "desc"
+                    }
+                  }
+                }
+              },
+              "defer": {
+                "titles": {
+                  "from": {
+                    "@expr/use": "#/expr/visible_thread_titles"
+                  },
+                  "on": "SessionId"
+                },
+                "metadata": {
+                  "from": {
+                    "@expr/unbound_query": {
+                      "from": "session_meta",
+                      "select": [
+                        "SessionId",
+                        {
+                          "as": {
+                            "WorkspaceName": "ThreadWorkspace",
+                            "Branch": "ThreadBranch",
+                            "IsChildThread": "max(IsSubagent)",
+                            "Parent": "ThreadParent"
+                          }
+                        }
+                      ],
+                      "where": "SessionId IN (SELECT SessionId FROM visible)",
+                      "group_by": "SessionId"
+                    }
+                  },
+                  "on": "SessionId"
+                },
+                "usage": {
+                  "from": {
+                    "@expr/query": {
+                      "from": "token_updates",
+                      "select": ["SessionId", "ThreadTotalTokens", "PeakContextUsed"],
+                      "where": "SessionId IN (SELECT SessionId FROM visible)",
+                      "group_by": "SessionId"
+                    }
+                  },
+                  "on": "SessionId"
+                }
+              },
+              "row_trigger": {
+                "click": {
+                  "@block/drawer": {
+                    "title": {
+                      "@expr/handlebars": "{{Title}}"
+                    },
+                    "size": "md",
+                    "@block/use": "@frames/@codex/codex.templates.json#/block/thread_peek"
+                  }
+                }
+              },
+              "columns": [
+                {
+                  "title": "Last active",
+                  "value": "LastActive",
+                  "format": "relative"
+                },
+                {
+                  "title": "Title",
+                  "value": "Title"
+                },
+                {
+                  "title": "Kind",
+                  "@block/use": "@frames/@codex/codex.templates.json#/block/thread_kind_badge"
+                },
+                {
+                  "title": "Workspace",
+                  "value": "WorkspaceName",
+                  "column": "Workspace"
+                },
+                {
+                  "title": "Turns",
+                  "value": "ThreadTurnCount"
+                },
+                {
+                  "title": "Messages",
+                  "value": "ThreadMessageCount"
+                },
+                {
+                  "title": "Tokens",
+                  "value": "ThreadTotalTokens",
+                  "format": {
+                    "number": {
+                      "compact": true
+                    }
+                  }
+                },
+                {
+                  "title": "Peak context",
+                  "value": "PeakContextUsed",
+                  "format": "percent"
+                }
+              ],
+              "title": "Threads",
+              "description": "Primary and child threads with transcript activity. Titles, workspace metadata, token totals, and context usage load for the visible rows.",
+              "aside": {
+                "@block/case": {
+                  "lookup": {
+                    "from": { "@expr/get": "link_to_all" },
+                    "cases": {
+                      "true": {
+                        "@block/link": {
+                          "route": { "route": "@codex/threads", "text": "All threads" }
+                        }
+                      }
+                    },
+                    "default": { "@block/fragment": null }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

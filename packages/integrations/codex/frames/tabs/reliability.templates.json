@@ -1,0 +1,421 @@
+{
+  "templates": {
+    "blocks": {
+      "kpis": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "request_totals": {
+                "@expr/paired_query": {
+                  "from": "native_events",
+                  "select": ["ModelRequestFailureRate"],
+                  "resolution": "none",
+                  "background": {
+                    "@expr/use": "@frames/@codex/codex.templates.json#/expr/previous_period"
+                  }
+                }
+              },
+              "tool_totals": {
+                "@expr/paired_query": {
+                  "from": "codex_counters",
+                  "select": ["MetricToolFailureRate", "McpFailureRate", "GuardianDenialRate"],
+                  "where": "MetricName IN ('codex.tool.call', 'codex.mcp.call', 'codex.guardian.review')",
+                  "resolution": "none",
+                  "background": {
+                    "@expr/use": "@frames/@codex/codex.templates.json#/expr/previous_period"
+                  }
+                }
+              },
+              "turn_totals": {
+                "@expr/paired_query": {
+                  "from": "task_events",
+                  "select": ["AbortRate"],
+                  "resolution": "none",
+                  "background": {
+                    "@expr/use": "@frames/@codex/codex.templates.json#/expr/previous_period"
+                  }
+                }
+              },
+              "startup_totals": {
+                "@expr/paired_query": {
+                  "from": "startup_performance",
+                  "select": ["StartupDurationP95"],
+                  "where": "MetricName = 'codex.startup.phase.duration_ms'",
+                  "resolution": "none",
+                  "background": {
+                    "@expr/use": "@frames/@codex/codex.templates.json#/expr/previous_period"
+                  }
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 3,
+              "default_rows": 1,
+              "items": [
+                {
+                  "@block/stat": {
+                    "id": "rel_model_request_failure",
+                    "title": "Model request failures",
+                    "from": "request_totals",
+                    "value": "ModelRequestFailureRate",
+                    "format": "percent",
+                    "polarity": "negative"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "rel_tool_failure",
+                    "title": "Tool failure rate",
+                    "from": "tool_totals",
+                    "value": "MetricToolFailureRate",
+                    "format": "percent",
+                    "polarity": "negative"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "rel_mcp_failure",
+                    "title": "MCP failure rate",
+                    "from": "tool_totals",
+                    "value": "McpFailureRate",
+                    "format": "percent",
+                    "polarity": "negative"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "rel_abort_rate",
+                    "title": "Turn abort rate",
+                    "from": "turn_totals",
+                    "value": "AbortRate",
+                    "format": "percent",
+                    "polarity": "negative"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "rel_guardian_denial",
+                    "title": "Reviewer denial rate",
+                    "from": "tool_totals",
+                    "value": "GuardianDenialRate",
+                    "format": "percent",
+                    "polarity": "neutral",
+                    "description": "Automated reviewer decisions that denied a requested action."
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "rel_startup_duration",
+                    "title": "Startup phase p95",
+                    "from": "startup_totals",
+                    "value": "StartupDurationP95",
+                    "format": {
+                      "duration": {
+                        "input": "milliseconds"
+                      }
+                    },
+                    "polarity": "negative"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "charts": {
+        "reference": {
+          "@block/grid": {
+            "cols": 2,
+            "default_rows": 3,
+            "items": [
+              {
+                "@block/plot": {
+                  "line_y": {
+                    "id": "rel_turn_latency",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "turn_performance",
+                        "select": ["TurnDurationP50", "TurnDurationP95", "TurnTtftP50"]
+                      }
+                    },
+                    "y": ["TurnDurationP50", "TurnDurationP95", "TurnTtftP50"],
+                    "scales": {
+                      "y": {
+                        "label": "Duration",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      }
+                    },
+                    "title": "Turn latency",
+                    "description": "End-to-end duration percentiles and median time to first token."
+                  }
+                }
+              },
+              {
+                "@block/plot": {
+                  "line_y": {
+                    "id": "rel_model_latency",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "model_performance",
+                        "select": ["ModelInferenceP50", "ModelInferenceP95", "ModelOverheadP50"],
+                        "where": "MetricName IN ('codex.responses_api_inference_time.duration_ms', 'codex.responses_api_overhead.duration_ms')"
+                      }
+                    },
+                    "y": ["ModelInferenceP50", "ModelInferenceP95", "ModelOverheadP50"],
+                    "scales": {
+                      "y": {
+                        "label": "Duration",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      }
+                    },
+                    "empty": "Codex reported no Responses API latency in the window. Codex 0.142.5 and 0.160.0 did not emit `codex.responses_api_inference_time.duration_ms` or `codex.responses_api_overhead.duration_ms` on the surfaces Noemata has observed.",
+                    "title": "Responses API latency",
+                    "description": "Inference duration and client-side overhead reported by Codex."
+                  }
+                }
+              },
+              {
+                "@block/plot": {
+                  "line_y": {
+                    "id": "rel_tool_latency",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "tool_performance",
+                        "select": [
+                          "ToolDurationP95",
+                          {
+                            "as": {
+                              "Tool": "coalesce(nullif(ToolName, ''), 'unknown')"
+                            }
+                          }
+                        ],
+                        "group_by": "Tool"
+                      }
+                    },
+                    "y": "ToolDurationP95",
+                    "color": "Tool",
+                    "scales": {
+                      "y": {
+                        "label": "Duration p95",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      }
+                    },
+                    "title": "Tool latency",
+                    "description": "95th-percentile duration grouped by tool."
+                  }
+                }
+              },
+              {
+                "@block/plot": {
+                  "line_y": {
+                    "id": "rel_startup_latency",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "startup_performance",
+                        "select": ["StartupDurationP50", "StartupDurationP95", "StartupPhase"],
+                        "where": "MetricName = 'codex.startup.phase.duration_ms'",
+                        "group_by": "StartupPhase"
+                      }
+                    },
+                    "y": ["StartupDurationP50", "StartupDurationP95"],
+                    "color": "StartupPhase",
+                    "scales": {
+                      "y": {
+                        "label": "Duration",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      }
+                    },
+                    "title": "Startup phases",
+                    "description": "Median and 95th-percentile duration by startup phase."
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "failures": {
+        "reference": {
+          "@block/grid": {
+            "cols": 2,
+            "default_rows": 5,
+            "items": [
+              {
+                "@block/table": {
+                  "id": "rel_native_failures",
+                  "from": {
+                    "@expr/query": {
+                      "from": "native_events",
+                      "select": ["EventName", "ApiStatusCode", "ErrorMessage", "NativeEventCount"],
+                      "where": "EventName IN ('codex.api_request', 'codex.websocket_request', 'codex.sse_event') AND (IsFailedRequest OR ErrorMessage != '')",
+                      "group_by": ["EventName", "ApiStatusCode", "ErrorMessage"],
+                      "order_by": {
+                        "by": {
+                          "NativeEventCount": "desc"
+                        }
+                      },
+                      "limit": 50
+                    }
+                  },
+                  "overflow": {
+                    "pagination": {
+                      "page_size": {
+                        "@expr/state": 8
+                      }
+                    }
+                  },
+                  "columns": [
+                    {
+                      "title": "Event",
+                      "value": "EventName"
+                    },
+                    {
+                      "title": "Status",
+                      "value": "ApiStatusCode"
+                    },
+                    {
+                      "title": "Error",
+                      "value": "ErrorMessage"
+                    },
+                    {
+                      "title": "Events",
+                      "value": "NativeEventCount"
+                    }
+                  ],
+                  "title": "Model transport failures",
+                  "description": "Native API and WebSocket failures grouped by event, status, and error message."
+                }
+              },
+              {
+                "@block/table": {
+                  "id": "rel_reviewer_decisions",
+                  "from": {
+                    "@expr/query": {
+                      "from": "review_metrics",
+                      "select": [
+                        "GuardianAction",
+                        "GuardianRiskLevel",
+                        "GuardianDecision",
+                        "GuardianReviewCount",
+                        "GuardianDenialCount"
+                      ],
+                      "group_by": ["GuardianAction", "GuardianRiskLevel", "GuardianDecision"],
+                      "order_by": {
+                        "by": {
+                          "GuardianReviewCount": "desc"
+                        }
+                      },
+                      "limit": 50
+                    }
+                  },
+                  "defer": {
+                    "latency": {
+                      "from": {
+                        "@expr/query": {
+                          "from": "review_performance",
+                          "select": [
+                            "GuardianAction",
+                            "GuardianRiskLevel",
+                            "GuardianDecision",
+                            "GuardianReviewP50",
+                            "GuardianReviewP95",
+                            "GuardianTokens"
+                          ],
+                          "where": "MetricName IN ('codex.guardian.review.duration_ms', 'codex.guardian.review.token_usage') AND (GuardianAction, GuardianRiskLevel, GuardianDecision) IN (SELECT GuardianAction, GuardianRiskLevel, GuardianDecision FROM visible)",
+                          "group_by": ["GuardianAction", "GuardianRiskLevel", "GuardianDecision"]
+                        }
+                      },
+                      "on": {
+                        "GuardianAction": "GuardianAction",
+                        "GuardianRiskLevel": "GuardianRiskLevel",
+                        "GuardianDecision": "GuardianDecision"
+                      }
+                    }
+                  },
+                  "overflow": {
+                    "pagination": {
+                      "page_size": {
+                        "@expr/state": 8
+                      }
+                    }
+                  },
+                  "columns": [
+                    {
+                      "title": "Action",
+                      "value": "GuardianAction"
+                    },
+                    {
+                      "title": "Risk",
+                      "value": "GuardianRiskLevel"
+                    },
+                    {
+                      "title": "Decision",
+                      "value": "GuardianDecision"
+                    },
+                    {
+                      "title": "Reviews",
+                      "value": "GuardianReviewCount"
+                    },
+                    {
+                      "title": "Duration p50",
+                      "value": "GuardianReviewP50",
+                      "format": {
+                        "duration": {
+                          "input": "milliseconds"
+                        }
+                      }
+                    },
+                    {
+                      "title": "Duration p95",
+                      "value": "GuardianReviewP95",
+                      "format": {
+                        "duration": {
+                          "input": "milliseconds"
+                        }
+                      }
+                    }
+                  ],
+                  "title": "Automated reviewer",
+                  "description": "Reviewer outcomes and latency grouped by action and reported risk level."
+                }
+              }
+            ]
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": "#/block/kpis"
+              },
+              {
+                "@block/use": "#/block/charts"
+              },
+              {
+                "@block/use": "#/block/failures"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,778 @@
+{
+  "templates": {
+    "blocks": {
+      "kpis": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "failed": {
+                "@expr/paired_query": {
+                  "from": "queries",
+                  "select": ["FailedQueryCount", "FailureRate", "CancelledQueryCount"],
+                  "resolution": "none",
+                  "background": {
+                    "timerange": {
+                      "transform": {
+                        "shift": "previous_period"
+                      }
+                    }
+                  }
+                }
+              },
+              "failed_split": {
+                "@expr/paired_query": {
+                  "from": "queries",
+                  "select": ["FailedBeforeStartCount", "FailedWhileProcessingCount"],
+                  "where": "IsFailed",
+                  "resolution": "none",
+                  "background": {
+                    "timerange": {
+                      "transform": {
+                        "shift": "previous_period"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 5,
+              "default_rows": 1,
+              "items": [
+                {
+                  "@block/stat": {
+                    "id": "stat_failed_queries",
+                    "title": "Failed queries",
+                    "from": "failed",
+                    "value": "FailedQueryCount",
+                    "polarity": "negative"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_failed_rate",
+                    "title": "Failure rate",
+                    "format": {
+                      "percent": {
+                        "decimals": 2
+                      }
+                    },
+                    "from": "failed",
+                    "value": "FailureRate",
+                    "polarity": "negative"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_before_start",
+                    "title": "Rejected before start",
+                    "from": "failed_split",
+                    "value": "FailedBeforeStartCount",
+                    "polarity": "negative"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_while_processing",
+                    "title": "Died while processing",
+                    "from": "failed_split",
+                    "value": "FailedWhileProcessingCount",
+                    "polarity": "negative"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_cancelled",
+                    "title": "Cancelled queries",
+                    "from": "failed",
+                    "value": "CancelledQueryCount",
+                    "polarity": "neutral"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "top_exception_codes": {
+        "reference": {
+          "@block/table": {
+            "id": "top_error_codes",
+            "as": "selected",
+            "from": {
+              "query": {
+                "from": "queries",
+                "select": [
+                  "ExceptionCode",
+                  "QueryCount",
+                  {
+                    "as": {
+                      "SampleError": "leftUTF8(any(Exception), 140)"
+                    }
+                  }
+                ],
+                "where": "IsFailed",
+                "group_by": "ExceptionCode",
+                "order_by": {
+                  "by": {
+                    "QueryCount": "desc"
+                  }
+                },
+                "limit": 12
+              }
+            },
+            "row_trigger": {
+              "click": {
+                "@block/drawer": {
+                  "title": {
+                    "@expr/handlebars": "Exception code {{ExceptionCode}}"
+                  },
+                  "size": "lg",
+                  "@block/column": {
+                    "items": [
+                      {
+                        "@block/kv": {
+                          "from": "selected",
+                          "direction": "row",
+                          "columns": [
+                            {
+                              "title": "Code",
+                              "value": "ExceptionCode"
+                            },
+                            {
+                              "title": "Failures",
+                              "value": "QueryCount"
+                            }
+                          ],
+                          "chrome": false
+                        }
+                      },
+                      {
+                        "@block/text": {
+                          "color": "muted",
+                          "text": {
+                            "@expr/handlebars": "{{SampleError}}"
+                          }
+                        }
+                      },
+                      {
+                        "@block/table": {
+                          "id": "exception_code_occurrences",
+                          "from": {
+                            "query": {
+                              "from": "queries",
+                              "select": [
+                                {
+                                  "as": {
+                                    "Time": "toDateTime64(event_time, 3)"
+                                  }
+                                },
+                                "QueryKind",
+                                "User",
+                                "CurrentDatabase",
+                                "QueryHash",
+                                "DurationMs",
+                                {
+                                  "as": {
+                                    "QueryPreview": "leftUTF8(QueryText, 100)"
+                                  }
+                                }
+                              ],
+                              "where": "IsFailed AND ExceptionCode = {ExceptionCode:Int32}",
+                              "order_by": {
+                                "by": {
+                                  "Time": "desc"
+                                }
+                              },
+                              "limit": 25
+                            }
+                          },
+                          "row_trigger": {
+                            "link": {
+                              "route": {
+                                "route": "@clickhouse/queries/{QueryHash}",
+                                "params": {
+                                  "QueryHash": {
+                                    "@expr/get": "QueryHash"
+                                  }
+                                },
+                                "label": {
+                                  "@expr/handlebars": "Open query shape {{QueryHash}}"
+                                }
+                              }
+                            }
+                          },
+                          "empty": "No failures with this code in the selected range.",
+                          "columns": [
+                            {
+                              "title": "Time",
+                              "value": "Time",
+                              "format": "relative"
+                            },
+                            {
+                              "title": "Kind",
+                              "@block/use": "@frames/@clickhouse/clickhouse.templates.json#/block/query_kind_badge"
+                            },
+                            {
+                              "title": "User",
+                              "value": "User"
+                            },
+                            {
+                              "title": "Duration",
+                              "value": "DurationMs",
+                              "format": {
+                                "duration": {
+                                  "input": "milliseconds"
+                                }
+                              }
+                            },
+                            {
+                              "title": "Query",
+                              "value": "QueryPreview"
+                            }
+                          ],
+                          "title": "Occurrences",
+                          "description": "Query failures with this exception code, newest first."
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Code",
+                "value": "ExceptionCode"
+              },
+              {
+                "title": "Failures",
+                "value": "QueryCount"
+              },
+              {
+                "title": "Sample",
+                "value": "SampleError"
+              }
+            ],
+            "title": "Top exception codes",
+            "description": "Query failures grouped by exception code.",
+            "overflow": {
+              "scroll": {}
+            }
+          }
+        }
+      },
+      "recent_failures": {
+        "reference": {
+          "@block/table": {
+            "id": "recent_failures",
+            "as": "selected",
+            "from": {
+              "query": {
+                "from": "queries",
+                "select": [
+                  {
+                    "as": {
+                      "Time": "toDateTime64(event_time, 3)"
+                    }
+                  },
+                  "QueryKind",
+                  "Outcome",
+                  "User",
+                  "CurrentDatabase",
+                  "QueryId",
+                  "QueryHash",
+                  "ExceptionCode",
+                  "Exception",
+                  "DurationMs",
+                  {
+                    "as": {
+                      "QueryPreview": "leftUTF8(QueryText, 100)"
+                    }
+                  },
+                  "QueryText"
+                ],
+                "where": "IsFailed",
+                "order_by": {
+                  "by": {
+                    "Time": "desc"
+                  }
+                },
+                "limit": 50
+              }
+            },
+            "row_trigger": {
+              "click": {
+                "@block/drawer": {
+                  "title": "Failed query",
+                  "size": "xl",
+                  "@block/column": {
+                    "items": [
+                      {
+                        "@block/kv": {
+                          "from": "selected",
+                          "direction": "row",
+                          "columns": [
+                            {
+                              "title": "Time",
+                              "value": "Time",
+                              "format": "relative"
+                            },
+                            {
+                              "title": "Exception code",
+                              "value": "ExceptionCode"
+                            },
+                            {
+                              "title": "User",
+                              "value": "User"
+                            },
+                            {
+                              "title": "Current database",
+                              "value": "CurrentDatabase"
+                            },
+                            {
+                              "title": "Duration",
+                              "value": "DurationMs",
+                              "format": {
+                                "duration": {
+                                  "input": "milliseconds"
+                                }
+                              }
+                            }
+                          ],
+                          "chrome": false
+                        }
+                      },
+                      {
+                        "@block/text": {
+                          "color": "muted",
+                          "text": {
+                            "@expr/handlebars": "{{Exception}}"
+                          }
+                        }
+                      },
+                      {
+                        "@block/code": {
+                          "language": "sql",
+                          "wrap": true,
+                          "line_numbers": true,
+                          "code": {
+                            "@expr/handlebars": "{{QueryText}}"
+                          }
+                        }
+                      },
+                      {
+                        "@block/use": "@frames/@clickhouse/clickhouse.templates.json#/block/execution_profile"
+                      },
+                      {
+                        "@block/use": "@frames/@clickhouse/clickhouse.templates.json#/block/execution_trace"
+                      },
+                      {
+                        "@block/use": "@frames/@clickhouse/clickhouse.templates.json#/block/query_shape_link"
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Time",
+                "value": "Time",
+                "format": "relative"
+              },
+              {
+                "title": "Kind",
+                "@block/use": "@frames/@clickhouse/clickhouse.templates.json#/block/query_kind_badge"
+              },
+              {
+                "title": "Outcome",
+                "@block/use": "@frames/@clickhouse/clickhouse.templates.json#/block/query_outcome_badge"
+              },
+              {
+                "title": "User",
+                "value": "User"
+              },
+              {
+                "title": "Code",
+                "value": "ExceptionCode"
+              },
+              {
+                "title": "Query",
+                "value": "QueryPreview"
+              }
+            ],
+            "title": "Recent failed queries",
+            "description": "Failed queries, newest first, with the user, error code, and query preview.",
+            "overflow": {
+              "scroll": {}
+            }
+          }
+        }
+      },
+      "cumulative_error_counters": {
+        "reference": {
+          "@block/table": {
+            "id": "cumulative_error_counters",
+            "as": "selected",
+            "from": {
+              "unbound_query": {
+                "from": "error_totals",
+                "select": [
+                  "Host",
+                  "ErrorName",
+                  "ErrorCode",
+                  "ErrorsSinceStart",
+                  "LastErrorTime",
+                  {
+                    "as": {
+                      "LastMessage": "leftUTF8(LastErrorMessage, 140)"
+                    }
+                  },
+                  "LastErrorMessage",
+                  "LastErrorQueryId",
+                  "IsRemote"
+                ],
+                "order_by": {
+                  "by": {
+                    "ErrorsSinceStart": "desc"
+                  }
+                },
+                "limit": 30
+              }
+            },
+            "row_trigger": {
+              "click": {
+                "@block/drawer": {
+                  "title": {
+                    "@expr/handlebars": "{{ErrorName}}"
+                  },
+                  "size": "lg",
+                  "@block/column": {
+                    "items": [
+                      {
+                        "@block/kv": {
+                          "from": "selected",
+                          "direction": "row",
+                          "columns": [
+                            {
+                              "title": "Host",
+                              "value": "Host"
+                            },
+                            {
+                              "title": "Code",
+                              "value": "ErrorCode"
+                            },
+                            {
+                              "title": "Count",
+                              "value": "ErrorsSinceStart",
+                              "format": {
+                                "number": {
+                                  "compact": true
+                                }
+                              }
+                            },
+                            {
+                              "title": "Last seen",
+                              "value": "LastErrorTime",
+                              "format": "relative"
+                            },
+                            {
+                              "title": "Remote",
+                              "value": "IsRemote"
+                            }
+                          ],
+                          "chrome": false
+                        }
+                      },
+                      {
+                        "@block/text": {
+                          "color": "muted",
+                          "text": {
+                            "@expr/handlebars": "{{LastErrorMessage}}"
+                          }
+                        }
+                      },
+                      {
+                        "@block/table": {
+                          "id": "last_error_execution",
+                          "from": {
+                            "query": {
+                              "from": "queries",
+                              "select": [
+                                {
+                                  "as": {
+                                    "Time": "toDateTime64(event_time, 3)"
+                                  }
+                                },
+                                "QueryKind",
+                                "User",
+                                "CurrentDatabase",
+                                "QueryHash",
+                                "DurationMs",
+                                {
+                                  "as": {
+                                    "QueryPreview": "leftUTF8(QueryText, 100)"
+                                  }
+                                }
+                              ],
+                              "where": "{LastErrorQueryId:String} != '' AND QueryId = {LastErrorQueryId:String}",
+                              "order_by": {
+                                "by": {
+                                  "Time": "desc"
+                                }
+                              },
+                              "limit": 1
+                            }
+                          },
+                          "row_trigger": {
+                            "link": {
+                              "route": {
+                                "route": "@clickhouse/queries/{QueryHash}",
+                                "params": {
+                                  "QueryHash": {
+                                    "@expr/get": "QueryHash"
+                                  }
+                                },
+                                "label": {
+                                  "@expr/handlebars": "Open query shape {{QueryHash}}"
+                                }
+                              }
+                            }
+                          },
+                          "empty": "No query recorded for this error, or its execution falls outside the selected time range — counters here span the server's whole uptime.",
+                          "columns": [
+                            {
+                              "title": "Time",
+                              "value": "Time",
+                              "format": "relative"
+                            },
+                            {
+                              "title": "Kind",
+                              "@block/use": "@frames/@clickhouse/clickhouse.templates.json#/block/query_kind_badge"
+                            },
+                            {
+                              "title": "User",
+                              "value": "User"
+                            },
+                            {
+                              "title": "Duration",
+                              "value": "DurationMs",
+                              "format": {
+                                "duration": {
+                                  "input": "milliseconds"
+                                }
+                              }
+                            },
+                            {
+                              "title": "Query",
+                              "value": "QueryPreview"
+                            }
+                          ],
+                          "title": "Last raising execution",
+                          "description": "The query associated with this error counter, found in the time-bounded query log."
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Error",
+                "value": "ErrorName"
+              },
+              {
+                "title": "Host",
+                "value": "Host"
+              },
+              {
+                "title": "Code",
+                "value": "ErrorCode"
+              },
+              {
+                "title": "Count",
+                "value": "ErrorsSinceStart",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
+                "title": "Last seen",
+                "value": "LastErrorTime",
+                "format": "relative"
+              },
+              {
+                "title": "Last message",
+                "value": "LastMessage"
+              }
+            ],
+            "title": "Cumulative error counters",
+            "description": "Cumulative counts from `system.errors` on each host since that host started. The selected time range does not filter these counts.",
+            "overflow": {
+              "pagination": {
+                "page_size": 5
+              }
+            }
+          }
+        }
+      },
+      "failed_queries": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "error_breakdown": {
+                "@expr/url_state": {
+                  "key": "errors_by",
+                  "schema": {
+                    "type": "string"
+                  },
+                  "defaults": "By exception code"
+                }
+              }
+            },
+            "@block/plot": {
+              "bar_y": {
+                "id": "failed_queries_by_breakdown",
+                "from": {
+                  "@expr/timeseries_query": {
+                    "from": "queries",
+                    "select": {
+                      "@expr/case": {
+                        "lookup": {
+                          "from": { "@expr/get": "error_breakdown" },
+                          "cases": {
+                            "By kind": [
+                              "FailedQueryCount",
+                              {
+                                "as": {
+                                  "Key": "multiIf(IsSelect, 'SELECT', IsInsert, 'INSERT', IsInsertFlush, 'async flush', 'other')"
+                                }
+                              }
+                            ],
+                            "By user": [
+                              "FailedQueryCount",
+                              { "as": { "Key": "coalesce(nullif(User, ''), 'none')" } }
+                            ],
+                            "By database": [
+                              "FailedQueryCount",
+                              { "as": { "Key": "coalesce(nullif(CurrentDatabase, ''), 'none')" } }
+                            ]
+                          },
+                          "default": [
+                            "FailedQueryCount",
+                            { "as": { "Key": "toString(ExceptionCode)" } }
+                          ]
+                        }
+                      }
+                    },
+                    "where": "IsFailed",
+                    "group_by": "Key"
+                  }
+                },
+                "y": "FailedQueryCount",
+                "color": "Key",
+                "scales": {
+                  "y": {
+                    "label": "Failures / bucket"
+                  }
+                },
+                "title": "Failed queries",
+                "description": "`system.query_log` failures grouped by the selected breakdown. Includes failures before query start, such as parsing, quota, and permission errors. Excludes client cancellations (code 394).",
+                "aside": {
+                  "@block/option": {
+                    "single": {
+                      "placeholder": "Breakdown",
+                      "options": [
+                        {
+                          "value": "By exception code"
+                        },
+                        {
+                          "value": "By kind"
+                        },
+                        {
+                          "value": "By user"
+                        },
+                        {
+                          "value": "By database"
+                        }
+                      ],
+                      "selected": {
+                        "@expr/context_state": "error_breakdown"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/row": [
+                  {
+                    "@block/field_filter": {
+                      "placeholder": "User",
+                      "field": "User",
+                      "table": "queries"
+                    }
+                  },
+                  {
+                    "@block/field_filter": {
+                      "placeholder": "Kind",
+                      "field": "QueryKind",
+                      "table": "queries"
+                    }
+                  }
+                ]
+              },
+              {
+                "@block/use": "@frames/@clickhouse/tabs/errors.templates.json#/block/kpis"
+              },
+              {
+                "@block/grid": {
+                  "cols": 2,
+                  "default_rows": 1,
+                  "items": [
+                    {
+                      "@block/use": "@frames/@clickhouse/tabs/errors.templates.json#/block/failed_queries"
+                    },
+                    {
+                      "@block/use": "@frames/@clickhouse/clickhouse.templates.json#/block/server_errors_chart"
+                    }
+                  ],
+                  "row_height": "56r"
+                }
+              },
+              {
+                "@block/grid": {
+                  "cols": 3,
+                  "default_rows": 3,
+                  "items": [
+                    {
+                      "@block/use": "@frames/@clickhouse/tabs/errors.templates.json#/block/top_exception_codes"
+                    },
+                    {
+                      "cols": 2,
+                      "@block/use": "@frames/@clickhouse/tabs/errors.templates.json#/block/recent_failures"
+                    }
+                  ]
+                }
+              },
+              {
+                "@block/use": "@frames/@clickhouse/tabs/errors.templates.json#/block/cumulative_error_counters"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

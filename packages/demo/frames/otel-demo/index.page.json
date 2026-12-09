@@ -1,0 +1,1081 @@
+{
+  "$schema": "../../.data/schemas/page.json",
+  "title": "Astronomy Shop",
+  "page": {
+    "@block/context": {
+      "extend": {
+        "sales": {
+          "@expr/paired_query": {
+            "from": "shop_orders",
+            "select": [
+              "OrdersCompleted",
+              "Revenue",
+              "AvgOrderValue",
+              "CheckoutConversion",
+              "CheckoutFailureRate"
+            ],
+            "resolution": "low",
+            "background": {
+              "timerange": {
+                "transform": {
+                  "shift": "previous_period"
+                }
+              }
+            }
+          }
+        },
+        "impact": {
+          "@expr/paired_query": {
+            "from": "browser_activity",
+            "select": ["ImpactedSessionShare"],
+            "resolution": "none",
+            "background": {
+              "timerange": {
+                "transform": {
+                  "shift": "previous_period"
+                }
+              }
+            }
+          }
+        },
+        "cwv": {
+          "@expr/query": {
+            "from": "web_vitals",
+            "select": [
+              "LcpP75",
+              "InpP75",
+              {
+                "as": {
+                  "LcpVerdict": "multiIf(LcpP75 IS NULL, 'unknown', LcpP75 <= 2500, 'good', LcpP75 <= 4000, 'needs', 'poor')",
+                  "InpVerdict": "multiIf(InpP75 IS NULL, 'unknown', InpP75 <= 200, 'good', InpP75 <= 500, 'needs', 'poor')"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "@block/column": {
+        "items": [
+          {
+            "@block/row": {
+              "justify_content": "end",
+              "items": [
+                {
+                  "@block/timerange": { "comparison": true }
+                }
+              ]
+            }
+          },
+          {
+            "@block/grid": {
+              "cols": 12,
+              "default_cols": 3,
+              "default_rows": 1,
+              "items": [
+                {
+                  "@block/stat": {
+                    "id": "shop_orders_stat",
+                    "title": "Orders",
+                    "from": "sales",
+                    "value": "OrdersCompleted",
+                    "series": {
+                      "mark": "line"
+                    },
+                    "description": "Orders successfully placed, across every channel."
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "shop_revenue",
+                    "title": "Revenue",
+                    "format": {
+                      "currency": "USD"
+                    },
+                    "from": "sales",
+                    "value": "Revenue",
+                    "series": {
+                      "mark": "line"
+                    },
+                    "description": "Value of completed orders."
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "shop_aov",
+                    "title": "Avg order value",
+                    "format": {
+                      "currency": "USD"
+                    },
+                    "from": "sales",
+                    "value": "AvgOrderValue",
+                    "series": {
+                      "mark": "line"
+                    }
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "shop_conversion",
+                    "title": "Checkout conversion",
+                    "format": "percent",
+                    "from": "sales",
+                    "value": "CheckoutConversion",
+                    "series": {
+                      "mark": "line"
+                    },
+                    "description": "Checkout attempts that resulted in an order, including attempts from real browsers and synthetic shoppers."
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "@block/grid": {
+              "cols": 12,
+              "default_cols": 3,
+              "default_rows": 1,
+              "items": [
+                {
+                  "@block/stat": {
+                    "id": "shop_failure_rate",
+                    "title": "Checkout failure rate",
+                    "format": "percent",
+                    "from": "sales",
+                    "value": "CheckoutFailureRate",
+                    "polarity": "negative",
+                    "series": {
+                      "mark": "line"
+                    },
+                    "description": "Checkout attempts that failed and returned an error to the customer."
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "shop_impacted_sessions",
+                    "title": "Sessions hitting an error",
+                    "format": "percent",
+                    "from": "impact",
+                    "value": "ImpactedSessionShare",
+                    "polarity": "negative",
+                    "description": "Share of real browser sessions in which an API call failed or the page crashed on an unhandled error."
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "shop_lcp",
+                    "title": "Page speed (LCP p75)",
+                    "format": {
+                      "duration": {
+                        "input": "milliseconds"
+                      }
+                    },
+                    "from": "cwv",
+                    "value": "LcpP75",
+                    "color": {
+                      "@expr/case": {
+                        "lookup": {
+                          "from": { "@expr/get": "cwv.LcpVerdict" },
+                          "cases": { "good": "success", "needs": "warning", "poor": "error" },
+                          "default": "muted"
+                        }
+                      }
+                    },
+                    "description": "How long until the page's main content is visible, 75th percentile, tinted against the official Core Web Vitals thresholds (good \u2264 2.5 s, poor > 4 s)."
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "shop_inp",
+                    "title": "Responsiveness (INP p75)",
+                    "format": {
+                      "duration": {
+                        "input": "milliseconds"
+                      }
+                    },
+                    "from": "cwv",
+                    "value": "InpP75",
+                    "color": {
+                      "@expr/case": {
+                        "lookup": {
+                          "from": { "@expr/get": "cwv.InpVerdict" },
+                          "cases": { "good": "success", "needs": "warning", "poor": "error" },
+                          "default": "muted"
+                        }
+                      }
+                    },
+                    "description": "How quickly the page reacts to clicks and taps, 75th percentile, tinted against the official Core Web Vitals thresholds (good \u2264 200 ms, poor > 500 ms)."
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "@block/grid": {
+              "cols": 12,
+              "default_rows": 4,
+              "items": [
+                {
+                  "cols": 7,
+                  "@block/plot": {
+                    "area_y": {
+                      "id": "shop_orders_over_time",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "shop_orders",
+                          "select": [
+                            {
+                              "as": {
+                                "Checkouts": "toUInt32(count())"
+                              }
+                            },
+                            {
+                              "as": {
+                                "Outcome": "if(OrderId != '', 'Ok', 'Error')"
+                              }
+                            }
+                          ],
+                          "group_by": "Outcome"
+                        }
+                      },
+                      "y": "Checkouts",
+                      "color": "Outcome",
+                      "empty": "No checkouts in the window.",
+                      "scales": {
+                        "y": {
+                          "label": "Checkouts"
+                        },
+                        "color": {
+                          "domain": ["Ok", "Error"],
+                          "range": {
+                            "palette": "outcome"
+                          }
+                        }
+                      },
+                      "title": "Checkouts by outcome",
+                      "description": "Order attempts grouped by outcome. The journey below shows how many real browser sessions stopped at each step. The service chart shows failure rates for each shop service."
+                    }
+                  }
+                },
+                {
+                  "cols": 5,
+                  "@block/plot": {
+                    "area_y": {
+                      "id": "shop_revenue_over_time",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "shop_orders",
+                          "select": ["Revenue"]
+                        }
+                      },
+                      "y": "Revenue",
+                      "empty": "No completed orders in the window.",
+                      "scales": {
+                        "y": {
+                          "label": "Revenue",
+                          "format": {
+                            "currency": "USD"
+                          }
+                        }
+                      },
+                      "title": "Revenue",
+                      "description": "Completed order value per time bucket. At the shop's traffic volume, a single high-value telescope order can change a bucket substantially; use the overall trend to assess revenue."
+                    }
+                  }
+                },
+                {
+                  "cols": 5,
+                  "@block/plot": {
+                    "area_y": {
+                      "id": "shop_customer_errors",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "browser_activity",
+                          "select": [
+                            {
+                              "as": {
+                                "Errors": "toUInt32(count())"
+                              }
+                            },
+                            {
+                              "as": {
+                                "Kind": "if(IsCrash, 'Page crash', 'Failed request')"
+                              }
+                            }
+                          ],
+                          "where": "FetchFailed OR IsCrash",
+                          "group_by": "Kind"
+                        }
+                      },
+                      "y": "Errors",
+                      "color": "Kind",
+                      "empty": "No errors reached a real browser in the window.",
+                      "scales": {
+                        "y": {
+                          "label": "Errors"
+                        }
+                      },
+                      "title": "Errors customers hit",
+                      "description": "Failed API calls and pages with unhandled errors in real browsers. Repeated failed requests during a checkout incident can indicate customer retries."
+                    }
+                  }
+                },
+                {
+                  "cols": 7,
+                  "@block/plot": {
+                    "line_y": {
+                      "id": "shop_machinery_error_rate",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "shop_backends",
+                          "select": ["ServiceName", "FailedShare"],
+                          "group_by": "ServiceName"
+                        }
+                      },
+                      "y": "FailedShare",
+                      "color": "ServiceName",
+                      "empty": "No handled requests in the window.",
+                      "scales": {
+                        "y": {
+                          "label": "Failed share",
+                          "format": "percent"
+                        }
+                      },
+                      "title": "Service failure rates",
+                      "description": "Request failure rate for each shop service over the same time range as the sales charts. Select a service in the map below to open its dashboard. The failure rate is the share of entry request spans with Error status."
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "@block/lazy": {
+              "placeholder": {
+                "@block/box": {
+                  "height": "30r",
+                  "@block/text": ""
+                }
+              },
+              "@block/context": {
+                "extend": {
+                  "journey": {
+                    "@expr/paired_query": {
+                      "from": "browser_activity",
+                      "select": [
+                        "RumSessionCount",
+                        "SessionsViewedProduct",
+                        "SessionsAddedToCart",
+                        "SessionsStartedCheckout",
+                        "SessionsCompletedOrder"
+                      ],
+                      "resolution": "none",
+                      "background": {
+                        "timerange": {
+                          "transform": {
+                            "shift": "previous_period"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "@block/grid": {
+                  "cols": 10,
+                  "default_cols": 2,
+                  "default_rows": 1,
+                  "items": [
+                    {
+                      "@block/stat": {
+                        "id": "journey_sessions",
+                        "title": "1 \u00b7 Shoppers in the store",
+                        "from": "journey",
+                        "value": "RumSessionCount",
+                        "description": "The journey counts real browser sessions only \u2014 synthetic traffic counts toward the sales figures, not here. The step where the counts thin out is where customers give up."
+                      }
+                    },
+                    {
+                      "@block/stat": {
+                        "id": "journey_viewed",
+                        "title": "2 \u00b7 Viewed a product",
+                        "from": "journey",
+                        "value": "SessionsViewedProduct"
+                      }
+                    },
+                    {
+                      "@block/stat": {
+                        "id": "journey_carted",
+                        "title": "3 \u00b7 Added to cart",
+                        "from": "journey",
+                        "value": "SessionsAddedToCart"
+                      }
+                    },
+                    {
+                      "@block/stat": {
+                        "id": "journey_checkout",
+                        "title": "4 \u00b7 Started checkout",
+                        "from": "journey",
+                        "value": "SessionsStartedCheckout"
+                      }
+                    },
+                    {
+                      "@block/stat": {
+                        "id": "journey_completed",
+                        "title": "5 \u00b7 Completed an order",
+                        "from": "journey",
+                        "value": "SessionsCompletedOrder",
+                        "description": "Sessions that reached the order-confirmation page."
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "@block/lazy": {
+              "placeholder": {
+                "@block/box": {
+                  "height": "95r",
+                  "@block/text": ""
+                }
+              },
+              "@block/grid": {
+                "cols": 12,
+                "default_rows": 4,
+                "items": [
+                  {
+                    "cols": 6,
+                    "@block/table": {
+                      "id": "shop_top_products",
+                      "from": {
+                        "@expr/query": {
+                          "from": "product_lookups",
+                          "select": ["ProductName", "ProductId", "Lookups"],
+                          "group_by": ["ProductName", "ProductId"],
+                          "order_by": {
+                            "by": {
+                              "Lookups": "desc"
+                            }
+                          },
+                          "limit": 10
+                        }
+                      },
+                      "defer": {
+                        "trend": {
+                          "from": {
+                            "@expr/nest": [
+                              {
+                                "@expr/timeseries_query": {
+                                  "from": "product_lookups",
+                                  "select": ["ProductName", "Lookups"],
+                                  "where": "ProductName IN (SELECT ProductName FROM visible)",
+                                  "group_by": "ProductName",
+                                  "resolution": "low"
+                                }
+                              },
+                              {
+                                "by": "ProductName",
+                                "into": "product_series"
+                              }
+                            ]
+                          },
+                          "on": "ProductName"
+                        }
+                      },
+                      "columns": [
+                        {
+                          "title": "Product",
+                          "value": "ProductName"
+                        },
+                        {
+                          "title": "Interest",
+                          "@block/plot": {
+                            "bar_y": {
+                              "compact": true,
+                              "content_width": "30c",
+                              "from": "product_series",
+                              "y": "Lookups",
+                              "chrome": false
+                            }
+                          }
+                        },
+                        {
+                          "title": "Lookups",
+                          "value": "Lookups"
+                        }
+                      ],
+                      "compact": true,
+                      "empty": "No product lookups in the window.",
+                      "row_trigger": {
+                        "link": {
+                          "route": {
+                            "route": "@opentelemetry/services/product-catalog/products/{ProductId}",
+                            "params": {
+                              "ProductId": {
+                                "@expr/get": "ProductId"
+                              }
+                            },
+                            "label": {
+                              "@expr/handlebars": "Open {{ProductName}}"
+                            }
+                          }
+                        }
+                      },
+                      "title": "What customers are looking at",
+                      "description": "Catalog lookups made while serving product pages and assembling orders \u2014 a proxy for product interest. A product featured in recommendations ranks higher than raw page visits alone would put it. A row opens the product's own page."
+                    }
+                  },
+                  {
+                    "cols": 6,
+                    "@block/plot": {
+                      "area_y": {
+                        "id": "shop_page_views",
+                        "from": {
+                          "@expr/timeseries_query": {
+                            "from": "browser_activity",
+                            "select": [
+                              {
+                                "as": {
+                                  "Views": "toUInt32(count())"
+                                }
+                              },
+                              "PagePath"
+                            ],
+                            "where": "IsPageView",
+                            "group_by": "PagePath"
+                          }
+                        },
+                        "y": "Views",
+                        "color": "PagePath",
+                        "empty": "No page views in the window.",
+                        "scales": {
+                          "y": {
+                            "label": "Page views"
+                          }
+                        },
+                        "title": "Where sessions spend their time",
+                        "description": "Page views per time bucket, grouped by page. The pages are home, product, cart, and order confirmation. Views of the confirmation page correspond to completed orders."
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "@block/lazy": {
+              "placeholder": {
+                "@block/box": {
+                  "height": "95r",
+                  "@block/text": ""
+                }
+              },
+              "@block/context": {
+                "extend": {
+                  "red_now": {
+                    "@expr/query": {
+                      "from": "shop_backends",
+                      "select": [
+                        "ServiceName",
+                        {
+                          "as": {
+                            "Requests": "toUInt32(count())"
+                          }
+                        },
+                        "FailedCount",
+                        "FailedShare",
+                        "DurationP95"
+                      ],
+                      "group_by": "ServiceName",
+                      "limit": 50
+                    }
+                  },
+                  "red_prev": {
+                    "@expr/query": {
+                      "from": "shop_backends",
+                      "select": [
+                        "ServiceName",
+                        {
+                          "as": {
+                            "Requests": "toUInt32(count())"
+                          }
+                        },
+                        "FailedCount",
+                        "FailedShare",
+                        "DurationP95"
+                      ],
+                      "group_by": "ServiceName",
+                      "timerange": {
+                        "transform": {
+                          "shift": "previous_period"
+                        }
+                      },
+                      "limit": 50
+                    }
+                  }
+                },
+                "block": {
+                  "@block/context": {
+                    "extend": {
+                      "svc_change": {
+                        "@expr/query": {
+                          "from": "red_now",
+                          "as": "cur",
+                          "full_join": {
+                            "from": "red_prev",
+                            "as": "prev",
+                            "using": ["ServiceName"]
+                          },
+                          "select": [
+                            "ServiceName",
+                            {
+                              "as": {
+                                "Requests": "toUInt32(ifNull(cur.Requests, 0))",
+                                "FailureShare": "cur.FailedShare",
+                                "FailureShareChange": "(cur.FailedShare - prev.FailedShare) * 100",
+                                "LatencyP95": "cur.DurationP95",
+                                "LatencyChange": "cur.DurationP95 / nullif(prev.DurationP95, 0)",
+                                "TrafficChange": "(toFloat64(cur.Requests) - toFloat64(prev.Requests)) / nullif(toFloat64(prev.Requests), 0)",
+                                "PooledFailedShare": "(toFloat64(cur.FailedCount) + toFloat64(prev.FailedCount)) / nullif(toFloat64(cur.Requests) + toFloat64(prev.Requests), 0)",
+                                "Signal": "(cur.FailedShare - prev.FailedShare) / nullif(sqrt(PooledFailedShare * (1 - PooledFailedShare) * (1 / nullif(toFloat64(cur.Requests), 0) + 1 / nullif(toFloat64(prev.Requests), 0))), 0)",
+                                "SignalAbs": "abs(Signal)"
+                              }
+                            }
+                          ],
+                          "where": "Signal IS NOT NULL",
+                          "order_by": {
+                            "by": {
+                              "SignalAbs": "desc"
+                            }
+                          },
+                          "limit": 12
+                        }
+                      }
+                    },
+                    "@block/grid": {
+                      "cols": 12,
+                      "default_rows": 4,
+                      "items": [
+                        {
+                          "cols": 7,
+                          "@block/table": {
+                            "id": "shop_what_moved",
+                            "from": "svc_change",
+                            "defer": {
+                              "trend": {
+                                "from": {
+                                  "@expr/nest": [
+                                    {
+                                      "@expr/timeseries_query": {
+                                        "from": "shop_backends",
+                                        "select": ["ServiceName", "FailedShare"],
+                                        "where": "ServiceName IN (SELECT ServiceName FROM visible)",
+                                        "group_by": "ServiceName",
+                                        "resolution": "low"
+                                      }
+                                    },
+                                    {
+                                      "by": "ServiceName",
+                                      "into": "mover_series"
+                                    }
+                                  ]
+                                },
+                                "on": "ServiceName"
+                              }
+                            },
+                            "columns": [
+                              {
+                                "title": "Service",
+                                "value": "ServiceName"
+                              },
+                              {
+                                "title": "Failures",
+                                "@block/plot": {
+                                  "cell": {
+                                    "compact": true,
+                                    "content_width": "30c",
+                                    "from": "mover_series",
+                                    "color": "FailedShare",
+                                    "scales": {
+                                      "color": {
+                                        "scheme": "reds",
+                                        "domain": [0, 0.5]
+                                      }
+                                    },
+                                    "chrome": false
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Failure rate",
+                                "value": "FailureShare",
+                                "format": "percent"
+                              },
+                              {
+                                "title": "\u0394 (pp)",
+                                "value": "FailureShareChange",
+                                "format": {
+                                  "number": {
+                                    "decimals": 2
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Confidence (\u03c3)",
+                                "value": "Signal",
+                                "format": {
+                                  "number": {
+                                    "decimals": 1
+                                  }
+                                }
+                              },
+                              {
+                                "title": "p95",
+                                "value": "LatencyP95",
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Traffic \u00b1",
+                                "value": "TrafficChange",
+                                "format": "percent"
+                              }
+                            ],
+                            "compact": true,
+                            "empty": "No comparable previous period yet.",
+                            "row_trigger": {
+                              "click": {
+                                "@block/drawer": {
+                                  "title": {
+                                    "@expr/handlebars": "{{ServiceName}}"
+                                  },
+                                  "description": "Health at a glance. Open the full dashboard for operations, dependencies, traces and logs.",
+                                  "size": "lg",
+                                  "@block/use": "@frames/@opentelemetry/opentelemetry.templates.json#/block/service_peek"
+                                }
+                              }
+                            },
+                            "title": "What moved on the money path",
+                            "description": "Shop services whose failure rate moved against the previous period, ranked by how unlikely the move is to be chance rather than by its size \u2014 a small move on heavy traffic outranks a big swing on ten requests. Positive \u0394 means worse. The strip is the failure rate per bucket, so a step change reads differently from a drift. Click a row for health at a glance."
+                          }
+                        },
+                        {
+                          "cols": 5,
+                          "@block/table": {
+                            "id": "shop_flag_scenarios",
+                            "from": {
+                              "@expr/query": {
+                                "from": {
+                                  "query": {
+                                    "from": "flag_impressions",
+                                    "select": [
+                                      "FlagKey",
+                                      "FlagVariant",
+                                      {
+                                        "as": {
+                                          "Series": "Attributes"
+                                        }
+                                      },
+                                      {
+                                        "as": {
+                                          "SeriesDelta": "greatest(0., toFloat64(max(Value)) - toFloat64(min(Value)))"
+                                        }
+                                      },
+                                      {
+                                        "as": {
+                                          "SeriesLastSeen": "maxOrNull(TimeUnix)"
+                                        }
+                                      }
+                                    ],
+                                    "group_by": ["FlagKey", "FlagVariant", "Series"]
+                                  }
+                                },
+                                "select": [
+                                  "FlagKey",
+                                  "FlagVariant",
+                                  {
+                                    "as": {
+                                      "Impressions": "toUInt32(sum(SeriesDelta))"
+                                    }
+                                  },
+                                  {
+                                    "as": {
+                                      "FlagState": "if(FlagVariant != 'off', 'active', 'off')"
+                                    }
+                                  },
+                                  {
+                                    "as": {
+                                      "ActiveRank": "toUInt8(FlagVariant != 'off')"
+                                    }
+                                  },
+                                  {
+                                    "as": {
+                                      "LastSeen": "maxOrNull(SeriesLastSeen)"
+                                    }
+                                  }
+                                ],
+                                "group_by": ["FlagKey", "FlagVariant"],
+                                "order_by": {
+                                  "by": {
+                                    "ActiveRank": "desc",
+                                    "Impressions": "desc"
+                                  }
+                                },
+                                "limit": 25
+                              }
+                            },
+                            "columns": [
+                              {
+                                "title": "",
+                                "@block/case": {
+                                  "lookup": {
+                                    "from": { "@expr/get": "FlagState" },
+                                    "cases": {
+                                      "active": {
+                                        "@block/badge": { "color": "warning", "title": "active" }
+                                      }
+                                    },
+                                    "default": {
+                                      "@block/badge": { "color": "muted", "title": "off" }
+                                    }
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Flag",
+                                "value": "FlagKey"
+                              },
+                              {
+                                "title": "Variant served",
+                                "value": "FlagVariant"
+                              },
+                              {
+                                "title": "Impressions",
+                                "value": "Impressions"
+                              },
+                              {
+                                "title": "Last evaluated",
+                                "value": "LastSeen",
+                                "format": "relative"
+                              }
+                            ],
+                            "compact": true,
+                            "empty": "No flag evaluations in the window.",
+                            "overflow": {
+                              "pagination": {
+                                "page_size": 8
+                              }
+                            },
+                            "title": "Feature flags in effect",
+                            "description": "Every deliberate change to how the shop behaves \u2014 experiments, rollouts and incident drills alike \u2014 ships behind one of these flags. A variant other than `off` marked **active** is a change live right now; when a headline number moved, check whether a flag moved first. Impressions read the flag service's own counters, so every evaluation counts."
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          {
+            "@block/lazy": {
+              "placeholder": {
+                "@block/box": {
+                  "height": "110r",
+                  "@block/text": ""
+                }
+              },
+              "@block/context": {
+                "extend": {
+                  "map_probe": {
+                    "@expr/query": {
+                      "from": "shop_spans",
+                      "select": [
+                        {
+                          "as": {
+                            "SpanVolume": "toUInt64(count())",
+                            "SampleMod": "toUInt64(multiIf(count() <= 1500000, 1, count() <= 6000000, 4, count() <= 24000000, 16, 64))",
+                            "SampleNote": "multiIf(count() <= 1500000, 'Every trace in the window is on the map.', concat('Sampling 1 in ', toString(toUInt64(multiIf(count() <= 6000000, 4, count() <= 24000000, 16, 64))), ' traces (trace-coherent, so edges stay intact); call volumes are scaled back up.'))"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                "block": {
+                  "@block/context": {
+                    "extend": {
+                      "sample_bucket": {
+                        "@expr/handlebars": "{{map_probe.SampleMod}}"
+                      },
+                      "map_edges": {
+                        "@expr/case": {
+                          "lookup": {
+                            "from": { "@expr/get": "sample_bucket" },
+                            "cases": {
+                              "4": {
+                                "@expr/query": {
+                                  "from": "shop_spans",
+                                  "as": "child",
+                                  "inner_join": {
+                                    "from": "shop_spans",
+                                    "as": "parent",
+                                    "on": "child.TraceId = parent.TraceId AND child.ParentSpanId = parent.SpanId"
+                                  },
+                                  "select": [
+                                    {
+                                      "as": {
+                                        "Source": "parent.ServiceName",
+                                        "Target": "child.ServiceName",
+                                        "Calls": "toUInt64(count() * 4)"
+                                      }
+                                    }
+                                  ],
+                                  "where": "child.ParentSpanId != '' AND child.ServiceName != parent.ServiceName AND cityHash64(child.TraceId) % 4 = 0 AND cityHash64(parent.TraceId) % 4 = 0 AND child.SpanKind IN ('Server', 'Consumer', 'SPAN_KIND_SERVER', 'SPAN_KIND_CONSUMER') AND parent.SpanKind IN ('Client', 'Producer', 'SPAN_KIND_CLIENT', 'SPAN_KIND_PRODUCER')",
+                                  "group_by": ["Source", "Target"],
+                                  "order_by": { "by": { "Calls": "desc" } },
+                                  "limit": 100
+                                }
+                              },
+                              "16": {
+                                "@expr/query": {
+                                  "from": "shop_spans",
+                                  "as": "child",
+                                  "inner_join": {
+                                    "from": "shop_spans",
+                                    "as": "parent",
+                                    "on": "child.TraceId = parent.TraceId AND child.ParentSpanId = parent.SpanId"
+                                  },
+                                  "select": [
+                                    {
+                                      "as": {
+                                        "Source": "parent.ServiceName",
+                                        "Target": "child.ServiceName",
+                                        "Calls": "toUInt64(count() * 16)"
+                                      }
+                                    }
+                                  ],
+                                  "where": "child.ParentSpanId != '' AND child.ServiceName != parent.ServiceName AND cityHash64(child.TraceId) % 16 = 0 AND cityHash64(parent.TraceId) % 16 = 0 AND child.SpanKind IN ('Server', 'Consumer', 'SPAN_KIND_SERVER', 'SPAN_KIND_CONSUMER') AND parent.SpanKind IN ('Client', 'Producer', 'SPAN_KIND_CLIENT', 'SPAN_KIND_PRODUCER')",
+                                  "group_by": ["Source", "Target"],
+                                  "order_by": { "by": { "Calls": "desc" } },
+                                  "limit": 100
+                                }
+                              },
+                              "64": {
+                                "@expr/query": {
+                                  "from": "shop_spans",
+                                  "as": "child",
+                                  "inner_join": {
+                                    "from": "shop_spans",
+                                    "as": "parent",
+                                    "on": "child.TraceId = parent.TraceId AND child.ParentSpanId = parent.SpanId"
+                                  },
+                                  "select": [
+                                    {
+                                      "as": {
+                                        "Source": "parent.ServiceName",
+                                        "Target": "child.ServiceName",
+                                        "Calls": "toUInt64(count() * 64)"
+                                      }
+                                    }
+                                  ],
+                                  "where": "child.ParentSpanId != '' AND child.ServiceName != parent.ServiceName AND cityHash64(child.TraceId) % 64 = 0 AND cityHash64(parent.TraceId) % 64 = 0 AND child.SpanKind IN ('Server', 'Consumer', 'SPAN_KIND_SERVER', 'SPAN_KIND_CONSUMER') AND parent.SpanKind IN ('Client', 'Producer', 'SPAN_KIND_CLIENT', 'SPAN_KIND_PRODUCER')",
+                                  "group_by": ["Source", "Target"],
+                                  "order_by": { "by": { "Calls": "desc" } },
+                                  "limit": 100
+                                }
+                              }
+                            },
+                            "default": {
+                              "@expr/query": {
+                                "from": "shop_spans",
+                                "as": "child",
+                                "inner_join": {
+                                  "from": "shop_spans",
+                                  "as": "parent",
+                                  "on": "child.TraceId = parent.TraceId AND child.ParentSpanId = parent.SpanId"
+                                },
+                                "select": [
+                                  {
+                                    "as": {
+                                      "Source": "parent.ServiceName",
+                                      "Target": "child.ServiceName",
+                                      "Calls": "toUInt64(count())"
+                                    }
+                                  }
+                                ],
+                                "where": "child.ParentSpanId != '' AND child.ServiceName != parent.ServiceName",
+                                "group_by": ["Source", "Target"],
+                                "order_by": { "by": { "Calls": "desc" } },
+                                "limit": 100
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "block": {
+                      "@block/grid": {
+                        "cols": 12,
+                        "default_rows": 5,
+                        "items": [
+                          {
+                            "cols": 12,
+                            "@block/graph": {
+                              "id": "shop_service_map",
+                              "from": "map_edges",
+                              "source": "Source",
+                              "target": "Target",
+                              "weight": "Calls",
+                              "nodes": {
+                                "from": {
+                                  "@expr/query": {
+                                    "from": "map_edges",
+                                    "select": [
+                                      {
+                                        "as": {
+                                          "ServiceName": "arrayJoin([Source, Target])"
+                                        }
+                                      }
+                                    ],
+                                    "group_by": "ServiceName"
+                                  }
+                                },
+                                "id": "ServiceName",
+                                "click": {
+                                  "@block/drawer": {
+                                    "title": {
+                                      "@expr/handlebars": "{{ServiceName}}"
+                                    },
+                                    "description": "Health at a glance. Open the full dashboard for operations, dependencies, traces and logs.",
+                                    "size": "lg",
+                                    "@block/use": "@frames/@opentelemetry/opentelemetry.templates.json#/block/service_peek"
+                                  }
+                                }
+                              },
+                              "layout": {
+                                "algorithm": "layered",
+                                "direction": "RIGHT"
+                              },
+                              "title": "The shop, service by service",
+                              "description": {
+                                "@expr/handlebars": "Who calls whom behind the storefront, from parent \u2192 child spans that cross a service boundary. Edge width tracks call volume; click a service for its health and a link to its full page, hover to isolate its neighbourhood. {{map_probe.SampleNote}}"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

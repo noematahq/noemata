@@ -1,0 +1,85 @@
+{
+  "name": "noemata",
+  "version": "0.2.0",
+  "description": "CLI for configuring and managing Noemata deployments",
+  "keywords": [],
+  "author": "",
+  "license": "Apache-2.0",
+  "homepage": "https://noemata.sh",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/noematahq/noemata.git",
+    "directory": "apps/noemata-cli"
+  },
+  "bugs": "https://github.com/noematahq/noemata/issues",
+  "packageManager": "pnpm@10.27.0",
+  "type": "module",
+  "engines": {
+    "node": ">=24.15.0"
+  },
+  "bin": {
+    "noemata": "./src/main.ts"
+  },
+  "main": "./src/main.ts",
+  "publishConfig": {
+    "access": "public",
+    "directory": ".build/dist"
+  },
+  "scripts": {
+    "build:dist": "pnpm --filter @noemata/noemata-app build && pnpm --filter @noemata/tray build:app && node ./build_cli.ts",
+    "build:link": "pnpm run build:dist && cd .build/dist && npm install --omit=dev --no-audit --no-fund --silent && npm link",
+    "build:unlink": "npm rm -g noemata",
+    "build:release": "pnpm --filter @noemata/noemata-app build && pnpm --filter @noemata/tray build:app --release && node ./build_cli.ts --release",
+    "prepack": "pnpm run build:release"
+  },
+  "devDependencies": {
+    "@noemata/dev-config": "workspace:^",
+    "@noemata/integration-docker": "workspace:*",
+    "@noemata/table": "workspace:*",
+    "@noemata/test-dialect": "workspace:*",
+    "@types/lodash-es": "catalog:",
+    "@types/semver": "catalog:",
+    "esbuild": "catalog:"
+  },
+  "dependencies": {
+    "@clack/prompts": "catalog:",
+    "@noemata/clickhouse": "workspace:*",
+    "@noemata/client": "workspace:*",
+    "@noemata/command-line": "workspace:*",
+    "@noemata/commands": "workspace:*",
+    "@noemata/cwd": "workspace:*",
+    "@noemata/docs": "workspace:*",
+    "@noemata/frames": "workspace:*",
+    "@noemata/demo": "workspace:*",
+    "@noemata/integration-sdk": "workspace:*",
+    "@noemata/integrations": "workspace:*",
+    "@noemata/noemata-app": "workspace:*",
+    "@noemata/specs": "workspace:*",
+    "@noemata/sql": "workspace:*",
+    "@noemata/std": "workspace:*",
+    "@noemata/telemetry": "workspace:*",
+    "@noemata/tinyschema": "workspace:*",
+    "@noemata/watcher": "workspace:*",
+    "@noemata/workflows": "workspace:*",
+    "@noemata/workspace": "workspace:*",
+    "chrome-launcher": "catalog:",
+    "date-fns": "catalog:",
+    "diff": "catalog:",
+    "execa": "catalog:",
+    "jsonc-parser": "catalog:",
+    "exit-hook": "catalog:",
+    "lodash-es": "catalog:",
+    "picocolors": "catalog:",
+    "semver": "catalog:",
+    "yaml": "catalog:",
+    "@noemata/app-config": "workspace:*",
+    "@noemata/app-bootstrap": "workspace:*",
+    "@noemata/deployment": "workspace:*",
+    "@noemata/noemata-api": "workspace:*",
+    "@noemata/frames-schema": "workspace:*",
+    "@noemata/format": "workspace:*",
+    "@noemata/frames-store": "workspace:*",
+    "@noemata/secrets": "workspace:*",
+    "@noemata/project-config": "workspace:*"
+  }
+}

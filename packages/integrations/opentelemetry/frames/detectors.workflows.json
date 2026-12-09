@@ -1,0 +1,2547 @@
+{
+  "workflows": {
+    "service_error_rate": {
+      "title": "Service errors",
+      "description": "The share of failed entry requests per service over the last five minutes, over 5% (critical over 20%) with at least 20 requests.",
+      "guide": "Reads entry spans from `traces` every five minutes and computes `EntryErrorRate` for each service. An entry span is a server span, a consumer span, or a trace root. A span counts as failed when its status is error, its HTTP status is 5xx, or its gRPC status is not OK.\n\n**Levels.** An alert fires only after its level holds for two consecutive runs. A warning starts above 5% and ends below 3%. A critical alert starts above 20%. The 20-request minimum applies only to entering a level.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/service_red\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/operations_table\"}}}}\n```\n\n**Next steps.** The Operations table shows which operations fail; the [Reliability tab](frame:@opentelemetry/services/{ServiceName}/reliability) breaks Error rate over time down by operation, version, or instance, and How it fails groups the failures into clusters.\n\n**Limits.** Browser interaction and fetch spans are trace roots, so `IsEntrySpan` counts them, and a browser app reports user activity as requests.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "traces",
+          "group_by": "ServiceName",
+          "value": "EntryErrorRate",
+          "require": "EntryRequestCount >= 20",
+          "alert": {
+            "levels": {
+              "critical": {
+                "above": 0.2
+              },
+              "warning": {
+                "enter": {
+                  "above": 0.05
+                },
+                "leave": {
+                  "below": 0.03
+                }
+              }
+            },
+            "for": 2
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "service_version_latency_step": {
+      "title": "Version latency step",
+      "description": "The p95 latency of entry requests per service version at five-minute intervals against the previous 24 hours, when it steps up by at least half (critical when it doubles with a magnitude of 3 or more).",
+      "guide": "Computes the p95 `DurationMs` of entry spans in `traces` for each service version, in five-minute buckets over the trailing 24 hours. The `changes` detector scans each version's series for steps of at least two standard deviations. A step is confirmed once five more buckets follow it, so the record arrives about 25 minutes after the step and is timestamped at the step's start. Steps don't resolve.\n\n**Levels.** A warning needs an upward step to at least 1.5 times the previous p95. A critical alert needs a magnitude of at least three standard deviations and at least double the previous p95.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/versions_latency_series\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/versions_table\"}}}}\n```\n\n**Next steps.** The chart compares the versions' p95. Filter the [service page](frame:@opentelemetry/services/{ServiceName}) to the version with the header's Version control and read the Overview tab's latency percentiles; Where the time goes names the operations with the most total time. A step that starts with a release points at that release.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "30s"
+      },
+      "execute": {
+        "changes": {
+          "from": "traces",
+          "where": "IsEntrySpan AND ServiceName != '' AND ServiceVersion != ''",
+          "group_by": ["ServiceName", "ServiceVersion"],
+          "value": "quantile(0.95)(DurationMs)",
+          "window": "24h",
+          "kinds": ["step"],
+          "min_magnitude": 2,
+          "alert": {
+            "levels": {
+              "critical": "change_direction = 'up' AND change_magnitude >= 3 AND change_value_after >= 2 * change_value_before",
+              "warning": "change_direction = 'up' AND change_magnitude >= 2 AND change_value_after >= 1.5 * change_value_before"
+            }
+          },
+          "attributes": {
+            "subject.service.version": {
+              "sql": "ServiceVersion"
+            }
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "service_throughput_spike": {
+      "title": "Throughput spike",
+      "description": "The entry request count per service, compared with the previous 24 hours, when it spikes upward by at least three standard deviations; recorded at info.",
+      "guide": "Counts entry spans per service in five-minute buckets over the trailing 24 hours, with empty buckets read as zero. The `changes` detector looks for spikes, which are short excursions above the series' level. Each confirmed upward spike of at least three standard deviations records one info alert, timestamped at the spike's start.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/service_red\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/operations_table\"}}}}\n```\n\n**Next steps.** Find the source of the extra requests: the Operations table ranks operations by requests, and the [Dependencies tab](frame:@opentelemetry/services/{ServiceName}/dependencies) lists the inbound callers. Retry loops, batch jobs, crawlers, and load tests are common sources. The error rate and p95 beside the request chart show whether the extra load affected the service.\n\n**Limits.** Browser interaction and fetch spans are trace roots, so `IsEntrySpan` counts them, and a browser app reports user activity as requests.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "30s"
+      },
+      "execute": {
+        "changes": {
+          "from": "traces",
+          "where": "IsEntrySpan AND ServiceName != ''",
+          "group_by": "ServiceName",
+          "value": "count()",
+          "window": "24h",
+          "fill": 0,
+          "kinds": ["spike"],
+          "alert": {
+            "levels": {
+              "info": "change_direction = 'up'"
+            }
+          },
+          "min_magnitude": 3,
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "fatal_log_records": {
+      "title": "Fatal logs",
+      "description": "The number of fatal-severity log records per service over the last five minutes, above zero.",
+      "guide": "Counts `app_logs` records with `SeverityLevel` 21 or higher (FATAL) for each service in the five minutes before each run. `SeverityLevel` is the OpenTelemetry severity number, or a mapping of `SeverityText` values such as `fatal` and `critical` when the number is missing. `app_logs` excludes container stdout lines and Noemata's own records.\n\n**Levels.** Any fatal record opens a critical alert for the service. The alert resolves on the first run without one.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/log_severity\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/error_messages\"}}}}\n```\n\n**Next steps.** The Error messages table groups the records; the [Logs tab](frame:@opentelemetry/services/{ServiceName}/logs) holds the full bodies. A fatal record usually precedes a process exit, so check the [Infrastructure tab](frame:@opentelemetry/services/{ServiceName}/infrastructure) for restarts and replaced pods.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "app_logs",
+          "where": "ServiceName != ''",
+          "group_by": "ServiceName",
+          "value": "toFloat64(countIf(SeverityLevel >= 21))",
+          "alert": {
+            "levels": {
+              "critical": {
+                "above": 0
+              }
+            }
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "operation_error_rate": {
+      "title": "Operation errors",
+      "description": "The share of failed requests per service operation over the last five minutes, over 5% (critical over 20%) for three consecutive runs with at least 20 requests.",
+      "guide": "Reads `entry_requests` and computes `ErrorRate` for each service and operation in the five minutes before each run. `Operation` is the entry span's name. A span counts as failed when its status is error, its HTTP status is 5xx, or its gRPC status is not OK. At most 100 instances are tracked, admitted worst first.\n\n**Levels.** An alert fires only after its level holds for three consecutive runs. A warning starts above 5% and ends below 3%. A critical alert starts above 20%. The 20-request minimum applies only to entering a level.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/operation_red\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/operations_table\"}}}}\n```\n\n**Next steps.** Select the operation in the Operations table to open its page, which groups the failures under How it fails, lists Example requests, and shows under Callers whether one caller sends the failing requests. Failures from a single caller often mean a client bug or bad input.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "entry_requests",
+          "where": "ServiceName != '' AND Operation != ''",
+          "group_by": ["ServiceName", "Operation"],
+          "value": "ErrorRate",
+          "require": "RequestCount >= 20",
+          "alert": {
+            "levels": {
+              "critical": {
+                "above": 0.2
+              },
+              "warning": {
+                "enter": {
+                  "above": 0.05
+                },
+                "leave": {
+                  "below": 0.03
+                }
+              }
+            },
+            "for": 3,
+            "limit": 100
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "dependency_failures": {
+      "title": "Dependency failures",
+      "description": "The share of failed outbound calls per service and peer over the last five minutes, over 10% for two consecutive runs with at least 20 calls.",
+      "guide": "Reads `outbound_calls` (client and producer spans) and computes `ErrorRate` for each calling service and `PeerService` in the five minutes before each run. `PeerService` is the first non-empty value of `peer.service`, `rpc.service`, the database system, `server.address`, and `net.peer.name`. At most 100 service and peer pairs are tracked.\n\n**Levels.** A warning fires after the rate stays above 10% for two consecutive runs, and ends when the rate falls below 5%. The 20-call minimum applies only to entering the alert.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/peer_series\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/dependencies_table\"}}}}\n```\n\n**Next steps.** The charts show the calls to the peer. If the peer is instrumented, open its service page and check its own error rate. Failures that the peer doesn't record point at the network, DNS, or client timeouts on the caller's side. The [Dependencies tab](frame:@opentelemetry/services/{ServiceName}/dependencies) lists every outbound call by peer. Alerts for one peer from many callers usually mean the peer is down.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "outbound_calls",
+          "where": "ServiceName != '' AND PeerService != ''",
+          "group_by": ["ServiceName", "PeerService"],
+          "value": "ErrorRate",
+          "require": "RequestCount >= 20",
+          "alert": {
+            "levels": {
+              "warning": {
+                "enter": {
+                  "above": 0.1
+                },
+                "leave": {
+                  "below": 0.05
+                }
+              }
+            },
+            "for": 2,
+            "limit": 100
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "service_went_silent": {
+      "title": "Service went silent",
+      "description": "Services with entry requests in at least 90% of the five-minute buckets of the trailing day that received none for twelve consecutive five-minute runs; forgotten after six hours.",
+      "guide": "Tracks services whose entry spans in `traces` arrive steadily. A run counts a service as present when it has entry spans in at least 259 of the 288 five-minute buckets of the trailing day and at least one entry span in the last five minutes. Services with intermittent traffic are never tracked.\n\n**Levels.** A warning fires after twelve consecutive runs without the service, one hour after its last span. The alert resolves when the service is present again or when the six-hour `forget` horizon drops it. A service that was gone for more than about two and a half hours has fewer than 259 active buckets when it returns, so its alert stays open until the horizon.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/service_red\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/instances_table\"}}}}\n```\n\n**Next steps.** Check whether the service is down or only stopped exporting telemetry: the Instances table shows when each instance was last seen, and the [Infrastructure tab](frame:@opentelemetry/services/{ServiceName}/infrastructure) and [Logs tab](frame:@opentelemetry/services/{ServiceName}/logs) show its pods, hosts, and records. A rename also triggers this rule.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "disappears": {
+          "from": {
+            "@expr/query": {
+              "sql": "SELECT ServiceName, max(LastSeen) AS _ts FROM (SELECT ServiceName, toStartOfFiveMinutes(Timestamp) AS Bucket, max(Timestamp) AS LastSeen FROM traces WHERE IsEntrySpan AND ServiceName != '' GROUP BY ServiceName, Bucket) GROUP BY ServiceName HAVING count() >= 259 AND max(LastSeen) >= fromUnixTimestamp64Milli(_time_end) - INTERVAL 5 MINUTE",
+              "timerange": {
+                "transform": {
+                  "window": {
+                    "value": 24,
+                    "unit": "hours"
+                  }
+                }
+              }
+            }
+          },
+          "group_by": "ServiceName",
+          "forget": "6h",
+          "alert": {
+            "levels": {
+              "warning": "misses >= 12"
+            }
+          },
+          "initialization": {
+            "batch": false
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      },
+      "version": 2
+    },
+    "log_error_rate": {
+      "title": "Log error share",
+      "description": "The share of error-level log records per service over the last five minutes, over 20% for two consecutive runs with at least 50 records.",
+      "guide": "Reads `app_logs` and computes `LogErrorRate` for each service in the five minutes before each run: the share of records with `SeverityLevel` 17 or higher (ERROR and FATAL). The rule covers services that log but don't send traces. `app_logs` excludes container stdout lines and Noemata's own records.\n\n**Levels.** A warning fires after the share stays above 20% for two consecutive runs, and ends when the share falls below 10%. The 50-record minimum applies only to entering the alert.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/log_severity\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/error_messages\"}}}}\n```\n\n**Next steps.** The Log volume by severity chart shows when the share changed, and the Error messages table groups the records; the [Logs tab](frame:@opentelemetry/services/{ServiceName}/logs) holds the stream. The hub's [Reliability section](frame:@opentelemetry/reliability) groups error logs by masked message under Error clusters.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "app_logs",
+          "where": "ServiceName != ''",
+          "group_by": "ServiceName",
+          "value": "LogErrorRate",
+          "require": "LogCount >= 50",
+          "alert": {
+            "levels": {
+              "warning": {
+                "enter": {
+                  "above": 0.2
+                },
+                "leave": {
+                  "below": 0.1
+                }
+              }
+            },
+            "for": 2
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "new_error_signature": {
+      "title": "New error signature",
+      "version": 3,
+      "description": "A span status message pattern (first line, identifiers and numbers masked, 160 characters) that a service has not produced in the last seven days, at most 200 per run.",
+      "guide": {
+        "use": {
+          "ref": "./guides.templates.json#/block/new_error_signature"
+        }
+      },
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "appears": {
+          "from": {
+            "from": "traces",
+            "select": [
+              "ServiceName",
+              {
+                "as": {
+                  "Pattern": "StatusMessagePattern"
+                }
+              },
+              {
+                "as": {
+                  "_ts": "Timestamp"
+                }
+              }
+            ],
+            "where": "IsError AND StatusMessagePattern != ''"
+          },
+          "group_by": ["ServiceName", "Pattern"],
+          "remember": "7d",
+          "alert": {
+            "levels": {
+              "info": "1"
+            },
+            "limit": 200
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "new_log_signature": {
+      "title": "New log signature",
+      "version": 3,
+      "description": "An error-level log body signature (first line, identifiers and numbers masked, 160 characters) that a service has not produced in the last seven days, at most 200 per run.",
+      "guide": "Reads `app_logs` records with `SeverityLevel` 17 or higher and a non-empty body. The signature masks the body's first line as `new_error_signature` does (runs of 16 or more token characters become `#`, digits become `N`, 160 characters) and stores a `cityHash64` hash of the result. A (service, signature) pair that has not appeared in the previous seven days records one info alert at its first record. The first run registers existing signatures without recording them. At most 200 alerts are recorded per run.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/error_messages\"}}}}\n```\n\n**Next steps.** `Signature` is a hash, so the alert doesn't show the message. The Error messages table above groups the error records of the selected range by masked first line; the [Logs tab](frame:@opentelemetry/services/{ServiceName}/logs) holds the full records. The hub's [Reliability section](frame:@opentelemetry/reliability) also groups error logs by masked message under Error clusters.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "appears": {
+          "from": {
+            "from": "app_logs",
+            "select": [
+              "ServiceName",
+              {
+                "as": {
+                  "Signature": "toString(cityHash64(substring(replaceRegexpAll(replaceRegexpAll(extract(Body, '^[^\\n]*'), '[A-Za-z0-9+/=_-]{16,}', '#'), '[0-9]+', 'N'), 1, 160)))"
+                }
+              },
+              {
+                "as": {
+                  "_ts": "Timestamp"
+                }
+              }
+            ],
+            "where": "SeverityLevel >= 17 AND Body != '' AND ServiceName != ''"
+          },
+          "group_by": ["ServiceName", "Signature"],
+          "remember": "7d",
+          "alert": {
+            "levels": {
+              "info": "1"
+            },
+            "limit": 200
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "log_pattern_watchlist": {
+      "title": "Known-bad log patterns",
+      "version": 2,
+      "description": "The number of warning-or-higher log records per service in the last five minutes whose body matches a known failure pattern, such as out-of-memory, panic, disk full, or connection failure, above zero. Records without a `ServiceName` are not counted.",
+      "guide": "Matches the bodies of `app_logs` records with a non-empty `ServiceName` and warning severity or higher (`SeverityLevel` 13 or more) against ten failure patterns: `oom`, `panic`, `disk_full`, `dns_failure`, `connection_failure`, `tls_handshake`, `deadlock`, `fd_exhausted`, `port_conflict`, and `cert_invalid`. A match for a (service, pattern) pair in the five minutes before a run opens a warning. The alert body names the pattern and match count. The alert resolves on the first run without a match.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/log_pattern_matches\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/log_severity\"}}}}\n```\n\n**Next steps.** Read the records in the Matching records table or on the [Logs tab](frame:@opentelemetry/services/{ServiceName}/logs). For `oom`, raise the memory limit or fix the leak; for `disk_full`, free space or grow the volume; for `dns_failure`, check the record and resolver configuration; for `fd_exhausted`, raise the open-file limit or close leaked descriptors; for `cert_invalid`, renew the certificate or fix the chain.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "from": "app_logs",
+            "select": [
+              "ServiceName",
+              {
+                "as": {
+                  "Pattern": "['oom', 'panic', 'disk_full', 'dns_failure', 'connection_failure', 'tls_handshake', 'deadlock', 'fd_exhausted', 'port_conflict', 'cert_invalid'][multiMatchAnyIndex(Body, ['Out of memory|OutOfMemoryError|oom-kill', 'panic:|fatal error:', 'No space left on device', 'ENOTFOUND|no such host|Name or service not known', 'ECONNREFUSED|ECONNRESET|connection refused|connection reset', 'TLS handshake|handshake failure', 'deadlock', 'EMFILE|Too many open files', 'address already in use', 'certificate has expired|certificate verify failed'])]"
+                }
+              },
+              {
+                "as": {
+                  "Occurrences": "toFloat64(count())"
+                }
+              }
+            ],
+            "where": "ServiceName != '' AND SeverityLevel >= 13 AND multiMatchAny(Body, ['Out of memory|OutOfMemoryError|oom-kill', 'panic:|fatal error:', 'No space left on device', 'ENOTFOUND|no such host|Name or service not known', 'ECONNREFUSED|ECONNRESET|connection refused|connection reset', 'TLS handshake|handshake failure', 'deadlock', 'EMFILE|Too many open files', 'address already in use', 'certificate has expired|certificate verify failed'])",
+            "group_by": ["ServiceName", "Pattern"]
+          },
+          "group_by": ["ServiceName", "Pattern"],
+          "value": "sum(Occurrences)",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 0
+              }
+            },
+            "body": {
+              "sql": "concat('Known-bad pattern \"', Pattern, '\" matched ', toString(toUInt64(value)), ' times for ', ServiceName)"
+            }
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "new_service_version": {
+      "title": "Service version first seen",
+      "version": 2,
+      "description": "A service version that has not appeared in traces in the last 14 days.",
+      "guide": "Reads `traces` and tracks each (service, `ServiceVersion`) pair. A version that has not appeared in the previous 14 days records one `appears` event, timestamped at its first span. The event is a change marker on the service's Alerts and changes rail and doesn't open an alert. The first run registers the versions already running without recording them.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/versions_table\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/versions_series\"}}}}\n```\n\n**Next steps.** The Versions table shows when the version appeared and how it fails; line the marker up with error-rate and latency changes on the [service page](frame:@opentelemetry/services/{ServiceName})'s Alerts and changes rail. `version_error_rate_step` and `service_version_latency_step` track the error rate and p95 of each version.\n\n**Limits.** Spans without `service.version` are not tracked; `service_version_missing` recommends setting it. A version that returns after 14 days records again.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "appears": {
+          "from": {
+            "from": "traces",
+            "select": [
+              "ServiceName",
+              {
+                "as": {
+                  "Version": "ServiceVersion"
+                }
+              },
+              {
+                "as": {
+                  "_ts": "Timestamp"
+                }
+              }
+            ],
+            "where": "ServiceName != '' AND ServiceVersion != ''"
+          },
+          "group_by": ["ServiceName", "Version"],
+          "remember": "14d",
+          "attributes": {
+            "subject.service.version": {
+              "sql": "Version"
+            }
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "new_dependency": {
+      "title": "New dependency",
+      "version": 2,
+      "description": "A peer service that a service has not called in the last 14 days.",
+      "guide": "Reads `outbound_calls` every 15 minutes and tracks each (service, `PeerService`) pair. A peer that the service has not called in the previous 14 days records one `appears` event at the first call. The event is a change marker and doesn't open an alert. The first run registers existing dependencies without recording them.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":{\"ref\":\"@frames/@opentelemetry/guides.templates.json#/block/peer_series\",\"params\":{\"group\":\"Peer\"}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/dependencies_table\"}}}}\n```\n\n**Next steps.** Confirm that the dependency is intended, for example a new feature or a configuration change that points at another host. The table lists the service's outbound calls by peer; the [Dependencies tab](frame:@opentelemetry/services/{ServiceName}/dependencies) adds their latency over time.\n\n**Limits.** `PeerService` falls back through the database system to `server.address` and `net.peer.name` when `peer.service` and `rpc.service` are missing. A changed host name or IP address then appears as a new peer.",
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "delay": "1m"
+      },
+      "execute": {
+        "appears": {
+          "from": {
+            "from": "outbound_calls",
+            "select": [
+              "ServiceName",
+              {
+                "as": {
+                  "Peer": "PeerService"
+                }
+              },
+              {
+                "as": {
+                  "_ts": "Timestamp"
+                }
+              }
+            ],
+            "where": "ServiceName != '' AND PeerService != ''"
+          },
+          "group_by": ["ServiceName", "Peer"],
+          "remember": "14d",
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "traffic_drop": {
+      "title": "Traffic drop",
+      "version": 3,
+      "description": "Entry requests per service in the last 15 minutes against the mean of the same window one day and one week earlier (the day alone when the week-old window is empty), below 50% (critical below 25%) for two consecutive runs with a baseline of at least 40 requests.",
+      "guide": "Runs every 15 minutes and compares each service's entry span count in the last 15 minutes with a baseline: the mean of the same window one day and seven days earlier. When the week-old window is empty, the baseline is the day-old window alone. The value is the current count divided by the baseline, so 0.4 means traffic is at 40% of the baseline. A service with no current traffic reads 0.\n\n**Levels.** An alert fires only after its level holds for two consecutive runs, 30 minutes. A warning starts below 0.5 and a critical alert below 0.25. A service needs a baseline of at least 40 requests to enter a level.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/service_red\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/instances_table\"}}}}\n```\n\n**Next steps.** Check what sends traffic to the service: a load balancer, ingress, or DNS change, or a failing caller on the [Dependencies tab](frame:@opentelemetry/services/{ServiceName}/dependencies). The Instances table shows whether instances went away. Holidays and other calendar effects also lower traffic against the baseline.",
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "from": {
+                "@expr/query": {
+                  "from": "traces",
+                  "select": ["ServiceName"],
+                  "where": "ServiceName != ''",
+                  "group_by": "ServiceName",
+                  "timerange": {
+                    "transform": {
+                      "window": {
+                        "value": 8,
+                        "unit": "days"
+                      }
+                    }
+                  }
+                }
+              },
+              "as": "services",
+              "left_join": {
+                "from": {
+                  "@expr/query": {
+                    "from": "traces",
+                    "select": [
+                      "ServiceName",
+                      {
+                        "as": {
+                          "Current": "toFloat64(countIf(IsEntrySpan AND Timestamp > fromUnixTimestamp64Milli(_time_end) - INTERVAL 15 MINUTE))"
+                        }
+                      },
+                      {
+                        "as": {
+                          "DayAgo": "toFloat64(countIf(IsEntrySpan AND Timestamp BETWEEN fromUnixTimestamp64Milli(_time_end) - INTERVAL 1 DAY - INTERVAL 15 MINUTE AND fromUnixTimestamp64Milli(_time_end) - INTERVAL 1 DAY))"
+                        }
+                      },
+                      {
+                        "as": {
+                          "WeekAgo": "toFloat64(countIf(IsEntrySpan AND Timestamp BETWEEN fromUnixTimestamp64Milli(_time_end) - INTERVAL 7 DAY - INTERVAL 15 MINUTE AND fromUnixTimestamp64Milli(_time_end) - INTERVAL 7 DAY))"
+                        }
+                      }
+                    ],
+                    "where": "ServiceName != '' AND ((Timestamp > fromUnixTimestamp64Milli(_time_end) - INTERVAL 15 MINUTE) OR (Timestamp BETWEEN fromUnixTimestamp64Milli(_time_end) - INTERVAL 1 DAY - INTERVAL 15 MINUTE AND fromUnixTimestamp64Milli(_time_end) - INTERVAL 1 DAY) OR (Timestamp BETWEEN fromUnixTimestamp64Milli(_time_end) - INTERVAL 7 DAY - INTERVAL 15 MINUTE AND fromUnixTimestamp64Milli(_time_end) - INTERVAL 7 DAY))",
+                    "group_by": "ServiceName",
+                    "timerange": {
+                      "transform": {
+                        "window": {
+                          "value": 8,
+                          "unit": "days"
+                        }
+                      }
+                    }
+                  }
+                },
+                "as": "counts",
+                "on": "services.ServiceName = counts.ServiceName"
+              },
+              "select": [
+                "services.ServiceName",
+                {
+                  "as": {
+                    "Current": "coalesce(counts.Current, 0.)",
+                    "DayAgo": "coalesce(counts.DayAgo, 0.)",
+                    "WeekAgo": "coalesce(counts.WeekAgo, 0.)"
+                  }
+                },
+                {
+                  "as": {
+                    "Baseline": "if(WeekAgo = 0, DayAgo, (DayAgo + WeekAgo) / 2)"
+                  }
+                }
+              ]
+            }
+          },
+          "group_by": "ServiceName",
+          "value": "any(Current) / greatest(any(Baseline), 1)",
+          "require": "any(Baseline) >= 40",
+          "alert": {
+            "levels": {
+              "critical": {
+                "below": 0.25
+              },
+              "warning": {
+                "below": 0.5
+              }
+            },
+            "for": 2
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "web_vitals_poor": {
+      "title": "Poor Web Vitals",
+      "description": "The p75 Core Web Vitals per service and page over the last five minutes, when LCP exceeds 4000 ms, INP exceeds 500 ms, or CLS exceeds 0.25 for two consecutive runs with at least 20 Web Vitals spans.",
+      "guide": "Reads `webvitals` spans from the `web_vitals` table for each browser service and page in the five minutes before each run. The value divides the LCP, INP, and CLS p75 by their poor thresholds (4000 ms, 500 ms, and 0.25) and keeps the largest ratio. A value above 1 means at least one vital is in Google's poor band.\n\n**Levels.** A warning fires after the value stays above 1 for two consecutive runs. It needs at least 20 `webvitals` spans to start, and ends when every p75 is back within its threshold.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/page_vitals\"}}}}\n```\n\n**Next steps.** The table shows which vital failed on which page; the [Vitals tab](frame:@opentelemetry/services/{ServiceName}/vitals) adds their distribution. Standard remedies: for LCP, compress and preload the largest image; for INP, split long event handlers; for CLS, reserve space for images and late-loading content.\n\n**Limits.** Each `webvitals` span carries only some of the vitals, so 20 spans can hold few samples of the failing vital.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "web_vitals",
+          "where": "ServiceName != ''",
+          "group_by": ["ServiceName", "PagePath"],
+          "value": "greatest(LcpP75 / 4000, InpP75 / 500, ClsP75 / 0.25)",
+          "require": "RequestCount >= 20",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 1
+              }
+            },
+            "for": 2,
+            "limit": 50
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "consumer_stall": {
+      "title": "Consumer stall",
+      "description": "The ratio of messages published to messages received by each consumer service per queue destination over the last five minutes, for consumers seen in the last 24 hours, over 3 for three consecutive runs with at least 20 published messages.",
+      "guide": "Compares, for each queue destination and consumer service, the producer spans for that destination in the last five minutes with the consumer spans of that consumer. A consumer is tracked when it consumed from the destination at any time in the trailing 24 hours, so a consumer that stopped completely still has a row. Each consumer service is evaluated separately, so a second consumer service on the same destination doesn't hide a stalled one.\n\n**Levels.** A warning fires after more than three producer spans per consumer span for three consecutive runs. It needs at least 20 producer spans to start.\n\n**Next steps.** Check the consumer's instances on its Infrastructure tab and its failures on the Reliability tab. A crashed consumer, a slow handler, and repeated rebalancing are common causes.\n\n**Limits.** A consumer that receives messages in batches records one span per batch, which raises the ratio.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "sql": "SELECT consumers.Destination AS Destination, consumers.Consumer AS Consumer, ifNull(published.Published, 0) AS Published, ifNull(recent.Received, 0) AS Received FROM (SELECT MessagingDestination AS Destination, ServiceName AS Consumer FROM traces WHERE MessagingSystem != '' AND IsConsumerSpan AND ServiceName != '' GROUP BY Destination, Consumer) AS consumers LEFT JOIN (SELECT MessagingDestination AS Destination, ServiceName AS Consumer, toFloat64(count()) AS Received FROM traces WHERE MessagingSystem != '' AND IsConsumerSpan AND ServiceName != '' AND Timestamp >= fromUnixTimestamp64Milli(_time_end) - INTERVAL 5 MINUTE GROUP BY Destination, Consumer) AS recent ON consumers.Destination = recent.Destination AND consumers.Consumer = recent.Consumer LEFT JOIN (SELECT MessagingDestination AS Destination, toFloat64(count()) AS Published FROM traces WHERE MessagingSystem != '' AND IsProducerSpan AND Timestamp >= fromUnixTimestamp64Milli(_time_end) - INTERVAL 5 MINUTE GROUP BY Destination) AS published ON consumers.Destination = published.Destination",
+              "timerange": {
+                "transform": {
+                  "window": {
+                    "value": 24,
+                    "unit": "hours"
+                  }
+                }
+              }
+            }
+          },
+          "group_by": ["Destination", "Consumer"],
+          "value": "any(Published) / greatest(any(Received), 1)",
+          "require": "any(Published) >= 20",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 3
+              }
+            },
+            "for": 3
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "queue"
+            }
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "Consumer"
+            }
+          }
+        }
+      },
+      "version": 2
+    },
+    "instance_outlier": {
+      "title": "Instance outlier",
+      "version": 2,
+      "description": "The entry error rate of a service instance relative to the median of its peers over the last five minutes, over 5 times for two consecutive runs with at least 20 requests.",
+      "guide": "Computes each service instance's entry error rate from `traces` in the five minutes before each run. `InstanceId` is `service.instance.id`, or the pod name, or the host name. The value divides the instance's rate by the median rate of the service's instances, with the median raised to at least 0.2%. With a median of zero, an instance needs an error rate above 1% to alert. At most 50 instances are tracked.\n\n**Levels.** A warning fires after the value stays above 5 for two consecutive runs. It needs at least 20 requests on the instance to start.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/instances_series\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/instances_table\"}}}}\n```\n\n**Next steps.** The chart and table compare the instances' error rates. Check the instance's pod or host on the [Infrastructure tab](frame:@opentelemetry/services/{ServiceName}/infrastructure) for restarts, resource pressure, or a different version.\n\n**Limits.** A service with a single instance never alerts, because that instance's rate is the median.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "sql": "SELECT ServiceName, Instance, RequestCount, ErrorCount / greatest(RequestCount, 1) AS Rate, median(ErrorCount / greatest(RequestCount, 1)) OVER (PARTITION BY ServiceName) AS CohortMedian FROM (SELECT ServiceName, InstanceId AS Instance, toFloat64(countIf(IsError AND IsEntrySpan)) AS ErrorCount, toFloat64(countIf(IsEntrySpan)) AS RequestCount FROM traces WHERE ServiceName != '' AND InstanceId != '' GROUP BY ServiceName, Instance)"
+            }
+          },
+          "group_by": ["ServiceName", "Instance"],
+          "value": "any(Rate) / greatest(any(CohortMedian), 0.002)",
+          "require": "any(RequestCount) >= 20",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 5
+              }
+            },
+            "for": 2,
+            "limit": 50
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            },
+            "service.instance.id": {
+              "sql": "Instance"
+            }
+          }
+        }
+      }
+    },
+    "version_canary": {
+      "title": "Version regression",
+      "version": 2,
+      "description": "The error rate and p95 latency of a service's newest version against the 24 hours before its deploy, when the error rate rises by more than 50% or p95 latency by more than 20% with statistical significance and at least 200 requests on each side.",
+      "guide": "Has no schedule and runs only on demand. For a service with at least two versions in the last 49 hours of `traces`, the first span of the newest version marks the deploy. The rule compares entry spans after the deploy with the 24 hours before it, once the deploy is 30 minutes to 24 hours old and both sides have at least 200 requests.\n\n**Levels.** A critical alert fires when either test passes for two consecutive runs. Errors: a proportions z-test below p = 0.01 and an error rate above 1.5 times the earlier rate plus 0.5 points. Latency: a Mann-Whitney U test below p = 0.01 and a p95 above 1.2 times the earlier p95.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/versions_series\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/versions_latency_series\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/versions_table\"}}}}\n```\n\n**Next steps.** Roll back or pause the rollout, then compare the versions in the charts above and on the [Reliability tab](frame:@opentelemetry/services/{ServiceName}/reliability).\n\n**Limits.** The after side counts only spans of the new version, so it excludes instances still on the old version.",
+      "enabled": true,
+      "schedule": false,
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "sql": "WITH deploys AS (SELECT ServiceName, argMax(Version, FirstSeen) AS Version, max(FirstSeen) AS DeployedAt FROM (SELECT ServiceName, ServiceVersion AS Version, min(Timestamp) AS FirstSeen FROM traces WHERE IsEntrySpan AND ServiceName != '' AND ServiceVersion != '' GROUP BY ServiceName, Version) GROUP BY ServiceName HAVING count() > 1) SELECT t.ServiceName AS ServiceName, d.Version AS Version, toFloat64(countIf(t.Timestamp >= d.DeployedAt)) AS NAfter, toFloat64(countIf(t.Timestamp < d.DeployedAt)) AS NBefore, tupleElement(mannWhitneyUTest(t.DurationMs, if(t.Timestamp >= d.DeployedAt, 1, 0)), 2) AS LatencyP, quantileIf(0.95)(t.DurationMs, t.Timestamp >= d.DeployedAt) AS P95After, quantileIf(0.95)(t.DurationMs, t.Timestamp < d.DeployedAt) AS P95Before, tupleElement(proportionsZTest(toUInt32(countIf(t.IsError AND t.Timestamp < d.DeployedAt)), toUInt32(countIf(t.IsError AND t.Timestamp >= d.DeployedAt)), toUInt32(NBefore), toUInt32(NAfter), 0.95, 'unpooled'), 2) AS ErrorP, countIf(t.IsError AND t.Timestamp >= d.DeployedAt) / greatest(NAfter, 1) AS ErrAfter, countIf(t.IsError AND t.Timestamp < d.DeployedAt) / greatest(NBefore, 1) AS ErrBefore, toFloat64(NAfter >= 200 AND NBefore >= 200 AND (fromUnixTimestamp64Milli(_time_end) - any(d.DeployedAt)) BETWEEN 1800 AND 86400) AS Eligible, toFloat64((ErrorP < 0.01 AND ErrAfter > 1.5 * ErrBefore + 0.005) OR (LatencyP < 0.01 AND P95After > 1.2 * P95Before)) AS Regressed FROM traces AS t INNER JOIN deploys AS d ON t.ServiceName = d.ServiceName WHERE t.IsEntrySpan AND t.Timestamp >= d.DeployedAt - INTERVAL 24 HOUR AND (t.Timestamp < d.DeployedAt OR t.ServiceVersion = d.Version) GROUP BY ServiceName, Version",
+              "timerange": {
+                "transform": {
+                  "window": {
+                    "value": 49,
+                    "unit": "hours"
+                  }
+                }
+              }
+            }
+          },
+          "group_by": ["ServiceName", "Version"],
+          "value": "any(Regressed)",
+          "require": "any(Eligible) = 1",
+          "alert": {
+            "levels": {
+              "critical": {
+                "above": 0
+              }
+            },
+            "for": 2
+          },
+          "attributes": {
+            "subject.service.version": {
+              "sql": "Version"
+            }
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "correlated_alerts": {
+      "title": "Correlated alerts",
+      "version": 3,
+      "description": "The number of other distinct threshold or burn-rate rules firing at warning or critical on one service over the last ten minutes, over 1.",
+      "guide": "Reads `alerts` every ten minutes and counts, for each service, the distinct other rules that fired at warning or critical in that window. Only `threshold` and `burn_rate` rules count, including rules from other packs whose records carry the service name. Change and appearance records don't count. A service with two or more such rules opens a warning.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/service_alerts\"}}}}\n```\n\n**Next steps.** The table lists the rules that fired on this service in order; the [service page](frame:@opentelemetry/services/{ServiceName})'s Alerts and changes rail shows them in time. Rules that fire together on one service usually describe one incident, so handle them together, starting from the earliest fire.\n\n**Limits.** The rule counts fires only, so a rule that has been firing since an earlier window doesn't count. The rule excludes its own fires.",
+      "enabled": true,
+      "schedule": {
+        "every": "10m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "from": "alerts",
+            "select": [
+              "ServiceName",
+              {
+                "as": {
+                  "RuleCount": "toFloat64(uniq(WorkflowRef))"
+                }
+              }
+            ],
+            "where": "Kind = 'fired' AND NOT endsWith(WorkflowRef, '#correlated_alerts') AND ServiceName != '' AND DetectionKind IN ('threshold', 'burn_rate') AND Level IN ('warning', 'critical')",
+            "group_by": "ServiceName"
+          },
+          "group_by": "ServiceName",
+          "value": "any(RuleCount)",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 1
+              }
+            }
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "weekly_service_report": {
+      "title": "Weekly service health report",
+      "description": "A weekly log record per service with its availability, p95 latency, error count, and request count.",
+      "guide": "Runs every Monday at 07:00 UTC and emits one info log record per service with at least one entry span during the week. The record carries `report.requests`, `report.errors`, `report.availability`, and `report.p95_ms`, and its body summarizes them. The record's event name is `noemata.report`, with `report.kind` set to `weekly_service`.\n\n**Reading the report.** Availability is one minus the share of failed entry spans. A span counts as failed when its status is error, its HTTP status is 5xx, or its gRPC status is not OK. 4xx responses don't count as failures. The p95 covers entry spans only. Compare a service's records week over week to find slow regressions that no alert caught.\n\n**Limits.** Browser interaction and fetch spans count as entry spans, so browser apps report user activity as requests.",
+      "enabled": true,
+      "schedule": {
+        "every": {
+          "week": {
+            "on": "monday",
+            "at": "07:00"
+          }
+        }
+      },
+      "execute": {
+        "steps": [
+          {
+            "@expr/query": {
+              "from": "traces",
+              "select": [
+                {
+                  "as": {
+                    "Service": "ServiceName"
+                  }
+                },
+                {
+                  "as": {
+                    "RequestCount": "toFloat64(countIf(IsEntrySpan))"
+                  }
+                },
+                {
+                  "as": {
+                    "ErrorCount": "toFloat64(countIf(IsEntrySpan AND IsError))"
+                  }
+                },
+                {
+                  "as": {
+                    "P95Ms": "quantileIf(0.95)(DurationMs, IsEntrySpan)"
+                  }
+                },
+                {
+                  "as": {
+                    "Availability": "1 - countIf(IsEntrySpan AND IsError) / greatest(countIf(IsEntrySpan), 1)"
+                  }
+                }
+              ],
+              "where": "ServiceName != ''",
+              "group_by": "Service"
+            }
+          },
+          {
+            "@expr/emit": {
+              "log": {
+                "event_name": "noemata.report",
+                "severity": "info",
+                "where": "RequestCount >= 1",
+                "body": {
+                  "sql": "concat('Weekly report for ', Service, ': ', toString(round(Availability * 100, 3)), '% available, p95 ', toString(round(P95Ms, 1)), ' ms over ', toString(toUInt64(RequestCount)), ' requests')"
+                },
+                "attributes": {
+                  "report.kind": {
+                    "literal": "weekly_service"
+                  },
+                  "report.requests": {
+                    "sql": "toString(RequestCount)"
+                  },
+                  "report.errors": {
+                    "sql": "toString(ErrorCount)"
+                  },
+                  "report.availability": {
+                    "sql": "toString(Availability)"
+                  },
+                  "report.p95_ms": {
+                    "sql": "toString(P95Ms)"
+                  }
+                },
+                "resource_attributes": {
+                  "service.name": {
+                    "sql": "Service"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "service_error_rate_change": {
+      "title": "Error rate step",
+      "description": "The entry error rate per service at five-minute intervals against the previous 24 hours, when it steps up by at least 2 percentage points.",
+      "guide": "Computes `EntryErrorRate` for each service in five-minute buckets over the trailing 24 hours and scans the series for step changes. Buckets without entry spans are left out of the series. A step is confirmed once five more buckets follow it, so the record arrives about 25 minutes after the step and is timestamped at the step's start.\n\n**Levels.** A critical alert needs an upward step of at least one standard deviation and at least 2 percentage points. Steps don't resolve. Other steps are recorded as info changes without an alert.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/service_red\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/operations_table\"}}}}\n```\n\n**Next steps.** The Operations table shows where the errors are; the [Reliability tab](frame:@opentelemetry/services/{ServiceName}/reliability) breaks Error rate over time down by operation, version, or instance to find where the step started. Check the Alerts and changes rail for a deploy at the same time.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "30s"
+      },
+      "execute": {
+        "changes": {
+          "from": "traces",
+          "where": "ServiceName != ''",
+          "group_by": "ServiceName",
+          "value": "EntryErrorRate",
+          "interval": "5m",
+          "window": "24h",
+          "kinds": ["step"],
+          "min_magnitude": 1,
+          "alert": {
+            "levels": {
+              "critical": "change_direction = 'up' AND change_value_after - change_value_before >= 0.02"
+            }
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "new_caller": {
+      "title": "New caller",
+      "description": "A calling service that has not called a service in the last 14 days.",
+      "guide": "Has no schedule and runs only on demand. Joins each server or consumer span in `traces` to its parent span and treats the parent's service as the caller when it differs from the span's own service. A (caller, callee) pair that has not appeared in the previous 14 days records one info alert on the callee's service page. The first run registers existing pairs without recording them.\n\n**Next steps.** Confirm that the caller is expected, for example a new feature or a migrated client. On the callee's Dependencies tab, Inbound callers lists each caller with its calling operation.\n\n**Limits.** The parent-child join reads every span in the window, and a scheduled evaluation timed out on the live deployment. Callers that don't propagate trace context start new traces and are not recorded.",
+      "enabled": true,
+      "schedule": false,
+      "execute": {
+        "appears": {
+          "initialization": {
+            "batch": false
+          },
+          "from": {
+            "@expr/query": {
+              "sql": "SELECT p.ServiceName AS Caller, c.ServiceName AS Callee, max(c.Timestamp) AS _ts FROM traces AS c INNER JOIN (SELECT TraceId, SpanId, ServiceName FROM traces WHERE ServiceName != '') AS p ON c.TraceId = p.TraceId AND c.ParentSpanId = p.SpanId WHERE c.SpanKind IN ('Server', 'Consumer') AND c.ServiceName != '' AND p.ServiceName != c.ServiceName GROUP BY Caller, Callee"
+            }
+          },
+          "group_by": ["Caller", "Callee"],
+          "observed_route": "@opentelemetry/services/{Callee}",
+          "remember": "14d",
+          "alert": {
+            "levels": {
+              "info": "1"
+            }
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "Callee"
+            }
+          }
+        }
+      }
+    },
+    "client_ip_concentration": {
+      "title": "Client IP concentration",
+      "description": "The share of entry requests from one client IP over the last five minutes, over 30% for two consecutive runs with at least 100 requests.",
+      "guide": "Ships disabled. Groups the entry spans in `traces` across all services by client address: `client.address`, then `net.sock.peer.addr`, then `net.peer.ip`. The value is one address's share of the entry spans that carry an address, in the five minutes before each run. At most 20 addresses are tracked.\n\n**Levels.** A warning fires after one address stays above 30% for two consecutive runs. It needs at least 100 requests from that address to start.\n\n**Next steps.** Identify the client, such as a crawler, a misbehaving integration, a load test, or an attack. Rate-limit or block the address at the edge when the traffic is unwanted.\n\n**Limits.** Behind a load balancer or a cluster ingress, these attributes hold the proxy's internal address, which can carry most traffic legitimately. Enable the rule only for services that see the client's own address.",
+      "enabled": false,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "from": {
+              "query": {
+                "from": "traces",
+                "select": [
+                  {
+                    "as": {
+                      "Ip": "coalesce(nullif(SpanAttributes['client.address'], ''), nullif(SpanAttributes['net.sock.peer.addr'], ''), SpanAttributes['net.peer.ip'])"
+                    }
+                  },
+                  {
+                    "as": {
+                      "RequestCount": "toFloat64(count())"
+                    }
+                  }
+                ],
+                "where": "IsEntrySpan",
+                "group_by": "Ip"
+              }
+            },
+            "select": [
+              "Ip",
+              "RequestCount",
+              {
+                "as": {
+                  "Total": "sum(RequestCount) OVER ()"
+                }
+              }
+            ],
+            "where": "Ip != ''"
+          },
+          "group_by": "Ip",
+          "value": "any(RequestCount) / greatest(any(Total), 1)",
+          "require": "any(RequestCount) >= 100",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 0.3
+              }
+            },
+            "for": 2,
+            "limit": 20
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "client"
+            }
+          }
+        }
+      }
+    },
+    "new_service": {
+      "title": "Service first seen",
+      "description": "A service name that has not appeared in traces in the last 30 days.",
+      "guide": "Reads `traces` every 15 minutes and tracks each `ServiceName`. A name that has not appeared in the previous 30 days records one info alert, timestamped at its first span. The first run registers existing services without recording them.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/service_red\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/instances_table\"}}}}\n```\n\n**Next steps.** Confirm that the service is expected; the Instances table shows where it runs. A new name often comes from a new deployment, a renamed service, or an SDK without a configured name, which reports a name that starts with `unknown_service`. Set `OTEL_SERVICE_NAME` in that case. After a rename, `service_went_silent` can also fire for the old name once its traffic stops.",
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "delay": "1m"
+      },
+      "execute": {
+        "appears": {
+          "from": "traces",
+          "where": "ServiceName != ''",
+          "group_by": "ServiceName",
+          "remember": "30d",
+          "alert": {
+            "levels": {
+              "info": "1"
+            }
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "new_operation": {
+      "title": "New operation",
+      "description": "A service operation (query string stripped, identifier segments masked) that has not appeared in non-browser entry requests in the last 14 days.",
+      "guide": "Reads `entry_requests` every 15 minutes and tracks each (service, operation) pair. The operation is the span name with its query string removed and identifier-like path segments replaced by `{id}`. A segment is identifier-like when it contains a digit and is at least eight characters long, or consists only of digits. A pair not seen in the previous 14 days records one info alert, at most 200 per run. The first run registers existing operations without recording them.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"service_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"ServiceName\"}}}},\"@block/frame\":{\"route\":\"@opentelemetry/services/{ServiceName}\",\"params\":{\"ServiceName\":{\"@expr/get\":\"service_row.Value\"}},\"block\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/newest_operations\"}}}}}}}\n```\n\n**Next steps.** Select the operation in the Newest operations table to open its page, which shows its callers and example requests. A new endpoint from a release is expected. Many new operations at once usually mean that span names embed identifiers the masking misses; `span_name_cardinality` recommends route-based span names.\n\n**Limits.** The rule excludes spans from browser apps (`IsBrowser`): spans whose SDK language is `webjs` or whose resource carries a `browser.*` or `user_agent.original` attribute.",
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "delay": "1m"
+      },
+      "execute": {
+        "appears": {
+          "from": {
+            "from": "entry_requests",
+            "select": [
+              "ServiceName",
+              {
+                "as": {
+                  "Operation": "arrayStringConcat(arrayMap(seg -> if(match(seg, '[0-9]') AND (length(seg) >= 8 OR match(seg, '^[0-9]+$')), '{id}', seg), splitByChar('/', extract(SpanName, '^[^?]*'))), '/')"
+                }
+              },
+              {
+                "as": {
+                  "_ts": "Timestamp"
+                }
+              }
+            ],
+            "where": "ServiceName != '' AND SpanName != '' AND NOT IsBrowser"
+          },
+          "group_by": ["ServiceName", "Operation"],
+          "remember": "14d",
+          "alert": {
+            "levels": {
+              "info": "1"
+            },
+            "limit": 200
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      },
+      "version": 2
+    },
+    "log_volume_change": {
+      "title": "Log volume step",
+      "description": "The log record count per service at five-minute intervals against the previous 24 hours, when it steps by at least two standard deviations: warning down, info up.",
+      "guide": "Counts `app_logs` records per service in five-minute buckets over the trailing 24 hours and scans the series for steps of at least two standard deviations. A step is confirmed once five more buckets follow it, so the record arrives about 25 minutes after the step and is timestamped at the step's start.\n\n**Levels.** A downward step opens a warning, because a drop often means a broken log pipeline. An upward step records an info alert. Steps don't resolve.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/log_severity\"}}}}\n```\n\n**Next steps.** For a drop, check the service's instances on the [Infrastructure tab](frame:@opentelemetry/services/{ServiceName}/infrastructure) and the collector's logs pipeline. For a rise, the chart shows whether the new records are errors or verbose output; the [Logs tab](frame:@opentelemetry/services/{ServiceName}/logs) holds them.\n\n**Limits.** Buckets without records are left out of the series, so a service that stops logging entirely produces no step. `logging_stopped` covers that case.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "changes": {
+          "from": "app_logs",
+          "where": "ServiceName != ''",
+          "group_by": "ServiceName",
+          "value": "LogCount",
+          "interval": "5m",
+          "window": "24h",
+          "kinds": ["step"],
+          "alert": {
+            "levels": {
+              "warning": "change_direction = 'down'",
+              "info": "change_direction = 'up'"
+            }
+          },
+          "min_magnitude": 2,
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "db_latency_change": {
+      "title": "Database latency step",
+      "description": "The p95 database call latency per service and database system at five-minute intervals against the previous 24 hours, when it steps up by at least half (critical when it doubles to 50 ms or more).",
+      "guide": "Computes the p95 duration of database spans (`db_calls`) for each service and database system in five-minute buckets over the trailing 24 hours. The `changes` detector scans each series for steps of at least two standard deviations. A step is confirmed once five more buckets follow it, so the record arrives about 25 minutes after the step and is timestamped at the step's start.\n\n**Levels.** A warning needs an upward step to at least 1.5 times the previous p95. A critical alert needs at least double the previous p95 and a new p95 of at least 50 ms. Steps don't resolve.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/db_system_series\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/db_statements\"}}}}\n```\n\n**Next steps.** The Statements table shows which statements take the time. The [Dependencies tab](frame:@opentelemetry/services/{ServiceName}/dependencies) and the hub's [Database section](frame:@opentelemetry/database) show whether other services slowed down against the same database. Common causes are a missing index, lock contention, a growing table, and a saturated database server.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "30s"
+      },
+      "execute": {
+        "changes": {
+          "from": "db_calls",
+          "where": "ServiceName != ''",
+          "group_by": ["ServiceName", "DbSystem"],
+          "value": "DurationP95",
+          "interval": "5m",
+          "window": "24h",
+          "kinds": ["step"],
+          "min_magnitude": 2,
+          "alert": {
+            "levels": {
+              "critical": "change_direction = 'up' AND change_value_after >= 2 * change_value_before AND change_value_after >= 50",
+              "warning": "change_direction = 'up' AND change_value_after >= 1.5 * change_value_before"
+            }
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "entry_latency": {
+      "title": "Entry latency",
+      "description": "The p95 latency of entry requests per service over the last five minutes, over 1000 ms (critical over 5000 ms) for three consecutive runs with at least 20 requests.",
+      "guide": "Ships disabled because the right latency bar depends on the service. Computes `EntryDurationP95` from the entry spans in `traces` for each service in the five minutes before each run. The template parameters `warning_threshold` and `critical_threshold` default to 1000 ms and 5000 ms; set them and `enabled` in `detectors.workflows.overrides.json`.\n\n**Levels.** An alert fires after the p95 stays above a threshold for three consecutive runs, and needs at least 20 entry spans to start. A level ends on the first run with the p95 at or below its threshold.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/service_red\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/operations_table\"}}}}\n```\n\n**Next steps.** The Operations table ranks the slow operations; Where the time goes on the [service page](frame:@opentelemetry/services/{ServiceName}) names the operations with the most total time, and the [Traces tab](frame:@opentelemetry/services/{ServiceName}/traces) lists the slowest requests. Check the [Dependencies tab](frame:@opentelemetry/services/{ServiceName}/dependencies) for a slow peer or database.\n\n**Limits.** Long-running streams, such as streaming gRPC calls, raise the p95 without a real slowdown.",
+      "enabled": false,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "use": {
+        "ref": "./workflows.templates.json#/workflow/entry_latency",
+        "params": {}
+      }
+    },
+    "service_error_budget": {
+      "version": 2,
+      "title": "Availability budget burn",
+      "description": "The availability error budget burn rate per service against a 99.5% objective over a seven-day window, when both the long and short burn rates exceed 6 (critical 14.4).",
+      "guide": "Tracks a 99.5% availability objective for each service over a seven-day window, set by the template's `objective` parameter. Bad events are failed entry spans in `traces`, and total events are all entry spans. A burn rate of 1 spends the 0.5% error budget in exactly seven days. Each run uses matching rollups where available and falls back to raw spans for uncovered history. The budget reflects available data when retention is shorter than seven days.\n\n**Levels.** The default burn-rate windows are scaled to seven days. A critical alert fires when the 14-minute and 70-second burn rates are both at least 14.4, a pace that spends the budget in about 12 hours. A warning fires when the 84-minute and 7-minute burn rates are both at least 6, about 28 hours.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/service_red\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/operations_table\"}}}}\n```\n\n**Next steps.** The alert carries `noemata.burn_rate.budget_remaining` and the projected exhaustion time in `noemata.burn_rate.exhausts_at`. The Operations table shows where the failures are; investigate them on the [Reliability tab](frame:@opentelemetry/services/{ServiceName}/reliability).",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "use": {
+        "ref": "./workflows.templates.json#/workflow/service_error_budget",
+        "params": {}
+      }
+    },
+    "latency_slo_burn": {
+      "version": 2,
+      "title": "Latency budget burn",
+      "description": "The latency error budget burn rate per service, counting entry requests over 500 ms against a 99% objective over a seven-day window, when both the long and short burn rates exceed 6 (critical 14.4).",
+      "guide": "Ships disabled because the 500 ms bar depends on the service. Tracks a 99% latency objective for each service over a seven-day window: bad events are entry spans in `traces` that took longer than 500 ms, and total events are all entry spans. A burn rate of 1 spends the 1% budget in exactly seven days.\n\n**Levels.** A critical alert fires when the 14-minute and 70-second burn rates are both at least 14.4. A warning fires when the 84-minute and 7-minute burn rates are both at least 6.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/service_red\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/operations_table\"}}}}\n```\n\n**Next steps.** The Operations table ranks the slow operations; Where the time goes on the [service page](frame:@opentelemetry/services/{ServiceName}) names the operations with the most total time, and the [Traces tab](frame:@opentelemetry/services/{ServiceName}/traces) lists the slowest requests.\n\n**Limits.** The rule runs every minute over seven days of entry spans, using matching rollups where available and raw fallback elsewhere. The budget reflects available data when history is incomplete. Long-running streams count as slow requests.",
+      "enabled": false,
+      "schedule": {
+        "every": "1m",
+        "delay": "30s"
+      },
+      "use": {
+        "ref": "./workflows.templates.json#/workflow/latency_slo_burn",
+        "params": {}
+      }
+    },
+    "db_call_latency": {
+      "title": "Database call latency",
+      "description": "The p95 database call latency per service and database system over the last five minutes, over 500 ms for two consecutive runs with at least 20 calls.",
+      "guide": "Ships disabled because the right latency bar depends on the database. Computes the p95 duration of database spans (`db_calls`) for each service and database system in the five minutes before each run. The template's `threshold` parameter defaults to 500 ms.\n\n**Levels.** A warning fires after the p95 stays above the threshold for two consecutive runs, and needs at least 20 calls to start. It ends on the first run at or below the threshold.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/db_system_series\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/db_statements\"}}}}\n```\n\n**Next steps.** The Statements table shows which statements take the time; the [Dependencies tab](frame:@opentelemetry/services/{ServiceName}/dependencies) and the hub's [Database section](frame:@opentelemetry/database) show the database across services. Common remedies are an index for the slow statement, fewer round trips per request (`n_plus_one_db_calls` finds repeated statements), and a larger connection pool when calls wait for connections.",
+      "enabled": false,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "use": {
+        "ref": "./workflows.templates.json#/workflow/db_call_latency",
+        "params": {}
+      }
+    },
+    "alert_storm": {
+      "title": "Alert storm",
+      "description": "The number of distinct alert instances fired over the last five minutes, over 9; the rule's own alert is not counted.",
+      "guide": "Reads `alerts` every five minutes and counts the distinct alert instances (rule and instance) that fired in the window. Fires from every rule whose records reach `otel_logs` count, including other packs' rules. The rule does not count its own fires. It skips alerts whose `WorkflowRef` ends in `#` followed by the template parameter `rule_name` (default `alert_storm`). A rule that uses the template under another name must set `rule_name`. The rule has a single instance for the whole platform.\n\n**Levels.** A critical alert opens at 10 or more fires in one window and resolves on the first window with 9 or fewer. The template's `threshold` parameter sets the bar.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/fleet_alerts\"}}}}\n```\n\n**Next steps.** Treat the fires as one incident and find the earliest one in the table; the Alerts and changes rail on the hub's [Overview section](frame:@opentelemetry) shows every detection of this pack. A shared dependency, a network or cluster problem, and a collector outage often trigger many rules at once.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "use": {
+        "ref": "./workflows.templates.json#/workflow/alert_storm",
+        "params": {}
+      }
+    },
+    "alert_flapping": {
+      "title": "Alert flapping",
+      "description": "The number of fired and resolved transitions per alert instance over the trailing 24 hours, over 10, evaluated hourly.",
+      "guide": "Runs hourly and counts the fired and resolved transitions of each alert instance over the trailing 24 hours, across all rules in `alerts`. An instance with more than 10 transitions records an info alert with the recommendation to retune the rule. At most 50 instances are tracked.\n\n**Next steps.** Open the flapping rule's page and look at the readings around each transition. Common fixes are hysteresis with separate `enter` and `leave` thresholds, a longer `for`, a `require` volume guard, or a threshold farther from the series' normal range. Disable the rule in an overrides file when the alert has no use.",
+      "enabled": true,
+      "schedule": {
+        "every": "1h",
+        "delay": "1m"
+      },
+      "use": {
+        "ref": "./workflows.templates.json#/workflow/alert_flapping",
+        "params": {}
+      }
+    },
+    "span_error_watchlist": {
+      "title": "Known-bad span errors",
+      "version": 2,
+      "description": "The number of error spans per service over the last five minutes whose status message or exception type matches a known failure pattern such as out-of-memory, panic, disk full, or connection failure, above zero.",
+      "guide": "Matches error spans in `traces` against ten failure patterns: `oom`, `panic`, `disk_full`, `dns_failure`, `connection_failure`, `tls_handshake`, `deadlock`, `fd_exhausted`, `port_conflict`, and `cert_invalid`. The match reads the span's status message and the `exception.type` of its span events. Each (service, pattern) pair with a match in the five minutes before a run opens a warning, which resolves on the first run without a match. At most 100 pairs are tracked.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/span_pattern_matches\"}}}}\n```\n\n**Next steps.** The Matching error spans table groups the failures; the [Reliability tab](frame:@opentelemetry/services/{ServiceName}/reliability) groups them under How it fails. Standard remedies: for `oom`, raise the memory limit or fix the leak; for `disk_full`, free space or grow the volume; for `dns_failure`, check the record and the resolver; for `connection_failure`, check that the peer is up and reachable; for `cert_invalid`, renew the certificate or fix the chain.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "from": "traces",
+            "select": [
+              "ServiceName",
+              {
+                "as": {
+                  "Pattern": "['oom', 'panic', 'disk_full', 'dns_failure', 'connection_failure', 'tls_handshake', 'deadlock', 'fd_exhausted', 'port_conflict', 'cert_invalid'][multiMatchAnyIndex(concat(StatusMessage, ' ', arrayStringConcat(arrayMap(attributes -> attributes['exception.type'], Events.Attributes), ' ')), ['Out of memory|OutOfMemoryError|oom-kill', 'panic:|fatal error:', 'No space left on device', 'ENOTFOUND|no such host|Name or service not known', 'ECONNREFUSED|ECONNRESET|connection refused|connection reset', 'TLS handshake|handshake failure', 'deadlock', 'EMFILE|Too many open files', 'address already in use', 'certificate has expired|certificate verify failed'])]"
+                }
+              },
+              {
+                "as": {
+                  "Occurrences": "toFloat64(count())"
+                }
+              }
+            ],
+            "where": "IsError AND ServiceName != '' AND multiMatchAny(concat(StatusMessage, ' ', arrayStringConcat(arrayMap(attributes -> attributes['exception.type'], Events.Attributes), ' ')), ['Out of memory|OutOfMemoryError|oom-kill', 'panic:|fatal error:', 'No space left on device', 'ENOTFOUND|no such host|Name or service not known', 'ECONNREFUSED|ECONNRESET|connection refused|connection reset', 'TLS handshake|handshake failure', 'deadlock', 'EMFILE|Too many open files', 'address already in use', 'certificate has expired|certificate verify failed'])",
+            "group_by": ["ServiceName", "Pattern"]
+          },
+          "group_by": ["ServiceName", "Pattern"],
+          "value": "sum(Occurrences)",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 0
+              }
+            },
+            "limit": 100
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "browser_error_rate": {
+      "title": "Browser errors",
+      "description": "The number of browser errors per page load per service and page over the last five minutes, over 10% with at least 20 page loads.",
+      "guide": "For each browser service and page, divides `onerror` and `unhandledrejection` spans in `browser_errors` by `documentLoad` spans in `page_loads` during the five minutes before each run. The result is errors per page load and can exceed 1. Pages with errors but no loads have no value. The rule tracks at most 50 pages. Splunk's OpenTelemetry browser SDK distribution (`@splunk/otel-web`) emits the error spans; upstream web instrumentations do not.\n\n**Levels.** A warning opens above 0.1 errors per load when a page has at least 20 loads. It ends on the first run at or below 0.1.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/browser_errors_table\"}}}}\n```\n\n**Next steps.** Use the table to group errors. The [Errors tab](frame:@opentelemetry/services/{ServiceName}/errors) shows the latest stack for each error. Check whether errors began with a frontend release and whether application or third-party code caused them.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "sql": "SELECT ServiceName, PagePath, toFloat64(ifNull(errors.ErrorCount, 0)) / nullif(toFloat64(ifNull(loads.LoadCount, 0)), 0) AS ErrorRate, toFloat64(ifNull(loads.LoadCount, 0)) AS LoadCount FROM (SELECT ServiceName, PagePath, count() AS ErrorCount FROM browser_errors WHERE ServiceName != '' AND PagePath != '' GROUP BY ServiceName, PagePath) AS errors FULL JOIN (SELECT ServiceName, PagePath, count() AS LoadCount FROM page_loads WHERE ServiceName != '' AND PagePath != '' GROUP BY ServiceName, PagePath) AS loads USING (ServiceName, PagePath)"
+            }
+          },
+          "group_by": ["ServiceName", "PagePath"],
+          "value": "any(ErrorRate)",
+          "require": "any(LoadCount) >= 20",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 0.1
+              }
+            },
+            "limit": 50
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "logging_stopped": {
+      "title": "Logging stopped",
+      "description": "Services with application log records in at least 90% of the five-minute buckets of the trailing day that produced none for twelve consecutive five-minute runs; forgotten after six hours.",
+      "guide": "Tracks services whose `app_logs` records arrive steadily. A run counts a service as present when it has records in at least 259 of the 288 five-minute buckets of the trailing day and at least one in the last five minutes. Services that log intermittently are never tracked.\n\n**Levels.** A warning fires after twelve consecutive runs without the service, one hour after the last sighting. The alert resolves when the service is present again or when the six-hour `forget` horizon drops it. After an absence of more than about two and a half hours, the service has fewer than 259 active buckets on return, and the alert stays open until the horizon.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/log_severity\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/instances_table\"}}}}\n```\n\n**Next steps.** If the service still sends traces, which the Instances table shows, the problem is in its log path: the logger or log exporter configuration, or the collector's logs pipeline. Otherwise check whether the service is running on its [Infrastructure tab](frame:@opentelemetry/services/{ServiceName}/infrastructure).",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "disappears": {
+          "from": {
+            "@expr/query": {
+              "from": {
+                "query": {
+                  "from": {
+                    "@expr/query": {
+                      "from": "app_logs",
+                      "select": [
+                        "ServiceName",
+                        "_time_bucket",
+                        {
+                          "as": {
+                            "BucketLastSeen": "max(Timestamp)"
+                          }
+                        }
+                      ],
+                      "where": "ServiceName != ''",
+                      "group_by": ["ServiceName", "_time_bucket"],
+                      "resolution": {
+                        "interval": {
+                          "value": 5,
+                          "unit": "minutes"
+                        }
+                      },
+                      "timerange": {
+                        "transform": {
+                          "window": {
+                            "value": 24,
+                            "unit": "hours"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "select": [
+                    "ServiceName",
+                    {
+                      "as": {
+                        "_ts": "max(BucketLastSeen)"
+                      }
+                    },
+                    {
+                      "as": {
+                        "ActiveBuckets": "count()"
+                      }
+                    }
+                  ],
+                  "group_by": ["ServiceName"]
+                }
+              },
+              "select": ["ServiceName", "_ts"],
+              "where": "ActiveBuckets >= 259 AND _ts >= fromUnixTimestamp64Milli(_time_end) - INTERVAL 5 MINUTE"
+            }
+          },
+          "group_by": "ServiceName",
+          "forget": "6h",
+          "alert": {
+            "levels": {
+              "warning": "misses >= 12"
+            }
+          },
+          "initialization": {
+            "batch": false
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      },
+      "version": 2
+    },
+    "new_status_class": {
+      "title": "Status class first seen",
+      "description": "A response status class that a service has not returned in the last 30 days.",
+      "guide": "Reads entry spans from `traces` every 15 minutes and tracks each (service, `ResponseStatusClass`) pair. The class is the HTTP status class such as `5xx`, a gRPC status name such as `UNAVAILABLE`, or the span status (`Error`, `Ok`, or `Unset`) when neither is set. A class that the service has not returned in the previous 30 days records one info alert at its first span. The first run registers existing classes without recording them, reading 24 hours of spans per batch.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/status_classes\"}}}}\n```\n\n**Next steps.** The chart shows the new class beside the others. For a new `5xx` class or gRPC error status, open the [Reliability tab](frame:@opentelemetry/services/{ServiceName}/reliability). A new `4xx` class can follow a client or authentication change; `client_error_share_step` tracks the 4xx share.",
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "delay": "1m"
+      },
+      "execute": {
+        "appears": {
+          "from": "traces",
+          "where": "IsEntrySpan AND ServiceName != ''",
+          "group_by": ["ServiceName", "ResponseStatusClass"],
+          "remember": "30d",
+          "alert": {
+            "levels": {
+              "info": "1"
+            }
+          },
+          "initialization": {
+            "max_source_range": "24h"
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "new_exception_type": {
+      "title": "Exception type first seen",
+      "description": "An exception type that a service has not recorded in span events in the last 14 days.",
+      "guide": "Reads the `exception` events of spans in `traces` and tracks each (service, `exception.type`) pair. Exception events count whether or not their span failed. A type that the service has not recorded in the previous 14 days records one info alert, timestamped at the event. The first run registers existing types without recording them.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/exception_type_patterns\"}}}}\n```\n\n**Next steps.** The Exceptions of this type table lists the type's messages, and Waterfall opens the latest trace that recorded one. The hub's [Reliability section](frame:@opentelemetry/reliability) shows the latest stack trace under Error clusters. Check the [service page](frame:@opentelemetry/services/{ServiceName})'s Alerts and changes rail for a new version at the same time.",
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "delay": "1m"
+      },
+      "execute": {
+        "appears": {
+          "from": {
+            "@expr/use": "@frames/@opentelemetry/relations.templates.json#/expr/span_events"
+          },
+          "where": "ServiceName != '' AND EventName = 'exception' AND ExceptionType != ''",
+          "group_by": ["ServiceName", "ExceptionType"],
+          "remember": "14d",
+          "alert": {
+            "levels": {
+              "info": "1"
+            }
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "new_browser_error_type": {
+      "title": "New browser error type",
+      "description": "A browser error type that a service has not reported in the last 14 days.",
+      "guide": "Every 15 minutes, checks `browser_errors` (`onerror` and `unhandledrejection` spans) for each service and `ErrorType`, taken from `error.object`. It records one info alert when a type appears after being absent from that service for 14 days. The first run registers existing types without alerts. Splunk's OpenTelemetry browser SDK distribution (`@splunk/otel-web`) emits these spans; upstream web instrumentations do not.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/browser_errors_table\"}}}}\n```\n\n**Next steps.** Find the error in the table or on the [Errors tab](frame:@opentelemetry/services/{ServiceName}/errors), which shows the latest stack. Check whether a new type followed a frontend release.",
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "delay": "1m"
+      },
+      "execute": {
+        "appears": {
+          "from": "browser_errors",
+          "where": "ServiceName != '' AND ErrorType != ''",
+          "group_by": ["ServiceName", "ErrorType"],
+          "remember": "14d",
+          "alert": {
+            "levels": {
+              "info": "1"
+            }
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "new_sdk_language": {
+      "title": "SDK language first seen",
+      "description": "A telemetry SDK language that a service has not reported in application logs in the last 14 days.",
+      "guide": "Reads `app_logs` every 15 minutes and tracks each (service, `TelemetrySdkLanguage`) pair, from the `telemetry.sdk.language` resource attribute. A language that the service has not reported in the previous 14 days records one info alert. The first run registers existing languages without recording them.\n\n**Next steps.** A new language under an existing service name usually means another component, such as a sidecar, a worker in another language, or a browser app, reports the same `service.name`. Give each component its own service name so that its error rate and latency are measured separately.\n\n**Limits.** The rule reads log records only, so a service that sends only traces is not tracked.",
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "delay": "1m"
+      },
+      "execute": {
+        "appears": {
+          "from": "app_logs",
+          "where": "ServiceName != '' AND TelemetrySdkLanguage != ''",
+          "group_by": ["ServiceName", "TelemetrySdkLanguage"],
+          "remember": "14d",
+          "alert": {
+            "levels": {
+              "info": "1"
+            }
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      },
+      "version": 2
+    },
+    "n_plus_one_db_calls": {
+      "title": "Repeated database calls",
+      "description": "Traces in which one service operation issues the same database statement pattern at least five times for more than 50 ms in total.",
+      "guide": "Has no schedule and runs only on demand. Joins database spans (`db_calls`) to the entry spans of the same service and trace, and masks numbers and runs of eight or more hexadecimal characters in `DbStatement`. Rows are grouped by entry service, entry operation, statement pattern, and trace. Each group with at least five calls and more than 50 ms of total duration is copied out as a warning record, keeping the 100 most recent per run.\n\n**Next steps.** Open the trace from `TraceId` to see the repeated calls in the waterfall. The usual fix is to fetch the rows in one query: a join, an `IN` list, batch loading, or eager loading in the ORM.\n\n**Limits.** When a service has several entry spans in one trace, each of its database spans is attributed to every one of them. Statements appear only when the SDK records `db.query.text` or `db.statement`.",
+      "enabled": true,
+      "schedule": false,
+      "execute": {
+        "extract": {
+          "from": {
+            "@expr/query": {
+              "sql": "SELECT entry.ServiceName AS ServiceName, entry.Operation AS Operation, replaceRegexpAll(replaceRegexpAll(db.DbStatement, '[0-9a-fA-F-]{8,}', '#'), '[0-9]+', '#') AS StatementPattern, db.TraceId AS TraceId, toUInt32(count()) AS CallCount, sum(db.DurationMs) AS TotalDurationMs, max(db.Timestamp) AS Timestamp FROM db_calls AS db INNER JOIN entry_requests AS entry ON db.TraceId = entry.TraceId AND db.ServiceName = entry.ServiceName WHERE entry.ServiceName != '' AND db.DbStatement != '' GROUP BY ServiceName, Operation, StatementPattern, TraceId HAVING CallCount >= 5 AND TotalDurationMs > 50"
+            }
+          },
+          "select": [
+            "ServiceName",
+            "Operation",
+            "StatementPattern",
+            "TraceId",
+            "CallCount",
+            "TotalDurationMs",
+            "Timestamp"
+          ],
+          "order_by": {
+            "by": {
+              "Timestamp": "desc"
+            }
+          },
+          "limit": 100,
+          "alert": {
+            "levels": {
+              "warning": "1"
+            }
+          },
+          "emit": {
+            "log": {}
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "sequential_fanout": {
+      "title": "Sequential fan-out",
+      "description": "Traces in which a service makes at least three non-overlapping outbound calls of over 500 ms each that could have run concurrently, with more than 2000 ms of potential savings.",
+      "guide": "Has no schedule and runs only on demand. Reads outbound calls longer than 500 ms from `outbound_calls`, orders each service's calls within a trace by start time, and keeps the calls that start after the previous call ended. Each (service, trace) with at least three such calls and more than 2000 ms of potential savings is copied out as a warning record, keeping the 100 most recent per run. Potential savings are the total duration minus the longest call, the time saved if the calls ran in parallel.\n\n**Next steps.** Open the trace from `TraceId` and check whether each call needs the previous call's result. Independent calls can run concurrently or be combined into one batched request.\n\n**Limits.** The rule can't tell whether the calls depend on each other.",
+      "enabled": true,
+      "schedule": false,
+      "execute": {
+        "extract": {
+          "from": {
+            "@expr/query": {
+              "sql": "SELECT ServiceName, TraceId, toUInt32(count()) AS CallCount, sum(DurationMs) AS TotalDurationMs, sum(DurationMs) - max(DurationMs) AS PotentialSavingsMs, max(SpanTimestamp) AS Timestamp FROM (SELECT ServiceName, TraceId, DurationMs, Timestamp AS SpanTimestamp, lagInFrame(Timestamp + toIntervalNanosecond(Duration), 1) OVER (PARTITION BY TraceId, ServiceName ORDER BY Timestamp ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS PreviousEnd FROM outbound_calls WHERE ServiceName != '' AND DurationMs > 500) WHERE PreviousEnd IS NULL OR SpanTimestamp >= PreviousEnd GROUP BY ServiceName, TraceId HAVING CallCount >= 3 AND PotentialSavingsMs > 2000"
+            }
+          },
+          "select": [
+            "ServiceName",
+            "TraceId",
+            "CallCount",
+            "TotalDurationMs",
+            "PotentialSavingsMs",
+            "Timestamp"
+          ],
+          "order_by": {
+            "by": {
+              "Timestamp": "desc"
+            }
+          },
+          "limit": 100,
+          "alert": {
+            "levels": {
+              "warning": "1"
+            }
+          },
+          "emit": {
+            "log": {}
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "retry_storm": {
+      "title": "Retry storm",
+      "description": "Traces in which a service calls the same peer span at least five times.",
+      "guide": "Has no schedule and runs only on demand. Groups `outbound_calls` by calling service, `PeerService`, span name, and trace. Each group with at least five calls is copied out as a warning record with its call count and total duration, keeping the 100 most recent per run.\n\n**Next steps.** Open the trace from `TraceId` and check whether the calls are retries of a failing request or an intended loop such as pagination. Bound retries with exponential backoff and jitter, a retry budget, or a circuit breaker, so that a failing peer doesn't receive a multiple of its normal load.",
+      "enabled": true,
+      "schedule": false,
+      "execute": {
+        "extract": {
+          "from": {
+            "@expr/query": {
+              "sql": "SELECT ServiceName, PeerService, SpanName, TraceId, toUInt32(count()) AS CallCount, sum(DurationMs) AS TotalDurationMs, max(Timestamp) AS Timestamp FROM outbound_calls WHERE ServiceName != '' AND PeerService != '' GROUP BY ServiceName, PeerService, SpanName, TraceId HAVING CallCount >= 5"
+            }
+          },
+          "select": [
+            "ServiceName",
+            "PeerService",
+            "SpanName",
+            "TraceId",
+            "CallCount",
+            "TotalDurationMs",
+            "Timestamp"
+          ],
+          "order_by": {
+            "by": {
+              "Timestamp": "desc"
+            }
+          },
+          "limit": 100,
+          "alert": {
+            "levels": {
+              "warning": "1"
+            }
+          },
+          "emit": {
+            "log": {}
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "users_affected_by_errors": {
+      "title": "Users affected by errors",
+      "description": "The number of distinct browser users with errors per service over the last 15 minutes, at least 10.",
+      "guide": "Ships disabled because the bar depends on the size of the user base. Counts the distinct `BrowserUserId` values on `browser_errors` spans for each browser service in the 15 minutes before each run. `BrowserUserId` is the `user.id` span attribute, or `enduser.id` when `user.id` is empty. The application must set one of them. An application that sets `enduser.id` to its session ID counts sessions instead of users. At most 50 services are tracked.\n\n**Levels.** A warning opens at 10 or more distinct users when the service had at least 10 error spans. It ends on the first run with fewer users.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/browser_errors_table\"}}}}\n```\n\n**Next steps.** The table shows the errors and the sessions they hit; the [Errors tab](frame:@opentelemetry/services/{ServiceName}/errors) has the stacks, and the [Sessions tab](frame:@opentelemetry/services/{ServiceName}/sessions) follows an affected session.",
+      "enabled": false,
+      "schedule": {
+        "every": "15m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "browser_errors",
+          "where": "ServiceName != '' AND BrowserUserId != ''",
+          "group_by": "ServiceName",
+          "value": "toFloat64(uniq(BrowserUserId))",
+          "require": "count() >= 10",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 9
+              }
+            },
+            "limit": 50
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "service_name_missing": {
+      "title": "Missing service names",
+      "description": "The share of trace spans and log records without a service name over the last day, over 1%.",
+      "guide": "Runs daily and computes the share of rows without a service name across `traces` and `logs` over the previous day. `logs` includes container log lines and Noemata's own records. The rule has one instance, named `<missing>`, which records an info recommendation when the share is above 1%.\n\n**Next steps.** Set the `OTEL_SERVICE_NAME` environment variable or the `service.name` resource attribute on the emitting SDK. For telemetry that reaches the collector from a source without an SDK, set the attribute in the collector with a `resource` processor.\n\n**Limits.** OpenTelemetry SDKs without a configured name report a name that starts with `unknown_service`, which this rule doesn't count as missing. `new_service` records such names.",
+      "enabled": true,
+      "schedule": {
+        "every": "1d",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "sql": "SELECT '<missing>' AS Service, (spans.Missing + records.Missing) / nullif(spans.Total + records.Total, 0) AS MissingShare FROM (SELECT countIf(ServiceName = '') AS Missing, count() AS Total FROM traces) AS spans CROSS JOIN (SELECT countIf(ServiceName = '') AS Missing, count() AS Total FROM logs) AS records"
+            }
+          },
+          "group_by": "Service",
+          "value": "any(MissingShare)",
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 0.01
+              }
+            }
+          },
+          "recommend": {
+            "title": {
+              "literal": "Set the service name"
+            },
+            "body": {
+              "literal": "Set OTEL_SERVICE_NAME or service.name on the emitting resource."
+            }
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "Service"
+            }
+          }
+        }
+      }
+    },
+    "service_version_missing": {
+      "title": "Missing service version",
+      "description": "The number of entry spans per service without a service version over the last day, above zero with at least 100 spans.",
+      "guide": "Runs daily and counts, for each service, the entry spans in `traces` without `service.version` over the previous day. A service with at least 100 entry spans and any unversioned span records an info recommendation, so a version set on only some instances also records.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/versions_table\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/instances_table\"}}}}\n```\n\n**Next steps.** The Instances table shows which instances report a version. Set `service.version` on the resource from the build or deploy pipeline, for example with `OTEL_RESOURCE_ATTRIBUTES=service.version=<release>`. The version rules `new_service_version`, `version_error_rate_step`, `service_version_latency_step`, and `version_canary` only track spans that carry a version.",
+      "enabled": true,
+      "schedule": {
+        "every": "1d",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "traces",
+          "where": "IsEntrySpan AND ServiceName != ''",
+          "group_by": "ServiceName",
+          "value": "toFloat64(countIf(ServiceVersion = ''))",
+          "require": "count() >= 100",
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 0
+              }
+            }
+          },
+          "recommend": {
+            "title": {
+              "literal": "Set the service version"
+            },
+            "body": {
+              "literal": "Set service.version so version changes and canary regressions can be detected."
+            }
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "deployment_environment_missing": {
+      "title": "Missing deployment environment",
+      "description": "The number of spans per service without a deployment environment over the last day, above zero; one fleet-level record when at least half of the services lack it.",
+      "guide": "Runs daily and counts, for each service, the spans in `traces` without a deployment environment over the previous day. The environment is `deployment.environment.name`, or the older `deployment.environment` attribute. When at least half of the services lack it, the rule records one `<fleet>` instance instead of one per service, and the body states how many services are affected. Each instance records an info recommendation.\n\n**Next steps.** Set `deployment.environment.name` on the resource, for example with `OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=production`. The Environment filters on the hub and on service pages read this attribute.",
+      "enabled": true,
+      "schedule": {
+        "every": "1d",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "sql": "SELECT if(MissingServices >= 0.5 * Services, '<fleet>', ServiceName) AS Service, Missing, MissingServices, Services FROM (SELECT ServiceName, Missing, countIf(Missing > 0) OVER () AS MissingServices, count() OVER () AS Services FROM (SELECT ServiceName, toFloat64(countIf(DeploymentEnvironment = '')) AS Missing FROM traces WHERE ServiceName != '' GROUP BY ServiceName))"
+            }
+          },
+          "group_by": "Service",
+          "value": "sum(Missing)",
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 0
+              }
+            },
+            "body": {
+              "sql": "if(Service = '<fleet>', concat(toString(toUInt64(any(MissingServices))), ' of ', toString(toUInt64(any(Services))), ' services emit spans without deployment.environment.name'), concat(Service, ' emits spans without deployment.environment.name'))"
+            }
+          },
+          "recommend": {
+            "title": {
+              "literal": "Set the deployment environment"
+            },
+            "body": {
+              "literal": "Set deployment.environment.name so telemetry can be filtered by environment."
+            }
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "Service"
+            }
+          }
+        }
+      },
+      "version": 2
+    },
+    "span_name_cardinality": {
+      "title": "Span name cardinality",
+      "description": "The number of distinct span names per service over the last day, over 500 when at least half of them contain digits or identifiers.",
+      "guide": "Runs daily and counts the distinct span names per service in `traces` over the previous day. A service with more than 500 names, at least half of which contain a digit or a UUID, records an info recommendation. At most 50 services are tracked.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/operations_table\"}}}}\n```\n\n**Next steps.** The Operations table shows the names in use. Name spans after a stable route or method instead of embedding identifiers. An HTTP server span should be named after its method and `http.route`, such as `GET /users/{id}`. Instrumentation libraries name spans this way when the web framework exposes its route template. Many distinct names split every per-operation table, and `new_operation` records identifiers that its masking misses.",
+      "enabled": true,
+      "schedule": {
+        "every": "1d",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "from": "traces",
+            "select": [
+              "ServiceName",
+              {
+                "as": {
+                  "Cardinality": "toFloat64(uniq(SpanName))"
+                }
+              },
+              {
+                "as": {
+                  "DynamicShare": "uniqIf(SpanName, match(SpanName, '[0-9]') OR match(SpanName, '[0-9a-fA-F]{8}-[0-9a-fA-F-]{27}')) / nullif(uniq(SpanName), 0)"
+                }
+              }
+            ],
+            "where": "ServiceName != '' AND SpanName != ''",
+            "group_by": "ServiceName"
+          },
+          "group_by": "ServiceName",
+          "value": "any(Cardinality)",
+          "require": "any(DynamicShare) >= 0.5",
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 500
+              }
+            },
+            "limit": 50
+          },
+          "recommend": {
+            "title": {
+              "literal": "Use stable span names"
+            },
+            "body": {
+              "literal": "Use a stable route such as http.route for span names instead of embedding identifiers."
+            }
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "attribute_cardinality": {
+      "title": "Attribute cardinality",
+      "description": "The number of distinct values per span attribute key and service, over 100,000.",
+      "guide": "Has no schedule and runs only on demand. Counts the exact number of distinct values of each span attribute key per service in `traces`, and records an info recommendation for each key above 100,000 values. At most 50 keys are tracked.\n\n**Next steps.** Find the instrumentation that sets the key. Drop the attribute in the SDK or with a collector processor such as `attributes` or `transform`, or replace the raw value with a bounded category. User IDs, request IDs, and full URLs are common sources.\n\n**Limits.** The scan reads every span attribute in the window. A daily scan on the live deployment took longer than 60 seconds.",
+      "enabled": true,
+      "schedule": false,
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "sql": "SELECT ServiceName, Attribute.1 AS AttributeKey, toFloat64(uniqExact(Attribute.2)) AS Cardinality FROM traces ARRAY JOIN arrayZip(mapKeys(SpanAttributes), mapValues(SpanAttributes)) AS Attribute WHERE ServiceName != '' GROUP BY ServiceName, AttributeKey"
+            }
+          },
+          "group_by": ["ServiceName", "AttributeKey"],
+          "value": "any(Cardinality)",
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 100000
+              }
+            },
+            "limit": 50
+          },
+          "recommend": {
+            "title": {
+              "literal": "Drop the high-cardinality attribute"
+            },
+            "body": {
+              "literal": "Drop this high-cardinality span attribute or replace its value with a bounded category before export."
+            }
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "debug_logs_share": {
+      "title": "Debug log share",
+      "description": "The share of trace- and debug-level log records per service over the last hour, over 20% with at least 10,000 records.",
+      "guide": "Runs hourly and computes, for each service, the share of `app_logs` records with `SeverityLevel` 1 to 8 (TRACE and DEBUG) over the previous hour. A service with at least 10,000 records and a share above 20% records an info recommendation.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/log_severity\"}}}}\n```\n\n**Next steps.** The chart shows the debug share. Raise the minimum level of the service's logger or log exporter to INFO in production, or enable debug logging only for the component under investigation. The hub's [Volume section](frame:@opentelemetry/volume) shows how much each service contributes to the log table.",
+      "enabled": true,
+      "schedule": {
+        "every": "1h",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "app_logs",
+          "where": "ServiceName != ''",
+          "group_by": "ServiceName",
+          "value": "countIf(SeverityLevel BETWEEN 1 AND 8) / nullif(count(), 0)",
+          "require": "count() >= 10000",
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 0.2
+              }
+            }
+          },
+          "recommend": {
+            "title": {
+              "literal": "Raise the minimum log severity"
+            },
+            "body": {
+              "literal": "Raise the log exporter's minimum severity."
+            }
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "log_top_talker": {
+      "title": "Log top talker",
+      "description": "The share of all log records emitted by one service over the last hour, over 50% with at least three services and 100,000 records.",
+      "guide": "Runs hourly and computes each service's share of all `app_logs` records over the previous hour. When at least three services logged at least 100,000 records in total, a service that produced more than half of them gets an info recommendation.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/log_severity\"}}}}\n```\n\n**Next steps.** The [Logs tab](frame:@opentelemetry/services/{ServiceName}/logs) shows the messages that dominate the volume. Lower their severity, sample them, or rate-limit them in the logger or in the collector. The hub's [Volume section](frame:@opentelemetry/volume) shows the top producers of each table.",
+      "enabled": true,
+      "schedule": {
+        "every": "1h",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "sql": "SELECT ServiceName, toFloat64(LogRows) / nullif(sum(LogRows) OVER (), 0) AS LogShare, sum(LogRows) OVER () AS TotalRows, count() OVER () AS ServiceCount FROM (SELECT ServiceName, count() AS LogRows FROM app_logs WHERE ServiceName != '' GROUP BY ServiceName)"
+            }
+          },
+          "group_by": "ServiceName",
+          "value": "any(LogShare)",
+          "require": "any(ServiceCount) >= 3 AND any(TotalRows) >= 100000",
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 0.5
+              }
+            }
+          },
+          "recommend": {
+            "title": {
+              "literal": "Sample the service's logs"
+            },
+            "body": {
+              "literal": "Sample or rate-limit logs from this service."
+            }
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "sdk_outdated": {
+      "title": "Outdated SDK",
+      "version": 2,
+      "description": "The OpenTelemetry SDK version per service and language over the last seven days, when it is behind the newest version in the fleet for seven consecutive daily runs and the service reported in the last day.",
+      "guide": "Runs daily and reads the latest `telemetry.sdk.version` for each service and SDK language from `logs` over the previous seven days. A service is behind when its version is older than the newest version that any service of the same language reports. Versions compare by their numeric `major.minor.patch` parts, a prerelease sorts below its release, and build metadata is ignored.\n\n**Levels.** An info recommendation records once the service has been behind for seven consecutive daily runs and reported in the last day. A version change doesn't reset the count.\n\n**Next steps.** Upgrade the service's OpenTelemetry SDK packages to the version named in the recommendation, and read the release notes for breaking changes in between.\n\n**Limits.** The rule reads log records only, so services that send only traces are not checked. The newest version is the newest in your fleet, which can be older than the newest release.",
+      "enabled": true,
+      "schedule": {
+        "every": "1d",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "sql": "SELECT ServiceName, Language, Version, LastSeen, argMax(Version, tuple(VersionKey, Version)) OVER (PARTITION BY Language) AS NewestVersion, toFloat64(VersionKey < max(VersionKey) OVER (PARTITION BY Language)) AS Behind FROM (SELECT ServiceName, Language, Version, LastSeen, tuple(arrayMap(segment -> toUInt64OrZero(segment), splitByChar('.', extract(Version, '^([0-9]+[.][0-9]+[.][0-9]+)'))), empty(extract(Version, '^[0-9]+[.][0-9]+[.][0-9]+-([^+]+)')), arrayMap(part -> tuple(NOT match(part, '^[0-9]+$'), toUInt64OrZero(part), if(match(part, '^[0-9]+$'), '', part)), splitByChar('.', extract(Version, '^[0-9]+[.][0-9]+[.][0-9]+-([^+]+)')))) AS VersionKey FROM (SELECT ServiceName, TelemetrySdkLanguage AS Language, argMax(TelemetrySdkVersion, Timestamp) AS Version, max(Timestamp) AS LastSeen FROM logs WHERE ServiceName != '' AND TelemetrySdkLanguage != '' AND TelemetrySdkVersion != '' GROUP BY ServiceName, Language))",
+              "timerange": {
+                "transform": {
+                  "window": {
+                    "value": 7,
+                    "unit": "days"
+                  }
+                }
+              }
+            }
+          },
+          "group_by": ["ServiceName", "Language"],
+          "value": "max(Behind)",
+          "require": "max(LastSeen) >= fromUnixTimestamp64Milli(_time_end) - INTERVAL 1 DAY",
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 0
+              }
+            },
+            "for": 7
+          },
+          "recommend": {
+            "title": {
+              "literal": "Update the OpenTelemetry SDK"
+            },
+            "body": {
+              "sql": "concat('Update the ', Language, ' OpenTelemetry SDK for ', ServiceName, ' from ', any(Version), ': the fleet runs ', any(NewestVersion), '.')"
+            }
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      },
+      "timeout": "3m"
+    },
+    "long_task_share": {
+      "title": "Browser long tasks",
+      "description": "The p75 number of long tasks per page load per service and page over the last hour, over 5 with at least 20 page loads.",
+      "guide": "Runs hourly and computes, for each browser service and page, the number of long tasks (`longtask` spans) per page load in each RUM session, then takes the p75 over the sessions. A page with at least 20 loads and a p75 above 5 records an info recommendation. At most 50 pages are tracked.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/page_vitals\"}}}}\n```\n\n**Next steps.** Profile the page in the browser's performance tools to find the scripts behind the long tasks, which are main-thread tasks over 50 ms. Split the work into smaller chunks, yield to the browser between them, defer non-critical scripts, or move computation to a web worker. The table and the [Vitals tab](frame:@opentelemetry/services/{ServiceName}/vitals) show whether INP suffers on the same page.",
+      "enabled": true,
+      "schedule": {
+        "every": "1h",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "sql": "SELECT ServiceName, PagePath, quantile(0.75)(toFloat64(LongTasks) / nullif(PageLoadCount, 0)) AS TasksPerLoad, sum(PageLoadCount) AS LoadCount FROM (SELECT ServiceName, PagePath, RumSessionId, countIf(Kind = 'task') AS LongTasks, countIf(Kind = 'load') AS PageLoadCount FROM (SELECT ServiceName, PagePath, RumSessionId, 'task' AS Kind FROM long_tasks WHERE ServiceName != '' AND PagePath != '' UNION ALL SELECT ServiceName, PagePath, RumSessionId, 'load' AS Kind FROM page_loads WHERE ServiceName != '' AND PagePath != '') GROUP BY ServiceName, PagePath, RumSessionId) GROUP BY ServiceName, PagePath"
+            }
+          },
+          "group_by": ["ServiceName", "PagePath"],
+          "value": "any(TasksPerLoad)",
+          "require": "any(LoadCount) >= 20",
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 5
+              }
+            },
+            "limit": 50
+          },
+          "recommend": {
+            "title": {
+              "literal": "Split long main-thread tasks"
+            },
+            "body": {
+              "literal": "Split long main-thread work into smaller tasks."
+            }
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "large_resource": {
+      "title": "Large browser resource",
+      "description": "The p75 size of a fetched browser resource per service and URL over the last day, over 512 KiB.",
+      "guide": "Runs daily and computes the p75 `ResourceSize` of each URL that a browser service fetched over the previous day, from `resourceFetch` and `documentFetch` spans. `ResourceSize` is the span's `http.response_content_length`. A URL above 512 KiB records an info recommendation. At most 50 URLs are tracked.\n\n**Next steps.** Serve the resource with gzip or Brotli compression, split large JavaScript bundles by route, and serve images in a modern format such as WebP or AVIF at the displayed size. Long cache lifetimes on versioned file names avoid downloading the resource on every visit.",
+      "enabled": true,
+      "schedule": {
+        "every": "1d",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "resource_fetches",
+          "where": "ServiceName != '' AND ResourceUrl != '' AND ResourceSize IS NOT NULL",
+          "group_by": ["ServiceName", "ResourceUrl"],
+          "value": "quantile(0.75)(ResourceSize)",
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 524288
+              }
+            },
+            "limit": 50
+          },
+          "recommend": {
+            "title": {
+              "literal": "Shrink the browser resource"
+            },
+            "body": {
+              "literal": "Compress or split this browser resource."
+            }
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "third_party_script_share": {
+      "title": "Third-party script share",
+      "description": "The p75 share of script load time spent on third-party hosts per service and page over the last day, over 60%.",
+      "guide": "Ships disabled because the acceptable share depends on the site. For each browser service, page, and RUM session, the rule sums the load time of script resources and the part loaded from a host other than the page's host. It takes the p75 of that share over sessions, runs daily, and records an info recommendation above 60%. At most 50 pages are tracked.\n\n**Next steps.** Remove unused tags, load the remaining third-party scripts with `async` or `defer`, or load them after the page becomes interactive.\n\n**Limits.** Hosts compare exactly, so scripts from your own CDN or another subdomain, such as `cdn.example.com` on a page at `www.example.com`, count as third-party.",
+      "enabled": false,
+      "schedule": {
+        "every": "1d",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "sql": "SELECT ServiceName, PagePath, quantile(0.75)(ThirdPartyDuration / nullif(TotalDuration, 0)) AS ThirdPartyShare FROM (SELECT ServiceName, PagePath, RumSessionId, sumIf(DurationMs, ResourceHost != '' AND PageHost != '' AND ResourceHost != PageHost) AS ThirdPartyDuration, sum(DurationMs) AS TotalDuration FROM resource_fetches WHERE ServiceName != '' AND PagePath != '' AND ResourceInitiatorType = 'script' GROUP BY ServiceName, PagePath, RumSessionId) GROUP BY ServiceName, PagePath"
+            }
+          },
+          "group_by": ["ServiceName", "PagePath"],
+          "value": "any(ThirdPartyShare)",
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 0.6
+              }
+            },
+            "limit": 50
+          },
+          "recommend": {
+            "title": {
+              "literal": "Defer third-party scripts"
+            },
+            "body": {
+              "literal": "Reduce or defer third-party scripts on this page."
+            }
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "operation_latency_regression": {
+      "title": "Operation latency regression",
+      "description": "The p95 latency per non-browser service operation at 15-minute intervals against the previous 24 hours, when it steps up by at least half to 50 ms or more.",
+      "guide": {
+        "use": {
+          "ref": "./guides.templates.json#/block/operation_latency_regression"
+        }
+      },
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "delay": "1m"
+      },
+      "execute": {
+        "changes": {
+          "from": "entry_requests",
+          "where": "ServiceName != '' AND Operation != '' AND NOT IsBrowser",
+          "group_by": ["ServiceName", "Operation"],
+          "value": "DurationP95",
+          "interval": "15m",
+          "window": "24h",
+          "kinds": ["step"],
+          "min_magnitude": 2,
+          "alert": {
+            "levels": {
+              "warning": "change_direction = 'up' AND change_value_after >= 1.5 * change_value_before AND change_value_after >= 50"
+            },
+            "limit": 100
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "db_call_errors": {
+      "title": "Database call errors",
+      "description": "The share of failed database calls per service and database system over the last five minutes, over 5% for two consecutive runs with at least 20 calls; resolves under 2%.",
+      "guide": "Reads database spans (`db_calls`) and computes `ErrorRate` for each service and database system in the five minutes before each run. A span counts as failed when its status is error, its HTTP status is 5xx, or its gRPC status is not OK. At most 100 pairs are tracked.\n\n**Levels.** A warning fires after the rate stays above 5% for two consecutive runs, and ends when the rate falls below 2%. The 20-call minimum applies only to entering the alert.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/db_system_series\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/db_statements\"}}}}\n```\n\n**Next steps.** The Statements table shows which statements fail; the [Dependencies tab](frame:@opentelemetry/services/{ServiceName}/dependencies) and the hub's [Database section](frame:@opentelemetry/database) show whether other services fail against the same database. Common causes are connection pool exhaustion, timeouts, deadlocks, permission changes, and a database that is down or failing over.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "db_calls",
+          "where": "ServiceName != '' AND DbSystem != ''",
+          "group_by": ["ServiceName", "DbSystem"],
+          "value": "ErrorRate",
+          "require": "RequestCount >= 20",
+          "alert": {
+            "levels": {
+              "warning": {
+                "enter": {
+                  "above": 0.05
+                },
+                "leave": {
+                  "below": 0.02
+                }
+              }
+            },
+            "for": 2,
+            "limit": 100
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "operation_went_silent": {
+      "title": "Operation went silent",
+      "version": 2,
+      "description": "Non-browser service operations with entry requests in at least 90% of the five-minute buckets of the trailing day that received none for twelve consecutive five-minute runs; forgotten after six hours.",
+      "guide": "Tracks service operations whose `entry_requests` arrive steadily, excluding spans from browser apps (`IsBrowser`). A run counts an operation as present when it has entry spans in at least 259 of the 288 five-minute buckets of the trailing day and at least one in the last five minutes. At most 200 operations are tracked.\n\n**Levels.** A warning fires after twelve consecutive runs without the operation, one hour after the last sighting. The alert resolves when the operation is present again or when the six-hour `forget` horizon drops it. After an absence of more than about two and a half hours, the operation has fewer than 259 active buckets on return, and the alert stays open until the horizon.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/operation_red\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/operations_table\"}}}}\n```\n\n**Next steps.** Check whether a release renamed or removed the operation; a renamed operation also appears through `new_operation`. Otherwise check whether the callers that sent it still run, starting from Callers on the operation's page, which the Operations table opens.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "disappears": {
+          "from": {
+            "@expr/query": {
+              "from": {
+                "query": {
+                  "from": {
+                    "@expr/query": {
+                      "from": "entry_requests",
+                      "select": [
+                        "ServiceName",
+                        "Operation",
+                        "_time_bucket",
+                        {
+                          "as": {
+                            "BucketLastSeen": "max(Timestamp)"
+                          }
+                        }
+                      ],
+                      "where": "ServiceName != '' AND Operation != '' AND NOT IsBrowser",
+                      "group_by": ["ServiceName", "Operation", "_time_bucket"],
+                      "resolution": {
+                        "interval": {
+                          "value": 5,
+                          "unit": "minutes"
+                        }
+                      },
+                      "timerange": {
+                        "transform": {
+                          "window": {
+                            "value": 24,
+                            "unit": "hours"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "select": [
+                    "ServiceName",
+                    "Operation",
+                    {
+                      "as": {
+                        "_ts": "max(BucketLastSeen)"
+                      }
+                    },
+                    {
+                      "as": {
+                        "ActiveBuckets": "count()"
+                      }
+                    }
+                  ],
+                  "group_by": ["ServiceName", "Operation"]
+                }
+              },
+              "select": ["ServiceName", "Operation", "_ts"],
+              "where": "ActiveBuckets >= 259 AND _ts >= fromUnixTimestamp64Milli(_time_end) - INTERVAL 5 MINUTE"
+            }
+          },
+          "group_by": ["ServiceName", "Operation"],
+          "forget": "6h",
+          "alert": {
+            "levels": {
+              "warning": "misses >= 12"
+            },
+            "limit": 200
+          },
+          "initialization": {
+            "batch": false
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "version_error_rate_step": {
+      "title": "Version error rate step",
+      "description": "The entry error rate per service version at five-minute intervals against the previous 24 hours, when it steps up by at least 2 percentage points.",
+      "guide": "Computes `EntryErrorRate` for each service version in five-minute buckets over the trailing 24 hours and scans each version's series for steps of at least two standard deviations. A step is confirmed once five more buckets follow it, so the record arrives about 25 minutes after the step and is timestamped at the step's start. The rule is the scheduled counterpart of the on-demand `version_canary`.\n\n**Levels.** A warning needs an upward step of at least 2 percentage points. Steps don't resolve.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/versions_series\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/versions_table\"}}}}\n```\n\n**Next steps.** The chart compares the version with its predecessor; the [Reliability tab](frame:@opentelemetry/services/{ServiceName}/reliability) breaks Error rate over time down by version. Roll back when the step started with the version's deploy, which `new_service_version` marks on the Alerts and changes rail.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "30s"
+      },
+      "execute": {
+        "changes": {
+          "from": "traces",
+          "where": "IsEntrySpan AND ServiceName != '' AND ServiceVersion != ''",
+          "group_by": ["ServiceName", "ServiceVersion"],
+          "value": "EntryErrorRate",
+          "interval": "5m",
+          "window": "24h",
+          "kinds": ["step"],
+          "min_magnitude": 2,
+          "alert": {
+            "levels": {
+              "warning": "change_direction = 'up' AND change_value_after - change_value_before >= 0.02"
+            }
+          },
+          "attributes": {
+            "subject.service.version": {
+              "sql": "ServiceVersion"
+            }
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "dependency_latency_step": {
+      "title": "Dependency latency step",
+      "description": "The p95 latency of outbound calls per service and peer at 15-minute intervals against the previous 24 hours, when it steps up by at least half to 50 ms or more.",
+      "guide": "Computes the p95 duration of `outbound_calls` for each calling service and `PeerService` in 15-minute buckets over the trailing 24 hours, and scans each series for steps of at least two standard deviations. A step is confirmed once five more buckets follow it, so the record arrives about 75 minutes after the step and is timestamped at the step's start. At most 100 pairs are tracked.\n\n**Levels.** A warning needs an upward step to at least 1.5 times the previous p95 and to at least 50 ms. Steps don't resolve.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/peer_series\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/dependencies_table\"}}}}\n```\n\n**Next steps.** The charts show the calls to the peer. If the peer is instrumented, open its service page and check whether its own p95 moved. A slower call with unchanged server-side latency points at the network, DNS, connection setup, or waiting in the caller's connection pool.",
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "delay": "1m"
+      },
+      "execute": {
+        "changes": {
+          "from": "outbound_calls",
+          "where": "ServiceName != '' AND PeerService != ''",
+          "group_by": ["ServiceName", "PeerService"],
+          "value": "DurationP95",
+          "interval": "15m",
+          "window": "24h",
+          "kinds": ["step"],
+          "min_magnitude": 2,
+          "alert": {
+            "levels": {
+              "warning": "change_direction = 'up' AND change_value_after >= 1.5 * change_value_before AND change_value_after >= 50"
+            },
+            "limit": 100
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "client_error_share_step": {
+      "title": "Client error share step",
+      "description": "The share of entry requests answered with a 4xx status per service at five-minute intervals against the previous 24 hours, when it steps up by at least 2 percentage points.",
+      "guide": "Computes the share of `entry_requests` with an HTTP 4xx status for each service in five-minute buckets over the trailing 24 hours, and scans the series for steps of at least two standard deviations. Requests without an HTTP status count in the denominator. A step is confirmed once five more buckets follow it, so the record arrives about 25 minutes after the step and is timestamped at the step's start.\n\n**Levels.** A warning needs an upward step of at least 2 percentage points. Steps don't resolve.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/status_classes\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/operations_table\"}}}}\n```\n\n**Next steps.** The chart shows the status classes over time, and the Operations table which operations return the new 4xx responses. More 401 or 403 responses point at authentication or authorization changes, 400 or 422 at validation or client changes, and 404 at removed or renamed routes.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "30s"
+      },
+      "execute": {
+        "changes": {
+          "from": "entry_requests",
+          "where": "ServiceName != ''",
+          "group_by": "ServiceName",
+          "value": "countIf(HttpStatusClass = '4xx') / nullif(count(), 0)",
+          "interval": "5m",
+          "window": "24h",
+          "kinds": ["step"],
+          "min_magnitude": 2,
+          "alert": {
+            "levels": {
+              "warning": "change_direction = 'up' AND change_value_after - change_value_before >= 0.02"
+            }
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "instance_churn": {
+      "title": "Instance churn",
+      "description": "The number of distinct instances a service reported in the last hour against its median hourly count over the trailing 24 hours, including that hour, over 3 times for two consecutive runs with at least 3 instances.",
+      "guide": "Runs hourly over the trailing 24 hours of `traces`. For each service, it counts the distinct `InstanceId` values per hour and divides the latest hour's count by the median hourly count of the day, the latest hour included. `InstanceId` is `service.instance.id`, or the pod name, or the host name. A value of 3 means three times as many instances as usual.\n\n**Levels.** A warning fires after the value stays above 3 for two consecutive hourly runs, and needs at least 3 instances in the latest hour to start.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/instances_table\"}}}}\n```\n\n**Next steps.** The Instances table shows the instances and when each was last seen; the [Infrastructure tab](frame:@opentelemetry/services/{ServiceName}/infrastructure) shows restarts and replaced pods. A crash loop, an autoscaler that scales up and down repeatedly, and repeated redeploys are common causes. When `service.instance.id` is generated at process start, every restart counts as a new instance.",
+      "enabled": true,
+      "schedule": {
+        "every": "1h",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "sql": "SELECT ServiceName, argMax(Instances, Hour) AS Current, quantile(0.5)(Instances) AS Baseline FROM (SELECT ServiceName, toStartOfHour(Timestamp) AS Hour, toFloat64(uniq(InstanceId)) AS Instances FROM traces WHERE ServiceName != '' AND InstanceId != '' GROUP BY ServiceName, Hour) GROUP BY ServiceName",
+              "timerange": {
+                "transform": {
+                  "window": {
+                    "value": 24,
+                    "unit": "hours"
+                  }
+                }
+              }
+            }
+          },
+          "group_by": "ServiceName",
+          "value": "any(Current) / greatest(any(Baseline), 1)",
+          "require": "any(Current) >= 3",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 3
+              }
+            },
+            "for": 2
+          },
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    },
+    "exception_event_spike": {
+      "title": "Exception event spike",
+      "description": "The number of spans recording an exception event per service, compared with the previous 24 hours, when it spikes upward by at least three standard deviations to 10 or more.",
+      "guide": "Counts the spans in `traces` that carry an `exception` event, per service in five-minute buckets over the trailing 24 hours, with empty buckets read as zero. The `changes` detector looks for spikes, which are short excursions above the series' level. Each confirmed upward spike of at least three standard deviations whose `change_value_after` is at least 10 opens a warning, timestamped at the spike's start.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/exception_patterns\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/guides.templates.json#/block/service_red\"}}}}\n```\n\n**Next steps.** The Exceptions table shows which types and messages make up the spike. The hub's [Reliability section](frame:@opentelemetry/reliability) shows the latest stack trace for each under Error clusters. Exception events can be recorded on spans that still succeed, so check the service's error rate in the charts before treating the spike as an outage.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "30s"
+      },
+      "execute": {
+        "changes": {
+          "from": "traces",
+          "where": "ServiceName != '' AND has(Events.Name, 'exception')",
+          "group_by": "ServiceName",
+          "value": "count()",
+          "interval": "5m",
+          "window": "24h",
+          "kinds": ["spike"],
+          "min_magnitude": 3,
+          "alert": {
+            "levels": {
+              "warning": "change_direction = 'up' AND change_value_after >= 10"
+            }
+          },
+          "fill": 0,
+          "resource_attributes": {
+            "service.name": {
+              "sql": "ServiceName"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,107 @@
+{
+  "view": {
+    "imports": {
+      "@opentelemetry/views/metrics_sum": {
+        "tables": ["metrics_sum"]
+      }
+    },
+    "tables": {
+      "go_runtime": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_sum"
+          },
+          "where": "MetricName LIKE 'go.%'",
+          "with": {
+            "GoMemoryType": {
+              "value": {
+                "expression": "Attributes['go.memory.type']",
+                "title": "Memory type"
+              }
+            },
+            "GoGoroutines": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'go.goroutine.count'",
+                "combine": "sum",
+                "title": "Goroutines"
+              }
+            },
+            "GoMemoryUsed": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'go.memory.used'",
+                "combine": "sum",
+                "title": "Memory used",
+                "format": {
+                  "bytes": {}
+                }
+              }
+            },
+            "GoMemoryLimit": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'go.memory.limit'",
+                "combine": "avg",
+                "title": "Memory limit",
+                "format": {
+                  "bytes": {}
+                }
+              }
+            },
+            "GoGcGoal": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'go.memory.gc.goal'",
+                "combine": "avg",
+                "title": "Next-GC heap goal",
+                "format": {
+                  "bytes": {}
+                }
+              }
+            },
+            "GoMemAllocated": {
+              "counter": {
+                "value": "Value",
+                "temporality": "cumulative",
+                "nullable": false,
+                "monotonic": true,
+                "where": "MetricName = 'go.memory.allocated' AND IsMonotonic",
+                "title": "Allocated",
+                "format": {
+                  "bytes": {}
+                }
+              }
+            },
+            "GoMemAllocationCount": {
+              "counter": {
+                "value": "Value",
+                "temporality": "cumulative",
+                "nullable": false,
+                "monotonic": true,
+                "where": "MetricName = 'go.memory.allocations' AND IsMonotonic",
+                "title": "Allocations"
+              }
+            },
+            "GoProcessorLimit": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'go.processor.limit'",
+                "combine": "avg",
+                "title": "GOMAXPROCS"
+              }
+            },
+            "GoGogc": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'go.config.gogc'",
+                "combine": "avg",
+                "title": "GOGC target %"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

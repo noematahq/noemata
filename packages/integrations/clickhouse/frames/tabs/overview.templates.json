@@ -1,0 +1,542 @@
+{
+  "templates": {
+    "blocks": {
+      "kpis": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "workload": {
+                "@expr/paired_query": {
+                  "from": "queries",
+                  "select": ["QueryCount", "FailureRate"],
+                  "resolution": "none",
+                  "background": { "timerange": { "transform": { "shift": "previous_period" } } }
+                }
+              },
+              "select_durations": {
+                "@expr/paired_query": {
+                  "from": "selects",
+                  "select": ["DurationP95"],
+                  "resolution": "none",
+                  "background": { "timerange": { "transform": { "shift": "previous_period" } } }
+                }
+              },
+              "server": {
+                "@expr/paired_query": {
+                  "from": "server_metrics",
+                  "select": ["InsertedRowsRate", "MemoryTrackedMax"],
+                  "resolution": "none",
+                  "background": { "timerange": { "transform": { "shift": "previous_period" } } }
+                }
+              },
+              "disk_by_host": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": "host_metrics",
+                      "select": [
+                        "Host",
+                        "FsFreeRatio",
+                        { "as": { "HostLabel": "splitByChar('.', Host)[1]" } }
+                      ],
+                      "group_by": ["Host"]
+                    }
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "LowestFreeRatio": "min(FsFreeRatio)",
+                        "Label": "if(count() > 1, concat('lowest of ', toString(count()), ' hosts: ', argMin(HostLabel, FsFreeRatio)), any(HostLabel))"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 6,
+              "default_rows": 1,
+              "items": [
+                {
+                  "@block/stat": {
+                    "id": "stat_queries",
+                    "title": "Queries",
+                    "format": { "number": { "compact": true } },
+                    "from": "workload",
+                    "value": "QueryCount",
+                    "polarity": "neutral"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_error_rate",
+                    "title": "Failure rate",
+                    "format": { "percent": { "decimals": 2 } },
+                    "from": "workload",
+                    "value": "FailureRate",
+                    "polarity": "negative"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_select_p95",
+                    "title": "SELECT p95",
+                    "format": { "duration": { "input": "milliseconds" } },
+                    "from": "select_durations",
+                    "value": "DurationP95",
+                    "polarity": "negative"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_ingest_rows",
+                    "title": "Rows inserted / s",
+                    "format": { "number": { "compact": true } },
+                    "from": "server",
+                    "value": "InsertedRowsRate",
+                    "polarity": "neutral"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_memory",
+                    "title": "Peak memory tracked",
+                    "format": "bytes",
+                    "from": "server",
+                    "value": "MemoryTrackedMax",
+                    "polarity": "negative",
+                    "description": "Highest `MemoryTracking` reading across hosts in the selected range."
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_disk_free",
+                    "title": "Disk free",
+                    "format": "percent",
+                    "from": "disk_by_host",
+                    "value": "LowestFreeRatio",
+                    "description": "Free share of the main data path on the host with the lowest free-space ratio. The caption names the host.",
+                    "label": { "@expr/handlebars": "{{disk_by_host.Label}}" }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "workload_by_kind": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "workload_breakdown": {
+                "@expr/url_state": {
+                  "key": "workload_by",
+                  "schema": {
+                    "type": "string"
+                  },
+                  "defaults": "By kind"
+                }
+              }
+            },
+            "@block/plot": {
+              "bar_y": {
+                "id": "workload_by_breakdown",
+                "from": {
+                  "@expr/timeseries_query": {
+                    "from": "queries",
+                    "select": {
+                      "@expr/case": {
+                        "lookup": {
+                          "from": { "@expr/get": "workload_breakdown" },
+                          "cases": {
+                            "By user": [
+                              "QueryCount",
+                              { "as": { "Key": "coalesce(nullif(User, ''), 'none')" } }
+                            ],
+                            "By database": [
+                              "QueryCount",
+                              { "as": { "Key": "coalesce(nullif(CurrentDatabase, ''), 'none')" } }
+                            ],
+                            "By client": [
+                              "QueryCount",
+                              { "as": { "Key": "coalesce(nullif(Client, ''), 'none')" } }
+                            ],
+                            "None": ["QueryCount", { "as": { "Key": "'All queries'" } }]
+                          },
+                          "default": [
+                            "QueryCount",
+                            {
+                              "as": {
+                                "Key": "multiIf(IsSelect, 'SELECT', IsInsert, 'INSERT', IsInsertFlush, 'async flush', 'other')"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "group_by": {
+                      "@expr/case": {
+                        "lookup": {
+                          "from": { "@expr/get": "workload_breakdown" },
+                          "cases": { "None": "" },
+                          "default": "Key"
+                        }
+                      }
+                    }
+                  }
+                },
+                "y": "QueryCount",
+                "color": "Key",
+                "scales": {
+                  "y": {
+                    "label": "Queries / bucket"
+                  }
+                },
+                "title": "Queries",
+                "description": "Query counts grouped by kind, user, database, or client.",
+                "aside": {
+                  "@block/option": {
+                    "single": {
+                      "placeholder": "Breakdown",
+                      "options": [
+                        {
+                          "value": "By kind"
+                        },
+                        {
+                          "value": "By user"
+                        },
+                        {
+                          "value": "By database"
+                        },
+                        {
+                          "value": "By client"
+                        },
+                        {
+                          "value": "None"
+                        }
+                      ],
+                      "selected": {
+                        "@expr/context_state": "workload_breakdown"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "select_latency": {
+        "reference": {
+          "@block/plot": {
+            "multi": {
+              "id": "select_latency",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "selects",
+                  "select": ["DurationP50", "DurationP95", "DurationP99"]
+                }
+              },
+              "scales": {
+                "y": {
+                  "label": "Latency",
+                  "format": {
+                    "duration": {
+                      "input": "milliseconds"
+                    }
+                  }
+                }
+              },
+              "marks": [
+                {
+                  "line_y": {
+                    "y": "DurationP50",
+                    "label": "p50"
+                  }
+                },
+                {
+                  "line_y": {
+                    "y": "DurationP95",
+                    "label": "p95"
+                  }
+                },
+                {
+                  "line_y": {
+                    "y": "DurationP99",
+                    "label": "p99"
+                  }
+                }
+              ],
+              "title": "SELECT latency",
+              "description": "p50, p95, and p99 durations for finished SELECTs.",
+              "link": { "route": "@clickhouse/queries" }
+            }
+          }
+        }
+      },
+      "ingestion": {
+        "reference": {
+          "@block/plot": {
+            "area_y": {
+              "id": "ingest_throughput",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "server_metrics",
+                  "select": ["InsertedRowsRate"]
+                }
+              },
+              "y": "InsertedRowsRate",
+              "label": "Rows / s",
+              "scales": {
+                "y": {
+                  "label": "Rows / s",
+                  "format": {
+                    "number": {
+                      "compact": true
+                    }
+                  }
+                }
+              },
+              "title": "Ingestion",
+              "description": "Rows inserted into MergeTree tables per second.",
+              "link": { "route": "@clickhouse/ingestion" }
+            }
+          }
+        }
+      },
+      "now": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "now_queries": {
+                "@expr/unbound_query": {
+                  "from": "running_queries",
+                  "select": ["RunningQueryCount", "LongestRunningSec", "RunningMemoryBytes"]
+                }
+              },
+              "now_merges": {
+                "@expr/unbound_query": {
+                  "from": "running_merges",
+                  "select": ["RunningMergeCount", "RunningMutationCount"]
+                }
+              },
+              "now_mutations": {
+                "@expr/unbound_query": {
+                  "from": "mutations",
+                  "select": ["PendingMutationCount", "StuckMutationCount"]
+                }
+              },
+              "now_replicas": {
+                "@expr/unbound_query": {
+                  "from": "replicas",
+                  "select": ["ReadonlyReplicaCount", "MaxDelaySec"]
+                }
+              },
+              "now_warnings": {
+                "@expr/unbound_query": {
+                  "from": "warnings",
+                  "select": ["WarningCount"]
+                }
+              }
+            },
+            "@block/column": {
+              "items": [
+                {
+                  "@block/grid": {
+                    "cols": 6,
+                    "default_rows": 1,
+                    "items": [
+                      {
+                        "@block/stat": {
+                          "id": "now_running_queries",
+                          "title": "Running queries",
+                          "from": "now_queries",
+                          "value": "RunningQueryCount"
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "id": "now_longest_query",
+                          "title": "Longest running",
+                          "format": {
+                            "duration": {
+                              "input": "seconds"
+                            }
+                          },
+                          "from": "now_queries",
+                          "value": "LongestRunningSec"
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "id": "now_running_merges",
+                          "title": "Merges running",
+                          "from": "now_merges",
+                          "value": "RunningMergeCount"
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "id": "now_pending_mutations",
+                          "title": "Mutations pending",
+                          "from": "now_mutations",
+                          "value": "PendingMutationCount"
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "id": "now_readonly_replicas",
+                          "title": "Read-only replicas",
+                          "from": "now_replicas",
+                          "value": "ReadonlyReplicaCount"
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "id": "now_warnings",
+                          "title": "Server warnings",
+                          "from": "now_warnings",
+                          "value": "WarningCount"
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": "@frames/@clickhouse/tabs/overview.templates.json#/block/detections"
+              },
+              {
+                "@block/use": "@frames/@clickhouse/tabs/overview.templates.json#/block/kpis"
+              },
+              {
+                "@block/grid": {
+                  "cols": 2,
+                  "default_rows": 1,
+                  "items": [
+                    {
+                      "@block/use": "@frames/@clickhouse/tabs/overview.templates.json#/block/workload_by_kind"
+                    },
+                    {
+                      "@block/use": "@frames/@clickhouse/tabs/overview.templates.json#/block/select_latency"
+                    },
+                    {
+                      "@block/use": "@frames/@clickhouse/tabs/overview.templates.json#/block/ingestion"
+                    },
+                    {
+                      "@block/use": "@frames/@clickhouse/clickhouse.templates.json#/block/server_errors_chart"
+                    }
+                  ],
+                  "row_height": "56r"
+                }
+              },
+              {
+                "@block/use": "@frames/@clickhouse/tabs/overview.templates.json#/block/now"
+              }
+            ]
+          }
+        }
+      },
+      "detections": {
+        "reference": {
+          "@block/column": {
+            "gap": "md",
+            "items": [
+              {
+                "@block/use": {
+                  "ref": "@frames/@core/detections.templates.json#/block/frame_rail",
+                  "params": { "frame": "@clickhouse" }
+                }
+              },
+              {
+                "@block/context": {
+                  "id": "overview_detections_context",
+                  "extend": {
+                    "open_instances": {
+                      "@expr/query": {
+                        "from": "detections",
+                        "where": "IsAlert",
+                        "select": [
+                          "WorkflowRef",
+                          "Instance",
+                          {
+                            "as": {
+                              "Rule": "any(WorkflowTitle)",
+                              "KeyLabel": "if(any(InstanceKey) = '~', '', any(InstanceLabel))",
+                              "OwnerFrameId": "argMax(OwnerFrameId, Timestamp)",
+                              "TargetWorkflow": "any(WorkflowName)",
+                              "TargetKey": "any(InstanceKey)",
+                              "Kind": "if(any(RecommendationName) != '', 'recommendation', 'alert')",
+                              "OpenLevel": "argMax(Level, (Timestamp, EventId))",
+                              "Open": "argMax(State, (Timestamp, EventId)) = 'firing'",
+                              "Since": "argMax(FiredAt, Timestamp)",
+                              "AdviceTitle": "argMax(RecommendationTitle, Timestamp)",
+                              "Advice": "argMax(Recommendation, Timestamp)"
+                            }
+                          }
+                        ],
+                        "group_by": ["WorkflowRef", "Instance"],
+                        "limit": 2000,
+                        "timerange": { "transform": { "expand": { "unit": "days", "value": 7 } } }
+                      }
+                    },
+                    "open_advice": {
+                      "@expr/query": {
+                        "from": { "@expr/get": "open_instances" },
+                        "where": "Kind = 'recommendation' AND Open",
+                        "select": [
+                          {
+                            "as": {
+                              "rule_name": "TargetWorkflow",
+                              "title": "argMax(AdviceTitle, Since)",
+                              "open_count": "toUInt32(count())",
+                              "scope": "if(count() = 1, any(KeyLabel), concat(toString(count()), ' instances'))",
+                              "since": "max(Since)",
+                              "advice": "any(Advice)",
+                              "severity": "'info'"
+                            }
+                          }
+                        ],
+                        "group_by": "rule_name"
+                      }
+                    }
+                  },
+                  "@block/timeline": {
+                    "tall": {
+                      "id": "overview_recommendations",
+                      "title": "Recommendations",
+                      "description": "Open recommendations, newest first.",
+                      "empty": "No open recommendation.",
+                      "from": "open_advice",
+                      "x1": "since",
+                      "label": "title",
+                      "detail": "advice",
+                      "severity": "severity",
+                      "overflow": { "cap": { "rows": 3 } },
+                      "event_trigger": {
+                        "link": {
+                          "route": {
+                            "route": "@clickhouse/+/detections/workflows/{WorkflowName}",
+                            "params": { "WorkflowName": { "@expr/get": "rule_name" } }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

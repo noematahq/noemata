@@ -1,0 +1,88 @@
+{
+  "title": "{{PlanId}}",
+  "icon": "code",
+  "page": {
+    "@block/page": {
+      "title": {
+        "@expr/handlebars": "{{PlanId}}"
+      },
+      "@block/context": {
+        "extend": {
+          "all_query_costs": {
+            "@expr/use": "@frames/@core/manage.templates.json#/expr/query_costs"
+          },
+          "query_costs": {
+            "@expr/query": {
+              "from": {
+                "@expr/get": "all_query_costs"
+              },
+              "where": "Plan = {PlanId:String}"
+            }
+          },
+          "executions": {
+            "@expr/use": "@frames/@core/manage.templates.json#/expr/plan_executions"
+          },
+          "analysis": {
+            "@expr/command": {
+              "resource/analyze": {
+                "demands": {
+                  "@expr/use": "@frames/@core/manage.templates.json#/expr/analysis_demands"
+                },
+                "executions": {
+                  "@expr/use": "@frames/@core/manage.templates.json#/expr/host_analysis_executions"
+                }
+              }
+            }
+          },
+          "all_resources": {
+            "@expr/from_resources": {
+              "filter": {
+                "paths": ["@frames/**"]
+              }
+            }
+          },
+          "answers": {
+            "@expr/use": "@frames/@core/manage.templates.json#/expr/analysis_answers"
+          },
+          "qd_series": {
+            "@expr/timeseries_query": {
+              "from": "statement_costs",
+              "where": "DeploymentName = _deployment_name AND Plan = {PlanId:String}",
+              "select": [
+                {
+                  "as": {
+                    "ReadBytes": "sum(ReadBytes)"
+                  }
+                }
+              ],
+              "resolution": "low"
+            }
+          },
+          "cost": {
+            "@expr/query": {
+              "from": "statement_costs",
+              "where": "DeploymentName = _deployment_name AND Plan = {PlanId:String}",
+              "select": [
+                {
+                  "as": {
+                    "Runs": "StatementCount",
+                    "Read": "ReadBytesTotal",
+                    "ServerTime": "ServerMsTotal",
+                    "P50": "quantile(0.5)(ServerMs)",
+                    "P95": "quantile(0.95)(ServerMs)",
+                    "PeakMemory": "PeakMemory",
+                    "Consumers": "uniqExact(if(WorkflowRef != '', WorkflowRef, FrameId))"
+                  }
+                }
+              ]
+            }
+          },
+          "cost_totals": {
+            "@expr/use": "@frames/@core/manage.templates.json#/expr/cost_totals"
+          }
+        },
+        "@block/use": "@frames/@noemata/resources/usage.templates.json#/block/query_detail"
+      }
+    }
+  }
+}

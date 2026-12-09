@@ -1,0 +1,350 @@
+{
+  "title": "Session {{RumSessionId}}",
+  "page": {
+    "@block/page": {
+      "title": {
+        "@expr/handlebars": "{{RumSessionId}}"
+      },
+      "@block/context": {
+        "extend": {
+          "session_facts": {
+            "@expr/unbound_query": {
+              "from": "traces",
+              "select": [
+                "FirstSeen",
+                "LastSeen",
+                "SessionSeconds",
+                {
+                  "as": {
+                    "EntryPage": "argMinIf(arrayStringConcat(arrayMap(seg -> if(match(seg, '[0-9]') AND (length(seg) >= 8 OR match(seg, '^[0-9]+$')), '{id}', seg), splitByChar('/', path(coalesce(nullif(PageUrl, ''), nullif(SpanAttributes['url.full'], ''), SpanAttributes['http.url'])))), '/'), Timestamp, SpanName IN ('documentLoad', 'routeChange'))",
+                    "PageCount": "toUInt32(uniqIf(coalesce(nullif(PageUrl, ''), nullif(SpanAttributes['url.full'], ''), SpanAttributes['http.url']), SpanName IN ('documentLoad', 'routeChange')))"
+                  }
+                },
+                "PageLoadCount",
+                "RouteChangeCount",
+                "InteractionCount",
+                "ClientRequestCount",
+                "ClientErrorCount",
+                "JsErrorCount",
+                "LongTaskCount"
+              ],
+              "timerange": {
+                "start": "now-7d"
+              }
+            }
+          },
+          "session_vitals": {
+            "@expr/unbound_query": {
+              "from": "web_vitals",
+              "select": [
+                "LcpMax",
+                "InpMax",
+                "ClsMax",
+                {
+                  "as": {
+                    "HasVitals": "if(count() > 0, 'yes', 'no')",
+                    "LcpVerdict": "multiIf(LcpMax IS NULL, 'unknown', LcpMax <= 2500, 'good', LcpMax <= 4000, 'needs', 'poor')",
+                    "InpVerdict": "multiIf(InpMax IS NULL, 'unknown', InpMax <= 200, 'good', InpMax <= 500, 'needs', 'poor')",
+                    "ClsVerdict": "multiIf(ClsMax IS NULL, 'unknown', ClsMax <= 0.1, 'good', ClsMax <= 0.25, 'needs', 'poor')"
+                  }
+                },
+                "RequestCount"
+              ],
+              "timerange": {
+                "start": "now-7d"
+              }
+            }
+          },
+          "has_vitals": {
+            "@expr/get": "session_vitals.HasVitals"
+          }
+        },
+        "@block/column": {
+          "items": [
+            {
+              "@block/kv": {
+                "id": "session_header",
+                "from": "session_facts",
+                "direction": "row",
+                "empty": "No spans carry this session id in the last 7 days. The session may have aged out of retention.",
+                "columns": [
+                  {
+                    "title": "Started",
+                    "value": "FirstSeen",
+                    "format": "relative"
+                  },
+                  {
+                    "title": "Length",
+                    "value": "SessionSeconds",
+                    "format": {
+                      "duration": {
+                        "input": "seconds"
+                      }
+                    }
+                  },
+                  {
+                    "title": "Entry page",
+                    "value": "EntryPage"
+                  },
+                  {
+                    "title": "Pages",
+                    "value": "PageCount"
+                  },
+                  {
+                    "title": "Page loads",
+                    "value": "PageLoadCount"
+                  },
+                  {
+                    "title": "Route changes",
+                    "value": "RouteChangeCount"
+                  },
+                  {
+                    "title": "Interactions",
+                    "value": "InteractionCount"
+                  },
+                  {
+                    "title": "Fetches",
+                    "value": "ClientRequestCount"
+                  },
+                  {
+                    "title": "Failed fetches",
+                    "value": "ClientErrorCount",
+                    "color": {
+                      "@expr/case": {
+                        "lookup": {
+                          "from": { "@expr/get": "ClientErrorCount" },
+                          "cases": { "0": "default" },
+                          "default": "error"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "title": "JS errors",
+                    "value": "JsErrorCount",
+                    "color": {
+                      "@expr/case": {
+                        "lookup": {
+                          "from": { "@expr/get": "JsErrorCount" },
+                          "cases": { "0": "default" },
+                          "default": "error"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "title": "Long tasks",
+                    "value": "LongTaskCount"
+                  }
+                ],
+                "title": "Session",
+                "description": "Looked up by session id over the last 7 days, whatever the time picker says. Length is first to last span."
+              }
+            },
+            {
+              "@block/case": {
+                "lookup": {
+                  "from": { "@expr/get": "has_vitals" },
+                  "cases": {
+                    "yes": {
+                      "@block/kv": {
+                        "id": "session_vitals_kv",
+                        "from": "session_vitals",
+                        "direction": "row",
+                        "columns": [
+                          {
+                            "title": "LCP",
+                            "value": "LcpMax",
+                            "format": { "duration": { "input": "milliseconds" } },
+                            "color": {
+                              "@expr/case": {
+                                "lookup": {
+                                  "from": { "@expr/get": "LcpVerdict" },
+                                  "cases": {
+                                    "good": "success",
+                                    "needs": "warning",
+                                    "poor": "error"
+                                  },
+                                  "default": "muted"
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "title": "INP",
+                            "value": "InpMax",
+                            "format": { "duration": { "input": "milliseconds" } },
+                            "color": {
+                              "@expr/case": {
+                                "lookup": {
+                                  "from": { "@expr/get": "InpVerdict" },
+                                  "cases": {
+                                    "good": "success",
+                                    "needs": "warning",
+                                    "poor": "error"
+                                  },
+                                  "default": "muted"
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "title": "CLS",
+                            "value": "ClsMax",
+                            "format": { "number": { "decimals": 3, "compact": false } },
+                            "color": {
+                              "@expr/case": {
+                                "lookup": {
+                                  "from": { "@expr/get": "ClsVerdict" },
+                                  "cases": {
+                                    "good": "success",
+                                    "needs": "warning",
+                                    "poor": "error"
+                                  },
+                                  "default": "muted"
+                                }
+                              }
+                            }
+                          },
+                          { "title": "Samples", "value": "RequestCount" }
+                        ],
+                        "title": "Web vitals",
+                        "description": "The worst value this session reported per vital, coloured against the Core Web Vitals thresholds (LCP 2.5 s / 4 s, INP 200 ms / 500 ms, CLS 0.1 / 0.25). A blank vital was never reported by this session."
+                      }
+                    }
+                  },
+                  "default": {
+                    "@block/text": {
+                      "text": "No Core Web Vitals reported: this session sent no webvitals spans.",
+                      "size": "xs",
+                      "color": "muted"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "@block/table": {
+                "id": "session_timeline",
+                "from": {
+                  "@expr/unbound_query": {
+                    "from": "traces",
+                    "select": [
+                      "Timestamp",
+                      "SpanName",
+                      {
+                        "as": {
+                          "Kind": "multiIf(SpanName = 'documentLoad', 'Page load', SpanName = 'routeChange', 'Route change', SpanName IN ('onerror', 'unhandledrejection'), 'Error', SpanName = 'longtask', 'Long task', IsClientSpan, 'Fetch', 'Interaction')",
+                          "Detail": "multiIf(IsClientSpan, concat(coalesce(nullif(SpanAttributes['http.request.method'], ''), SpanAttributes['http.method']), ' ', substring(path(coalesce(nullif(SpanAttributes['url.full'], ''), SpanAttributes['http.url'])), 1, 120)), SpanName IN ('onerror', 'unhandledrejection'), substring(SpanAttributes['error.message'], 1, 120), SpanName = 'routeChange', concat(path(SpanAttributes['prev.href']), ' → ', path(coalesce(nullif(PageUrl, ''), nullif(SpanAttributes['url.full'], ''), SpanAttributes['http.url']))), SpanAttributes['event_type'] != '', concat(SpanAttributes['event_type'], ' on ', SpanAttributes['target_element']), SpanName = 'longtask', 'Main thread blocked', path(coalesce(nullif(PageUrl, ''), nullif(SpanAttributes['url.full'], ''), SpanAttributes['http.url'])))",
+                          "Secondary": "multiIf(IsClientSpan, concat(substringIndex(replaceRegexpOne(coalesce(nullif(SpanAttributes['url.full'], ''), SpanAttributes['http.url']), '^[a-zA-Z][a-zA-Z0-9+.-]*://', ''), '/', 1), if(PageUrl != '', concat(' · from ', path(PageUrl)), '')), SpanName IN ('onerror', 'unhandledrejection'), concat(SpanAttributes['error.object'], if(PageUrl != '', concat(' · ', path(PageUrl)), '')), SpanName = 'documentLoad', substringIndex(replaceRegexpOne(coalesce(nullif(PageUrl, ''), nullif(SpanAttributes['url.full'], ''), SpanAttributes['http.url']), '^[a-zA-Z][a-zA-Z0-9+.-]*://', ''), '/', 1), if(PageUrl != '', path(PageUrl), ''))"
+                        }
+                      },
+                      "DurationMs",
+                      "HttpStatusClass",
+                      "TraceId"
+                    ],
+                    "where": "SpanName IN ('documentLoad', 'routeChange', 'onerror', 'unhandledrejection', 'longtask', 'click', 'change', 'submit') OR IsClientSpan",
+                    "order_by": {
+                      "by": {
+                        "Timestamp": "asc"
+                      }
+                    },
+                    "limit": 500,
+                    "timerange": {
+                      "start": "now-7d"
+                    }
+                  }
+                },
+                "compact": true,
+                "content_height": "auto",
+                "overflow": {
+                  "pagination": {
+                    "page_size": 25
+                  }
+                },
+                "empty": "No page loads, interactions, fetches or errors recorded for this session.",
+                "columns": [
+                  {
+                    "title": "Time",
+                    "value": "Timestamp",
+                    "format": {
+                      "date": {
+                        "absolute": "HH:mm:ss.SSS"
+                      }
+                    }
+                  },
+                  {
+                    "title": "Event",
+                    "column": "Kind",
+                    "@block/badge": {
+                      "title": {
+                        "@expr/get": "Kind"
+                      },
+                      "variant": "level",
+                      "color": {
+                        "@expr/case": {
+                          "lookup": {
+                            "from": { "@expr/get": "Kind" },
+                            "cases": {
+                              "Page load": "info",
+                              "Route change": "info",
+                              "Error": "error",
+                              "Long task": "warning",
+                              "Fetch": "default"
+                            },
+                            "default": "muted"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "title": "What",
+                    "value": "Detail",
+                    "subtitle": "Secondary"
+                  },
+                  {
+                    "title": "Status",
+                    "column": "HttpStatusClass",
+                    "@block/case": {
+                      "lookup": {
+                        "from": { "@expr/get": "Kind" },
+                        "cases": {
+                          "Fetch": {
+                            "@block/use": "@frames/@opentelemetry/badges.templates.json#/block/status_badge"
+                          }
+                        },
+                        "default": { "@block/text": "" }
+                      }
+                    }
+                  },
+                  {
+                    "title": "Duration",
+                    "value": "DurationMs"
+                  },
+                  {
+                    "title": "",
+                    "column": "TraceId",
+                    "@block/link": {
+                      "route": {
+                        "route": "@opentelemetry/traces/{TraceId}",
+                        "params": {
+                          "TraceId": {
+                            "@expr/get": "TraceId"
+                          }
+                        },
+                        "text": "Trace"
+                      }
+                    }
+                  }
+                ],
+                "title": "Timeline",
+                "description": "Everything this visitor's browser recorded, oldest first: page loads, route changes, clicks and form events, fetches, long tasks and JS errors. Pointer-down and pointer-up spans that mirror every click are left out. Fetch rows open the distributed trace that continues into the backend."
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

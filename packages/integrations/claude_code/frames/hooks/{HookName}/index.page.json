@@ -1,0 +1,74 @@
+{
+  "title": "{{HookName}}",
+  "page": {
+    "@block/page": {
+      "title": {
+        "@expr/handlebars": "{{HookName}}"
+      },
+      "@block/context": {
+        "extend": {
+          "facts": {
+            "@expr/query": {
+              "from": "hook_executions",
+              "select": [
+                "HookRunCount",
+                "HookDurationP95",
+                "HookDurationTotal",
+                {
+                  "as": {
+                    "Blocking": "toUInt32(BlockedHookCount)"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "@block/column": {
+          "items": [
+            {
+              "@block/query_bar": { "comparison": true }
+            },
+            {
+              "@block/use": {
+                "ref": "@frames/@claude_code/hooks/hook.templates.json#/block/kpis",
+                "id": "hook_kpis"
+              }
+            },
+            {
+              "@block/grid": {
+                "cols": 1,
+                "default_rows": 3,
+                "items": [
+                  {
+                    "@block/use": "@frames/@claude_code/hooks/hook.templates.json#/block/hook_runs_ts"
+                  }
+                ]
+              }
+            },
+            {
+              "@block/grid": {
+                "cols": 1,
+                "items": [
+                  {
+                    "@block/use": "@frames/@claude_code/hooks/hook.templates.json#/block/hook_registrations_table"
+                  }
+                ]
+              }
+            },
+            {
+              "@block/grid": {
+                "cols": 1,
+                "items": [
+                  {
+                    "rows": 6,
+                    "@block/use": "@frames/@claude_code/hooks/hook.templates.json#/block/hook_runs_table"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

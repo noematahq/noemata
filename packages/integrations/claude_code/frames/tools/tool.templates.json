@@ -1,0 +1,204 @@
+{
+  "templates": {
+    "blocks": {
+      "kpis": {
+        "reference": {
+          "@block/grid": {
+            "cols": 4,
+            "default_rows": 1,
+            "items": [
+              {
+                "@block/stat": {
+                  "id": "tool_stat_calls",
+                  "title": "Calls",
+                  "from": "facts",
+                  "value": "CallCount",
+                  "format": {
+                    "number": {
+                      "compact": true
+                    }
+                  }
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "tool_stat_fail",
+                  "title": "Failure rate",
+                  "from": "facts",
+                  "value": "FailRate",
+                  "format": "percent",
+                  "polarity": "negative"
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "tool_stat_p95",
+                  "title": "p95 duration",
+                  "from": "facts",
+                  "value": "ToolDurationP95",
+                  "format": {
+                    "duration": {
+                      "input": "milliseconds"
+                    }
+                  }
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "tool_stat_sessions",
+                  "title": "Sessions",
+                  "from": "facts",
+                  "value": "EventSessionCount"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "tool_calls_ts": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "id": "tool_calls_ts",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "tool_executions",
+                  "select": [
+                    "ToolCallCount",
+                    {
+                      "as": {
+                        "Outcome": "if(ToolSuccess, 'ok', 'failed')"
+                      }
+                    }
+                  ],
+                  "group_by": "Outcome"
+                }
+              },
+              "y": "ToolCallCount",
+              "color": "Outcome",
+              "scales": {
+                "y": {
+                  "label": "Calls"
+                },
+                "color": {
+                  "range": {
+                    "palette": "outcome"
+                  }
+                }
+              },
+              "title": "Calls over time",
+              "description": "Every completed call of this tool, split by outcome."
+            }
+          }
+        }
+      },
+      "tool_failures": {
+        "reference": {
+          "@block/table": {
+            "id": "tool_failures",
+            "from": {
+              "@expr/query": {
+                "from": "tool_executions",
+                "select": [
+                  "ErrorType",
+                  "ToolCallCount",
+                  {
+                    "as": {
+                      "Example": "anyIf(ErrorMessage, ErrorMessage != '')"
+                    }
+                  },
+                  "LastActive"
+                ],
+                "where": "NOT ToolSuccess",
+                "group_by": "ErrorType",
+                "order_by": {
+                  "by": {
+                    "ToolCallCount": "desc"
+                  }
+                },
+                "limit": 50
+              }
+            },
+            "sort": {},
+            "content_height": "auto",
+            "empty": "This tool did not fail in the window.",
+            "columns": [
+              {
+                "title": "Error type",
+                "value": "ErrorType"
+              },
+              {
+                "title": "Failures",
+                "value": "ToolCallCount"
+              },
+              {
+                "title": "Example message",
+                "value": "Example"
+              },
+              {
+                "title": "Last seen",
+                "value": "LastActive",
+                "format": "relative"
+              }
+            ],
+            "title": "Failures",
+            "description": "Failed calls clustered by the error type the event reports."
+          }
+        }
+      },
+      "tool_recent": {
+        "reference": {
+          "@block/table": {
+            "id": "tool_recent",
+            "from": {
+              "@expr/query": {
+                "from": "tool_executions",
+                "select": ["Timestamp", "SessionId", "DurationMs", "ToolInput"],
+                "order_by": {
+                  "by": {
+                    "Timestamp": "desc"
+                  }
+                },
+                "limit": 200
+              }
+            },
+            "sort": {},
+            "overflow": {
+              "pagination": {
+                "page_size": 10
+              }
+            },
+            "empty": "No calls in the window.",
+            "columns": [
+              {
+                "title": "Time",
+                "value": "Timestamp",
+                "format": "relative"
+              },
+              {
+                "title": "Duration",
+                "value": "DurationMs",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              },
+              {
+                "title": "Input",
+                "value": "ToolInput"
+              },
+              {
+                "title": "Session",
+                "column": "SessionId",
+                "@block/use": "@frames/@claude_code/claude_code.templates.json#/block/session_link"
+              }
+            ],
+            "title": "Recent calls",
+            "description": "The latest invocations, newest first. Each row links to the session it ran in."
+          }
+        }
+      }
+    }
+  }
+}

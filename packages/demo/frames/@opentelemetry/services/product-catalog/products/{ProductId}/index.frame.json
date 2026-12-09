@@ -1,0 +1,48 @@
+{
+  "$schema": "../../../../../../.data/schemas/frame.json",
+  "view": {
+    "imports": {
+      "@opentelemetry/views/traces": {
+        "tables": [
+          "traces",
+          "entry_requests",
+          "outbound_calls",
+          "db_calls",
+          "web_vitals",
+          "browser_errors"
+        ]
+      }
+    },
+    "tables": {
+      "product_lookups": {
+        "table": {
+          "from": "entry_requests",
+          "where": "ServiceName = 'product-catalog' AND Operation = 'oteldemo.ProductCatalogService/GetProduct'",
+          "with": {
+            "ProductId": {
+              "value": {
+                "expression": "SpanAttributes['demo.product.id']",
+                "title": "Product id"
+              }
+            },
+            "ProductName": {
+              "value": {
+                "expression": "SpanAttributes['demo.product.name']",
+                "title": "Product"
+              }
+            },
+            "Lookups": {
+              "value": {
+                "expression": "toUInt32(count())",
+                "title": "Lookups"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "scope": {
+    "params": ["ProductId"]
+  }
+}

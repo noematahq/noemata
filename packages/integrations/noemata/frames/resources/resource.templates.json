@@ -1,0 +1,1562 @@
+{
+  "templates": {
+    "blocks": {
+      "detail": {
+        "reference": {
+          "@block/context": {
+            "id": "rd_context",
+            "extend": {
+              "rd_joined": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "declared"
+                  },
+                  "as": "d",
+                  "left_join": [
+                    {
+                      "from": {
+                        "@expr/get": "stored"
+                      },
+                      "as": "s",
+                      "on": "d.Ref = s.ResourceRef"
+                    },
+                    {
+                      "from": {
+                        "@expr/get": "reads"
+                      },
+                      "as": "r",
+                      "on": "d.Ref = r.ResourceRef"
+                    }
+                  ],
+                  "select": [
+                    {
+                      "as": {
+                        "Ref": "d.Ref",
+                        "Name": "d.Name",
+                        "Path": "d.Path",
+                        "Kind": "d.Kind",
+                        "Binding": "d.Binding",
+                        "OwnerFrameId": "d.OwnerFrameId",
+                        "Enabled": "d.Enabled",
+                        "Change": "d.Change",
+                        "Local": "d.Local",
+                        "Error": "d.Error",
+                        "Definition": "d.Definition",
+                        "Installed": "coalesce(s.Installed, 0) = 1",
+                        "Stored": "s.StoredBytes",
+                        "Rows": "s.StoredRows",
+                        "Reads": "coalesce(r.ReadCount, 0)",
+                        "ReadBytes": "coalesce(r.ReadByteCount, 0)",
+                        "ReadServerTime": "coalesce(r.ReadServerMs, 0)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "rd_plans": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "plan_reads"
+                  },
+                  "as": "p",
+                  "inner_join": {
+                    "from": {
+                      "@expr/get": "declared"
+                    },
+                    "as": "d",
+                    "on": "p.ResourceRef = d.Ref"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "Plan": "p.Plan",
+                        "Consumer": "CASE WHEN p.WorkflowRef != '' THEN p.WorkflowRef ELSE p.FrameId END",
+                        "ConsumerKind": "CASE WHEN p.WorkflowRef != '' THEN 'workflow' ELSE 'page' END",
+                        "Reads": "p.ReadCount",
+                        "ReadBytes": "p.ReadByteCount",
+                        "ReadServerTime": "p.ReadServerMs",
+                        "LastReadAt": "p.LastReadAt"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "ReadServerTime": "desc"
+                    }
+                  }
+                }
+              },
+              "rd_summary": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "rd_joined"
+                  },
+                  "select": [
+                    "*",
+                    {
+                      "as": {
+                        "KindLabel": "CASE WHEN Kind = 'column' THEN 'stored column' WHEN Kind = 'inline_view' THEN 'inline view' ELSE Kind END",
+                        "Status": "CASE WHEN Error IS NOT NULL THEN 'error' WHEN Enabled THEN 'enabled' ELSE 'disabled' END",
+                        "Storage": "CASE WHEN Installed THEN Kind WHEN Kind IN ('column', 'rollup') THEN 'not_installed' ELSE 'unmeasured' END",
+                        "Usage": "CASE WHEN Kind NOT IN ('column', 'rollup') THEN 'unmeasured' WHEN Reads = 0 THEN 'unread' ELSE 'read' END",
+                        "ColumnExpression": "JSONExtractString(Definition, 'column', 'expression')",
+                        "ColumnIndex": "JSONExtractString(Definition, 'column', 'index')",
+                        "RollupWhere": "JSONExtractString(Definition, 'rollup', 'where')",
+                        "InlineViewQuery": "CASE WHEN startsWith(JSONExtractRaw(Definition, 'inline_view', 'query'), '\"') THEN JSONExtractString(Definition, 'inline_view', 'query') ELSE '' END"
+                      }
+                    }
+                  ],
+                  "limit": 1
+                }
+              },
+              "rd_answer_rows": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "analysis"
+                  },
+                  "as": "a",
+                  "inner_join": {
+                    "from": {
+                      "@expr/get": "rd_summary"
+                    },
+                    "as": "s",
+                    "on": "a.ResourceRef = s.Ref"
+                  },
+                  "where": "a.Plan IS NOT NULL",
+                  "select": [
+                    {
+                      "as": {
+                        "Plan": "a.Plan",
+                        "ConsumerKind": "a.ConsumerKind",
+                        "FrameId": "a.FrameId",
+                        "WorkflowRef": "a.WorkflowRef",
+                        "Executions": "a.Executions",
+                        "ReadBytes": "a.ReadBytes",
+                        "ServerMs": "a.ServerMs",
+                        "ConsumerServerMs": "a.ConsumerServerMs"
+                      }
+                    }
+                  ]
+                }
+              },
+              "rd_answer": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": {
+                        "@expr/get": "rd_answer_rows"
+                      },
+                      "select": [
+                        {
+                          "as": {
+                            "Plans": "count(DISTINCT Plan)",
+                            "Pages": "count(DISTINCT FrameId)",
+                            "Workflows": "count(DISTINCT WorkflowRef)",
+                            "Runs": "coalesce(sum(Executions), 0)",
+                            "Read": "coalesce(sum(ReadBytes), 0)",
+                            "ServerTime": "coalesce(sum(ServerMs), 0)"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "as": "a",
+                  "cross_join": [
+                    {
+                      "from": {
+                        "query": {
+                          "from": {
+                            "@expr/get": "analysis"
+                          },
+                          "select": [
+                            {
+                              "as": {
+                                "TotalRead": "coalesce(max(TotalReadBytes), 0)",
+                                "TotalServerTime": "coalesce(max(TotalServerMs), 0)"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "as": "t"
+                    },
+                    {
+                      "from": {
+                        "@expr/get": "rd_summary"
+                      },
+                      "as": "s"
+                    }
+                  ],
+                  "select": [
+                    {
+                      "as": {
+                        "Plans": "a.Plans",
+                        "Pages": "a.Pages",
+                        "Workflows": "a.Workflows",
+                        "Runs": "a.Runs",
+                        "Read": "a.Read",
+                        "ServerTime": "a.ServerTime",
+                        "ReadShare": "a.Read / greatest(t.TotalRead, 1.0)",
+                        "ServerTimeShare": "a.ServerTime / greatest(t.TotalServerTime, 1.0)",
+                        "Answer": "CASE WHEN s.Kind NOT IN ('column', 'rollup') THEN 'unanalyzed' WHEN a.Plans = 0 THEN 'none' ELSE 'some' END"
+                      }
+                    }
+                  ]
+                }
+              },
+              "rd_answer_plans": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "rd_answer_rows"
+                  },
+                  "select": [
+                    "Plan",
+                    {
+                      "as": {
+                        "Consumers": "count()",
+                        "Runs": "sum(Executions)",
+                        "Read": "sum(ReadBytes)",
+                        "ServerTime": "sum(ServerMs)"
+                      }
+                    }
+                  ],
+                  "group_by": ["Plan"],
+                  "order_by": {
+                    "by": {
+                      "ServerTime": "desc"
+                    }
+                  }
+                }
+              },
+              "rd_answer_consumers": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "rd_answer_rows"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "Consumer": "coalesce(WorkflowRef, FrameId, 'no page or workflow')",
+                        "Kind": "coalesce(ConsumerKind, 'none')",
+                        "Plans": "count(DISTINCT Plan)",
+                        "Runs": "sum(Executions)",
+                        "Read": "sum(ReadBytes)",
+                        "ServerTime": "sum(ServerMs)",
+                        "ServerTimeShare": "CASE WHEN max(ConsumerServerMs) IS NULL THEN NULL ELSE sum(ServerMs) / greatest(max(ConsumerServerMs), 1.0) END"
+                      }
+                    }
+                  ],
+                  "group_by": ["ConsumerKind", "FrameId", "WorkflowRef"],
+                  "order_by": {
+                    "by": {
+                      "ServerTime": "desc"
+                    }
+                  }
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/row": {
+                    "gap": "sm",
+                    "align_items": "center",
+                    "items": [
+                      {
+                        "@block/badge": {
+                          "title": {
+                            "@expr/get": "rd_summary.KindLabel"
+                          },
+                          "color": "info"
+                        }
+                      },
+                      {
+                        "@block/text": {
+                          "text": {
+                            "@expr/get": "rd_summary.Name"
+                          },
+                          "weight": "semibold",
+                          "size": "lg"
+                        }
+                      },
+                      {
+                        "@block/tooltip": {
+                          "content": "Runs resource/enable or resource/disable for this declaration. The change takes effect when you publish the draft.",
+                          "@block/checkbox": {
+                            "title": {
+                              "@expr/case": {
+                                "lookup": {
+                                  "from": {
+                                    "@expr/get": "rd_summary.Status"
+                                  },
+                                  "cases": {
+                                    "enabled": "Enabled"
+                                  },
+                                  "default": "Disabled"
+                                }
+                              }
+                            },
+                            "display": "switch",
+                            "checked": {
+                              "@expr/case": {
+                                "lookup": {
+                                  "from": {
+                                    "@expr/get": "rd_summary.Status"
+                                  },
+                                  "cases": {
+                                    "enabled": true
+                                  },
+                                  "default": false
+                                }
+                              }
+                            },
+                            "change": {
+                              "@expr/case": {
+                                "lookup": {
+                                  "from": {
+                                    "@expr/get": "checked"
+                                  },
+                                  "cases": {
+                                    "true": {
+                                      "@expr/command": {
+                                        "resource/enable": {
+                                          "ref": {
+                                            "@expr/get": "rd_summary.Ref"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "false": {
+                                      "@expr/command": {
+                                        "resource/disable": {
+                                          "ref": {
+                                            "@expr/get": "rd_summary.Ref"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/row": {
+                    "gap": "md",
+                    "items": [
+                      {
+                        "@block/panel": {
+                          "title": "Definition",
+                          "height": "auto",
+                          "width": "fill",
+                          "@block/column": {
+                            "gap": "md",
+                            "items": [
+                              {
+                                "@block/kv": {
+                                  "from": {
+                                    "@expr/get": "rd_summary"
+                                  },
+                                  "columns": [
+                                    {
+                                      "title": "Name",
+                                      "value": "Name"
+                                    },
+                                    {
+                                      "title": "Kind",
+                                      "value": "KindLabel"
+                                    },
+                                    {
+                                      "title": "File",
+                                      "@block/link": {
+                                        "ref": {
+                                          "ref": {
+                                            "@expr/get": "Ref"
+                                          },
+                                          "text": {
+                                            "@expr/get": "Path"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "Owning frame",
+                                      "value": "OwnerFrameId"
+                                    },
+                                    {
+                                      "title": "Table",
+                                      "value": "Binding"
+                                    },
+                                    {
+                                      "title": "Publication",
+                                      "@block/use": "@frames/@core/manage.templates.json#/block/entry_change_status_badge"
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "@block/case": {
+                                  "lookup": {
+                                    "from": {
+                                      "@expr/get": "rd_summary.Kind"
+                                    },
+                                    "cases": {
+                                      "column": {
+                                        "@block/kv": {
+                                          "from": {
+                                            "@expr/get": "rd_summary"
+                                          },
+                                          "columns": [
+                                            {
+                                              "title": "Expression",
+                                              "@block/code": {
+                                                "code": {
+                                                  "@expr/get": "ColumnExpression"
+                                                },
+                                                "language": "sql",
+                                                "wrap": true
+                                              }
+                                            },
+                                            {
+                                              "title": "Index",
+                                              "@block/text": {
+                                                "text": {
+                                                  "@expr/handlebars": "{{#if ColumnIndex}}{{ColumnIndex}}{{else}}none{{/if}}"
+                                                }
+                                              }
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "rollup": {
+                                        "@block/kv": {
+                                          "from": {
+                                            "@expr/get": "rd_summary"
+                                          },
+                                          "columns": [
+                                            {
+                                              "title": "Dimensions",
+                                              "@block/text": {
+                                                "text": {
+                                                  "@expr/handlebars": "{{#each Definition.rollup.dimensions}}{{#if (lookup this \"as\")}}{{#each (lookup this \"as\")}}{{@key}} = {{this}}{{#unless @last}}, {{/unless}}{{/each}}{{else}}{{this}}{{/if}}{{#unless @last}}, {{/unless}}{{/each}}"
+                                                },
+                                                "white_space": "normal"
+                                              }
+                                            },
+                                            {
+                                              "title": "Measures",
+                                              "@block/text": {
+                                                "text": {
+                                                  "@expr/handlebars": "{{#each Definition.rollup.measures}}{{#if (lookup this \"as\")}}{{#each (lookup this \"as\")}}{{@key}} = {{this}}{{#unless @last}}, {{/unless}}{{/each}}{{else}}{{this}}{{/if}}{{#unless @last}}, {{/unless}}{{/each}}"
+                                                },
+                                                "white_space": "normal"
+                                              }
+                                            },
+                                            {
+                                              "title": "Rows",
+                                              "@block/text": {
+                                                "text": {
+                                                  "@expr/handlebars": "{{#if RollupWhere}}where {{RollupWhere}}{{else}}all rows{{/if}}"
+                                                },
+                                                "white_space": "normal"
+                                              }
+                                            },
+                                            {
+                                              "title": "Variants",
+                                              "@block/text": {
+                                                "text": {
+                                                  "@expr/handlebars": "{{#each Definition.rollup.variants}}{{lookup this \"grain\"}} grain{{#if (lookup this \"retention\")}}, kept {{lookup this \"retention\"}}{{/if}}{{#unless @last}} · {{/unless}}{{/each}}"
+                                                },
+                                                "white_space": "normal"
+                                              }
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "projection": {
+                                        "@block/kv": {
+                                          "from": {
+                                            "@expr/get": "rd_summary"
+                                          },
+                                          "columns": [
+                                            {
+                                              "title": "Order by",
+                                              "@block/text": {
+                                                "text": {
+                                                  "@expr/handlebars": "{{#each Definition.projection.order_by}}{{#if (lookup this \"as\")}}{{#each (lookup this \"as\")}}{{@key}} = {{this}}{{#unless @last}}, {{/unless}}{{/each}}{{else}}{{this}}{{/if}}{{#unless @last}}, {{/unless}}{{/each}}"
+                                                },
+                                                "white_space": "normal"
+                                              }
+                                            },
+                                            {
+                                              "title": "Columns",
+                                              "@block/text": {
+                                                "text": {
+                                                  "@expr/handlebars": "{{#if Definition.projection.columns}}{{#each Definition.projection.columns}}{{#if (lookup this \"as\")}}{{#each (lookup this \"as\")}}{{@key}} = {{this}}{{#unless @last}}, {{/unless}}{{/each}}{{else}}{{this}}{{/if}}{{#unless @last}}, {{/unless}}{{/each}}{{else}}table columns{{/if}}"
+                                                },
+                                                "white_space": "normal"
+                                              }
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "inline_view": {
+                                        "@block/case": {
+                                          "when": {
+                                            "from": {
+                                              "@expr/get": "rd_summary.InlineViewQuery"
+                                            },
+                                            "branches": [
+                                              {
+                                                "is": {
+                                                  "not": {
+                                                    "empty": {}
+                                                  }
+                                                },
+                                                "then": {
+                                                  "@block/kv": {
+                                                    "from": {
+                                                      "@expr/get": "rd_summary"
+                                                    },
+                                                    "columns": [
+                                                      {
+                                                        "title": "Query",
+                                                        "@block/code": {
+                                                          "code": {
+                                                            "@expr/get": "InlineViewQuery"
+                                                          },
+                                                          "language": "sql",
+                                                          "wrap": true
+                                                        }
+                                                      }
+                                                    ]
+                                                  }
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "@block/panel": {
+                          "title": "Storage",
+                          "description": "What the deployment's database stores for this resource. Stored is the compressed size of the rollup tables or of the stored column in this deployment's database.",
+                          "height": "auto",
+                          "width": "fill",
+                          "@block/case": {
+                            "lookup": {
+                              "from": {
+                                "@expr/get": "rd_summary.Storage"
+                              },
+                              "cases": {
+                                "rollup": {
+                                  "@block/row": {
+                                    "gap": "md",
+                                    "divider": true,
+                                    "items": [
+                                      {
+                                        "@block/stat": {
+                                          "title": "Stored",
+                                          "compact": true,
+                                          "height": "auto",
+                                          "from": {
+                                            "@expr/get": "rd_summary"
+                                          },
+                                          "value": "Stored",
+                                          "format": "bytes",
+                                          "series": false,
+                                          "label": "on disk"
+                                        }
+                                      },
+                                      {
+                                        "@block/stat": {
+                                          "title": "Rows",
+                                          "compact": true,
+                                          "height": "auto",
+                                          "from": {
+                                            "@expr/get": "rd_summary"
+                                          },
+                                          "value": "Rows",
+                                          "format": "number",
+                                          "series": false,
+                                          "label": "materialized"
+                                        }
+                                      }
+                                    ]
+                                  }
+                                },
+                                "column": {
+                                  "@block/stat": {
+                                    "title": "Stored",
+                                    "compact": true,
+                                    "height": "auto",
+                                    "from": {
+                                      "@expr/get": "rd_summary"
+                                    },
+                                    "value": "Stored",
+                                    "format": "bytes",
+                                    "series": false,
+                                    "label": "on disk"
+                                  }
+                                },
+                                "not_installed": {
+                                  "@block/text": {
+                                    "text": "No objects are installed. The stored size appears after publication installs the resource.",
+                                    "color": "muted",
+                                    "size": "sm"
+                                  }
+                                }
+                              },
+                              "default": {
+                                "@block/text": {
+                                  "text": "Stored sizes are shown for stored columns and rollups.",
+                                  "color": "muted",
+                                  "size": "sm"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/panel": {
+                    "title": "Usage",
+                    "description": "Statements in this deployment that read the resource's rollup tables or stored columns in the selected range, according to Noemata's statement spans. A statement that reads several objects of the resource counts once.",
+                    "height": "auto",
+                    "aside": {
+                      "@block/timerange": {}
+                    },
+                    "@block/case": {
+                      "lookup": {
+                        "from": {
+                          "@expr/get": "rd_summary.Usage"
+                        },
+                        "cases": {
+                          "read": {
+                            "@block/column": {
+                              "gap": "md",
+                              "items": [
+                                {
+                                  "@block/row": {
+                                    "gap": "md",
+                                    "divider": true,
+                                    "items": [
+                                      {
+                                        "@block/stat": {
+                                          "title": "Reads",
+                                          "compact": true,
+                                          "height": "auto",
+                                          "from": {
+                                            "@expr/get": "rd_summary"
+                                          },
+                                          "value": "Reads",
+                                          "format": "number",
+                                          "series": false,
+                                          "label": "statements"
+                                        }
+                                      },
+                                      {
+                                        "@block/stat": {
+                                          "title": "Read",
+                                          "compact": true,
+                                          "height": "auto",
+                                          "from": {
+                                            "@expr/get": "rd_summary"
+                                          },
+                                          "value": "ReadBytes",
+                                          "format": "bytes",
+                                          "series": false,
+                                          "label": "by those statements"
+                                        }
+                                      },
+                                      {
+                                        "@block/stat": {
+                                          "title": "Server time",
+                                          "compact": true,
+                                          "height": "auto",
+                                          "from": {
+                                            "@expr/get": "rd_summary"
+                                          },
+                                          "value": "ReadServerTime",
+                                          "format": {
+                                            "duration": {
+                                              "input": "milliseconds"
+                                            }
+                                          },
+                                          "series": false,
+                                          "label": "of those statements"
+                                        }
+                                      }
+                                    ]
+                                  }
+                                },
+                                {
+                                  "@block/table": {
+                                    "from": {
+                                      "@expr/get": "rd_plans"
+                                    },
+                                    "row_trigger": {
+                                      "link": {
+                                        "route": {
+                                          "route": "+/manage/queries/{PlanId}",
+                                          "params": {
+                                            "PlanId": {
+                                              "@expr/get_context": "Plan"
+                                            }
+                                          },
+                                          "label": {
+                                            "@expr/get_context": "Plan"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "content_height": "auto",
+                                    "empty": "No plan read this resource in the selected range.",
+                                    "columns": [
+                                      {
+                                        "title": "Plan",
+                                        "value": "Plan"
+                                      },
+                                      {
+                                        "title": "Consumer",
+                                        "value": "Consumer"
+                                      },
+                                      {
+                                        "title": "Kind",
+                                        "value": "ConsumerKind"
+                                      },
+                                      {
+                                        "title": "Reads",
+                                        "value": "Reads",
+                                        "format": "number"
+                                      },
+                                      {
+                                        "title": "Server time",
+                                        "value": "ReadServerTime",
+                                        "format": {
+                                          "duration": {
+                                            "input": "milliseconds"
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "title": "Read",
+                                        "value": "ReadBytes",
+                                        "format": "bytes"
+                                      },
+                                      {
+                                        "title": "Last read",
+                                        "value": "LastReadAt",
+                                        "format": "relative"
+                                      }
+                                    ],
+                                    "overflow": {
+                                      "pagination": {
+                                        "page_size": 10
+                                      }
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          "unread": {
+                            "@block/text": {
+                              "text": "No statement read this resource in the selected range.",
+                              "color": "muted",
+                              "size": "sm"
+                            }
+                          }
+                        },
+                        "default": {
+                          "@block/text": {
+                            "text": "Reads are attributed to stored columns and rollups. Projection reads appear under their physical names in the ProjectionsRead column of noemata_queries.",
+                            "color": "muted",
+                            "size": "sm"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "@block/panel": {
+                    "title": "Answered plans",
+                    "description": "Plans that this resource answers, or would answer if enabled, based on demand records and executions in the selected range. Each demand level compiles with this resource installed as the candidate. Costs cover the whole statement and bound possible savings.",
+                    "height": "auto",
+                    "@block/case": {
+                      "lookup": {
+                        "from": {
+                          "@expr/get": "rd_answer.Answer"
+                        },
+                        "cases": {
+                          "some": {
+                            "@block/column": {
+                              "gap": "md",
+                              "items": [
+                                {
+                                  "@block/row": {
+                                    "gap": "md",
+                                    "divider": true,
+                                    "items": [
+                                      {
+                                        "@block/stat": {
+                                          "title": {
+                                            "@expr/case": {
+                                              "lookup": {
+                                                "from": {
+                                                  "@expr/get": "rd_summary.Enabled"
+                                                },
+                                                "cases": {
+                                                  "true": "Runs it answers"
+                                                },
+                                                "default": "Runs it would answer"
+                                              }
+                                            }
+                                          },
+                                          "compact": true,
+                                          "height": "auto",
+                                          "from": {
+                                            "@expr/get": "rd_answer"
+                                          },
+                                          "value": "Runs",
+                                          "format": "number",
+                                          "series": false,
+                                          "label": {
+                                            "@expr/handlebars": "{{rd_answer.Plans}} plans · {{rd_answer.Pages}} pages · {{rd_answer.Workflows}} workflows"
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "@block/stat": {
+                                          "title": "Read by those runs",
+                                          "compact": true,
+                                          "height": "auto",
+                                          "from": {
+                                            "@expr/get": "rd_answer"
+                                          },
+                                          "value": "Read",
+                                          "format": "bytes",
+                                          "series": false,
+                                          "label": {
+                                            "@expr/handlebars": "{{format rd_answer.ReadShare 'percent'}} of all reads"
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "@block/stat": {
+                                          "title": "Server time of those runs",
+                                          "compact": true,
+                                          "height": "auto",
+                                          "from": {
+                                            "@expr/get": "rd_answer"
+                                          },
+                                          "value": "ServerTime",
+                                          "format": {
+                                            "duration": {
+                                              "input": "milliseconds"
+                                            }
+                                          },
+                                          "series": false,
+                                          "label": {
+                                            "@expr/handlebars": "{{format rd_answer.ServerTimeShare 'percent'}} of all server time"
+                                          }
+                                        }
+                                      }
+                                    ]
+                                  }
+                                },
+                                {
+                                  "@block/table": {
+                                    "from": {
+                                      "@expr/get": "rd_answer_plans"
+                                    },
+                                    "row_trigger": {
+                                      "link": {
+                                        "route": {
+                                          "route": "+/manage/queries/{PlanId}",
+                                          "params": {
+                                            "PlanId": {
+                                              "@expr/get_context": "Plan"
+                                            }
+                                          },
+                                          "label": {
+                                            "@expr/get_context": "Plan"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "content_height": "auto",
+                                    "columns": [
+                                      {
+                                        "title": "Plan",
+                                        "value": "Plan"
+                                      },
+                                      {
+                                        "title": "Consumers",
+                                        "value": "Consumers",
+                                        "format": "number"
+                                      },
+                                      {
+                                        "title": "Runs",
+                                        "value": "Runs",
+                                        "format": "number"
+                                      },
+                                      {
+                                        "title": "Read",
+                                        "value": "Read",
+                                        "format": "bytes"
+                                      },
+                                      {
+                                        "title": "Server time",
+                                        "value": "ServerTime",
+                                        "format": {
+                                          "duration": {
+                                            "input": "milliseconds"
+                                          }
+                                        }
+                                      }
+                                    ],
+                                    "overflow": {
+                                      "pagination": {
+                                        "page_size": 10
+                                      }
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          "none": {
+                            "@block/text": {
+                              "text": "No recorded plan in the selected range has a level that this resource answers.",
+                              "color": "muted",
+                              "size": "sm"
+                            }
+                          }
+                        },
+                        "default": {
+                          "@block/text": {
+                            "text": "Resource analysis covers stored columns and rollups.",
+                            "color": "muted",
+                            "size": "sm"
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "@block/case": {
+                    "lookup": {
+                      "from": {
+                        "@expr/get": "rd_answer.Answer"
+                      },
+                      "cases": {
+                        "some": {
+                          "@block/panel": {
+                            "title": "Pages and workflows",
+                            "description": "Pages and workflows that ran plans this resource answers, or would answer if enabled. Share of consumer server time compares those executions with all executions of the page or workflow in the selected range. Unattributed executions appear as no page or workflow.",
+                            "height": "auto",
+                            "@block/table": {
+                              "from": {
+                                "@expr/get": "rd_answer_consumers"
+                              },
+                              "content_height": "auto",
+                              "columns": [
+                                {
+                                  "title": "Consumer",
+                                  "value": "Consumer"
+                                },
+                                {
+                                  "title": "Kind",
+                                  "value": "Kind"
+                                },
+                                {
+                                  "title": "Plans",
+                                  "value": "Plans",
+                                  "format": "number"
+                                },
+                                {
+                                  "title": "Runs",
+                                  "value": "Runs",
+                                  "format": "number"
+                                },
+                                {
+                                  "title": "Read",
+                                  "value": "Read",
+                                  "format": "bytes"
+                                },
+                                {
+                                  "title": "Server time",
+                                  "value": "ServerTime",
+                                  "format": {
+                                    "duration": {
+                                      "input": "milliseconds"
+                                    }
+                                  }
+                                },
+                                {
+                                  "title": "Share of consumer server time",
+                                  "value": "ServerTimeShare",
+                                  "format": "percent"
+                                }
+                              ],
+                              "overflow": {
+                                "pagination": {
+                                  "page_size": 10
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "default": {
+                        "@block/fragment": null
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "list": {
+        "reference": {
+          "@block/context": {
+            "id": "rl_context",
+            "extend": {
+              "rl_status": {
+                "@expr/state": {
+                  "defaults": "all"
+                }
+              },
+              "rl_kind": {
+                "@expr/state": {
+                  "defaults": "All kinds"
+                }
+              },
+              "rl_answer_rows": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "analysis"
+                  },
+                  "as": "a",
+                  "inner_join": {
+                    "from": {
+                      "@expr/get": "declared"
+                    },
+                    "as": "d",
+                    "on": "a.ResourceRef = d.Ref"
+                  },
+                  "where": "a.Plan IS NOT NULL",
+                  "select": [
+                    {
+                      "as": {
+                        "ResourceRef": "a.ResourceRef",
+                        "Enabled": "a.Enabled",
+                        "Plan": "a.Plan",
+                        "ConsumerKind": "a.ConsumerKind",
+                        "FrameId": "a.FrameId",
+                        "WorkflowRef": "a.WorkflowRef",
+                        "Executions": "a.Executions",
+                        "ServerMs": "a.ServerMs"
+                      }
+                    }
+                  ]
+                }
+              },
+              "rl_answers": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "rl_answer_rows"
+                  },
+                  "select": [
+                    "ResourceRef",
+                    {
+                      "as": {
+                        "AnsweredRuns": "sum(Executions)",
+                        "AnsweredServerTime": "sum(ServerMs)"
+                      }
+                    }
+                  ],
+                  "group_by": ["ResourceRef"]
+                }
+              },
+              "rl_joined": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "declared"
+                  },
+                  "as": "d",
+                  "left_join": [
+                    {
+                      "from": {
+                        "@expr/get": "stored"
+                      },
+                      "as": "s",
+                      "on": "d.Ref = s.ResourceRef"
+                    },
+                    {
+                      "from": {
+                        "@expr/get": "reads"
+                      },
+                      "as": "r",
+                      "on": "d.Ref = r.ResourceRef"
+                    },
+                    {
+                      "from": {
+                        "@expr/get": "rl_answers"
+                      },
+                      "as": "a",
+                      "on": "d.Ref = a.ResourceRef"
+                    }
+                  ],
+                  "select": [
+                    {
+                      "as": {
+                        "Ref": "d.Ref",
+                        "Name": "d.Name",
+                        "Path": "d.Path",
+                        "Kind": "d.Kind",
+                        "Binding": "d.Binding",
+                        "OwnerFrameId": "d.OwnerFrameId",
+                        "Enabled": "d.Enabled",
+                        "Change": "d.Change",
+                        "Local": "d.Local",
+                        "Error": "d.Error",
+                        "Installed": "coalesce(s.Installed, 0) = 1",
+                        "Stored": "s.StoredBytes",
+                        "Rows": "s.StoredRows",
+                        "Reads": "CASE WHEN d.Kind IN ('column', 'rollup') THEN coalesce(r.ReadCount, 0) ELSE NULL END",
+                        "ReadServerTime": "r.ReadServerMs",
+                        "LastReadAt": "r.LastReadAt",
+                        "Usage": "CASE WHEN coalesce(s.Installed, 0) = 1 AND r.ReadCount IS NULL THEN 'unused' ELSE 'used' END",
+                        "AnsweredRuns": "CASE WHEN d.Kind IN ('column', 'rollup') THEN coalesce(a.AnsweredRuns, 0) ELSE NULL END",
+                        "AnsweredServerTime": "a.AnsweredServerTime"
+                      }
+                    }
+                  ]
+                }
+              },
+              "rl_resources": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "rl_joined"
+                  },
+                  "select": [
+                    "*",
+                    {
+                      "as": {
+                        "KindLabel": "CASE WHEN Kind = 'column' THEN 'stored column' WHEN Kind = 'inline_view' THEN 'inline view' ELSE Kind END",
+                        "Status": "CASE WHEN Error IS NOT NULL THEN 'error' WHEN Enabled THEN 'enabled' ELSE 'disabled' END",
+                        "Measured": "Kind IN ('column', 'rollup')"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "Path": "asc",
+                      "Name": "asc"
+                    }
+                  }
+                }
+              },
+              "rl_counts": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "rl_resources"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "All": "count()",
+                        "Enabled": "sum(CASE WHEN Status = 'enabled' THEN 1 ELSE 0 END)",
+                        "Disabled": "sum(CASE WHEN Status = 'disabled' THEN 1 ELSE 0 END)",
+                        "UnusedCount": "sum(CASE WHEN Usage = 'unused' THEN 1 ELSE 0 END)",
+                        "EnabledStored": "sum(CASE WHEN Status = 'enabled' THEN coalesce(Stored, 0) ELSE 0 END)",
+                        "EnabledInstalled": "sum(CASE WHEN Status = 'enabled' AND Stored IS NOT NULL THEN 1 ELSE 0 END)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "rl_rows": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "rl_resources"
+                  },
+                  "where": "({rl_status:String} = 'all' OR Status = {rl_status:String} OR Usage = {rl_status:String}) AND ({rl_kind:String} = 'All kinds' OR Kind = {rl_kind:String})"
+                }
+              },
+              "rl_answer_totals": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": {
+                        "query": {
+                          "from": {
+                            "@expr/get": "rl_answer_rows"
+                          },
+                          "select": [
+                            "Enabled",
+                            "Plan",
+                            "ConsumerKind",
+                            "FrameId",
+                            "WorkflowRef",
+                            {
+                              "as": {
+                                "ServerTime": "any(ServerMs)"
+                              }
+                            }
+                          ],
+                          "group_by": ["Enabled", "Plan", "ConsumerKind", "FrameId", "WorkflowRef"]
+                        }
+                      },
+                      "select": [
+                        {
+                          "as": {
+                            "EnabledServerTime": "coalesce(sum(CASE WHEN Enabled THEN ServerTime ELSE 0 END), 0)",
+                            "DisabledServerTime": "coalesce(sum(CASE WHEN Enabled THEN 0 ELSE ServerTime END), 0)"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "as": "a",
+                  "cross_join": [
+                    {
+                      "from": {
+                        "query": {
+                          "from": {
+                            "@expr/get": "analysis"
+                          },
+                          "select": [
+                            {
+                              "as": {
+                                "TotalServerTime": "coalesce(max(TotalServerMs), 0)"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "as": "t"
+                    },
+                    {
+                      "from": {
+                        "query": {
+                          "from": {
+                            "@expr/get": "rl_answers"
+                          },
+                          "as": "r",
+                          "inner_join": {
+                            "from": {
+                              "@expr/get": "declared"
+                            },
+                            "as": "d",
+                            "on": "r.ResourceRef = d.Ref"
+                          },
+                          "where": "NOT d.Enabled",
+                          "select": [
+                            {
+                              "as": {
+                                "Suggested": "count()"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "as": "s"
+                    }
+                  ],
+                  "select": [
+                    {
+                      "as": {
+                        "EnabledServerTime": "a.EnabledServerTime",
+                        "DisabledServerTime": "a.DisabledServerTime",
+                        "Suggested": "s.Suggested",
+                        "EnabledServerTimeShare": "a.EnabledServerTime / greatest(t.TotalServerTime, 1.0)",
+                        "DisabledServerTimeShare": "a.DisabledServerTime / greatest(t.TotalServerTime, 1.0)"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/row": {
+                    "gap": "sm",
+                    "align_items": "center",
+                    "items": [
+                      {
+                        "@block/switch": {
+                          "rl_status": {
+                            "all": {
+                              "@expr/handlebars": "All ({{rl_counts.All}})"
+                            },
+                            "enabled": {
+                              "@expr/handlebars": "Enabled ({{rl_counts.Enabled}})"
+                            },
+                            "disabled": {
+                              "@expr/handlebars": "Disabled ({{rl_counts.Disabled}})"
+                            },
+                            "unused": {
+                              "@expr/handlebars": "Unused ({{rl_counts.UnusedCount}})"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "@block/option": {
+                          "single": {
+                            "placeholder": "Kind",
+                            "options": [
+                              {
+                                "value": "All kinds"
+                              },
+                              {
+                                "value": "column",
+                                "title": "stored column"
+                              },
+                              {
+                                "value": "projection"
+                              },
+                              {
+                                "value": "rollup"
+                              },
+                              {
+                                "value": "inline_view",
+                                "title": "inline view"
+                              },
+                              {
+                                "value": "table"
+                              }
+                            ],
+                            "selected": {
+                              "@expr/context_state": "rl_kind"
+                            },
+                            "width": "32c"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/row": {
+                    "gap": "md",
+                    "items": [
+                      {
+                        "@block/stat": {
+                          "title": "Stored by enabled",
+                          "compact": true,
+                          "height": "auto",
+                          "from": {
+                            "@expr/get": "rl_counts"
+                          },
+                          "value": "EnabledStored",
+                          "format": "bytes",
+                          "series": false,
+                          "label": {
+                            "@expr/handlebars": "{{rl_counts.EnabledInstalled}} installed"
+                          },
+                          "description": "Compressed bytes of the enabled stored columns and rollups that this deployment's database stores."
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "title": "Server time answered by enabled",
+                          "compact": true,
+                          "height": "auto",
+                          "from": {
+                            "@expr/get": "rl_answer_totals"
+                          },
+                          "value": "EnabledServerTime",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          },
+                          "series": false,
+                          "label": {
+                            "@expr/handlebars": "{{format rl_answer_totals.EnabledServerTimeShare 'percent'}} of all server time"
+                          },
+                          "description": "Server time of executions in the selected range whose plans an enabled stored column or rollup answers. Each execution counts once, even when several resources answer it."
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "title": "Server time disabled ones would answer",
+                          "compact": true,
+                          "height": "auto",
+                          "from": {
+                            "@expr/get": "rl_answer_totals"
+                          },
+                          "value": "DisabledServerTime",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          },
+                          "series": false,
+                          "label": {
+                            "@expr/handlebars": "{{rl_answer_totals.Suggested}} resources · {{format rl_answer_totals.DisabledServerTimeShare 'percent'}} of all server time"
+                          },
+                          "description": "Server time of executions in the selected range whose plans a disabled stored column or rollup would answer if enabled. Each execution counts once, even when several resources would answer it."
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/panel": {
+                    "title": "Declared resources",
+                    "description": "Resources declared in files hosted by this route, its child routes, and the frames whose views those routes import. Stored shows installed size. Publication shows whether the served entry matches the draft. Reads counts statements that read a stored column or rollup in the selected range; Read server time shows their ClickHouse server time. Unused lists installed resources without reads. Answered runs counts executions whose plans a stored column or rollup answers, or would answer if enabled. Answered server time shows whole-statement server time for those executions.",
+                    "height": "auto",
+                    "aside": {
+                      "@block/timerange": {}
+                    },
+                    "@block/table": {
+                      "from": {
+                        "@expr/get": "rl_rows"
+                      },
+                      "row_trigger": {
+                        "link": {
+                          "route": {
+                            "route": {
+                              "@expr/handlebars": "{{#if OwnerFrameId}}{{OwnerFrameId}}/{{/if}}+/manage/resources/{ResourceName}"
+                            },
+                            "params": {
+                              "ResourceName": {
+                                "@expr/get_context": "Name"
+                              }
+                            },
+                            "label": {
+                              "@expr/get_context": "Name"
+                            }
+                          }
+                        }
+                      },
+                      "content_height": "auto",
+                      "empty": "No declared resources match.",
+                      "columns": [
+                        {
+                          "title": "Resource",
+                          "value": "Name",
+                          "subtitle": "coalesce(Error, Binding)"
+                        },
+                        {
+                          "title": "Kind",
+                          "value": "KindLabel"
+                        },
+                        {
+                          "title": "Status",
+                          "@block/use": "#/block/list_status"
+                        },
+                        {
+                          "title": "Publication",
+                          "@block/use": "@frames/@core/manage.templates.json#/block/entry_change_status_badge"
+                        },
+                        {
+                          "title": "Stored",
+                          "@block/text": {
+                            "text": {
+                              "@expr/handlebars": "{{#if Installed}}{{format Stored 'bytes'}}{{else}}{{#if Measured}}not installed{{/if}}{{/if}}"
+                            }
+                          }
+                        },
+                        {
+                          "title": "Reads",
+                          "value": "Reads",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Read server time",
+                          "value": "ReadServerTime",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        },
+                        {
+                          "title": "Last read",
+                          "value": "LastReadAt",
+                          "format": "relative"
+                        },
+                        {
+                          "title": "Answered runs",
+                          "value": "AnsweredRuns",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Answered server time",
+                          "value": "AnsweredServerTime",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        }
+                      ],
+                      "overflow": {
+                        "pagination": {
+                          "page_size": 10
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "list_status": {
+        "reference": {
+          "@block/badge": {
+            "variant": "status",
+            "title": {
+              "@expr/get": "Status"
+            },
+            "color": {
+              "@expr/case": {
+                "lookup": {
+                  "from": {
+                    "@expr/get": "Status"
+                  },
+                  "cases": {
+                    "enabled": "success",
+                    "error": "error"
+                  },
+                  "default": "muted"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

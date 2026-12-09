@@ -1,0 +1,183 @@
+{
+  "templates": {
+    "blocks": {
+      "kpis": {
+        "reference": {
+          "@block/grid": {
+            "cols": 4,
+            "default_rows": 1,
+            "items": [
+              {
+                "@block/stat": {
+                  "id": "mcp_stat_calls",
+                  "title": "Tool calls",
+                  "from": "facts",
+                  "value": "CallCount",
+                  "format": {
+                    "number": {
+                      "compact": true
+                    }
+                  }
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "mcp_stat_tools",
+                  "title": "Tools used",
+                  "from": "facts",
+                  "value": "ToolCount"
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "mcp_stat_sessions",
+                  "title": "Sessions",
+                  "from": "facts",
+                  "value": "SpanSessionCount"
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "mcp_stat_p95",
+                  "title": "p95 duration",
+                  "from": "facts",
+                  "value": "DurationP95",
+                  "format": {
+                    "duration": {
+                      "input": "milliseconds"
+                    }
+                  },
+                  "polarity": "negative"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "mcp_calls_ts": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "id": "mcp_calls_ts",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "tool_spans",
+                  "select": ["ToolCallCount", "McpToolName"],
+                  "where": "IsMcpTool AND McpToolName != ''",
+                  "group_by": "McpToolName"
+                }
+              },
+              "y": "ToolCallCount",
+              "color": "McpToolName",
+              "scales": {
+                "y": {
+                  "label": "Calls"
+                }
+              },
+              "title": "Calls over time",
+              "description": "Tool dispatches to this server, stacked by tool."
+            }
+          }
+        }
+      },
+      "mcp_connections_ts": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "id": "mcp_connections_ts",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "mcp_connections",
+                  "select": ["ConnectionCount", "McpConnectionStatus"],
+                  "group_by": "McpConnectionStatus"
+                }
+              },
+              "y": "ConnectionCount",
+              "color": "McpConnectionStatus",
+              "scales": {
+                "y": {
+                  "label": "Connections"
+                }
+              },
+              "empty": "No connection events for this server in the window.",
+              "title": "Connection attempts",
+              "description": "One bar per connection attempt, by outcome. The collector aliases the event's `server_name` onto `mcp_server.name`, so connections and dispatches share one identity key and the route param scopes both."
+            }
+          }
+        }
+      },
+      "mcp_server_tools": {
+        "reference": {
+          "@block/table": {
+            "id": "mcp_server_tools",
+            "from": {
+              "@expr/use": "@frames/@claude_code/mcp/servers/tools.templates.json#/expr/mcp_tool_usage"
+            },
+            "sort": {},
+            "overflow": {
+              "pagination": {
+                "page_size": 10
+              }
+            },
+            "empty": "This server dispatched no tools in the window.",
+            "columns": [
+              {
+                "title": "Tool",
+                "column": "McpToolName",
+                "@block/link": {
+                  "route": {
+                    "route": "@claude_code/mcp/servers/{McpServerName}/tools/{McpToolName}",
+                    "params": {
+                      "McpServerName": {
+                        "@expr/get": "McpServerName"
+                      },
+                      "McpToolName": {
+                        "@expr/get": "McpToolName"
+                      }
+                    },
+                    "text": {
+                      "@expr/get": "McpToolName"
+                    }
+                  }
+                }
+              },
+              {
+                "title": "Calls",
+                "value": "CallCount"
+              },
+              {
+                "title": "Sessions",
+                "value": "SpanSessionCount"
+              },
+              {
+                "title": "p50",
+                "value": "DurationP50",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              },
+              {
+                "title": "p95",
+                "value": "DurationP95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              },
+              {
+                "title": "Last used",
+                "value": "LastActive",
+                "format": "relative"
+              }
+            ],
+            "title": "Tools",
+            "description": "Every tool of this server that was actually dispatched, from the tool spans. Only sessions with the traces exporter on contribute."
+          }
+        }
+      }
+    }
+  }
+}

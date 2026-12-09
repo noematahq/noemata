@@ -1,0 +1,1100 @@
+{
+  "templates": {
+    "blocks": {
+      "breakdown_section": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "breakdown": {
+                "@expr/url_state": {
+                  "key": "by",
+                  "schema": {
+                    "type": "string"
+                  },
+                  "defaults": "Model → effort"
+                }
+              },
+              "measure": {
+                "@expr/url_state": {
+                  "key": "measure",
+                  "schema": {
+                    "type": "string"
+                  },
+                  "defaults": "Cost"
+                }
+              }
+            },
+            "@block/column": {
+              "items": [
+                {
+                  "@block/row": {
+                    "items": [
+                      {
+                        "@block/use": {
+                          "ref": "@frames/@claude_code/tabs/usage.templates.json#/block/flow_controls",
+                          "id": "flow_controls"
+                        }
+                      }
+                    ],
+                    "justify_content": "end"
+                  }
+                },
+                {
+                  "@block/grid": {
+                    "cols": 2,
+                    "default_rows": 4,
+                    "items": [
+                      {
+                        "@block/case": {
+                          "lookup": {
+                            "from": { "@expr/get": "breakdown" },
+                            "cases": {
+                              "Model → effort": {
+                                "@block/treemap": {
+                                  "id": "usage_treemap_effort",
+                                  "from": {
+                                    "@expr/query": {
+                                      "from": "metrics_sum",
+                                      "select": [
+                                        {
+                                          "as": {
+                                            "L1": "ModelLabel",
+                                            "L2": "EffortLabel",
+                                            "Value": {
+                                              "@expr/case": {
+                                                "lookup": {
+                                                  "from": { "@expr/get": "measure" },
+                                                  "cases": { "Tokens": "Tokens" },
+                                                  "default": "Cost"
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      ],
+                                      "group_by": ["L1", "L2"]
+                                    }
+                                  },
+                                  "group": ["L1", "L2"],
+                                  "value": "Value",
+                                  "scales": { "color": { "share": "model" } },
+                                  "title": "Where it goes",
+                                  "description": "Area = the selected measure, model → effort."
+                                }
+                              },
+                              "Model → skill": {
+                                "@block/treemap": {
+                                  "id": "usage_treemap_skill",
+                                  "from": {
+                                    "@expr/query": {
+                                      "from": "metrics_sum",
+                                      "select": [
+                                        {
+                                          "as": {
+                                            "L1": "ModelLabel",
+                                            "L2": "SkillLabel",
+                                            "Value": {
+                                              "@expr/case": {
+                                                "lookup": {
+                                                  "from": { "@expr/get": "measure" },
+                                                  "cases": { "Tokens": "Tokens" },
+                                                  "default": "Cost"
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      ],
+                                      "group_by": ["L1", "L2"]
+                                    }
+                                  },
+                                  "group": ["L1", "L2"],
+                                  "value": "Value",
+                                  "scales": { "color": { "share": "model" } },
+                                  "title": "Where it goes",
+                                  "description": "Area = the selected measure, model → skill."
+                                }
+                              }
+                            },
+                            "default": {
+                              "@block/treemap": {
+                                "id": "usage_treemap_request_class",
+                                "from": {
+                                  "@expr/query": {
+                                    "from": "metrics_sum",
+                                    "select": [
+                                      {
+                                        "as": {
+                                          "L1": "ModelLabel",
+                                          "L2": "RequestClassLabel",
+                                          "Value": {
+                                            "@expr/case": {
+                                              "lookup": {
+                                                "from": { "@expr/get": "measure" },
+                                                "cases": { "Tokens": "Tokens" },
+                                                "default": "Cost"
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    ],
+                                    "group_by": ["L1", "L2"]
+                                  }
+                                },
+                                "group": ["L1", "L2"],
+                                "value": "Value",
+                                "scales": { "color": { "share": "model" } },
+                                "title": "Where it goes",
+                                "description": "Area = the selected measure, model → request class."
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "@block/table": {
+                          "id": "breakdown_table",
+                          "from": {
+                            "query": {
+                              "from": "metrics_sum",
+                              "select": {
+                                "@expr/case": {
+                                  "lookup": {
+                                    "from": { "@expr/get": "breakdown" },
+                                    "cases": {
+                                      "Model → effort": [
+                                        { "as": { "Key": "EffortLabel" } },
+                                        "Cost",
+                                        "Tokens",
+                                        "CacheWriteShare",
+                                        "CostPerMTok"
+                                      ],
+                                      "Model → skill": [
+                                        { "as": { "Key": "SkillLabel" } },
+                                        "Cost",
+                                        "Tokens",
+                                        "CacheWriteShare",
+                                        "CostPerMTok"
+                                      ]
+                                    },
+                                    "default": [
+                                      { "as": { "Key": "RequestClassLabel" } },
+                                      "Cost",
+                                      "Tokens",
+                                      "CacheWriteShare",
+                                      "CostPerMTok"
+                                    ]
+                                  }
+                                }
+                              },
+                              "group_by": "Key",
+                              "order_by": {
+                                "by": {
+                                  "Cost": "desc"
+                                }
+                              },
+                              "limit": 25
+                            }
+                          },
+                          "content_height": "fixed",
+                          "overflow": {
+                            "pagination": {
+                              "page_size": {
+                                "@expr/state": 5
+                              }
+                            }
+                          },
+                          "columns": [
+                            {
+                              "title": "Value",
+                              "value": "Key"
+                            },
+                            {
+                              "title": "Cost",
+                              "value": "Cost",
+                              "format": {
+                                "currency": "USD"
+                              }
+                            },
+                            {
+                              "title": "Tokens",
+                              "value": "Tokens",
+                              "format": {
+                                "number": {
+                                  "compact": true
+                                }
+                              }
+                            },
+                            {
+                              "title": "Invocations",
+                              "value": "ApiRequestCount",
+                              "format": {
+                                "number": {
+                                  "compact": true
+                                }
+                              }
+                            },
+                            {
+                              "title": "Cache-write share",
+                              "value": "CacheWriteShare",
+                              "format": "percent"
+                            },
+                            {
+                              "title": "$ / 1M tokens",
+                              "value": "CostPerMTok",
+                              "format": {
+                                "currency": "USD"
+                              }
+                            },
+                            {
+                              "title": "Active sessions",
+                              "value": "ActiveSessionCount",
+                              "format": {
+                                "number": {}
+                              }
+                            }
+                          ],
+                          "title": "Breakdown",
+                          "description": "Cost, tokens, and cache efficiency per value of the hierarchy’s **second** level — every hierarchy starts at the model, so this is the dimension the switcher actually changes. Invocations count Messages API calls and come from the events stream, which sees fewer processes than the metrics the other columns read — compare them within a column, not across.",
+                          "defer": {
+                            "invocations": {
+                              "from": {
+                                "@expr/query": {
+                                  "from": "llm_requests",
+                                  "select": {
+                                    "@expr/case": {
+                                      "lookup": {
+                                        "from": { "@expr/get": "breakdown" },
+                                        "cases": {
+                                          "Model → effort": [
+                                            { "as": { "Key": "EffortLabel" } },
+                                            "ApiRequestCount"
+                                          ],
+                                          "Model → skill": [
+                                            { "as": { "Key": "SkillLabel" } },
+                                            "ApiRequestCount"
+                                          ]
+                                        },
+                                        "default": [
+                                          { "as": { "Key": "RequestClassLabel" } },
+                                          "ApiRequestCount"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "where": "Key IN (SELECT Key FROM visible)",
+                                  "group_by": "Key"
+                                }
+                              },
+                              "on": "Key"
+                            },
+                            "sessions": {
+                              "from": {
+                                "@expr/query": {
+                                  "from": "metrics_sum",
+                                  "select": {
+                                    "@expr/case": {
+                                      "lookup": {
+                                        "from": { "@expr/get": "breakdown" },
+                                        "cases": {
+                                          "Model → effort": [
+                                            { "as": { "Key": "EffortLabel" } },
+                                            "ActiveSessionCount"
+                                          ],
+                                          "Model → skill": [
+                                            { "as": { "Key": "SkillLabel" } },
+                                            "ActiveSessionCount"
+                                          ]
+                                        },
+                                        "default": [
+                                          { "as": { "Key": "RequestClassLabel" } },
+                                          "ActiveSessionCount"
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "where": "Key IN (SELECT Key FROM visible)",
+                                  "group_by": "Key"
+                                }
+                              },
+                              "on": "Key"
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "flow_controls": {
+        "reference": {
+          "@block/row": {
+            "items": [
+              {
+                "@block/option": {
+                  "single": {
+                    "placeholder": "Hierarchy",
+                    "options": [
+                      {
+                        "value": "Model → effort"
+                      },
+                      {
+                        "value": "Model → skill"
+                      },
+                      {
+                        "value": "Model → request class"
+                      }
+                    ],
+                    "selected": {
+                      "@expr/context_state": "breakdown"
+                    }
+                  }
+                }
+              },
+              {
+                "@block/option": {
+                  "single": {
+                    "placeholder": "Measure",
+                    "options": [
+                      {
+                        "value": "Cost"
+                      },
+                      {
+                        "value": "Tokens"
+                      }
+                    ],
+                    "selected": {
+                      "@expr/context_state": "measure"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "cost_per_mtok": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "id": "cost_per_mtok_by_model",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "metrics_sum",
+                  "select": ["CostPerMTok", "ModelLabel"],
+                  "where": "Model != ''",
+                  "group_by": "ModelLabel"
+                }
+              },
+              "y": "CostPerMTok",
+              "color": "ModelLabel",
+              "scales": {
+                "y": {
+                  "label": "$ / 1M tokens",
+                  "format": {
+                    "currency": "USD"
+                  }
+                },
+                "color": {
+                  "share": "model"
+                }
+              },
+              "title": "Cost per 1M tokens",
+              "description": "Blended price per million tokens (all token classes). Cache-heavy usage pushes this down."
+            }
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": {
+                  "ref": "@frames/@claude_code/tabs/usage.templates.json#/block/breakdown_section",
+                  "id": "breakdown_section"
+                }
+              },
+              {
+                "@block/grid": {
+                  "cols": 3,
+                  "default_rows": 4,
+                  "items": [
+                    {
+                      "@block/use": {
+                        "ref": "@frames/@claude_code/tabs/usage.templates.json#/block/outliers",
+                        "id": "outliers"
+                      }
+                    },
+                    {
+                      "@block/use": {
+                        "ref": "@frames/@claude_code/tabs/usage.templates.json#/block/cache_write_share",
+                        "id": "cache_write_share"
+                      }
+                    },
+                    {
+                      "@block/use": {
+                        "ref": "@frames/@claude_code/tabs/usage.templates.json#/block/cost_per_mtok",
+                        "id": "cost_per_mtok"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "cache_write_share": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "id": "cache_write_share_over_time",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "token_usage",
+                  "select": ["CacheWriteShare"]
+                }
+              },
+              "y": "CacheWriteShare",
+              "scales": {
+                "y": {
+                  "label": "Cache-write share",
+                  "format": "percent"
+                }
+              },
+              "title": "Cache-write share",
+              "description": "Share of tokens written to cache — context churn. Cache hit rate carries no signal here: it sits structurally at ~100% because the median fresh input is 2 tokens."
+            }
+          }
+        }
+      },
+      "outliers": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "measure": {
+                "@expr/url_state": {
+                  "key": "measure",
+                  "schema": {
+                    "type": "string"
+                  },
+                  "defaults": "Cost"
+                }
+              }
+            },
+            "block": {
+              "@block/panel": {
+                "title": {
+                  "@expr/handlebars": "Outliers by dimension · {{measure}}"
+                },
+                "description": "The selected measure cut by every dimension that carries spend attribution, each on its own scale — a single bar running away from its neighbours is the outlier. Bars carry no printed label — at this size a band is ~5px against 11px type, so an on-bar axis (`axis: \"bars\"`) overlaps itself; hover a row to read its key and value instead. Tools and hooks are absent because no token or cost attribution reaches them.",
+                "@block/grid": {
+                  "cols": 3,
+                  "collapse": false,
+                  "default_rows": 1,
+                  "items": [
+                    {
+                      "@block/plot": {
+                        "bar_x": {
+                          "id": "outlier_session",
+                          "from": {
+                            "@expr/query": {
+                              "from": "metrics_sum",
+                              "select": {
+                                "@expr/case": {
+                                  "lookup": {
+                                    "from": { "@expr/get": "measure" },
+                                    "cases": {
+                                      "Tokens": [
+                                        {
+                                          "as": {
+                                            "Key": "coalesce(nullif(SessionId, ''), 'unknown')"
+                                          }
+                                        },
+                                        { "as": { "Amount": "Tokens" } }
+                                      ]
+                                    },
+                                    "default": [
+                                      {
+                                        "as": {
+                                          "Key": "coalesce(nullif(SessionId, ''), 'unknown')"
+                                        }
+                                      },
+                                      { "as": { "Amount": "Cost" } }
+                                    ]
+                                  }
+                                }
+                              },
+                              "group_by": "Key",
+                              "order_by": {
+                                "by": {
+                                  "Amount": "desc"
+                                }
+                              },
+                              "limit": 6
+                            }
+                          },
+                          "x": "Amount",
+                          "y": "Key",
+                          "empty": "Nothing attributed on this dimension in the window.",
+                          "title": {
+                            "text": "Session",
+                            "size": "xs"
+                          },
+                          "color": "Key",
+                          "scales": {
+                            "x": {
+                              "label": {
+                                "@expr/context_state": "measure"
+                              },
+                              "format": {
+                                "@expr/case": {
+                                  "lookup": {
+                                    "from": { "@expr/get": "measure" },
+                                    "cases": { "Tokens": { "number": { "compact": true } } },
+                                    "default": { "currency": "USD" }
+                                  }
+                                }
+                              }
+                            },
+                            "color": {
+                              "legend": false
+                            }
+                          },
+                          "compact": true
+                        }
+                      }
+                    },
+                    {
+                      "@block/plot": {
+                        "bar_x": {
+                          "id": "outlier_model",
+                          "from": {
+                            "@expr/query": {
+                              "from": "metrics_sum",
+                              "select": {
+                                "@expr/case": {
+                                  "lookup": {
+                                    "from": { "@expr/get": "measure" },
+                                    "cases": {
+                                      "Tokens": [
+                                        { "as": { "Key": "ModelLabel" } },
+                                        { "as": { "Amount": "Tokens" } }
+                                      ]
+                                    },
+                                    "default": [
+                                      { "as": { "Key": "ModelLabel" } },
+                                      { "as": { "Amount": "Cost" } }
+                                    ]
+                                  }
+                                }
+                              },
+                              "group_by": "Key",
+                              "order_by": {
+                                "by": {
+                                  "Amount": "desc"
+                                }
+                              },
+                              "limit": 6
+                            }
+                          },
+                          "x": "Amount",
+                          "y": "Key",
+                          "empty": "Nothing attributed on this dimension in the window.",
+                          "title": {
+                            "text": "Model",
+                            "size": "xs"
+                          },
+                          "color": "Key",
+                          "scales": {
+                            "x": {
+                              "label": {
+                                "@expr/context_state": "measure"
+                              },
+                              "format": {
+                                "@expr/case": {
+                                  "lookup": {
+                                    "from": { "@expr/get": "measure" },
+                                    "cases": { "Tokens": { "number": { "compact": true } } },
+                                    "default": { "currency": "USD" }
+                                  }
+                                }
+                              }
+                            },
+                            "color": {
+                              "legend": false,
+                              "share": "model"
+                            }
+                          },
+                          "compact": true
+                        }
+                      }
+                    },
+                    {
+                      "@block/plot": {
+                        "bar_x": {
+                          "id": "outlier_effort",
+                          "from": {
+                            "@expr/query": {
+                              "from": "metrics_sum",
+                              "select": {
+                                "@expr/case": {
+                                  "lookup": {
+                                    "from": { "@expr/get": "measure" },
+                                    "cases": {
+                                      "Tokens": [
+                                        { "as": { "Key": "EffortLabel" } },
+                                        { "as": { "Amount": "Tokens" } }
+                                      ]
+                                    },
+                                    "default": [
+                                      { "as": { "Key": "EffortLabel" } },
+                                      { "as": { "Amount": "Cost" } }
+                                    ]
+                                  }
+                                }
+                              },
+                              "group_by": "Key",
+                              "order_by": {
+                                "by": {
+                                  "Amount": "desc"
+                                }
+                              },
+                              "limit": 6
+                            }
+                          },
+                          "x": "Amount",
+                          "y": "Key",
+                          "empty": "Nothing attributed on this dimension in the window.",
+                          "title": {
+                            "text": "Effort",
+                            "size": "xs"
+                          },
+                          "color": "Key",
+                          "scales": {
+                            "x": {
+                              "label": {
+                                "@expr/context_state": "measure"
+                              },
+                              "format": {
+                                "@expr/case": {
+                                  "lookup": {
+                                    "from": { "@expr/get": "measure" },
+                                    "cases": { "Tokens": { "number": { "compact": true } } },
+                                    "default": { "currency": "USD" }
+                                  }
+                                }
+                              }
+                            },
+                            "color": {
+                              "legend": false,
+                              "domain": ["low", "medium", "high", "xhigh", "max", "unset"]
+                            },
+                            "y": {
+                              "domain": ["low", "medium", "high", "xhigh", "max", "unset"]
+                            }
+                          },
+                          "compact": true
+                        }
+                      }
+                    },
+                    {
+                      "@block/plot": {
+                        "bar_x": {
+                          "id": "outlier_agent",
+                          "from": {
+                            "@expr/query": {
+                              "from": "metrics_sum",
+                              "select": {
+                                "@expr/case": {
+                                  "lookup": {
+                                    "from": { "@expr/get": "measure" },
+                                    "cases": {
+                                      "Tokens": [
+                                        { "as": { "Key": "AgentLabel" } },
+                                        { "as": { "Amount": "Tokens" } }
+                                      ]
+                                    },
+                                    "default": [
+                                      { "as": { "Key": "AgentLabel" } },
+                                      { "as": { "Amount": "Cost" } }
+                                    ]
+                                  }
+                                }
+                              },
+                              "group_by": "Key",
+                              "order_by": {
+                                "by": {
+                                  "Amount": "desc"
+                                }
+                              },
+                              "limit": 6
+                            }
+                          },
+                          "x": "Amount",
+                          "y": "Key",
+                          "empty": "Nothing attributed on this dimension in the window.",
+                          "title": {
+                            "text": "Agent",
+                            "size": "xs"
+                          },
+                          "color": "Key",
+                          "scales": {
+                            "x": {
+                              "label": {
+                                "@expr/context_state": "measure"
+                              },
+                              "format": {
+                                "@expr/case": {
+                                  "lookup": {
+                                    "from": { "@expr/get": "measure" },
+                                    "cases": { "Tokens": { "number": { "compact": true } } },
+                                    "default": { "currency": "USD" }
+                                  }
+                                }
+                              }
+                            },
+                            "color": {
+                              "legend": false
+                            }
+                          },
+                          "compact": true
+                        }
+                      }
+                    },
+                    {
+                      "@block/plot": {
+                        "bar_x": {
+                          "id": "outlier_skill",
+                          "from": {
+                            "@expr/query": {
+                              "from": "metrics_sum",
+                              "select": {
+                                "@expr/case": {
+                                  "lookup": {
+                                    "from": { "@expr/get": "measure" },
+                                    "cases": {
+                                      "Tokens": [
+                                        { "as": { "Key": "SkillLabel" } },
+                                        { "as": { "Amount": "Tokens" } }
+                                      ]
+                                    },
+                                    "default": [
+                                      { "as": { "Key": "SkillLabel" } },
+                                      { "as": { "Amount": "Cost" } }
+                                    ]
+                                  }
+                                }
+                              },
+                              "group_by": "Key",
+                              "order_by": {
+                                "by": {
+                                  "Amount": "desc"
+                                }
+                              },
+                              "limit": 6
+                            }
+                          },
+                          "x": "Amount",
+                          "y": "Key",
+                          "empty": "Nothing attributed on this dimension in the window.",
+                          "title": {
+                            "text": "Skill",
+                            "size": "xs"
+                          },
+                          "color": "Key",
+                          "scales": {
+                            "x": {
+                              "label": {
+                                "@expr/context_state": "measure"
+                              },
+                              "format": {
+                                "@expr/case": {
+                                  "lookup": {
+                                    "from": { "@expr/get": "measure" },
+                                    "cases": { "Tokens": { "number": { "compact": true } } },
+                                    "default": { "currency": "USD" }
+                                  }
+                                }
+                              }
+                            },
+                            "color": {
+                              "legend": false
+                            }
+                          },
+                          "compact": true
+                        }
+                      }
+                    },
+                    {
+                      "@block/plot": {
+                        "bar_x": {
+                          "id": "outlier_mcp_server",
+                          "from": {
+                            "@expr/query": {
+                              "from": "metrics_sum",
+                              "select": {
+                                "@expr/case": {
+                                  "lookup": {
+                                    "from": { "@expr/get": "measure" },
+                                    "cases": {
+                                      "Tokens": [
+                                        { "as": { "Key": "McpServerLabel" } },
+                                        { "as": { "Amount": "Tokens" } }
+                                      ]
+                                    },
+                                    "default": [
+                                      { "as": { "Key": "McpServerLabel" } },
+                                      { "as": { "Amount": "Cost" } }
+                                    ]
+                                  }
+                                }
+                              },
+                              "group_by": "Key",
+                              "order_by": {
+                                "by": {
+                                  "Amount": "desc"
+                                }
+                              },
+                              "limit": 6
+                            }
+                          },
+                          "x": "Amount",
+                          "y": "Key",
+                          "empty": "Nothing attributed on this dimension in the window.",
+                          "title": {
+                            "text": "MCP server",
+                            "size": "xs"
+                          },
+                          "color": "Key",
+                          "scales": {
+                            "x": {
+                              "label": {
+                                "@expr/context_state": "measure"
+                              },
+                              "format": {
+                                "@expr/case": {
+                                  "lookup": {
+                                    "from": { "@expr/get": "measure" },
+                                    "cases": { "Tokens": { "number": { "compact": true } } },
+                                    "default": { "currency": "USD" }
+                                  }
+                                }
+                              }
+                            },
+                            "color": {
+                              "legend": false
+                            }
+                          },
+                          "compact": true
+                        }
+                      }
+                    },
+                    {
+                      "@block/plot": {
+                        "bar_x": {
+                          "id": "outlier_request_class",
+                          "from": {
+                            "@expr/query": {
+                              "from": "metrics_sum",
+                              "select": {
+                                "@expr/case": {
+                                  "lookup": {
+                                    "from": { "@expr/get": "measure" },
+                                    "cases": {
+                                      "Tokens": [
+                                        { "as": { "Key": "RequestClassLabel" } },
+                                        { "as": { "Amount": "Tokens" } }
+                                      ]
+                                    },
+                                    "default": [
+                                      { "as": { "Key": "RequestClassLabel" } },
+                                      { "as": { "Amount": "Cost" } }
+                                    ]
+                                  }
+                                }
+                              },
+                              "group_by": "Key",
+                              "order_by": {
+                                "by": {
+                                  "Amount": "desc"
+                                }
+                              },
+                              "limit": 6
+                            }
+                          },
+                          "x": "Amount",
+                          "y": "Key",
+                          "empty": "Nothing attributed on this dimension in the window.",
+                          "title": {
+                            "text": "Request class",
+                            "size": "xs"
+                          },
+                          "color": "Key",
+                          "scales": {
+                            "x": {
+                              "label": {
+                                "@expr/context_state": "measure"
+                              },
+                              "format": {
+                                "@expr/case": {
+                                  "lookup": {
+                                    "from": { "@expr/get": "measure" },
+                                    "cases": { "Tokens": { "number": { "compact": true } } },
+                                    "default": { "currency": "USD" }
+                                  }
+                                }
+                              }
+                            },
+                            "color": {
+                              "legend": false
+                            }
+                          },
+                          "compact": true
+                        }
+                      }
+                    },
+                    {
+                      "@block/plot": {
+                        "bar_x": {
+                          "id": "outlier_user",
+                          "from": {
+                            "@expr/query": {
+                              "from": "metrics_sum",
+                              "select": {
+                                "@expr/case": {
+                                  "lookup": {
+                                    "from": { "@expr/get": "measure" },
+                                    "cases": {
+                                      "Tokens": [
+                                        { "as": { "Key": "UserLabel" } },
+                                        { "as": { "Amount": "Tokens" } }
+                                      ]
+                                    },
+                                    "default": [
+                                      { "as": { "Key": "UserLabel" } },
+                                      { "as": { "Amount": "Cost" } }
+                                    ]
+                                  }
+                                }
+                              },
+                              "group_by": "Key",
+                              "order_by": {
+                                "by": {
+                                  "Amount": "desc"
+                                }
+                              },
+                              "limit": 6
+                            }
+                          },
+                          "x": "Amount",
+                          "y": "Key",
+                          "empty": "Nothing attributed on this dimension in the window.",
+                          "title": {
+                            "text": "User",
+                            "size": "xs"
+                          },
+                          "color": "Key",
+                          "scales": {
+                            "x": {
+                              "label": {
+                                "@expr/context_state": "measure"
+                              },
+                              "format": {
+                                "@expr/case": {
+                                  "lookup": {
+                                    "from": { "@expr/get": "measure" },
+                                    "cases": { "Tokens": { "number": { "compact": true } } },
+                                    "default": { "currency": "USD" }
+                                  }
+                                }
+                              }
+                            },
+                            "color": {
+                              "legend": false
+                            }
+                          },
+                          "compact": true
+                        }
+                      }
+                    },
+                    {
+                      "@block/plot": {
+                        "bar_x": {
+                          "id": "outlier_entrypoint",
+                          "from": {
+                            "@expr/query": {
+                              "from": "metrics_sum",
+                              "select": {
+                                "@expr/case": {
+                                  "lookup": {
+                                    "from": { "@expr/get": "measure" },
+                                    "cases": {
+                                      "Tokens": [
+                                        { "as": { "Key": "EntrypointLabel" } },
+                                        { "as": { "Amount": "Tokens" } }
+                                      ]
+                                    },
+                                    "default": [
+                                      { "as": { "Key": "EntrypointLabel" } },
+                                      { "as": { "Amount": "Cost" } }
+                                    ]
+                                  }
+                                }
+                              },
+                              "group_by": "Key",
+                              "order_by": {
+                                "by": {
+                                  "Amount": "desc"
+                                }
+                              },
+                              "limit": 6
+                            }
+                          },
+                          "x": "Amount",
+                          "y": "Key",
+                          "empty": "Nothing attributed on this dimension in the window.",
+                          "title": {
+                            "text": "Entrypoint",
+                            "size": "xs"
+                          },
+                          "color": "Key",
+                          "scales": {
+                            "x": {
+                              "label": {
+                                "@expr/context_state": "measure"
+                              },
+                              "format": {
+                                "@expr/case": {
+                                  "lookup": {
+                                    "from": { "@expr/get": "measure" },
+                                    "cases": { "Tokens": { "number": { "compact": true } } },
+                                    "default": { "currency": "USD" }
+                                  }
+                                }
+                              }
+                            },
+                            "color": {
+                              "legend": false
+                            }
+                          },
+                          "compact": true
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

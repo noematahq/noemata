@@ -1,0 +1,2169 @@
+{
+  "templates": {
+    "blocks": {
+      "browser_overview": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "vitals_probe": {
+                "@expr/query": {
+                  "from": "traces",
+                  "select": {
+                    "as": {
+                      "HasVitals": "if(count() > 0, 'yes', 'no')"
+                    }
+                  },
+                  "where": "SpanName = 'webvitals'"
+                }
+              },
+              "has_vitals": {
+                "@expr/get": "vitals_probe.HasVitals"
+              },
+              "browser_kpi": {
+                "@expr/paired_query": {
+                  "from": "traces",
+                  "select": [
+                    "PageLoadP75",
+                    {
+                      "SessionCount": "toUInt32(uniqIf(RumSessionId, RumSessionId != ''))"
+                    },
+                    "JsErrorCount",
+                    {
+                      "ErroredSessionShare": "uniqIf(RumSessionId, SpanName IN ('onerror', 'unhandledrejection')) / nullif(uniqIf(RumSessionId, RumSessionId != ''), 0)"
+                    }
+                  ],
+                  "where": "SpanName IN ('documentLoad', 'routeChange', 'onerror', 'unhandledrejection')",
+                  "resolution": "none",
+                  "background": {
+                    "timerange": {
+                      "transform": {
+                        "shift": "previous_period"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "@block/column": {
+              "items": [
+                {
+                  "@block/use": "@frames/@opentelemetry/detections.templates.json#/block/service_detections"
+                },
+                {
+                  "@block/grid": {
+                    "cols": 4,
+                    "default_rows": 1,
+                    "items": [
+                      {
+                        "@block/stat": {
+                          "id": "browser_page_load_p75",
+                          "title": "Page load p75",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          },
+                          "from": "browser_kpi",
+                          "value": "PageLoadP75",
+                          "polarity": "negative",
+                          "empty": "No page loads in the window."
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "id": "browser_sessions",
+                          "title": "Sessions",
+                          "from": "browser_kpi",
+                          "value": "SessionCount",
+                          "empty": "No page loads in the window."
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "id": "browser_js_errors",
+                          "title": "JS errors",
+                          "from": "browser_kpi",
+                          "value": "JsErrorCount",
+                          "polarity": "negative",
+                          "description": "Counts `onerror` and `unhandledrejection` spans. Splunk's OpenTelemetry browser SDK distribution (`@splunk/otel-web`) emits these spans; upstream web instrumentations do not.",
+                          "empty": "No page loads in the window."
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "id": "browser_errored_sessions",
+                          "title": "Sessions with an error",
+                          "format": "percent",
+                          "from": "browser_kpi",
+                          "value": "ErroredSessionShare",
+                          "polarity": "negative",
+                          "description": "Share of sessions with an `onerror` or `unhandledrejection` span. Requires the `session.id` span attribute.",
+                          "empty": "No page loads in the window."
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/case": {
+                    "lookup": {
+                      "from": { "@expr/get": "has_vitals" },
+                      "cases": { "yes": { "@block/use": "#/block/browser_cwv_tiles" } },
+                      "default": {
+                        "@block/text": {
+                          "text": "No Core Web Vitals reported: the browser SDK sent no webvitals spans for this app in the window.",
+                          "size": "xs",
+                          "color": "muted"
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "@block/grid": {
+                    "cols": 2,
+                    "default_rows": 1,
+                    "row_height": "56r",
+                    "items": [
+                      {
+                        "@block/plot": {
+                          "bar_y": {
+                            "id": "browser_traffic",
+                            "from": {
+                              "@expr/timeseries_query": {
+                                "from": "traces",
+                                "select": [
+                                  "RequestCount",
+                                  {
+                                    "as": {
+                                      "NavKind": "if(SpanName = 'documentLoad', 'Page load', 'Route change')"
+                                    }
+                                  }
+                                ],
+                                "where": "SpanName IN ('documentLoad', 'routeChange')",
+                                "group_by": "NavKind"
+                              }
+                            },
+                            "y": "RequestCount",
+                            "color": "NavKind",
+                            "empty": "No page loads or route changes in the window.",
+                            "scales": {
+                              "y": {
+                                "label": "Views",
+                                "zero": true
+                              }
+                            },
+                            "title": "Page views",
+                            "description": "Document loads plus in-app route changes per bucket. A single-page app navigates more often than it reloads, so route changes carry most of the traffic when the SDK reports them."
+                          }
+                        }
+                      },
+                      {
+                        "@block/plot": {
+                          "bar_y": {
+                            "id": "browser_fetch_outcomes",
+                            "from": {
+                              "@expr/timeseries_query": {
+                                "from": "outbound_calls",
+                                "select": [
+                                  "RequestCount",
+                                  {
+                                    "as": {
+                                      "Outcome": "if(IsError, 'Error', 'Ok')"
+                                    }
+                                  }
+                                ],
+                                "where": "IsClientSpan",
+                                "group_by": "Outcome"
+                              }
+                            },
+                            "y": "RequestCount",
+                            "color": "Outcome",
+                            "empty": "No browser fetches in the window.",
+                            "scales": {
+                              "y": {
+                                "label": "Fetches",
+                                "zero": true
+                              },
+                              "color": {
+                                "domain": ["Ok", "Error"],
+                                "range": {
+                                  "palette": "outcome"
+                                }
+                              }
+                            },
+                            "title": "Browser fetches by outcome",
+                            "description": "API calls the browser made per bucket, split by outcome. A growing error band with a flat total is a backend failure the visitor is feeling; JS errors are counted in the tile above and listed on the Errors tab."
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/table": {
+                    "id": "browser_top_pages",
+                    "from": {
+                      "@expr/query": {
+                        "from": "traces",
+                        "select": [
+                          {
+                            "as": {
+                              "Page": "arrayStringConcat(arrayMap(seg -> if(match(seg, '[0-9]') AND (length(seg) >= 8 OR match(seg, '^[0-9]+$')), '{id}', seg), splitByChar('/', path(coalesce(nullif(PageUrl, ''), nullif(SpanAttributes['url.full'], ''), SpanAttributes['http.url'])))), '/')"
+                            }
+                          },
+                          "RequestCount",
+                          {
+                            "as": {
+                              "SessionCount": "toUInt32(uniqIf(RumSessionId, RumSessionId != ''))"
+                            }
+                          },
+                          "PageLoadP75"
+                        ],
+                        "where": "SpanName IN ('documentLoad', 'routeChange')",
+                        "group_by": "Page",
+                        "order_by": {
+                          "by": {
+                            "RequestCount": "desc"
+                          }
+                        },
+                        "limit": 10
+                      }
+                    },
+                    "compact": true,
+                    "content_height": "auto",
+                    "sort": {},
+                    "empty": "No page views in the window.",
+                    "columns": [
+                      {
+                        "title": "Page",
+                        "value": "Page"
+                      },
+                      {
+                        "title": "Views",
+                        "value": "RequestCount"
+                      },
+                      {
+                        "title": "Sessions",
+                        "value": "SessionCount"
+                      },
+                      {
+                        "title": "Load p75",
+                        "value": "PageLoadP75",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      }
+                    ],
+                    "title": "Top pages",
+                    "description": "The ten busiest pages by views (document loads plus route changes); id-like URL segments collapse to {id}. Load p75 covers document loads only, so a page reached by route change has none.",
+                    "link": {
+                      "route": {
+                        "route": "@opentelemetry/services/{ServiceName}/pages",
+                        "params": {
+                          "ServiceName": {
+                            "@expr/get": "ServiceName"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "browser_cwv_tiles": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "cwv": {
+                "@expr/query": {
+                  "from": "web_vitals",
+                  "select": [
+                    "LcpP75",
+                    "InpP75",
+                    "ClsP75",
+                    {
+                      "as": {
+                        "LcpVerdict": "multiIf(LcpP75 IS NULL, 'unknown', LcpP75 <= 2500, 'good', LcpP75 <= 4000, 'needs', 'poor')",
+                        "InpVerdict": "multiIf(InpP75 IS NULL, 'unknown', InpP75 <= 200, 'good', InpP75 <= 500, 'needs', 'poor')",
+                        "ClsVerdict": "multiIf(ClsP75 IS NULL, 'unknown', ClsP75 <= 0.1, 'good', ClsP75 <= 0.25, 'needs', 'poor')"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 3,
+              "default_rows": 1,
+              "items": [
+                {
+                  "@block/stat": {
+                    "id": "browser_lcp_p75",
+                    "title": "LCP p75",
+                    "format": {
+                      "duration": {
+                        "input": "milliseconds"
+                      }
+                    },
+                    "from": "cwv",
+                    "value": "LcpP75",
+                    "polarity": "negative",
+                    "color": {
+                      "@expr/case": {
+                        "lookup": {
+                          "from": { "@expr/get": "cwv.LcpVerdict" },
+                          "cases": { "good": "success", "needs": "warning", "poor": "error" },
+                          "default": "muted"
+                        }
+                      }
+                    },
+                    "empty": "No webvitals spans carrying lcp in the window.",
+                    "description": "Largest Contentful Paint at p75, the Core Web Vitals aggregation. Good to 2.5 s, needs improvement to 4 s, poor above."
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "browser_inp_p75",
+                    "title": "INP p75",
+                    "format": {
+                      "duration": {
+                        "input": "milliseconds"
+                      }
+                    },
+                    "from": "cwv",
+                    "value": "InpP75",
+                    "polarity": "negative",
+                    "color": {
+                      "@expr/case": {
+                        "lookup": {
+                          "from": { "@expr/get": "cwv.InpVerdict" },
+                          "cases": { "good": "success", "needs": "warning", "poor": "error" },
+                          "default": "muted"
+                        }
+                      }
+                    },
+                    "empty": "No webvitals spans carrying inp in the window.",
+                    "description": "Interaction to Next Paint at p75. Good to 200 ms, needs improvement to 500 ms, poor above."
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "browser_cls_p75",
+                    "title": "CLS p75",
+                    "format": {
+                      "number": {
+                        "decimals": 3,
+                        "compact": false
+                      }
+                    },
+                    "from": "cwv",
+                    "value": "ClsP75",
+                    "polarity": "negative",
+                    "color": {
+                      "@expr/case": {
+                        "lookup": {
+                          "from": { "@expr/get": "cwv.ClsVerdict" },
+                          "cases": { "good": "success", "needs": "warning", "poor": "error" },
+                          "default": "muted"
+                        }
+                      }
+                    },
+                    "empty": "No webvitals spans carrying cls in the window.",
+                    "description": "Cumulative Layout Shift at p75, a unitless score. Good to 0.1, needs improvement to 0.25, poor above."
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "browser_pages": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/grid": {
+                  "cols": 2,
+                  "default_rows": 1,
+                  "row_height": "56r",
+                  "items": [
+                    {
+                      "@block/plot": {
+                        "multi": {
+                          "id": "browser_page_load_trend",
+                          "from": {
+                            "@expr/timeseries_query": {
+                              "from": "traces",
+                              "select": ["DurationP50", "DurationP75", "DurationP95"],
+                              "where": "SpanName = 'documentLoad'"
+                            }
+                          },
+                          "empty": "No page loads in the window.",
+                          "scales": {
+                            "y": {
+                              "label": "Page load",
+                              "zero": true,
+                              "format": {
+                                "duration": {
+                                  "input": "milliseconds"
+                                }
+                              }
+                            }
+                          },
+                          "marks": [
+                            {
+                              "line_y": {
+                                "y": "DurationP50",
+                                "label": "p50"
+                              }
+                            },
+                            {
+                              "line_y": {
+                                "y": "DurationP75",
+                                "label": "p75"
+                              }
+                            },
+                            {
+                              "line_y": {
+                                "y": "DurationP95",
+                                "label": "p95"
+                              }
+                            }
+                          ],
+                          "title": "Page load time",
+                          "description": "Document load duration across all pages. p75 is what Core Web Vitals judge; a p95 that drifts away from p50 points at one slow page or one slow network, which the table below separates."
+                        }
+                      }
+                    },
+                    {
+                      "@block/plot": {
+                        "bar_y": {
+                          "id": "browser_interactions_trend",
+                          "from": {
+                            "@expr/timeseries_query": {
+                              "from": "traces",
+                              "select": [
+                                "RequestCount",
+                                {
+                                  "as": {
+                                    "EventType": "SpanName"
+                                  }
+                                }
+                              ],
+                              "where": "SpanName IN ('click', 'change', 'submit')",
+                              "group_by": "EventType"
+                            }
+                          },
+                          "y": "RequestCount",
+                          "color": "EventType",
+                          "empty": "No interaction spans in the window.",
+                          "scales": {
+                            "y": {
+                              "label": "Interactions",
+                              "zero": true
+                            }
+                          },
+                          "title": "Interactions",
+                          "description": "Clicks, form changes and submits per bucket. Pointer-down and pointer-up spans that mirror every click are left out."
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "@block/table": {
+                  "id": "browser_page_inventory",
+                  "from": {
+                    "@expr/query": {
+                      "from": "traces",
+                      "select": [
+                        {
+                          "as": {
+                            "Page": "arrayStringConcat(arrayMap(seg -> if(match(seg, '[0-9]') AND (length(seg) >= 8 OR match(seg, '^[0-9]+$')), '{id}', seg), splitByChar('/', path(coalesce(nullif(PageUrl, ''), nullif(SpanAttributes['url.full'], ''), SpanAttributes['http.url'])))), '/')"
+                          }
+                        },
+                        "RequestCount",
+                        "PageLoadCount",
+                        {
+                          "as": {
+                            "SessionCount": "toUInt32(uniqIf(RumSessionId, RumSessionId != ''))"
+                          }
+                        },
+                        "PageLoadP75",
+                        {
+                          "as": {
+                            "PageLoadP95": "quantileOrNullIf(0.95)(DurationMs, SpanName = 'documentLoad')"
+                          }
+                        }
+                      ],
+                      "where": "SpanName IN ('documentLoad', 'routeChange')",
+                      "group_by": "Page",
+                      "order_by": {
+                        "by": {
+                          "RequestCount": "desc"
+                        }
+                      },
+                      "limit": 100
+                    }
+                  },
+                  "compact": true,
+                  "content_height": "auto",
+                  "sort": {},
+                  "overflow": {
+                    "pagination": {
+                      "page_size": 10
+                    }
+                  },
+                  "empty": "No page views in the window.",
+                  "columns": [
+                    {
+                      "title": "Page",
+                      "value": "Page"
+                    },
+                    {
+                      "title": "Views",
+                      "value": "RequestCount"
+                    },
+                    {
+                      "title": "Page loads",
+                      "value": "PageLoadCount"
+                    },
+                    {
+                      "title": "Sessions",
+                      "value": "SessionCount"
+                    },
+                    {
+                      "title": "Load p75",
+                      "value": "PageLoadP75",
+                      "format": {
+                        "duration": {
+                          "input": "milliseconds"
+                        }
+                      }
+                    },
+                    {
+                      "title": "Load p95",
+                      "value": "PageLoadP95",
+                      "format": {
+                        "duration": {
+                          "input": "milliseconds"
+                        }
+                      }
+                    }
+                  ],
+                  "title": "Pages",
+                  "description": "One row per normalized page path, busiest first; id-like URL segments collapse to {id}. Views count document loads plus route changes. Load percentiles cover document loads only, so a page reached by route change has none."
+                }
+              },
+              {
+                "@block/table": {
+                  "id": "browser_interactions_by_element",
+                  "from": {
+                    "@expr/query": {
+                      "from": "traces",
+                      "select": [
+                        {
+                          "as": {
+                            "EventType": "SpanName",
+                            "TargetElement": "SpanAttributes['target_element']"
+                          }
+                        },
+                        "RequestCount",
+                        "DurationP95"
+                      ],
+                      "where": "SpanName IN ('click', 'change', 'submit')",
+                      "group_by": ["EventType", "TargetElement"],
+                      "order_by": {
+                        "by": {
+                          "RequestCount": "desc"
+                        }
+                      },
+                      "limit": 100
+                    }
+                  },
+                  "compact": true,
+                  "content_height": "auto",
+                  "sort": {},
+                  "overflow": {
+                    "pagination": {
+                      "page_size": 10
+                    }
+                  },
+                  "empty": "No interaction spans in the window.",
+                  "columns": [
+                    {
+                      "title": "Element",
+                      "value": "TargetElement",
+                      "subtitle": "EventType"
+                    },
+                    {
+                      "title": "Count",
+                      "value": "RequestCount"
+                    },
+                    {
+                      "title": "Handler p95",
+                      "value": "DurationP95",
+                      "format": {
+                        "duration": {
+                          "input": "milliseconds"
+                        }
+                      }
+                    }
+                  ],
+                  "title": "Interactions by element",
+                  "description": "What visitors click, change and submit, by target element. Handler p95 is the time the event handler ran, which is the part of an interaction the app controls."
+                }
+              }
+            ]
+          }
+        }
+      },
+      "browser_vitals": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "vitals_probe": {
+                "@expr/query": {
+                  "from": "web_vitals",
+                  "select": {
+                    "as": {
+                      "HasVitals": "if(count() > 0, 'yes', 'no')"
+                    }
+                  }
+                }
+              },
+              "has_vitals": {
+                "@expr/get": "vitals_probe.HasVitals"
+              }
+            },
+            "@block/case": {
+              "lookup": {
+                "from": { "@expr/get": "has_vitals" },
+                "cases": { "yes": { "@block/use": "#/block/browser_vitals_surface" } },
+                "default": {
+                  "@block/panel": {
+                    "title": "No Core Web Vitals reported",
+                    "@block/text": "The browser SDK reports Core Web Vitals as webvitals spans carrying lcp, inp and cls attributes. None arrived from this app in the window, so there is no LCP, INP or CLS to show. Page load time is on the Pages tab."
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "browser_vitals_surface": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "vitals_trend": {
+                "@expr/timeseries_query": {
+                  "from": "web_vitals",
+                  "select": ["LcpP75", "InpP75", "ClsP75"]
+                }
+              },
+              "vitals_distributions": {
+                "@expr/query": {
+                  "from": "web_vitals",
+                  "select": [
+                    {
+                      "as": {
+                        "LcpBucket": "roundDown(Lcp, [0, 500, 1000, 1500, 2000, 2500, 3000, 3500, 4000, 6000, 10000])",
+                        "InpBucket": "roundDown(Inp, [0, 25, 50, 100, 150, 200, 300, 400, 500, 750, 1000])",
+                        "ClsBucket": "roundDown(Cls, [0, 0.02, 0.05, 0.1, 0.15, 0.2, 0.25, 0.35, 0.5, 1])",
+                        "grouping": {
+                          "grouping": {}
+                        }
+                      }
+                    },
+                    "RequestCount"
+                  ],
+                  "group_by": {
+                    "grouping_sets": {
+                      "lcp": ["LcpBucket"],
+                      "inp": ["InpBucket"],
+                      "cls": ["ClsBucket"]
+                    }
+                  }
+                }
+              }
+            },
+            "@block/column": {
+              "items": [
+                {
+                  "@block/grid": {
+                    "cols": 3,
+                    "default_rows": 1,
+                    "row_height": "56r",
+                    "items": [
+                      {
+                        "@block/plot": {
+                          "bar_y": {
+                            "id": "vitals_lcp_distribution",
+                            "from": {
+                              "@expr/query": {
+                                "from": {
+                                  "@expr/get_context": "vitals_distributions"
+                                },
+                                "select": ["LcpBucket", "RequestCount"],
+                                "where": "grouping = 'lcp' AND LcpBucket IS NOT NULL",
+                                "order_by": {
+                                  "by": {
+                                    "LcpBucket": "asc"
+                                  }
+                                }
+                              }
+                            },
+                            "x": "LcpBucket",
+                            "y": "RequestCount",
+                            "color": "LcpBucket",
+                            "empty": "No webvitals spans carrying lcp in the window.",
+                            "scales": {
+                              "x": {
+                                "label": "LCP",
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              },
+                              "y": {
+                                "label": "Samples",
+                                "zero": true
+                              },
+                              "color": {
+                                "type": "threshold",
+                                "domain": [2500, 4000],
+                                "scheme": "RdYlGn",
+                                "reverse": true,
+                                "legend": false
+                              }
+                            },
+                            "title": "LCP distribution",
+                            "description": "Samples per bucket, coloured by the Core Web Vitals thresholds: green to 2.5 s, amber to 4 s, red above."
+                          }
+                        }
+                      },
+                      {
+                        "@block/plot": {
+                          "bar_y": {
+                            "id": "vitals_inp_distribution",
+                            "from": {
+                              "@expr/query": {
+                                "from": {
+                                  "@expr/get_context": "vitals_distributions"
+                                },
+                                "select": ["InpBucket", "RequestCount"],
+                                "where": "grouping = 'inp' AND InpBucket IS NOT NULL",
+                                "order_by": {
+                                  "by": {
+                                    "InpBucket": "asc"
+                                  }
+                                }
+                              }
+                            },
+                            "x": "InpBucket",
+                            "y": "RequestCount",
+                            "color": "InpBucket",
+                            "empty": "No webvitals spans carrying inp in the window.",
+                            "scales": {
+                              "x": {
+                                "label": "INP",
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              },
+                              "y": {
+                                "label": "Samples",
+                                "zero": true
+                              },
+                              "color": {
+                                "type": "threshold",
+                                "domain": [200, 500],
+                                "scheme": "RdYlGn",
+                                "reverse": true,
+                                "legend": false
+                              }
+                            },
+                            "title": "INP distribution",
+                            "description": "Green to 200 ms, amber to 500 ms, red above."
+                          }
+                        }
+                      },
+                      {
+                        "@block/plot": {
+                          "bar_y": {
+                            "id": "vitals_cls_distribution",
+                            "from": {
+                              "@expr/query": {
+                                "from": {
+                                  "@expr/get_context": "vitals_distributions"
+                                },
+                                "select": ["ClsBucket", "RequestCount"],
+                                "where": "grouping = 'cls' AND ClsBucket IS NOT NULL",
+                                "order_by": {
+                                  "by": {
+                                    "ClsBucket": "asc"
+                                  }
+                                }
+                              }
+                            },
+                            "x": "ClsBucket",
+                            "y": "RequestCount",
+                            "color": "ClsBucket",
+                            "empty": "No webvitals spans carrying cls in the window.",
+                            "scales": {
+                              "x": {
+                                "label": "CLS",
+                                "format": {
+                                  "number": {
+                                    "decimals": 2,
+                                    "compact": false
+                                  }
+                                }
+                              },
+                              "y": {
+                                "label": "Samples",
+                                "zero": true
+                              },
+                              "color": {
+                                "type": "threshold",
+                                "domain": [0.1, 0.25],
+                                "scheme": "RdYlGn",
+                                "reverse": true,
+                                "legend": false
+                              }
+                            },
+                            "title": "CLS distribution",
+                            "description": "Green to 0.1, amber to 0.25, red above. CLS is a unitless shift score."
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/grid": {
+                    "cols": 2,
+                    "default_rows": 1,
+                    "row_height": "56r",
+                    "items": [
+                      {
+                        "@block/plot": {
+                          "multi": {
+                            "id": "vitals_ms_trend",
+                            "from": "vitals_trend",
+                            "scales": {
+                              "y": {
+                                "label": "p75",
+                                "zero": true,
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              }
+                            },
+                            "marks": [
+                              {
+                                "line_y": {
+                                  "y": "LcpP75",
+                                  "label": "LCP p75"
+                                }
+                              },
+                              {
+                                "line_y": {
+                                  "y": "InpP75",
+                                  "label": "INP p75"
+                                }
+                              }
+                            ],
+                            "title": "LCP and INP p75 over time",
+                            "description": "Both are millisecond vitals, so they share an axis. A gap is a bucket with no sample for that vital."
+                          }
+                        }
+                      },
+                      {
+                        "@block/plot": {
+                          "line_y": {
+                            "id": "vitals_cls_trend",
+                            "from": "vitals_trend",
+                            "y": "ClsP75",
+                            "empty": "No webvitals spans carrying cls in the window.",
+                            "scales": {
+                              "y": {
+                                "label": "CLS p75",
+                                "zero": true,
+                                "format": {
+                                  "number": {
+                                    "decimals": 3,
+                                    "compact": false
+                                  }
+                                }
+                              }
+                            },
+                            "title": "CLS p75 over time",
+                            "description": "Its own panel because a shift score shares no axis with a duration."
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/table": {
+                    "id": "vitals_by_page",
+                    "from": {
+                      "@expr/query": {
+                        "from": "web_vitals",
+                        "select": [
+                          "PagePath",
+                          "RequestCount",
+                          "LcpP75",
+                          "InpP75",
+                          "ClsP75",
+                          {
+                            "as": {
+                              "LcpTone": "multiIf(LcpP75 IS NULL, 'default', LcpP75 <= 2500, 'success', LcpP75 <= 4000, 'warning', 'error')",
+                              "InpTone": "multiIf(InpP75 IS NULL, 'default', InpP75 <= 200, 'success', InpP75 <= 500, 'warning', 'error')",
+                              "ClsTone": "multiIf(ClsP75 IS NULL, 'default', ClsP75 <= 0.1, 'success', ClsP75 <= 0.25, 'warning', 'error')"
+                            }
+                          }
+                        ],
+                        "group_by": "PagePath",
+                        "order_by": {
+                          "by": {
+                            "RequestCount": "desc"
+                          }
+                        },
+                        "limit": 100
+                      }
+                    },
+                    "compact": true,
+                    "content_height": "auto",
+                    "sort": {},
+                    "overflow": {
+                      "pagination": {
+                        "page_size": 10
+                      }
+                    },
+                    "empty": "No webvitals spans in the window.",
+                    "columns": [
+                      {
+                        "title": "Page",
+                        "value": "PagePath"
+                      },
+                      {
+                        "title": "Samples",
+                        "value": "RequestCount"
+                      },
+                      {
+                        "title": "LCP p75",
+                        "value": "LcpP75",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        },
+                        "background_color": {
+                          "@expr/get": "LcpTone"
+                        }
+                      },
+                      {
+                        "title": "INP p75",
+                        "value": "InpP75",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        },
+                        "background_color": {
+                          "@expr/get": "InpTone"
+                        }
+                      },
+                      {
+                        "title": "CLS p75",
+                        "value": "ClsP75",
+                        "format": {
+                          "number": {
+                            "decimals": 3,
+                            "compact": false
+                          }
+                        },
+                        "background_color": {
+                          "@expr/get": "ClsTone"
+                        }
+                      }
+                    ],
+                    "title": "Vitals by page",
+                    "description": "p75 per page over the samples that carried each vital, tinted against the Core Web Vitals thresholds. Each webvitals span reports one vital, so a blank cell is a page with no sample for it, not a zero."
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "browser_requests": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "fetch_endpoints": {
+                "@expr/query": {
+                  "from": "outbound_calls",
+                  "select": [
+                    "HttpMethod",
+                    {
+                      "as": {
+                        "Endpoint": "arrayStringConcat(arrayMap(seg -> if(match(seg, '[0-9]') AND NOT match(seg, '[.]') AND (length(seg) >= 8 OR match(seg, '^[0-9]+$')), '{id}', seg), splitByChar('/', path(HttpUrl))), '/')",
+                        "TargetHost": "substringIndex(replaceRegexpOne(HttpUrl, '^[a-zA-Z][a-zA-Z0-9+.-]*://', ''), '/', 1)"
+                      }
+                    },
+                    "RequestCount",
+                    "Throughput",
+                    "DurationP95",
+                    "ErrorCount",
+                    "ErrorRate",
+                    {
+                      "as": {
+                        "ExampleTraceId": "argMax(TraceId, Timestamp)"
+                      }
+                    }
+                  ],
+                  "where": "IsClientSpan",
+                  "group_by": ["HttpMethod", "Endpoint", "TargetHost"],
+                  "order_by": {
+                    "by": {
+                      "RequestCount": "desc"
+                    }
+                  },
+                  "limit": 200
+                }
+              },
+              "fetch_totals": {
+                "@expr/query": {
+                  "from": "fetch_endpoints",
+                  "select": {
+                    "as": {
+                      "CallCount": "toUInt32(sum(RequestCount))",
+                      "FetchRate": "sum(Throughput)",
+                      "EndpointCount": "toUInt32(count())",
+                      "Failed": "toUInt32(sum(ErrorCount))",
+                      "FetchErrorRate": "sum(ErrorCount) / nullif(sum(RequestCount), 0)",
+                      "WorstEndpointP95": "maxOrNull(DurationP95)"
+                    }
+                  }
+                }
+              },
+              "fetch_mode": {
+                "@expr/url_state": {
+                  "key": "fetches",
+                  "schema": {
+                    "type": "string"
+                  },
+                  "defaults": "Recent"
+                }
+              }
+            },
+            "@block/column": {
+              "items": [
+                {
+                  "@block/grid": {
+                    "cols": 4,
+                    "default_rows": 1,
+                    "items": [
+                      {
+                        "@block/stat": {
+                          "id": "fetch_rate",
+                          "title": "Fetch rate",
+                          "format": {
+                            "rate": {
+                              "output": "seconds"
+                            }
+                          },
+                          "from": "fetch_totals",
+                          "value": "FetchRate",
+                          "empty": "No browser fetches in the window."
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "id": "fetch_endpoints",
+                          "title": "Endpoints",
+                          "from": "fetch_totals",
+                          "value": "EndpointCount",
+                          "empty": "No browser fetches in the window."
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "id": "fetch_error_rate",
+                          "title": "Error rate",
+                          "format": "percent",
+                          "from": "fetch_totals",
+                          "value": "FetchErrorRate",
+                          "polarity": "negative",
+                          "empty": "No browser fetches in the window."
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "id": "fetch_worst_p95",
+                          "title": "Slowest endpoint p95",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          },
+                          "from": "fetch_totals",
+                          "value": "WorstEndpointP95",
+                          "polarity": "negative",
+                          "empty": "No browser fetches in the window."
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/grid": {
+                    "cols": 2,
+                    "default_rows": 1,
+                    "row_height": "56r",
+                    "items": [
+                      {
+                        "@block/plot": {
+                          "bar_y": {
+                            "id": "browser_fetch_outcomes",
+                            "from": {
+                              "@expr/timeseries_query": {
+                                "from": "outbound_calls",
+                                "select": [
+                                  "RequestCount",
+                                  {
+                                    "as": {
+                                      "Outcome": "if(IsError, 'Error', 'Ok')"
+                                    }
+                                  }
+                                ],
+                                "where": "IsClientSpan",
+                                "group_by": "Outcome"
+                              }
+                            },
+                            "y": "RequestCount",
+                            "color": "Outcome",
+                            "empty": "No browser fetches in the window.",
+                            "scales": {
+                              "y": {
+                                "label": "Fetches",
+                                "zero": true
+                              },
+                              "color": {
+                                "domain": ["Ok", "Error"],
+                                "range": {
+                                  "palette": "outcome"
+                                }
+                              }
+                            },
+                            "title": "Fetches by outcome",
+                            "description": "Browser fetches per bucket, split by outcome. A rising error band with a flat total is a backend problem the visitor is feeling."
+                          }
+                        }
+                      },
+                      {
+                        "@block/plot": {
+                          "multi": {
+                            "id": "browser_fetch_latency",
+                            "from": {
+                              "@expr/timeseries_query": {
+                                "from": "outbound_calls",
+                                "select": ["DurationP50", "DurationP95"],
+                                "where": "IsClientSpan"
+                              }
+                            },
+                            "empty": "No browser fetches in the window.",
+                            "scales": {
+                              "y": {
+                                "label": "Fetch time",
+                                "zero": true,
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              }
+                            },
+                            "marks": [
+                              {
+                                "line_y": {
+                                  "y": "DurationP50",
+                                  "label": "p50"
+                                }
+                              },
+                              {
+                                "line_y": {
+                                  "y": "DurationP95",
+                                  "label": "p95"
+                                }
+                              }
+                            ],
+                            "title": "Fetch time",
+                            "description": "Time from request to response as the browser saw it, across every endpoint. It includes the network, so a slow link and a slow backend look the same here; the per-endpoint table separates them."
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/table": {
+                    "id": "browser_fetch_leaderboard",
+                    "from": "fetch_endpoints",
+                    "sort": {},
+                    "compact": true,
+                    "content_height": "auto",
+                    "overflow": {
+                      "pagination": {
+                        "page_size": 10
+                      }
+                    },
+                    "empty": "No browser fetches in the window.",
+                    "columns": [
+                      {
+                        "title": "Endpoint",
+                        "value": "Endpoint",
+                        "subtitle": "concat(HttpMethod, ' · ', TargetHost)"
+                      },
+                      {
+                        "title": "Calls",
+                        "value": "RequestCount"
+                      },
+                      {
+                        "title": "Rate",
+                        "value": "Throughput",
+                        "format": {
+                          "rate": {
+                            "output": "seconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "p95",
+                        "value": "DurationP95",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "Errors",
+                        "value": "ErrorCount"
+                      },
+                      {
+                        "title": "Error rate",
+                        "value": "ErrorRate",
+                        "format": "percent"
+                      },
+                      {
+                        "title": "",
+                        "column": "ExampleTraceId",
+                        "@block/link": {
+                          "route": {
+                            "route": "@opentelemetry/traces/{TraceId}",
+                            "params": {
+                              "TraceId": {
+                                "@expr/get": "ExampleTraceId"
+                              }
+                            },
+                            "text": "Trace"
+                          }
+                        }
+                      }
+                    ],
+                    "title": "Endpoints called from the browser",
+                    "description": "Client fetch spans grouped by method, host and endpoint; id-like path segments collapse to {id}. The waterfall opens the distributed trace a recent call started, into the backend services that served it."
+                  }
+                },
+                {
+                  "@block/case": {
+                    "lookup": {
+                      "from": { "@expr/get": "fetch_mode" },
+                      "cases": {
+                        "Recent": {
+                          "@block/use": {
+                            "ref": "#/block/browser_fetch_rows",
+                            "params": {
+                              "errors_only": 0,
+                              "order": { "by": { "Timestamp": "desc" } }
+                            }
+                          }
+                        },
+                        "Slowest": {
+                          "@block/use": {
+                            "ref": "#/block/browser_fetch_rows",
+                            "params": {
+                              "errors_only": 0,
+                              "order": { "by": { "DurationMs": "desc" } }
+                            }
+                          }
+                        }
+                      },
+                      "default": {
+                        "@block/use": {
+                          "ref": "#/block/browser_fetch_rows",
+                          "params": { "errors_only": 1, "order": { "by": { "Timestamp": "desc" } } }
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "browser_fetch_rows": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "errors_only": {
+                "type": "number"
+              },
+              "order": {
+                "type": "object"
+              }
+            },
+            "required": ["errors_only", "order"]
+          },
+          "template": {
+            "@block/table": {
+              "id": "browser_fetch_rows",
+              "from": {
+                "@expr/query": {
+                  "from": "outbound_calls",
+                  "select": [
+                    "Timestamp",
+                    "HttpMethod",
+                    {
+                      "as": {
+                        "TargetPath": "substring(path(HttpUrl), 1, 120)",
+                        "TargetHost": "substringIndex(replaceRegexpOne(HttpUrl, '^[a-zA-Z][a-zA-Z0-9+.-]*://', ''), '/', 1)"
+                      }
+                    },
+                    "HttpStatusClass",
+                    "DurationMs",
+                    "RumSessionId",
+                    "TraceId"
+                  ],
+                  "where": "IsClientSpan AND ({errors_only:UInt8} = 0 OR IsError)",
+                  "order_by": {
+                    "@expr/get_context": "order"
+                  },
+                  "limit": 100
+                }
+              },
+              "compact": true,
+              "content_height": "auto",
+              "overflow": {
+                "pagination": {
+                  "page_size": 5
+                }
+              },
+              "empty": "No matching browser fetches in the window.",
+              "columns": [
+                {
+                  "title": "Time",
+                  "value": "Timestamp",
+                  "format": "relative"
+                },
+                {
+                  "title": "Target",
+                  "value": "TargetPath",
+                  "subtitle": "concat(HttpMethod, ' · ', TargetHost)"
+                },
+                {
+                  "title": "Status",
+                  "column": "HttpStatusClass",
+                  "@block/use": "@frames/@opentelemetry/badges.templates.json#/block/status_badge"
+                },
+                {
+                  "title": "Duration",
+                  "value": "DurationMs"
+                },
+                {
+                  "title": "Session",
+                  "column": "RumSessionId",
+                  "@block/link": {
+                    "route": {
+                      "route": "@opentelemetry/services/{ServiceName}/sessions/{RumSessionId}",
+                      "params": {
+                        "ServiceName": {
+                          "@expr/get": "ServiceName"
+                        },
+                        "RumSessionId": {
+                          "@expr/get": "RumSessionId"
+                        }
+                      },
+                      "text": "Session"
+                    }
+                  }
+                },
+                {
+                  "title": "",
+                  "column": "TraceId",
+                  "@block/link": {
+                    "route": {
+                      "route": "@opentelemetry/traces/{TraceId}",
+                      "params": {
+                        "TraceId": {
+                          "@expr/get": "TraceId"
+                        }
+                      },
+                      "text": "Trace"
+                    }
+                  }
+                }
+              ],
+              "title": "Individual fetches",
+              "description": "One row per client fetch span, query string removed; five per page. Open the trace to follow the call into the backend, or the session to see it in the visitor's timeline.",
+              "aside": {
+                "@block/switch": {
+                  "fetch_mode": {
+                    "Failed": "Failed",
+                    "Slowest": "Slowest",
+                    "Recent": "Recent"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "browser_errors": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "errors_probe": {
+                "@expr/query": {
+                  "from": "traces",
+                  "select": {
+                    "as": {
+                      "HasErrors": "if(count() > 0, 'yes', 'no')"
+                    }
+                  },
+                  "where": "SpanName IN ('onerror', 'unhandledrejection') OR (IsClientSpan AND IsError)"
+                }
+              },
+              "has_errors": {
+                "@expr/get": "errors_probe.HasErrors"
+              }
+            },
+            "@block/case": {
+              "lookup": {
+                "from": { "@expr/get": "has_errors" },
+                "cases": { "yes": { "@block/use": "#/block/browser_errors_surface" } },
+                "default": {
+                  "@block/panel": {
+                    "title": "No errors in the window",
+                    "@block/text": "No JS errors, unhandled rejections, or failed browser fetches were recorded in this window. JS errors require `onerror` or `unhandledrejection` spans from Splunk's OpenTelemetry browser SDK distribution (`@splunk/otel-web`); upstream web instrumentations do not emit these spans. Widen the time range to look further back."
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "browser_errors_surface": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "js_errors": {
+                "@expr/query": {
+                  "from": "traces",
+                  "select": [
+                    {
+                      "as": {
+                        "ErrorType": "SpanAttributes['error.object']",
+                        "ErrorMessage": "SpanAttributes['error.message']"
+                      }
+                    },
+                    "RequestCount",
+                    "RumSessionCount",
+                    "LastSeen",
+                    {
+                      "as": {
+                        "ExampleStack": "argMax(SpanAttributes['error.stack'], Timestamp)",
+                        "ExampleSessionId": "argMax(RumSessionId, Timestamp)"
+                      }
+                    }
+                  ],
+                  "where": "SpanName IN ('onerror', 'unhandledrejection')",
+                  "group_by": ["ErrorType", "ErrorMessage"],
+                  "order_by": {
+                    "by": {
+                      "RequestCount": "desc"
+                    }
+                  },
+                  "limit": 200
+                }
+              }
+            },
+            "@block/column": {
+              "items": [
+                {
+                  "@block/grid": {
+                    "cols": 2,
+                    "default_rows": 1,
+                    "row_height": "56r",
+                    "items": [
+                      {
+                        "@block/plot": {
+                          "bar_y": {
+                            "id": "browser_errors_trend",
+                            "from": {
+                              "@expr/timeseries_query": {
+                                "from": "traces",
+                                "select": [
+                                  "RequestCount",
+                                  {
+                                    "as": {
+                                      "ErrorType": "SpanAttributes['error.object']"
+                                    }
+                                  }
+                                ],
+                                "where": "SpanName IN ('onerror', 'unhandledrejection')",
+                                "group_by": "ErrorType"
+                              }
+                            },
+                            "y": "RequestCount",
+                            "color": "ErrorType",
+                            "empty": "No JS errors in the window.",
+                            "scales": {
+                              "y": {
+                                "label": "Errors",
+                                "zero": true
+                              }
+                            },
+                            "title": "JS errors",
+                            "description": "Uncaught errors and unhandled promise rejections per bucket, split by error class. A step up that holds is a release; a burst that fades is a backend incident the page surfaced."
+                          }
+                        }
+                      },
+                      {
+                        "@block/plot": {
+                          "bar_y": {
+                            "id": "browser_failed_fetches_trend",
+                            "from": {
+                              "@expr/timeseries_query": {
+                                "from": "outbound_calls",
+                                "select": ["ErrorCount", "HttpStatusClass"],
+                                "where": "IsClientSpan AND IsError",
+                                "group_by": "HttpStatusClass"
+                              }
+                            },
+                            "y": "ErrorCount",
+                            "color": "HttpStatusClass",
+                            "empty": "No failed browser fetches in the window.",
+                            "scales": {
+                              "y": {
+                                "label": "Failed fetches",
+                                "zero": true
+                              },
+                              "color": {
+                                "range": {
+                                  "palette": "http_status"
+                                }
+                              }
+                            },
+                            "title": "Failed fetches",
+                            "description": "Browser fetches that failed per bucket, by status class. A blank class is a request that never got a response, such as a network error or a blocked call."
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/table": {
+                    "id": "browser_error_digest",
+                    "as": "selected",
+                    "from": "js_errors",
+                    "sort": {},
+                    "compact": true,
+                    "content_height": "auto",
+                    "overflow": {
+                      "pagination": {
+                        "page_size": 10
+                      }
+                    },
+                    "empty": "No JS errors in the window.",
+                    "columns": [
+                      {
+                        "title": "Error",
+                        "value": "substring(ErrorMessage, 1, 120)",
+                        "subtitle": "ErrorType"
+                      },
+                      {
+                        "title": "Errors",
+                        "value": "RequestCount"
+                      },
+                      {
+                        "title": "Sessions",
+                        "value": "RumSessionCount"
+                      },
+                      {
+                        "title": "Last seen",
+                        "value": "LastSeen",
+                        "format": "relative"
+                      }
+                    ],
+                    "row_trigger": {
+                      "click": {
+                        "@block/drawer": {
+                          "title": {
+                            "@expr/handlebars": "{{ErrorType}}"
+                          },
+                          "description": "The error, its stack, and the sessions that hit it.",
+                          "size": "lg",
+                          "@block/column": [
+                            {
+                              "@block/kv": {
+                                "id": "browser_error_facts",
+                                "from": "selected",
+                                "direction": "row",
+                                "columns": [
+                                  {
+                                    "title": "Errors",
+                                    "value": "RequestCount"
+                                  },
+                                  {
+                                    "title": "Sessions",
+                                    "value": "RumSessionCount"
+                                  },
+                                  {
+                                    "title": "Last seen",
+                                    "value": "LastSeen",
+                                    "format": "relative"
+                                  }
+                                ],
+                                "chrome": false
+                              }
+                            },
+                            {
+                              "@block/panel": {
+                                "title": "Message",
+                                "@block/code": {
+                                  "language": "text",
+                                  "code": {
+                                    "@expr/get": "ErrorMessage"
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "@block/panel": {
+                                "title": "Stack of the latest occurrence",
+                                "@block/code": {
+                                  "language": "text",
+                                  "code": {
+                                    "@expr/get": "ExampleStack"
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "@block/table": {
+                                "id": "browser_error_occurrences",
+                                "from": {
+                                  "@expr/query": {
+                                    "from": "traces",
+                                    "select": ["Timestamp", "RumSessionId", "TraceId"],
+                                    "where": "SpanName IN ('onerror', 'unhandledrejection') AND SpanAttributes['error.object'] = {ErrorType:String} AND SpanAttributes['error.message'] = {ErrorMessage:String}",
+                                    "order_by": {
+                                      "by": {
+                                        "Timestamp": "desc"
+                                      }
+                                    },
+                                    "limit": 25
+                                  }
+                                },
+                                "compact": true,
+                                "content_height": "auto",
+                                "empty": "No occurrences in the window.",
+                                "columns": [
+                                  {
+                                    "title": "Time",
+                                    "value": "Timestamp",
+                                    "format": "relative"
+                                  },
+                                  {
+                                    "title": "Session",
+                                    "value": "RumSessionId"
+                                  }
+                                ],
+                                "row_trigger": {
+                                  "link": {
+                                    "route": {
+                                      "route": "@opentelemetry/services/{ServiceName}/sessions/{RumSessionId}",
+                                      "params": {
+                                        "ServiceName": {
+                                          "@expr/get": "ServiceName"
+                                        },
+                                        "RumSessionId": {
+                                          "@expr/get": "RumSessionId"
+                                        }
+                                      },
+                                      "label": {
+                                        "@expr/handlebars": "Open session {{RumSessionId}}"
+                                      }
+                                    }
+                                  }
+                                },
+                                "title": "Recent occurrences",
+                                "description": "Newest first. Each row opens the visitor's session, where the error sits in the timeline of what they did."
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "title": "Error digest",
+                    "description": "JS errors clustered by class and message, most frequent first. Click a row for the stack and the sessions that hit it."
+                  }
+                },
+                {
+                  "@block/table": {
+                    "id": "browser_failed_fetch_endpoints",
+                    "from": {
+                      "@expr/query": {
+                        "from": "outbound_calls",
+                        "select": [
+                          "HttpMethod",
+                          {
+                            "as": {
+                              "Endpoint": "arrayStringConcat(arrayMap(seg -> if(match(seg, '[0-9]') AND NOT match(seg, '[.]') AND (length(seg) >= 8 OR match(seg, '^[0-9]+$')), '{id}', seg), splitByChar('/', path(HttpUrl))), '/')",
+                              "TargetHost": "substringIndex(replaceRegexpOne(HttpUrl, '^[a-zA-Z][a-zA-Z0-9+.-]*://', ''), '/', 1)"
+                            }
+                          },
+                          "ErrorCount",
+                          "RumSessionCount",
+                          "LastSeen",
+                          {
+                            "as": {
+                              "ExampleTraceId": "argMax(TraceId, Timestamp)"
+                            }
+                          }
+                        ],
+                        "where": "IsClientSpan AND IsError",
+                        "group_by": ["HttpMethod", "Endpoint", "TargetHost"],
+                        "order_by": {
+                          "by": {
+                            "ErrorCount": "desc"
+                          }
+                        },
+                        "limit": 100
+                      }
+                    },
+                    "sort": {},
+                    "compact": true,
+                    "content_height": "auto",
+                    "overflow": {
+                      "pagination": {
+                        "page_size": 10
+                      }
+                    },
+                    "empty": "No failed browser fetches in the window.",
+                    "columns": [
+                      {
+                        "title": "Endpoint",
+                        "value": "Endpoint",
+                        "subtitle": "concat(HttpMethod, ' · ', TargetHost)"
+                      },
+                      {
+                        "title": "Failed",
+                        "value": "ErrorCount"
+                      },
+                      {
+                        "title": "Sessions",
+                        "value": "RumSessionCount"
+                      },
+                      {
+                        "title": "Last seen",
+                        "value": "LastSeen",
+                        "format": "relative"
+                      },
+                      {
+                        "title": "",
+                        "column": "ExampleTraceId",
+                        "@block/link": {
+                          "route": {
+                            "route": "@opentelemetry/traces/{TraceId}",
+                            "params": {
+                              "TraceId": {
+                                "@expr/get": "ExampleTraceId"
+                              }
+                            },
+                            "text": "Trace"
+                          }
+                        }
+                      }
+                    ],
+                    "title": "Failed fetches by endpoint",
+                    "description": "Browser fetches that failed, grouped by method, host and endpoint. Sessions counts the visitors who hit the failure; the waterfall opens the latest failed call's trace into the backend."
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "browser_sessions": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "sessions_probe": {
+                "@expr/query": {
+                  "from": "traces",
+                  "select": {
+                    "as": {
+                      "HasSessions": "if(uniqIf(RumSessionId, RumSessionId != '') > 0, 'yes', 'no')"
+                    }
+                  }
+                }
+              },
+              "has_sessions": {
+                "@expr/get": "sessions_probe.HasSessions"
+              }
+            },
+            "@block/case": {
+              "lookup": {
+                "from": { "@expr/get": "has_sessions" },
+                "cases": { "yes": { "@block/use": "#/block/browser_sessions_surface" } },
+                "default": {
+                  "@block/panel": {
+                    "title": "No sessions recorded",
+                    "@block/text": "Visits are grouped by the session.id attribute the browser SDK attaches to every span. None of this app's spans carry it in the window, so there is nothing to group into sessions. Page loads and fetches are on the Pages and Requests tabs."
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "browser_sessions_surface": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "sessions": {
+                "@expr/query": {
+                  "from": "traces",
+                  "select": [
+                    "RumSessionId",
+                    "FirstSeen",
+                    "SessionSeconds",
+                    {
+                      "as": {
+                        "EntryPage": "argMinIf(arrayStringConcat(arrayMap(seg -> if(match(seg, '[0-9]') AND (length(seg) >= 8 OR match(seg, '^[0-9]+$')), '{id}', seg), splitByChar('/', path(coalesce(nullif(PageUrl, ''), nullif(SpanAttributes['url.full'], ''), SpanAttributes['http.url'])))), '/'), Timestamp, SpanName IN ('documentLoad', 'routeChange'))",
+                        "PageCount": "toUInt32(uniqIf(coalesce(nullif(PageUrl, ''), nullif(SpanAttributes['url.full'], ''), SpanAttributes['http.url']), SpanName IN ('documentLoad', 'routeChange')))"
+                      }
+                    },
+                    "InteractionCount",
+                    "ClientRequestCount",
+                    "ClientErrorCount",
+                    "JsErrorCount",
+                    {
+                      "as": {
+                        "FailedFetchTone": "if(countIf(IsClientSpan AND IsError) > 0, 'error', 'default')",
+                        "JsErrorTone": "if(countIf(SpanName IN ('onerror', 'unhandledrejection')) > 0, 'error', 'default')"
+                      }
+                    }
+                  ],
+                  "where": "RumSessionId != ''",
+                  "group_by": "RumSessionId",
+                  "order_by": {
+                    "by": {
+                      "FirstSeen": "desc"
+                    }
+                  },
+                  "limit": 500
+                }
+              },
+              "session_stats": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": "traces",
+                      "select": [
+                        "RumSessionId",
+                        "SessionSeconds",
+                        "JsErrorCount",
+                        "ClientErrorCount"
+                      ],
+                      "where": "RumSessionId != ''",
+                      "group_by": "RumSessionId"
+                    }
+                  },
+                  "select": {
+                    "as": {
+                      "SessionCount": "toUInt32(count())",
+                      "MedianSeconds": "quantileOrNull(0.5)(SessionSeconds)",
+                      "P95Seconds": "quantileOrNull(0.95)(SessionSeconds)",
+                      "ErroredShare": "countIf(JsErrorCount > 0 OR ClientErrorCount > 0) / nullif(count(), 0)"
+                    }
+                  }
+                }
+              }
+            },
+            "@block/column": {
+              "items": [
+                {
+                  "@block/grid": {
+                    "cols": 4,
+                    "default_rows": 1,
+                    "items": [
+                      {
+                        "@block/stat": {
+                          "id": "sessions_total",
+                          "title": "Sessions",
+                          "from": "session_stats",
+                          "value": "SessionCount",
+                          "empty": "No sessions in the window."
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "id": "sessions_median_duration",
+                          "title": "Median length",
+                          "format": {
+                            "duration": {
+                              "input": "seconds"
+                            }
+                          },
+                          "from": "session_stats",
+                          "value": "MedianSeconds",
+                          "empty": "No sessions in the window."
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "id": "sessions_p95_duration",
+                          "title": "p95 length",
+                          "format": {
+                            "duration": {
+                              "input": "seconds"
+                            }
+                          },
+                          "from": "session_stats",
+                          "value": "P95Seconds",
+                          "empty": "No sessions in the window."
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "id": "sessions_errored_share",
+                          "title": "Sessions with an error",
+                          "format": "percent",
+                          "from": "session_stats",
+                          "value": "ErroredShare",
+                          "polarity": "negative",
+                          "empty": "No sessions in the window."
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/grid": {
+                    "cols": 2,
+                    "default_rows": 1,
+                    "row_height": "56r",
+                    "items": [
+                      {
+                        "@block/plot": {
+                          "bar_y": {
+                            "id": "sessions_started_trend",
+                            "from": {
+                              "@expr/timeseries_query": {
+                                "from": "traces",
+                                "select": ["RumSessionCount"],
+                                "where": "SpanName = 'documentLoad'"
+                              }
+                            },
+                            "y": "RumSessionCount",
+                            "empty": "No page loads in the window.",
+                            "scales": {
+                              "y": {
+                                "label": "Sessions",
+                                "zero": true
+                              }
+                            },
+                            "title": "Sessions",
+                            "description": "Distinct sessions that loaded a page in each bucket. A visitor whose visit spans two buckets is counted in both, so the bars do not add up to the Sessions tile."
+                          }
+                        }
+                      },
+                      {
+                        "@block/plot": {
+                          "bar_y": {
+                            "id": "sessions_length_distribution",
+                            "from": {
+                              "@expr/query": {
+                                "from": {
+                                  "query": {
+                                    "from": "traces",
+                                    "select": [
+                                      "RumSessionId",
+                                      "SessionSeconds",
+                                      "JsErrorCount",
+                                      "ClientErrorCount"
+                                    ],
+                                    "where": "RumSessionId != ''",
+                                    "group_by": "RumSessionId"
+                                  }
+                                },
+                                "select": {
+                                  "as": {
+                                    "LengthBucket": "roundDown(SessionSeconds, [0, 5, 15, 30, 60, 120, 300, 600, 1200, 1800, 3600])",
+                                    "LengthLabel": "multiIf(LengthBucket >= 3600, '1 h+', LengthBucket >= 1800, '30 min', LengthBucket >= 1200, '20 min', LengthBucket >= 600, '10 min', LengthBucket >= 300, '5 min', LengthBucket >= 120, '2 min', LengthBucket >= 60, '1 min', LengthBucket >= 30, '30 s', LengthBucket >= 15, '15 s', LengthBucket >= 5, '5 s', '< 5 s')",
+                                    "SessionCount": "toUInt32(count())"
+                                  }
+                                },
+                                "group_by": ["LengthBucket", "LengthLabel"],
+                                "order_by": {
+                                  "by": {
+                                    "LengthBucket": "asc"
+                                  }
+                                }
+                              }
+                            },
+                            "x": "LengthLabel",
+                            "y": "SessionCount",
+                            "empty": "No sessions in the window.",
+                            "scales": {
+                              "x": {
+                                "label": "Session length (bucket start)",
+                                "domain": [
+                                  "< 5 s",
+                                  "5 s",
+                                  "15 s",
+                                  "30 s",
+                                  "1 min",
+                                  "2 min",
+                                  "5 min",
+                                  "10 min",
+                                  "20 min",
+                                  "30 min",
+                                  "1 h+"
+                                ]
+                              },
+                              "y": {
+                                "label": "Sessions",
+                                "zero": true
+                              }
+                            },
+                            "title": "Session length",
+                            "description": "Sessions per length bucket, first to last span; each label is the bucket's lower bound and buckets widen with length. A pile in the first bucket is single-page visits that never navigated or fetched again."
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/table": {
+                    "id": "browser_session_list",
+                    "from": "sessions",
+                    "overflow": {
+                      "pagination": {
+                        "page_size": 10
+                      }
+                    },
+                    "sort": {},
+                    "empty": "No RUM sessions in the window. The browser SDK tags spans with the session.id attribute; without it there is nothing to group a visit by.",
+                    "columns": [
+                      {
+                        "title": "Started",
+                        "value": "FirstSeen",
+                        "format": "relative",
+                        "subtitle": "RumSessionId"
+                      },
+                      {
+                        "title": "Length",
+                        "value": "SessionSeconds",
+                        "format": {
+                          "duration": {
+                            "input": "seconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "Entry page",
+                        "value": "EntryPage"
+                      },
+                      {
+                        "title": "Pages",
+                        "value": "PageCount"
+                      },
+                      {
+                        "title": "Interactions",
+                        "value": "InteractionCount"
+                      },
+                      {
+                        "title": "Fetches",
+                        "value": "ClientRequestCount"
+                      },
+                      {
+                        "title": "Failed fetches",
+                        "value": "ClientErrorCount",
+                        "background_color": {
+                          "@expr/get": "FailedFetchTone"
+                        }
+                      },
+                      {
+                        "title": "JS errors",
+                        "value": "JsErrorCount",
+                        "background_color": {
+                          "@expr/get": "JsErrorTone"
+                        }
+                      }
+                    ],
+                    "row_trigger": {
+                      "link": {
+                        "route": {
+                          "route": "@opentelemetry/services/{ServiceName}/sessions/{RumSessionId}",
+                          "params": {
+                            "ServiceName": {
+                              "@expr/get": "ServiceName"
+                            },
+                            "RumSessionId": {
+                              "@expr/get": "RumSessionId"
+                            }
+                          },
+                          "label": {
+                            "@expr/handlebars": "Open session {{RumSessionId}}"
+                          }
+                        }
+                      }
+                    },
+                    "compact": true,
+                    "title": "Sessions",
+                    "description": "The 500 most recent sessions, newest first. Length is first to last span in the window. Click a session for its timeline."
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

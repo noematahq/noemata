@@ -1,0 +1,137 @@
+diff --git a/packages/frames/src/shared/db/resources/level_definition_keys.ts b/packages/frames/src/shared/db/resources/level_definition_keys.ts
+index e1b293ff57..9b96f5d031 100644
+--- a/packages/frames/src/shared/db/resources/level_definition_keys.ts
++++ b/packages/frames/src/shared/db/resources/level_definition_keys.ts
+@@ -75,31 +75,112 @@ export function levelDefinitionKeys(
+ function levelScope(
+   input: TableRewriteInput,
+   measures: Iterable<string>,
+-): Map<string, DefinitionName> {
+-  const scope = new Map<string, DefinitionName>();
+-  for (const [name, scalar] of input.table.scalars) {
+-    scope.set(
+-      name,
+-      scalar.window
+-        ? { refused: `${name} evaluates a window function over the table's rows` }
+-        : { body: scalar.body, column: true },
++): ReadonlyMap<string, DefinitionName> {
++  return new LevelDefinitionScope(input, new Set(measures));
++}
++
++/** Resolves only requested definitions while preserving Map iteration order. */
++class LevelDefinitionScope implements ReadonlyMap<string, DefinitionName> {
++  readonly [Symbol.toStringTag] = 'Map';
++  private readonly input: TableRewriteInput;
++  private readonly measures: ReadonlySet<string>;
++  private readonly resolved = new Map<string, DefinitionName>();
++
++  constructor(input: TableRewriteInput, measures: ReadonlySet<string>) {
++    this.input = input;
++    this.measures = measures;
++  }
++
++  get(name: string): DefinitionName | undefined {
++    const cached = this.resolved.get(name);
++    if (cached !== undefined) {
++      return cached;
++    }
++    const { table, spec } = this.input;
++    let definition: DefinitionName | undefined;
++    if (spec.hidden.has(name)) {
++      const body = spec.scalars.get(name);
++      definition =
++        body === undefined ? { refused: `${name} is a column of another table` } : { body };
++    } else if (this.measures.has(name)) {
++      definition = { body: measureLeaf(name) };
++    } else {
++      const aggregate = table.aggregates.get(name);
++      const scalar = table.scalars.get(name);
++      if (aggregate !== undefined) {
++        definition = { body: aggregate.derived ? measureLeaf(name) : aggregate.body };
++      } else if (scalar !== undefined) {
++        definition = scalar.window
++          ? { refused: `${name} evaluates a window function over the table's rows` }
++          : { body: scalar.body, column: true };
++      }
++    }
++    if (definition !== undefined) {
++      this.resolved.set(name, definition);
++    }
++    return definition;
++  }
++
++  has(name: string): boolean {
++    const { table, spec } = this.input;
++    return (
++      spec.hidden.has(name) ||
++      this.measures.has(name) ||
++      table.aggregates.has(name) ||
++      table.scalars.has(name)
+     );
+   }
+-  for (const [name, aggregate] of input.table.aggregates) {
+-    // An aggregate the lowering of a measure adds reads the measure, not its rows.
+-    scope.set(name, { body: aggregate.derived ? measureLeaf(name) : aggregate.body });
++
++  get size(): number {
++    return [...this.keys()].length;
+   }
+-  for (const name of measures) {
+-    scope.set(name, { body: measureLeaf(name) });
++
++  *keys(): MapIterator<string> {
++    const { table, spec } = this.input;
++    const seen = new Set<string>();
++    for (const names of [
++      table.scalars.keys(),
++      table.aggregates.keys(),
++      this.measures,
++      spec.hidden,
++    ]) {
++      for (const name of names) {
++        if (!seen.has(name)) {
++          seen.add(name);
++          yield name;
++        }
++      }
++    }
+   }
+-  for (const name of input.spec.hidden) {
+-    const body = input.spec.scalars.get(name);
+-    scope.set(
+-      name,
+-      body === undefined ? { refused: `${name} is a column of another table` } : { body },
+-    );
++
++  *entries(): MapIterator<[string, DefinitionName]> {
++    for (const name of this.keys()) {
++      yield [name, this.get(name)!];
++    }
++  }
++
++  *values(): MapIterator<DefinitionName> {
++    for (const name of this.keys()) {
++      yield this.get(name)!;
++    }
++  }
++
++  [Symbol.iterator](): MapIterator<[string, DefinitionName]> {
++    return this.entries();
++  }
++
++  forEach(
++    callback: (
++      value: DefinitionName,
++      key: string,
++      map: ReadonlyMap<string, DefinitionName>,
++    ) => void,
++    thisArg?: unknown,
++  ): void {
++    for (const [name, definition] of this) {
++      callback.call(thisArg, definition, name, this);
++    }
+   }
+-  return scope;
+ }
+ 
+ /** Returns the names of the measures declared by `table`. */

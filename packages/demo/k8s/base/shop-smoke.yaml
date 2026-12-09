@@ -1,0 +1,55 @@
+# A CronJob that exercises the Kubernetes Job and CronJob surfaces of the
+# @opentelemetry pack: the cluster collector's k8s.job.* and
+# k8s.cronjob.active_jobs metrics, the k8s.job.name and k8s.cronjob.name
+# attributes the node agent stamps on the Job pod's records, and the Job and
+# CronJob events (SuccessfulCreate, SawCompletedJob) the events receiver
+# forwards. Each run fetches a handful of shop pages through frontend-proxy
+# in the otel-demo-v3 namespace, so a run fails when the shop is down and
+# the job_failed rule has a real condition to watch.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: shop-smoke
+  labels:
+    app.kubernetes.io/name: shop-smoke
+    app.kubernetes.io/part-of: noemata-demo
+spec:
+  schedule: '*/5 * * * *'
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  startingDeadlineSeconds: 120
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 120
+      ttlSecondsAfterFinished: 1800
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: shop-smoke
+            app.kubernetes.io/part-of: noemata-demo
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: smoke
+              image: curlimages/curl:8.14.1
+              command:
+                - /bin/sh
+                - -ec
+                - |
+                  base=http://frontend-proxy.otel-demo-v3.svc:8080
+                  # Retry refused connections and 5xx responses while services start.
+                  for path in / /api/products /api/recommendations /api/cart; do
+                    code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 \
+                      --retry 2 --retry-delay 5 --retry-connrefused "$base$path")
+                    echo "GET $path -> $code"
+                    case "$code" in 2*|3*|4*) ;; *) exit 1 ;; esac
+                  done
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 16Mi
+                limits:
+                  cpu: 100m
+                  memory: 64Mi

@@ -1,0 +1,175 @@
+diff --git a/packages/sql/src/shared/compile/reachability.ts b/packages/sql/src/shared/compile/reachability.ts
+index 411e2a958f..49ccfbaf34 100644
+--- a/packages/sql/src/shared/compile/reachability.ts
++++ b/packages/sql/src/shared/compile/reachability.ts
+@@ -12,33 +12,27 @@ export interface CommonExpressionEntry {
+   body: QueryNode;
+ }
+ 
+-/** Union the sets, short-circuiting to `undefined` if any input is `undefined`. */
+-function unionNames(sets: Array<ReadonlySet<string> | undefined>): ReadonlySet<string> | undefined {
+-  const out = new Set<string>();
+-  for (const set of sets) {
+-    if (set === undefined) {
+-      return undefined;
+-    }
+-    for (const name of set) {
+-      out.add(name);
+-    }
+-  }
+-  return out;
+-}
+-
+ /** The names a qualified path could reference: its leaf and its joined form. */
+ export function pathNames(path: string | string[]): ReadonlySet<string> {
++  const names = new Set<string>();
++  addPathNames(path, names);
++  return names;
++}
++
++function addPathNames(path: string | string[], names: Set<string>): void {
+   if (typeof path === 'string') {
+-    return new Set([path]);
++    names.add(path);
++    return;
+   }
+   if (path.length === 0) {
+-    return new Set();
++    return;
+   }
+   // A matching entry may be unqualified (a CSE, or a CTE over an unqualified
+   // table: `tbl`) or keyed by the joined physical-table name (`db.tbl`). A
+   // bare leading segment (`db`) is never recorded: it would retain an entry
+   // that merely shares the namespace name.
+-  return new Set([path[path.length - 1]!, path.join('.')]);
++  names.add(path[path.length - 1]!);
++  names.add(path.join('.'));
+ }
+ 
+ /**
+@@ -54,63 +48,89 @@ export function pathNames(path: string | string[]): ReadonlySet<string> {
+  * dialect cannot tokenize — so the caller keeps every entry.
+  */
+ function nodeReferences(node: QueryNode, dialect: QueryDialect): ReadonlySet<string> | undefined {
++  const names = new Set<string>();
++  return collectNodeReferences(node, dialect, names) ? names : undefined;
++}
++
++/** Adds references to one traversal-owned set; false means pruning must keep every entry. */
++function collectNodeReferences(
++  node: QueryNode,
++  dialect: QueryDialect,
++  names: Set<string>,
++): boolean {
+   if (node.kind === 'param' || node.kind === 'literal') {
+-    return new Set();
++    return true;
+   }
+   if (node.kind === 'identifier') {
+-    return pathNames(node.body);
++    addPathNames(node.body, names);
++    return true;
+   }
+   if (node.kind === 'select_star') {
+-    return node.body.qualifier === undefined ? new Set() : pathNames(node.body.qualifier);
++    if (node.body.qualifier !== undefined) {
++      addPathNames(node.body.qualifier, names);
++    }
++    return true;
+   }
+   if (node.kind === 'raw') {
+-    return dialect.textFacts(node.body)?.names;
++    const references = dialect.textFacts(node.body)?.names;
++    if (references === undefined) {
++      return false;
++    }
++    for (const name of references) {
++      names.add(name);
++    }
++    return true;
+   }
+   const from = node.kind === 'select' ? node.body.from : undefined;
+-  return unionNames(
+-    levelChildren(node).map((child) =>
+-      child === from ? relationReferences(child, dialect) : nodeReferences(child, dialect),
+-    ),
+-  );
++  for (const child of levelChildren(node)) {
++    const known =
++      child === from
++        ? collectRelationReferences(child, dialect, names)
++        : collectNodeReferences(child, dialect, names);
++    if (!known) {
++      return false;
++    }
++  }
++  return true;
+ }
+ 
+-/**
+- * Returns names that a `FROM` relation could reference. A qualified table
+- * name such as `db.t` references its joined form. A nested compile level
+- * references no names at this level.
+- */
+-function relationReferences(
++/** Adds FROM names, retaining qualified tables as one name and skipping nested compile levels. */
++function collectRelationReferences(
+   relation: QueryRelationNode,
+   dialect: QueryDialect,
+-): ReadonlySet<string> | undefined {
++  names: Set<string>,
++): boolean {
+   if (relation.kind === 'identifier') {
+     const { body: identifier } = relation;
+-    return new Set([Array.isArray(identifier) ? identifier.join('.') : identifier]);
++    names.add(Array.isArray(identifier) ? identifier.join('.') : identifier);
++    return true;
+   }
+   if (relation.kind === 'aliased_relation') {
+-    return relationReferences(relation.body.relation, dialect);
++    return collectRelationReferences(relation.body.relation, dialect, names);
+   }
+   if (relation.kind === 'join') {
+     const { body: join } = relation;
++    if ('cross' in join) {
++      return (
++        collectRelationReferences(join.cross.left, dialect, names) &&
++        collectRelationReferences(join.cross.right, dialect, names)
++      );
++    }
+     const { left, right, condition } =
+-      'cross' in join
+-        ? { ...join.cross, condition: undefined }
+-        : 'inner' in join
+-          ? join.inner
+-          : 'left' in join
+-            ? join.left
+-            : 'right' in join
+-              ? join.right
+-              : join.full;
+-    return unionNames([
+-      relationReferences(left, dialect),
+-      relationReferences(right, dialect),
+-      ...(condition !== undefined && 'on' in condition
+-        ? [nodeReferences(condition.on, dialect)]
+-        : []),
+-    ]);
+-  }
+-  return isNestedLevel(relation) ? new Set() : nodeReferences(relation, dialect);
++      'inner' in join
++        ? join.inner
++        : 'left' in join
++          ? join.left
++          : 'right' in join
++            ? join.right
++            : join.full;
++    return (
++      collectRelationReferences(left, dialect, names) &&
++      collectRelationReferences(right, dialect, names) &&
++      (!('on' in condition) || collectNodeReferences(condition.on, dialect, names))
++    );
++  }
++  return isNestedLevel(relation) || collectNodeReferences(relation, dialect, names);
+ }
+ 
+ const REFERENCES = new WeakMap<QueryDialect, WeakMap<QueryNode, ReadonlySet<string> | null>>();

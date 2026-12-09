@@ -1,0 +1,533 @@
+{
+  "templates": {
+    "blocks": {
+      "kpis": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "totals": {
+                "@expr/paired_query": {
+                  "from": "metrics_sum",
+                  "select": ["Cost", "Tokens", "CacheWriteShare"],
+                  "resolution": "low",
+                  "background": {
+                    "timerange": {
+                      "transform": {
+                        "shift": "previous_period"
+                      }
+                    }
+                  }
+                }
+              },
+              "session_totals": {
+                "@expr/paired_query": {
+                  "from": "metrics_sum",
+                  "select": ["ActiveSessionCount"],
+                  "resolution": "low",
+                  "background": {
+                    "timerange": {
+                      "transform": {
+                        "shift": "previous_period"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 12,
+              "default_rows": 1,
+              "items": [
+                {
+                  "cols": 3,
+                  "rows": 1,
+                  "@block/stat": {
+                    "id": "stat_cost",
+                    "title": "Cost",
+                    "format": {
+                      "currency": "USD"
+                    },
+                    "from": "totals",
+                    "value": "Cost",
+                    "series": {
+                      "mark": "bar"
+                    }
+                  }
+                },
+                {
+                  "cols": 3,
+                  "rows": 1,
+                  "@block/stat": {
+                    "id": "stat_tokens",
+                    "title": "Tokens",
+                    "format": {
+                      "number": {
+                        "compact": true
+                      }
+                    },
+                    "from": "totals",
+                    "value": "Tokens",
+                    "series": {
+                      "mark": "bar"
+                    }
+                  }
+                },
+                {
+                  "cols": 3,
+                  "rows": 2,
+                  "@block/use": {
+                    "ref": "@frames/@claude_code/tabs/overview.templates.json#/block/punch_card",
+                    "id": "punch_card"
+                  }
+                },
+                {
+                  "cols": 3,
+                  "rows": 2,
+                  "@block/use": {
+                    "ref": "@frames/@claude_code/tabs/overview.templates.json#/block/daily_tokens",
+                    "id": "daily_tokens"
+                  }
+                },
+                {
+                  "cols": 3,
+                  "rows": 1,
+                  "@block/stat": {
+                    "id": "stat_cache_write_share",
+                    "title": "Cache-write share",
+                    "format": "percent",
+                    "from": "totals",
+                    "value": "CacheWriteShare",
+                    "series": {
+                      "mark": "bar"
+                    },
+                    "polarity": "negative"
+                  }
+                },
+                {
+                  "cols": 3,
+                  "rows": 1,
+                  "@block/stat": {
+                    "id": "stat_active_sessions",
+                    "title": "Active sessions",
+                    "format": {
+                      "number": {}
+                    },
+                    "from": "session_totals",
+                    "value": "ActiveSessionCount",
+                    "series": {
+                      "mark": "bar"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "cost_by_model": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "cost_view": {
+                "@expr/local_state": {
+                  "key": "overview_cost_view",
+                  "schema": {
+                    "type": "string",
+                    "enum": ["Bars", "Treemap"]
+                  },
+                  "defaults": "Bars"
+                }
+              }
+            },
+            "@block/case": {
+              "lookup": {
+                "from": { "@expr/get": "cost_view" },
+                "cases": {
+                  "Treemap": {
+                    "@block/treemap": {
+                      "id": "cost_by_model_treemap",
+                      "from": {
+                        "@expr/query": {
+                          "from": "cost_usage",
+                          "select": ["Cost", "ModelLabel"],
+                          "where": "Model != ''",
+                          "group_by": "ModelLabel"
+                        }
+                      },
+                      "group": "ModelLabel",
+                      "value": "Cost",
+                      "scales": {
+                        "color": { "share": "model" },
+                        "value": { "format": { "currency": "USD" } }
+                      },
+                      "title": "Cost by model",
+                      "description": "Spend over the window, area by model — the same measure as the bars, with time collapsed. Switch to the Usage tab for other breakdowns.",
+                      "aside": {
+                        "@block/switch": { "cost_view": { "Bars": "Bars", "Treemap": "Treemap" } }
+                      }
+                    }
+                  }
+                },
+                "default": {
+                  "@block/plot": {
+                    "bar_y": {
+                      "id": "cost_by_model",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "cost_usage",
+                          "select": ["Cost", "ModelLabel"],
+                          "where": "Model != ''",
+                          "group_by": "ModelLabel"
+                        }
+                      },
+                      "y": "Cost",
+                      "color": "ModelLabel",
+                      "scales": {
+                        "y": { "label": "Cost", "format": { "currency": "USD" } },
+                        "color": { "share": "model" }
+                      },
+                      "title": "Cost by model",
+                      "description": "Spend over time, stacked by model. Switch to the Usage tab for other breakdowns.",
+                      "aside": {
+                        "@block/switch": { "cost_view": { "Bars": "Bars", "Treemap": "Treemap" } }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "tokens_by_type": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "tokens_view": {
+                "@expr/local_state": {
+                  "key": "overview_tokens_view",
+                  "schema": {
+                    "type": "string",
+                    "enum": ["Bars", "Treemap"]
+                  },
+                  "defaults": "Bars"
+                }
+              }
+            },
+            "@block/case": {
+              "lookup": {
+                "from": { "@expr/get": "tokens_view" },
+                "cases": {
+                  "Treemap": {
+                    "@block/treemap": {
+                      "id": "tokens_by_type_treemap",
+                      "from": {
+                        "@expr/query": {
+                          "from": "token_usage",
+                          "select": ["Tokens", "TokenType"],
+                          "group_by": "TokenType"
+                        }
+                      },
+                      "group": "TokenType",
+                      "value": "Tokens",
+                      "scales": { "value": { "format": { "number": { "compact": true } } } },
+                      "title": "Tokens by type",
+                      "description": "Share of tokens over the window, time collapsed. Cache reads dominate a healthy session — they are ~10× cheaper than fresh input.",
+                      "aside": {
+                        "@block/switch": { "tokens_view": { "Bars": "Bars", "Treemap": "Treemap" } }
+                      }
+                    }
+                  }
+                },
+                "default": {
+                  "@block/plot": {
+                    "bar_y": {
+                      "id": "tokens_by_type",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "token_usage",
+                          "select": ["Tokens", "TokenType"],
+                          "group_by": "TokenType"
+                        }
+                      },
+                      "y": "Tokens",
+                      "color": "TokenType",
+                      "scales": {
+                        "y": { "label": "Tokens", "format": { "number": { "compact": true } } }
+                      },
+                      "title": "Tokens by type",
+                      "description": "Cache reads dominate a healthy session — they are ~10× cheaper than fresh input.",
+                      "aside": {
+                        "@block/switch": { "tokens_view": { "Bars": "Bars", "Treemap": "Treemap" } }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": {
+                  "ref": "@frames/@core/detections.templates.json#/block/frame_rail",
+                  "params": { "frame": "@claude_code", "compact": true },
+                  "id": "overview_rail"
+                }
+              },
+              {
+                "@block/use": {
+                  "ref": "@frames/@claude_code/tabs/overview.templates.json#/block/kpis",
+                  "id": "overview_kpis"
+                }
+              },
+              {
+                "@block/grid": {
+                  "cols": 2,
+                  "default_rows": 3,
+                  "items": [
+                    {
+                      "@block/use": "@frames/@claude_code/tabs/overview.templates.json#/block/cost_by_model"
+                    },
+                    {
+                      "@block/use": "@frames/@claude_code/tabs/overview.templates.json#/block/tokens_by_type"
+                    }
+                  ]
+                }
+              },
+              {
+                "@block/grid": {
+                  "cols": 2,
+                  "default_rows": 3,
+                  "items": [
+                    {
+                      "@block/use": "@frames/@claude_code/tabs/overview.templates.json#/block/ttft"
+                    },
+                    {
+                      "@block/use": "@frames/@claude_code/tabs/overview.templates.json#/block/api_errors"
+                    }
+                  ]
+                }
+              },
+              {
+                "@block/grid": {
+                  "cols": 1,
+                  "items": [
+                    {
+                      "rows": 6,
+                      "@block/use": {
+                        "ref": "@frames/@claude_code/claude_code.templates.json#/block/sessions_table",
+                        "params": {
+                          "page_size": 10,
+                          "link_to_all": true
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "punch_card": {
+        "reference": {
+          "@block/context": {
+            "timerange": {
+              "from": {
+                "value": -7,
+                "unit": "days"
+              }
+            },
+            "block": {
+              "@block/plot": {
+                "calendar": {
+                  "id": "rhythm_punch_card",
+                  "from": {
+                    "@expr/query": {
+                      "from": "metrics_sum",
+                      "select": [
+                        {
+                          "as": {
+                            "dow": "toDayOfWeek(TimeUnix)",
+                            "hour_block": "intDiv(toHour(TimeUnix), 4) * 4"
+                          }
+                        },
+                        "Tokens"
+                      ],
+                      "group_by": ["dow", "hour_block"]
+                    }
+                  },
+                  "x": "dow",
+                  "y": "hour_block",
+                  "color": "Tokens",
+                  "interval": "day",
+                  "scales": {
+                    "x": {
+                      "label": "",
+                      "domain": [1, 2, 3, 4, 5, 6, 7],
+                      "format": {
+                        "day": "narrow"
+                      }
+                    },
+                    "y": {
+                      "label": "",
+                      "domain": [0, 4, 8, 12, 16, 20]
+                    },
+                    "color": {
+                      "unknown": "var(--chakra-colors-bg-muted)"
+                    }
+                  },
+                  "title": "Tokens by time of day (UTC) · last week",
+                  "description": "Last 7 days regardless of the picker: weekday columns and 4-hour rows, in UTC. The window spans 8 calendar days, so today's weekday column also holds the matching part of the same weekday a week ago."
+                }
+              }
+            }
+          }
+        }
+      },
+      "daily_tokens": {
+        "reference": {
+          "@block/context": {
+            "timerange": {
+              "from": {
+                "value": -7,
+                "unit": "days"
+              }
+            },
+            "block": {
+              "@block/plot": {
+                "calendar": {
+                  "id": "rhythm_daily_calendar",
+                  "from": {
+                    "@expr/query": {
+                      "from": "metrics_sum",
+                      "select": [
+                        {
+                          "as": {
+                            "dow": "toDayOfWeek(TimeUnix)",
+                            "lane": "0"
+                          }
+                        },
+                        "Tokens"
+                      ],
+                      "group_by": ["dow", "lane"]
+                    }
+                  },
+                  "x": "dow",
+                  "y": "lane",
+                  "color": "Tokens",
+                  "interval": "day",
+                  "aspect_ratio": 1,
+                  "scales": {
+                    "x": {
+                      "label": "",
+                      "domain": [1, 2, 3, 4, 5, 6, 7],
+                      "format": {
+                        "day": "narrow"
+                      }
+                    },
+                    "y": {
+                      "label": "",
+                      "axis": false
+                    },
+                    "color": {
+                      "unknown": "var(--chakra-colors-bg-muted)"
+                    }
+                  },
+                  "title": "Daily tokens (UTC) · last week",
+                  "description": "Last 7 days, the retention window, regardless of the picker. One square per weekday, with days in UTC. Today's square also holds the matching part of the same weekday a week ago."
+                }
+              }
+            }
+          }
+        }
+      },
+      "ttft": {
+        "reference": {
+          "@block/plot": {
+            "multi": {
+              "id": "overview_ttft",
+              "empty": "No `llm_request` spans in the window — enable the traces beta (`CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1` with `OTEL_TRACES_EXPORTER=otlp`) to record them.",
+              "scales": {
+                "y": {
+                  "label": "TTFT",
+                  "format": {
+                    "duration": {
+                      "input": "milliseconds"
+                    }
+                  }
+                }
+              },
+              "marks": [
+                {
+                  "line_y": {
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "llm_request_spans",
+                        "select": ["TtftP50", "TtftP95"]
+                      }
+                    },
+                    "y": "TtftP50",
+                    "label": "p50"
+                  }
+                },
+                {
+                  "line_y": {
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "llm_request_spans",
+                        "select": ["TtftP50", "TtftP95"]
+                      }
+                    },
+                    "y": "TtftP95",
+                    "label": "p95"
+                  }
+                }
+              ],
+              "title": "Time to first token",
+              "description": "How long until the model starts answering, from `llm_request` spans. Span-sourced, so only surfaces with the traces exporter on contribute — the Reliability tab carries the same series alongside duration and retries."
+            }
+          }
+        }
+      },
+      "api_errors": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "id": "overview_api_errors",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "api_errors",
+                  "select": [
+                    "ApiErrorCount",
+                    {
+                      "as": {
+                        "Kind": "if(ErrorKind = 'api_retries_exhausted', 'retries exhausted', coalesce(nullif(ApiStatusCode, ''), 'error'))"
+                      }
+                    }
+                  ],
+                  "group_by": "Kind"
+                }
+              },
+              "y": "ApiErrorCount",
+              "color": "Kind",
+              "scales": {
+                "y": {
+                  "label": "Errors"
+                }
+              },
+              "empty": "No API errors in the window.",
+              "title": "API errors",
+              "description": "Failed calls and exhausted retry chains, by status. This is a count, never a rate — single digits per week is normal, so a bar at all is the signal."
+            }
+          }
+        }
+      }
+    }
+  }
+}

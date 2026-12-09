@@ -1,0 +1,789 @@
+{
+  "templates": {
+    "blocks": {
+      "kpis": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "uptime": {
+                "@expr/query": {
+                  "from": "host_metrics",
+                  "select": ["UptimeSec"]
+                }
+              },
+              "host": {
+                "@expr/paired_query": {
+                  "from": "host_metrics",
+                  "select": ["MemoryResidentMax", "LoadAverage1"],
+                  "resolution": "none",
+                  "background": {
+                    "timerange": {
+                      "transform": {
+                        "shift": "previous_period"
+                      }
+                    }
+                  }
+                }
+              },
+              "server": {
+                "@expr/paired_query": {
+                  "from": "server_metrics",
+                  "select": ["MemoryTrackedMax", "QueryRate", "KeeperSessionsMin"],
+                  "resolution": "none",
+                  "background": {
+                    "timerange": {
+                      "transform": {
+                        "shift": "previous_period"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 6,
+              "default_rows": 1,
+              "items": [
+                {
+                  "@block/stat": {
+                    "id": "stat_uptime",
+                    "title": "Uptime",
+                    "format": {
+                      "duration": {
+                        "input": "seconds"
+                      }
+                    },
+                    "from": "uptime",
+                    "value": "UptimeSec"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_memory_tracked",
+                    "title": "Tracked memory",
+                    "format": "bytes",
+                    "from": "server",
+                    "value": "MemoryTrackedMax",
+                    "polarity": "negative",
+                    "label": "peak in range"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_memory_resident",
+                    "title": "Resident memory",
+                    "format": "bytes",
+                    "from": "host",
+                    "value": "MemoryResidentMax",
+                    "polarity": "negative",
+                    "label": "peak in range"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_load",
+                    "title": "Load average (1m)",
+                    "format": {
+                      "number": {
+                        "decimals": 2
+                      }
+                    },
+                    "from": "host",
+                    "value": "LoadAverage1",
+                    "polarity": "negative"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_queries_per_sec",
+                    "title": "Queries / s",
+                    "format": {
+                      "number": {
+                        "decimals": 1
+                      }
+                    },
+                    "from": "server",
+                    "value": "QueryRate",
+                    "polarity": "neutral"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_keeper_sessions",
+                    "title": "Keeper sessions",
+                    "from": "server",
+                    "value": "KeeperSessionsMin",
+                    "label": "lowest in range"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "cpu": {
+        "reference": {
+          "@block/plot": {
+            "multi": {
+              "id": "cpu_usage",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "host_metrics",
+                  "select": ["HostCpuUserShare", "HostCpuSystemShare", "HostCpuIoWaitShare"]
+                }
+              },
+              "scales": {
+                "y": {
+                  "label": "Of all cores",
+                  "format": "percent",
+                  "domain": [0, 1]
+                }
+              },
+              "marks": [
+                {
+                  "line_y": {
+                    "y": "HostCpuUserShare",
+                    "label": "user"
+                  }
+                },
+                {
+                  "line_y": {
+                    "y": "HostCpuSystemShare",
+                    "label": "system"
+                  }
+                },
+                {
+                  "line_y": {
+                    "y": "HostCpuIoWaitShare",
+                    "label": "iowait"
+                  }
+                }
+              ],
+              "title": "Host CPU",
+              "description": "Host CPU share in user, system, and I/O-wait states across all processes."
+            }
+          }
+        }
+      },
+      "memory": {
+        "reference": {
+          "@block/plot": {
+            "multi": {
+              "id": "memory_usage",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "host_metrics",
+                  "select": [
+                    "MemoryResidentMax",
+                    "MemoryAllocated",
+                    "PrimaryKeyMemory",
+                    "HostMemoryAvailableMin"
+                  ]
+                }
+              },
+              "scales": {
+                "y": {
+                  "label": "Bytes",
+                  "format": "bytes"
+                }
+              },
+              "marks": [
+                {
+                  "line_y": {
+                    "y": "MemoryResidentMax",
+                    "label": "resident"
+                  }
+                },
+                {
+                  "line_y": {
+                    "y": "MemoryAllocated",
+                    "label": "allocated"
+                  }
+                },
+                {
+                  "line_y": {
+                    "y": "PrimaryKeyMemory",
+                    "label": "primary keys"
+                  }
+                },
+                {
+                  "line_y": {
+                    "y": "HostMemoryAvailableMin",
+                    "label": "host available"
+                  }
+                }
+              ],
+              "title": "Memory",
+              "description": "Peak resident memory, allocator memory, and primary-key memory for the ClickHouse process, compared with minimum available host memory."
+            }
+          }
+        }
+      },
+      "disk_io": {
+        "reference": {
+          "@block/plot": {
+            "multi": {
+              "id": "disk_io",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "server_metrics",
+                  "select": ["DiskReadBytesRate", "DiskWriteBytesRate"]
+                }
+              },
+              "scales": {
+                "y": {
+                  "label": "Bytes / s",
+                  "format": "bytes"
+                }
+              },
+              "marks": [
+                {
+                  "line_y": {
+                    "y": "DiskReadBytesRate",
+                    "label": "read",
+                    "changes": true
+                  }
+                },
+                {
+                  "line_y": {
+                    "y": "DiskWriteBytesRate",
+                    "label": "write",
+                    "changes": true
+                  }
+                }
+              ],
+              "title": "Disk I/O",
+              "description": "OS-level read and write throughput from the ClickHouse process."
+            }
+          }
+        }
+      },
+      "connections": {
+        "reference": {
+          "@block/plot": {
+            "multi": {
+              "id": "connections",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "server_metrics",
+                  "select": ["TcpConnections", "HttpConnections"]
+                }
+              },
+              "scales": {
+                "y": {
+                  "label": "Connections"
+                }
+              },
+              "marks": [
+                {
+                  "line_y": {
+                    "y": "TcpConnections",
+                    "label": "TCP"
+                  }
+                },
+                {
+                  "line_y": {
+                    "y": "HttpConnections",
+                    "label": "HTTP"
+                  }
+                }
+              ],
+              "title": "Connections",
+              "description": "Open TCP (native protocol) and HTTP connections."
+            }
+          }
+        }
+      },
+      "replication": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "replication": {
+                "@expr/unbound_query": {
+                  "from": "replicas",
+                  "select": [
+                    "ReplicatedTableCount",
+                    "ReadonlyReplicaCount",
+                    "ExpiredSessionCount",
+                    "MaxDelaySec",
+                    "QueuedOperations"
+                  ]
+                }
+              },
+              "replication_mode": {
+                "@expr/unbound_query": {
+                  "from": "replicas",
+                  "select": [
+                    {
+                      "as": {
+                        "Mode": "if(count() > 0, 'replicated', 'none')"
+                      }
+                    }
+                  ]
+                }
+              },
+              "replication_state": {
+                "@expr/get": "replication_mode.Mode"
+              }
+            },
+            "@block/case": {
+              "lookup": {
+                "from": {
+                  "@expr/get": "replication_state"
+                },
+                "cases": {
+                  "replicated": {
+                    "@block/column": {
+                      "items": [
+                        {
+                          "@block/use": "@frames/@clickhouse/tabs/server.templates.json#/block/replica_tiles"
+                        },
+                        {
+                          "@block/grid": {
+                            "cols": 2,
+                            "default_rows": 1,
+                            "row_height": "56r",
+                            "items": [
+                              {
+                                "@block/use": "@frames/@clickhouse/tabs/server.templates.json#/block/replicas"
+                              },
+                              {
+                                "@block/use": "@frames/@clickhouse/tabs/server.templates.json#/block/keeper_health"
+                              }
+                            ]
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                "default": {
+                  "@block/grid": {
+                    "cols": 1,
+                    "default_rows": 1,
+                    "row_height": "56r",
+                    "items": [
+                      {
+                        "@block/use": "@frames/@clickhouse/tabs/server.templates.json#/block/keeper_health"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "warnings": {
+        "reference": {
+          "@block/table": {
+            "id": "server_warnings",
+            "from": {
+              "unbound_query": {
+                "from": "warnings",
+                "select": ["WarningMessage"],
+                "group_by": "WarningMessage"
+              }
+            },
+            "columns": [
+              {
+                "title": "Warning",
+                "value": "WarningMessage"
+              }
+            ],
+            "title": "Server warnings",
+            "description": "Warnings recorded in `system.warnings`.",
+            "content_height": "auto"
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": "@frames/@clickhouse/tabs/server.templates.json#/block/kpis"
+              },
+              {
+                "@block/grid": {
+                  "cols": 4,
+                  "default_rows": 1,
+                  "items": [
+                    {
+                      "@block/use": "@frames/@clickhouse/tabs/server.templates.json#/block/cpu"
+                    },
+                    {
+                      "@block/use": "@frames/@clickhouse/tabs/server.templates.json#/block/memory"
+                    },
+                    {
+                      "@block/use": "@frames/@clickhouse/tabs/server.templates.json#/block/memory_tracked"
+                    },
+                    {
+                      "@block/use": "@frames/@clickhouse/tabs/server.templates.json#/block/disk_io"
+                    },
+                    {
+                      "@block/use": "@frames/@clickhouse/tabs/server.templates.json#/block/connections"
+                    },
+                    {
+                      "@block/use": "@frames/@clickhouse/tabs/server.templates.json#/block/concurrency"
+                    },
+                    {
+                      "@block/use": "@frames/@clickhouse/tabs/server.templates.json#/block/cache_hit_rates"
+                    },
+                    {
+                      "@block/use": "@frames/@clickhouse/tabs/server.templates.json#/block/keeper_activity"
+                    }
+                  ],
+                  "row_height": "56r"
+                }
+              },
+              {
+                "@block/use": "@frames/@clickhouse/tabs/server.templates.json#/block/replication"
+              },
+              {
+                "@block/use": "@frames/@clickhouse/tabs/server.templates.json#/block/warnings"
+              }
+            ]
+          }
+        }
+      },
+      "concurrency": {
+        "reference": {
+          "@block/plot": {
+            "multi": {
+              "id": "concurrency",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "server_metrics",
+                  "select": ["ActiveQueries", "ActiveQueriesMax"]
+                }
+              },
+              "scales": {
+                "y": {
+                  "label": "Queries"
+                }
+              },
+              "marks": [
+                {
+                  "area_y": {
+                    "y": "ActiveQueries",
+                    "fill": null,
+                    "label": "avg",
+                    "changes": true
+                  }
+                },
+                {
+                  "line_y": {
+                    "y": "ActiveQueriesMax",
+                    "label": "max",
+                    "changes": true
+                  }
+                }
+              ],
+              "title": "Concurrent queries (server-wide)",
+              "description": "Average and peak concurrent query counts from `system.metric_log`."
+            }
+          }
+        }
+      },
+      "cache_hit_rates": {
+        "reference": {
+          "@block/plot": {
+            "multi": {
+              "id": "cache_hit_rates",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "server_metrics",
+                  "select": [
+                    "MarkCacheHitRate",
+                    "UncompressedCacheHitRate",
+                    "FilesystemCacheHitRate",
+                    "PageCacheHitRate"
+                  ]
+                }
+              },
+              "scales": {
+                "y": {
+                  "label": "Hit rate",
+                  "format": "percent"
+                }
+              },
+              "marks": [
+                {
+                  "line_y": {
+                    "y": "MarkCacheHitRate",
+                    "label": "Mark"
+                  }
+                },
+                {
+                  "line_y": {
+                    "y": "UncompressedCacheHitRate",
+                    "label": "Uncompressed"
+                  }
+                },
+                {
+                  "line_y": {
+                    "y": "FilesystemCacheHitRate",
+                    "label": "Filesystem"
+                  }
+                },
+                {
+                  "line_y": {
+                    "y": "PageCacheHitRate",
+                    "label": "Page cache"
+                  }
+                }
+              ],
+              "title": "Cache hit rates (server-wide)",
+              "description": "Hit rates for the mark, uncompressed, filesystem, and OS page caches."
+            }
+          }
+        }
+      },
+      "keeper_health": {
+        "reference": {
+          "@block/plot": {
+            "multi": {
+              "id": "keeper_exceptions",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "server_metrics",
+                  "select": ["KeeperSessions", "KeeperHardwareExceptionCount"]
+                }
+              },
+              "scales": {
+                "y": {
+                  "label": "Count"
+                }
+              },
+              "marks": [
+                {
+                  "line_y": {
+                    "y": "KeeperSessions",
+                    "label": "Sessions"
+                  }
+                },
+                {
+                  "line_y": {
+                    "y": "KeeperHardwareExceptionCount",
+                    "label": "Hardware exceptions"
+                  }
+                }
+              ],
+              "title": "Keeper health",
+              "description": "Keeper session counts and hardware exceptions."
+            }
+          }
+        }
+      },
+      "replica_tiles": {
+        "reference": {
+          "@block/grid": {
+            "cols": 5,
+            "default_rows": 1,
+            "items": [
+              {
+                "@block/stat": {
+                  "id": "stat_replicated_tables",
+                  "title": "Replicated tables",
+                  "from": "replication",
+                  "value": "ReplicatedTableCount"
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "stat_readonly_replicas",
+                  "title": "Read-only",
+                  "from": "replication",
+                  "value": "ReadonlyReplicaCount"
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "stat_expired_sessions",
+                  "title": "Expired sessions",
+                  "from": "replication",
+                  "value": "ExpiredSessionCount"
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "stat_max_delay",
+                  "title": "Max delay",
+                  "format": {
+                    "duration": {
+                      "input": "seconds"
+                    }
+                  },
+                  "from": "replication",
+                  "value": "MaxDelaySec"
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "stat_queued_ops",
+                  "title": "Queued operations",
+                  "from": "replication",
+                  "value": "QueuedOperations"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "replicas": {
+        "reference": {
+          "@block/table": {
+            "id": "replicas_table",
+            "from": {
+              "unbound_query": {
+                "from": "replicas",
+                "select": [
+                  "Host",
+                  "Database",
+                  "Table",
+                  "IsLeader",
+                  "IsReadonly",
+                  "IsSessionExpired",
+                  "QueueSize",
+                  "InsertsInQueue",
+                  "MergesInQueue",
+                  "AbsoluteDelaySec",
+                  "ActiveReplicas",
+                  "TotalReplicas"
+                ],
+                "order_by": {
+                  "by": {
+                    "AbsoluteDelaySec": "desc"
+                  }
+                },
+                "limit": 20
+              }
+            },
+            "columns": [
+              {
+                "title": "Database",
+                "value": "Database"
+              },
+              {
+                "title": "Table",
+                "value": "Table"
+              },
+              {
+                "title": "Host",
+                "value": "Host"
+              },
+              {
+                "title": "Delay",
+                "value": "AbsoluteDelaySec",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              },
+              {
+                "title": "Queue",
+                "value": "QueueSize"
+              },
+              {
+                "title": "Inserts queued",
+                "value": "InsertsInQueue"
+              },
+              {
+                "title": "Merges queued",
+                "value": "MergesInQueue"
+              },
+              {
+                "title": "Read-only",
+                "value": "IsReadonly"
+              },
+              {
+                "title": "Active / total",
+                "value": "ActiveReplicas"
+              }
+            ],
+            "title": "Replicas",
+            "description": "One row per replicated table on this server, ordered by replica delay.",
+            "overflow": {
+              "scroll": {}
+            }
+          }
+        }
+      },
+      "memory_tracked": {
+        "reference": {
+          "@block/plot": {
+            "multi": {
+              "id": "memory_tracked",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "server_metrics",
+                  "select": ["MemoryTracked", "MergeMemoryTracked"]
+                }
+              },
+              "scales": {
+                "y": {
+                  "label": "Bytes",
+                  "format": "bytes"
+                }
+              },
+              "marks": [
+                {
+                  "line_y": {
+                    "y": "MemoryTracked",
+                    "label": "all"
+                  }
+                },
+                {
+                  "line_y": {
+                    "y": "MergeMemoryTracked",
+                    "label": "merges and mutations"
+                  }
+                }
+              ],
+              "title": "Tracked memory",
+              "description": "Memory recorded by the server, including memory used by merges and mutations."
+            }
+          }
+        }
+      },
+      "keeper_activity": {
+        "reference": {
+          "@block/plot": {
+            "multi": {
+              "id": "keeper_activity",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "server_metrics",
+                  "select": ["KeeperTransactionRate", "KeeperWaitRate"]
+                }
+              },
+              "scales": {
+                "y": {
+                  "label": "Per second"
+                }
+              },
+              "marks": [
+                {
+                  "line_y": {
+                    "y": "KeeperTransactionRate",
+                    "label": "transactions / s"
+                  }
+                },
+                {
+                  "line_y": {
+                    "y": "KeeperWaitRate",
+                    "label": "wait (s / s)"
+                  }
+                }
+              ],
+              "title": "Keeper requests",
+              "description": "Keeper transactions per second and wait time per second."
+            }
+          }
+        }
+      }
+    }
+  }
+}

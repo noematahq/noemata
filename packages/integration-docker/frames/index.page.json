@@ -1,0 +1,519 @@
+{
+  "title": "Containers",
+  "page": {
+    "@block/column": {
+      "items": [
+        {
+          "@block/query_bar": {}
+        },
+        {
+          "@block/context": {
+            "extend": {
+              "docker_now": {
+                "@expr/paired_query": {
+                  "from": "metrics_sum",
+                  "select": [
+                    "ContainersSeen",
+                    "CpuCoresUsed",
+                    "ContainersMemBytes",
+                    "NetRxRate",
+                    "NetTxRate"
+                  ],
+                  "resolution": "low"
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 5,
+              "default_rows": 1,
+              "items": [
+                {
+                  "@block/stat": {
+                    "id": "docker_containers",
+                    "title": "Containers",
+                    "format": {
+                      "number": {}
+                    },
+                    "from": "docker_now",
+                    "value": "ContainersSeen",
+                    "series": false
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "docker_cpu",
+                    "title": "CPU (cores)",
+                    "format": {
+                      "number": {
+                        "decimals": 2
+                      }
+                    },
+                    "from": "docker_now",
+                    "value": "CpuCoresUsed"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "docker_memory",
+                    "title": "Memory",
+                    "format": "bytes",
+                    "from": "docker_now",
+                    "value": "ContainersMemBytes"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "docker_net_rx",
+                    "title": "Network ↓ / s",
+                    "format": "bytes",
+                    "from": "docker_now",
+                    "value": "NetRxRate"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "docker_net_tx",
+                    "title": "Network ↑ / s",
+                    "format": "bytes",
+                    "from": "docker_now",
+                    "value": "NetTxRate"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        {
+          "@block/crosshair": {
+            "top_n": 8,
+            "block": {
+              "@block/grid": {
+                "cols": 2,
+                "default_rows": 3,
+                "items": [
+                  {
+                    "@block/context": {
+                      "extend": {
+                        "docker_cpu_breakdown": {
+                          "@expr/url_state": {
+                            "key": "docker_cpu_breakdown",
+                            "schema": {
+                              "type": "string"
+                            },
+                            "defaults": "By container"
+                          }
+                        }
+                      },
+                      "@block/panel": {
+                        "title": "CPU",
+                        "description": "Cores in use.",
+                        "aside": {
+                          "@block/option": {
+                            "single": {
+                              "placeholder": "Break down by",
+                              "options": [
+                                {
+                                  "value": "None"
+                                },
+                                {
+                                  "value": "By image"
+                                },
+                                {
+                                  "value": "By container"
+                                }
+                              ],
+                              "selected": {
+                                "@expr/context_state": "docker_cpu_breakdown"
+                              }
+                            }
+                          }
+                        },
+                        "@block/case": {
+                          "lookup": {
+                            "from": { "@expr/get": "docker_cpu_breakdown" },
+                            "cases": {
+                              "None": {
+                                "@block/plot": {
+                                  "line_y": {
+                                    "id": "docker_cpu_chart_total",
+                                    "from": {
+                                      "@expr/timeseries_query": {
+                                        "from": "metrics_sum",
+                                        "select": ["CpuCoresUsed"],
+                                        "where": "ContainerName != ''"
+                                      }
+                                    },
+                                    "y": "CpuCoresUsed",
+                                    "scales": { "y": { "label": "Cores" } },
+                                    "chrome": false
+                                  }
+                                }
+                              },
+                              "By image": {
+                                "@block/plot": {
+                                  "area_y": {
+                                    "id": "docker_cpu_chart_by_image",
+                                    "from": {
+                                      "@expr/timeseries_query": {
+                                        "from": "metrics_sum",
+                                        "select": ["ImageName", "CpuCoresUsed"],
+                                        "where": "ContainerName != '' AND ImageName != ''",
+                                        "group_by": "ImageName"
+                                      }
+                                    },
+                                    "y": "CpuCoresUsed",
+                                    "color": "ImageName",
+                                    "scales": { "y": { "label": "Cores" } },
+                                    "chrome": false
+                                  }
+                                }
+                              }
+                            },
+                            "default": {
+                              "@block/plot": {
+                                "area_y": {
+                                  "id": "docker_cpu_chart",
+                                  "from": {
+                                    "@expr/timeseries_query": {
+                                      "from": "metrics_sum",
+                                      "select": ["ContainerName", "CpuCoresUsed"],
+                                      "where": "ContainerName != ''",
+                                      "group_by": "ContainerName"
+                                    }
+                                  },
+                                  "y": "CpuCoresUsed",
+                                  "color": "ContainerName",
+                                  "scales": { "y": { "label": "Cores" } },
+                                  "chrome": false
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "@block/context": {
+                      "extend": {
+                        "docker_memory_breakdown": {
+                          "@expr/url_state": {
+                            "key": "docker_memory_breakdown",
+                            "schema": {
+                              "type": "string"
+                            },
+                            "defaults": "By container"
+                          }
+                        }
+                      },
+                      "@block/fragment": {
+                        "id": "docker_memory_chart",
+                        "@block/use": {
+                          "ref": "./docker.templates.json#/block/breakdown_chart",
+                          "params": {
+                            "breakdown": {
+                              "@expr/context_state": "docker_memory_breakdown"
+                            },
+                            "title": "Memory",
+                            "description": "Working memory.",
+                            "total_measure": "ContainersMemBytes",
+                            "split_measure": "MemUsedBytes",
+                            "label": "Memory",
+                            "format": "bytes"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "@block/context": {
+                      "extend": {
+                        "docker_rx_breakdown": {
+                          "@expr/url_state": {
+                            "key": "docker_rx_breakdown",
+                            "schema": {
+                              "type": "string"
+                            },
+                            "defaults": "By container"
+                          }
+                        }
+                      },
+                      "@block/fragment": {
+                        "id": "docker_rx_chart",
+                        "@block/use": {
+                          "ref": "./docker.templates.json#/block/breakdown_chart",
+                          "params": {
+                            "breakdown": {
+                              "@expr/context_state": "docker_rx_breakdown"
+                            },
+                            "title": "Network received",
+                            "description": "Inbound bytes per second.",
+                            "total_measure": "NetRxRate",
+                            "split_measure": "NetRxRate",
+                            "label": "Bytes / s",
+                            "format": "bytes"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "@block/context": {
+                      "extend": {
+                        "docker_tx_breakdown": {
+                          "@expr/url_state": {
+                            "key": "docker_tx_breakdown",
+                            "schema": {
+                              "type": "string"
+                            },
+                            "defaults": "By container"
+                          }
+                        }
+                      },
+                      "@block/fragment": {
+                        "id": "docker_tx_chart",
+                        "@block/use": {
+                          "ref": "./docker.templates.json#/block/breakdown_chart",
+                          "params": {
+                            "breakdown": {
+                              "@expr/context_state": "docker_tx_breakdown"
+                            },
+                            "title": "Network transmitted",
+                            "description": "Outbound bytes per second.",
+                            "total_measure": "NetTxRate",
+                            "split_measure": "NetTxRate",
+                            "label": "Bytes / s",
+                            "format": "bytes"
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        },
+        {
+          "@block/table": {
+            "id": "docker_containers_table",
+            "empty": "No containers reported in this window.",
+            "from": {
+              "query": {
+                "from": {
+                  "query": {
+                    "from": "metrics_sum",
+                    "select": [
+                      "ContainerName",
+                      {
+                        "as": {
+                          "Image": "anyIf(ImageName, ImageName != '')",
+                          "Runtime": "anyIf(Runtime, Runtime != '')"
+                        }
+                      },
+                      "CpuCoresUsed",
+                      "MemUsedBytes",
+                      "MemLimitBytes",
+                      "NetRxRate",
+                      "NetTxRate",
+                      "BlockReadRate",
+                      "BlockWriteRate",
+                      "LastSeen"
+                    ],
+                    "where": "ContainerName != ''",
+                    "group_by": "ContainerName"
+                  }
+                },
+                "as": "t",
+                "left_join": {
+                  "from": {
+                    "query": {
+                      "from": "metrics_gauge",
+                      "select": ["ContainerName", "MemPercent", "CpuUtilization"],
+                      "where": "ContainerName != ''",
+                      "group_by": "ContainerName"
+                    }
+                  },
+                  "as": "g",
+                  "on": "t.ContainerName = g.ContainerName"
+                },
+                "select": [
+                  {
+                    "as": {
+                      "ContainerName": "t.ContainerName",
+                      "Image": "t.Image",
+                      "Runtime": "t.Runtime",
+                      "CpuCoresUsed": "t.CpuCoresUsed",
+                      "MemUsedBytes": "t.MemUsedBytes",
+                      "MemLimitBytes": "t.MemLimitBytes",
+                      "NetRxRate": "t.NetRxRate",
+                      "NetTxRate": "t.NetTxRate",
+                      "BlockReadRate": "t.BlockReadRate",
+                      "BlockWriteRate": "t.BlockWriteRate",
+                      "LastSeen": "t.LastSeen",
+                      "CpuUtilization": "g.CpuUtilization",
+                      "MemPercent": "g.MemPercent",
+                      "MemTone": "if(coalesce(g.MemPercent, 0) > 0.9, 'error', if(coalesce(g.MemPercent, 0) > 0.8, 'warning', 'default'))",
+                      "SeenTone": "if(t.LastSeen < fromUnixTimestamp64Milli(_time_end) - INTERVAL 5 MINUTE, 'warning', 'muted')"
+                    }
+                  }
+                ],
+                "order_by": {
+                  "by": {
+                    "CpuCoresUsed": "desc"
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Container",
+                "value": "ContainerName",
+                "column": "ContainerName"
+              },
+              {
+                "title": "Image",
+                "value": "Image"
+              },
+              {
+                "title": "CPU (cores)",
+                "value": "CpuCoresUsed",
+                "format": {
+                  "number": {
+                    "decimals": 2
+                  }
+                }
+              },
+              {
+                "title": "CPU %",
+                "column": "CpuUtilization",
+                "@block/progress": {
+                  "value": {
+                    "@expr/get": "CpuUtilization"
+                  }
+                }
+              },
+              {
+                "title": "Memory",
+                "value": "MemUsedBytes",
+                "format": "bytes"
+              },
+              {
+                "title": "Mem %",
+                "column": "MemPercent",
+                "@block/progress": {
+                  "value": {
+                    "@expr/get": "MemPercent"
+                  },
+                  "color": {
+                    "@expr/get": "MemTone"
+                  }
+                }
+              },
+              {
+                "title": "↓ / s",
+                "value": "NetRxRate",
+                "format": "bytes"
+              },
+              {
+                "title": "↑ / s",
+                "value": "NetTxRate",
+                "format": "bytes"
+              },
+              {
+                "title": "Block read / s",
+                "value": "BlockReadRate",
+                "format": "bytes"
+              },
+              {
+                "title": "Block write / s",
+                "value": "BlockWriteRate",
+                "format": "bytes"
+              },
+              {
+                "title": "Last seen",
+                "value": "LastSeen",
+                "format": "relative",
+                "color": {
+                  "@expr/get": "SeenTone"
+                }
+              }
+            ],
+            "compact": true,
+            "as": "row",
+            "row_trigger": {
+              "click": {
+                "@block/drawer": {
+                  "title": {
+                    "@expr/handlebars": "{{ContainerName}}"
+                  },
+                  "@block/column": {
+                    "items": [
+                      {
+                        "@block/kv": {
+                          "from": "row",
+                          "direction": "row",
+                          "columns": [
+                            {
+                              "title": "Image",
+                              "value": "Image"
+                            },
+                            {
+                              "title": "Runtime",
+                              "value": "Runtime"
+                            },
+                            {
+                              "title": "CPU (cores)",
+                              "value": "CpuCoresUsed",
+                              "format": {
+                                "number": {
+                                  "decimals": 2
+                                }
+                              }
+                            },
+                            {
+                              "title": "Memory",
+                              "value": "MemUsedBytes",
+                              "format": "bytes"
+                            },
+                            {
+                              "title": "Memory limit",
+                              "value": "MemLimitBytes",
+                              "format": "bytes"
+                            },
+                            {
+                              "title": "Last seen",
+                              "value": "LastSeen",
+                              "format": "relative"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "@block/link": {
+                          "route": {
+                            "route": "./containers/{ContainerName}",
+                            "params": {
+                              "ContainerName": {
+                                "@expr/get": "ContainerName"
+                              }
+                            },
+                            "text": {
+                              "@expr/handlebars": "Open {{ContainerName}} →"
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "title": "Containers",
+            "description": "Everything the Docker daemon reported in the selected window. Click a container to drill in."
+          }
+        }
+      ]
+    }
+  }
+}

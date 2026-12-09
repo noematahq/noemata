@@ -1,0 +1,685 @@
+{
+  "templates": {
+    "blocks": {
+      "work_kpis": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "work_totals": {
+                "@expr/paired_query": {
+                  "from": "metrics_sum",
+                  "select": ["PullRequestCount", "CommitCount", "LinesChanged", "CliActiveSeconds"],
+                  "resolution": "low",
+                  "background": {
+                    "timerange": {
+                      "transform": {
+                        "shift": "previous_period"
+                      }
+                    }
+                  }
+                }
+              },
+              "people_totals": {
+                "@expr/paired_query": {
+                  "from": "metrics_sum",
+                  "select": ["UserCount", "ActiveSessionCount"],
+                  "resolution": "low",
+                  "background": {
+                    "timerange": {
+                      "transform": {
+                        "shift": "previous_period"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 12,
+              "default_rows": 1,
+              "items": [
+                {
+                  "cols": 2,
+                  "@block/stat": {
+                    "id": "stat_people",
+                    "title": "Active users",
+                    "from": "people_totals",
+                    "value": "UserCount",
+                    "series": {
+                      "mark": "bar"
+                    },
+                    "description": "Distinct people with telemetry in the window, identified by account ID, then email, then installation ID (`user.id`). Each bucket of the sparkline counts the people active in that bucket."
+                  }
+                },
+                {
+                  "cols": 2,
+                  "@block/stat": {
+                    "id": "stat_work_sessions",
+                    "title": "Active sessions",
+                    "from": "people_totals",
+                    "value": "ActiveSessionCount",
+                    "format": {
+                      "number": {
+                        "compact": true
+                      }
+                    },
+                    "series": {
+                      "mark": "bar"
+                    }
+                  }
+                },
+                {
+                  "cols": 2,
+                  "@block/stat": {
+                    "id": "stat_lines",
+                    "title": "Lines changed",
+                    "from": "work_totals",
+                    "value": "LinesChanged",
+                    "format": {
+                      "number": {
+                        "compact": true
+                      }
+                    },
+                    "series": {
+                      "mark": "bar"
+                    }
+                  }
+                },
+                {
+                  "cols": 2,
+                  "@block/stat": {
+                    "id": "stat_prs",
+                    "title": "PRs opened",
+                    "from": "work_totals",
+                    "value": "PullRequestCount",
+                    "series": {
+                      "mark": "bar"
+                    }
+                  }
+                },
+                {
+                  "cols": 2,
+                  "@block/stat": {
+                    "id": "stat_commits",
+                    "title": "Commits",
+                    "from": "work_totals",
+                    "value": "CommitCount",
+                    "series": {
+                      "mark": "bar"
+                    }
+                  }
+                },
+                {
+                  "cols": 2,
+                  "@block/stat": {
+                    "id": "stat_agent_hours",
+                    "title": "Agent time",
+                    "from": "work_totals",
+                    "value": "CliActiveSeconds",
+                    "format": {
+                      "duration": {
+                        "input": "seconds"
+                      }
+                    },
+                    "series": {
+                      "mark": "bar"
+                    },
+                    "description": "Time the CLI reported itself active, summed across concurrent Claude Code processes, so the total can exceed wall-clock time. The human-active counter (`type=user`) reads zero on every build observed so far."
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "people": {
+        "reference": {
+          "@block/table": {
+            "id": "people_leaderboard",
+            "from": {
+              "query": {
+                "from": "metrics_sum",
+                "select": [
+                  "UserEmail",
+                  "UserLabel",
+                  "ActiveSessionCount",
+                  "PullRequestCount",
+                  "CommitCount",
+                  "LinesChanged",
+                  "Cost"
+                ],
+                "where": "UserEmail != ''",
+                "group_by": ["UserEmail", "UserLabel"],
+                "order_by": {
+                  "by": {
+                    "Cost": "desc"
+                  }
+                },
+                "limit": 25
+              }
+            },
+            "columns": [
+              {
+                "title": "Person",
+                "column": "UserEmail",
+                "@block/link": {
+                  "route": {
+                    "route": "@claude_code/users/{UserEmail}",
+                    "params": {
+                      "UserEmail": {
+                        "@expr/get": "UserEmail"
+                      }
+                    },
+                    "text": {
+                      "@expr/get": "UserLabel"
+                    }
+                  }
+                }
+              },
+              {
+                "title": "Active sessions",
+                "value": "ActiveSessionCount"
+              },
+              {
+                "title": "PRs",
+                "value": "PullRequestCount"
+              },
+              {
+                "title": "Commits",
+                "value": "CommitCount"
+              },
+              {
+                "title": "LOC changed",
+                "value": "LinesChanged",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
+                "title": "Cost",
+                "value": "Cost",
+                "format": {
+                  "currency": "USD"
+                }
+              }
+            ],
+            "title": "Active users",
+            "description": "Everyone with telemetry in the window, by spend. Metrics-led on purpose: a transcript carries the identity the collector configuration stamped when Noemata wrote it, so rows ingested before that stamping landed have none — metrics attribute every session. Sessions are the token-spending ones — the conversation count, not the ~12× larger process-spawn count.",
+            "overflow": {
+              "pagination": {
+                "page_size": 5
+              }
+            },
+            "compact": true,
+            "link": { "route": "@claude_code/users" }
+          }
+        }
+      },
+      "shipping": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "id": "commits_and_prs",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "metrics_sum",
+                  "select": [
+                    {
+                      "as": {
+                        "Kind": "arrayJoin(['Commits', 'PRs opened'])",
+                        "Amount": "if(Kind = 'Commits', CommitCount, PullRequestCount)"
+                      }
+                    }
+                  ],
+                  "group_by": "Kind",
+                  "resolution": "low"
+                }
+              },
+              "fx": "_time_bucket",
+              "x": "Kind",
+              "y": "Amount",
+              "color": "Kind",
+              "scales": {
+                "x": {
+                  "axis": false,
+                  "domain": ["CommitCount", "PRs opened"]
+                },
+                "y": {
+                  "label": "Count"
+                },
+                "color": {
+                  "domain": ["CommitCount", "PRs opened"]
+                }
+              },
+              "title": "Commits and PRs",
+              "description": "Commits beside pull requests opened, per bucket. Both come from Claude Code’s own counters, so they record what the agent produced — not what the team merged."
+            }
+          }
+        }
+      },
+      "active_sessions": {
+        "reference": {
+          "@block/table": {
+            "id": "work_active_sessions",
+            "overflow": {
+              "pagination": {
+                "page_size": 5
+              }
+            },
+            "from": {
+              "@expr/query": {
+                "from": "events",
+                "select": [
+                  "SessionId",
+                  "LastActive",
+                  {
+                    "as": {
+                      "User": "anyIf(UserEmail, UserEmail != '')"
+                    }
+                  }
+                ],
+                "group_by": "SessionId",
+                "order_by": {
+                  "by": {
+                    "LastActive": "desc"
+                  }
+                },
+                "limit": 200
+              }
+            },
+            "defer": {
+              "details": {
+                "from": {
+                  "@expr/query": {
+                    "from": "transcripts",
+                    "select": [
+                      "SessionId",
+                      {
+                        "as": {
+                          "Title": "if(length(SessionLabel) > 29, concat(substring(SessionLabel, 1, 28), '…'), SessionLabel)"
+                        }
+                      }
+                    ],
+                    "where": "SessionId IN (SELECT SessionId FROM visible)",
+                    "group_by": "SessionId"
+                  }
+                },
+                "on": "SessionId"
+              },
+              "usage": {
+                "from": {
+                  "@expr/query": {
+                    "from": "metrics_sum",
+                    "select": ["SessionId", "CostOrNull", "TokensOrNull"],
+                    "where": "SessionId IN (SELECT SessionId FROM visible)",
+                    "group_by": "SessionId"
+                  }
+                },
+                "on": "SessionId"
+              }
+            },
+            "row_trigger": {
+              "click": {
+                "@block/drawer": {
+                  "title": {
+                    "@expr/handlebars": "{{Title}}"
+                  },
+                  "size": "md",
+                  "@block/use": {
+                    "ref": "@frames/@claude_code/claude_code.templates.json#/block/session_peek",
+                    "id": "active_sessions_peek"
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Last active",
+                "value": "LastActive",
+                "format": {
+                  "date": {
+                    "relative": {
+                      "suffix": false
+                    }
+                  }
+                }
+              },
+              {
+                "title": "Title",
+                "value": "Title"
+              },
+              {
+                "title": "User",
+                "value": "User",
+                "column": "UserEmail"
+              },
+              {
+                "title": "Cost",
+                "value": "CostOrNull",
+                "format": {
+                  "currency": "USD"
+                }
+              }
+            ],
+            "title": "Active sessions",
+            "description": "Led by the event stream, which carries a user on every row. Titles join back from transcripts, which cover 96% of these sessions. Click a row for a peek.",
+            "link": { "route": "@claude_code/sessions" },
+            "compact": true
+          }
+        }
+      },
+      "skill_adoption": {
+        "reference": {
+          "@block/plot": {
+            "bar_x": {
+              "id": "skill_adoption",
+              "from": {
+                "@expr/query": {
+                  "from": "tool_spans",
+                  "select": [
+                    {
+                      "as": {
+                        "Key": "SkillName",
+                        "Amount": "ToolCallCount"
+                      }
+                    }
+                  ],
+                  "where": "ToolName = 'Skill' AND SkillName != ''",
+                  "group_by": "Key",
+                  "order_by": {
+                    "by": {
+                      "Amount": "desc"
+                    }
+                  },
+                  "limit": 8
+                }
+              },
+              "x": "Amount",
+              "y": "Key",
+              "color": "Key",
+              "scales": {
+                "x": {
+                  "label": "Invocations",
+                  "format": {
+                    "number": {
+                      "compact": true
+                    }
+                  }
+                },
+                "y": {
+                  "axis": "bars"
+                },
+                "color": {
+                  "legend": false
+                }
+              },
+              "title": "Skills",
+              "description": "Skill invocations, counted by the `Skill` tool spans that carry `skill_name`. Not every Claude Code build emits the `skill_activated` event.",
+              "link": { "route": "@claude_code/skills" }
+            }
+          }
+        }
+      },
+      "mcp_adoption": {
+        "reference": {
+          "@block/plot": {
+            "bar_x": {
+              "id": "mcp_adoption",
+              "from": {
+                "@expr/query": {
+                  "from": "tool_executions",
+                  "select": [
+                    {
+                      "as": {
+                        "Key": "McpServerName",
+                        "Amount": "ToolCallCount"
+                      }
+                    }
+                  ],
+                  "where": "McpServerName != ''",
+                  "group_by": "Key",
+                  "order_by": {
+                    "by": {
+                      "Amount": "desc"
+                    }
+                  },
+                  "limit": 8
+                }
+              },
+              "x": "Amount",
+              "y": "Key",
+              "color": "Key",
+              "scales": {
+                "x": {
+                  "label": "Invocations",
+                  "format": {
+                    "number": {
+                      "compact": true
+                    }
+                  }
+                },
+                "y": {
+                  "axis": "bars"
+                },
+                "color": {
+                  "legend": false
+                }
+              },
+              "title": "MCP servers",
+              "description": "Tool calls dispatched to each MCP server, from `tool_result` events. The server name is known only when `OTEL_LOG_TOOL_DETAILS=1` is set.",
+              "link": { "route": "@claude_code/mcp/servers" }
+            }
+          }
+        }
+      },
+      "tool_adoption": {
+        "reference": {
+          "@block/plot": {
+            "bar_x": {
+              "id": "tool_adoption",
+              "from": {
+                "@expr/query": {
+                  "from": "tool_spans",
+                  "select": [
+                    {
+                      "as": {
+                        "Key": "ToolName",
+                        "Amount": "ToolCallCount"
+                      }
+                    }
+                  ],
+                  "where": "ToolName != ''",
+                  "group_by": "Key",
+                  "order_by": {
+                    "by": {
+                      "Amount": "desc"
+                    }
+                  },
+                  "limit": 8
+                }
+              },
+              "x": "Amount",
+              "y": "Key",
+              "color": "Key",
+              "scales": {
+                "x": {
+                  "label": "Invocations",
+                  "format": {
+                    "number": {
+                      "compact": true
+                    }
+                  }
+                },
+                "y": {
+                  "axis": "bars"
+                },
+                "color": {
+                  "legend": false
+                }
+              },
+              "title": "Tools",
+              "description": "Tool calls per tool. One measure and one source across all three panels — spans only cover processes running the traces exporter, so read the shape as relative volume, not a census.",
+              "link": { "route": "@claude_code/tools" }
+            }
+          }
+        }
+      },
+      "entrypoints": {
+        "reference": {
+          "@block/plot": {
+            "bar_x": {
+              "id": "entrypoint_mix",
+              "from": {
+                "@expr/query": {
+                  "from": "metrics_sum",
+                  "select": [
+                    {
+                      "as": {
+                        "Key": "EntrypointLabel"
+                      }
+                    },
+                    "SessionCount"
+                  ],
+                  "group_by": "Key",
+                  "order_by": {
+                    "by": {
+                      "SessionCount": "desc"
+                    }
+                  },
+                  "limit": 8
+                }
+              },
+              "x": "SessionCount",
+              "y": "Key",
+              "color": "Key",
+              "scales": {
+                "x": {
+                  "label": "Sessions",
+                  "format": {
+                    "number": {
+                      "compact": true
+                    }
+                  }
+                },
+                "y": {
+                  "axis": "bars"
+                },
+                "color": {
+                  "legend": false
+                }
+              },
+              "title": "Where people run it",
+              "description": "Sessions per entrypoint — CLI, desktop, the IDE extensions, the SDK. The clearest signal of how a team has actually adopted the tool."
+            }
+          }
+        }
+      },
+      "lines_over_time": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "id": "lines_over_time",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "line_changes",
+                  "select": ["LinesChanged", "ChangeType"],
+                  "group_by": "ChangeType"
+                }
+              },
+              "y": "LinesChanged",
+              "color": "ChangeType",
+              "scales": {
+                "y": {
+                  "label": "Lines",
+                  "format": {
+                    "number": {
+                      "compact": true
+                    }
+                  }
+                }
+              },
+              "title": "Lines of code",
+              "description": "Lines the agent added and removed. The added:removed ratio is the honest column — everything here writes far more than it deletes."
+            }
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": {
+                  "ref": "@frames/@claude_code/tabs/work.templates.json#/block/work_kpis",
+                  "id": "work_kpis"
+                }
+              },
+              {
+                "@block/grid": {
+                  "cols": 2,
+                  "default_rows": 4,
+                  "items": [
+                    {
+                      "@block/use": {
+                        "ref": "@frames/@claude_code/tabs/work.templates.json#/block/people",
+                        "id": "people"
+                      }
+                    },
+                    {
+                      "@block/use": {
+                        "ref": "@frames/@claude_code/tabs/work.templates.json#/block/active_sessions",
+                        "id": "active_sessions"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "@block/grid": {
+                  "cols": 3,
+                  "default_rows": 2,
+                  "items": [
+                    {
+                      "@block/use": "@frames/@claude_code/tabs/work.templates.json#/block/skill_adoption"
+                    },
+                    {
+                      "@block/use": "@frames/@claude_code/tabs/work.templates.json#/block/mcp_adoption"
+                    },
+                    {
+                      "@block/use": "@frames/@claude_code/tabs/work.templates.json#/block/tool_adoption"
+                    }
+                  ]
+                }
+              },
+              {
+                "@block/grid": {
+                  "cols": 3,
+                  "default_rows": 2,
+                  "items": [
+                    {
+                      "@block/use": {
+                        "ref": "@frames/@claude_code/tabs/work.templates.json#/block/shipping",
+                        "id": "shipping"
+                      }
+                    },
+                    {
+                      "@block/use": "@frames/@claude_code/tabs/work.templates.json#/block/lines_over_time"
+                    },
+                    {
+                      "@block/use": {
+                        "ref": "@frames/@claude_code/tabs/work.templates.json#/block/entrypoints",
+                        "id": "entrypoints"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

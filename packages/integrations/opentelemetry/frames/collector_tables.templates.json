@@ -1,0 +1,117 @@
+{
+  "templates": {
+    "expressions": {
+      "enabled": {
+        "reference": {
+          "@expr/case": {
+            "lookup": {
+              "from": {
+                "@expr/get": {
+                  "from": {
+                    "@expr/from_settings": {
+                      "filter": {
+                        "keys": ["collect.schema.owner"]
+                      }
+                    }
+                  },
+                  "path": "value"
+                }
+              },
+              "cases": {
+                "collector": false
+              },
+              "default": true
+            }
+          }
+        }
+      },
+      "index": {
+        "reference": {
+          "@expr/case": {
+            "lookup": {
+              "from": {
+                "@expr/get": {
+                  "from": {
+                    "@expr/from_settings": {
+                      "filter": {
+                        "keys": ["collect.schema.owner"]
+                      }
+                    }
+                  },
+                  "path": "value"
+                }
+              },
+              "cases": {
+                "collector": null
+              },
+              "default": "bloom_filter"
+            }
+          }
+        }
+      },
+      "retention": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "column": {
+                "type": "string",
+                "description": "The table's time column, such as `Timestamp`."
+              }
+            },
+            "required": ["column"],
+            "additionalProperties": false
+          },
+          "template": {
+            "@expr/case": {
+              "lookup": {
+                "from": {
+                  "@expr/get": {
+                    "from": {
+                      "@expr/from_settings": {
+                        "filter": {
+                          "keys": ["collect.schema.default_retention"]
+                        }
+                      }
+                    },
+                    "path": "value"
+                  }
+                },
+                "null": null,
+                "default": {
+                  "@expr/spread": [
+                    {
+                      "@expr/object": {
+                        "key": "column",
+                        "value": {
+                          "@expr/get_context": "column"
+                        }
+                      }
+                    },
+                    {
+                      "@expr/object": {
+                        "key": "keep",
+                        "value": {
+                          "@expr/get": {
+                            "from": {
+                              "@expr/from_settings": {
+                                "filter": {
+                                  "keys": ["collect.schema.default_retention"]
+                                }
+                              }
+                            },
+                            "path": "value"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

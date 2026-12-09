@@ -1,0 +1,8 @@
+# @noemata/noemata-api
+
+## 1.0.1
+
+### Patch Changes
+
+- @noemata/clickhouse@1.0.1
+- @noemata/deployment@1.0.1

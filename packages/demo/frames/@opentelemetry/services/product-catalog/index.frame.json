@@ -1,0 +1,105 @@
+{
+  "$schema": "../../../../.data/schemas/frame.json",
+  "view": {
+    "imports": {
+      "@opentelemetry/views/combined": {
+        "tables": [
+          "traces",
+          "entry_requests",
+          "outbound_calls",
+          "db_calls",
+          "messaging_publishes",
+          "messaging_receives",
+          "web_vitals",
+          "browser_errors",
+          "app_logs",
+          "k8s_events",
+          "metrics_sum",
+          "k8s_node_usage",
+          "k8s_node_status",
+          "k8s_pod_phase",
+          "k8s_workloads",
+          "k8s_service_endpoints",
+          "k8s_hpa",
+          "k8s_volumes",
+          "k8s_resource_quota",
+          "k8s_cronjobs",
+          "alerts",
+          "detections",
+          "alert_readings",
+          "workflow_readings"
+        ]
+      },
+      "@opentelemetry/views/metrics_gauge": {
+        "tables": {
+          "k8s_pod_usage": {
+            "disable_auto_scope": true
+          },
+          "k8s_container_status": {
+            "disable_auto_scope": true
+          }
+        }
+      }
+    },
+    "tables": {
+      "all_spans": {
+        "table": {
+          "from": "traces",
+          "disable_auto_scope": true
+        }
+      },
+      "catalog_requests": {
+        "table": {
+          "from": "entry_requests",
+          "where": "ServiceName = 'product-catalog'"
+        }
+      },
+      "product_lookups": {
+        "table": {
+          "from": "catalog_requests",
+          "where": "Operation = 'oteldemo.ProductCatalogService/GetProduct'",
+          "with": {
+            "ProductId": {
+              "value": {
+                "expression": "SpanAttributes['demo.product.id']",
+                "title": "Product id"
+              }
+            },
+            "ProductName": {
+              "value": {
+                "expression": "SpanAttributes['demo.product.name']",
+                "title": "Product"
+              }
+            },
+            "Lookups": {
+              "value": {
+                "expression": "toUInt32(count())",
+                "title": "Lookups"
+              }
+            }
+          }
+        }
+      },
+      "catalog_lists": {
+        "table": {
+          "from": "catalog_requests",
+          "where": "Operation = 'oteldemo.ProductCatalogService/ListProducts'",
+          "with": {
+            "CatalogSize": {
+              "value": {
+                "expression": "toInt32OrNull(SpanAttributes['demo.product.count'])",
+                "title": "Catalog size"
+              }
+            },
+            "ListCalls": {
+              "value": {
+                "expression": "toUInt32(count())",
+                "title": "List calls"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

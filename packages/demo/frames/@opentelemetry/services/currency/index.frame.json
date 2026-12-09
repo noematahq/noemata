@@ -1,0 +1,89 @@
+{
+  "$schema": "../../../../.data/schemas/frame.json",
+  "view": {
+    "imports": {
+      "@opentelemetry/views/combined": {
+        "tables": [
+          "traces",
+          "entry_requests",
+          "outbound_calls",
+          "db_calls",
+          "web_vitals",
+          "browser_errors",
+          "app_logs",
+          "k8s_events",
+          "metrics_sum",
+          "k8s_node_usage",
+          "k8s_node_status",
+          "k8s_pod_phase",
+          "k8s_workloads",
+          "k8s_service_endpoints",
+          "k8s_hpa",
+          "k8s_volumes",
+          "k8s_resource_quota",
+          "k8s_cronjobs",
+          "alerts",
+          "detections",
+          "alert_readings",
+          "workflow_readings"
+        ]
+      },
+      "@opentelemetry/views/metrics_gauge": {
+        "tables": {
+          "k8s_pod_usage": {
+            "disable_auto_scope": true
+          },
+          "k8s_container_status": {
+            "disable_auto_scope": true
+          }
+        }
+      }
+    },
+    "tables": {
+      "all_spans": {
+        "table": {
+          "from": "traces",
+          "disable_auto_scope": true
+        }
+      },
+      "currency_requests": {
+        "table": {
+          "from": "entry_requests",
+          "where": "ServiceName = 'currency'"
+        }
+      },
+      "conversions": {
+        "table": {
+          "from": "currency_requests",
+          "where": "Operation = 'Currency/Convert'",
+          "with": {
+            "FromCurrency": {
+              "value": {
+                "expression": "SpanAttributes['demo.exchange.from']",
+                "title": "From"
+              }
+            },
+            "ToCurrency": {
+              "value": {
+                "expression": "SpanAttributes['demo.exchange.to']",
+                "title": "To"
+              }
+            },
+            "ConversionPair": {
+              "value": {
+                "expression": "concat(FromCurrency, ' → ', ToCurrency)",
+                "title": "Pair"
+              }
+            },
+            "Conversions": {
+              "value": {
+                "expression": "toUInt32(count())",
+                "title": "Conversions"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

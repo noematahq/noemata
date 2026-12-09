@@ -1,0 +1,555 @@
+{
+  "workflows": {
+    "ingestion_stopped_traces": {
+      "title": "Trace ingestion stopped",
+      "description": "Fires when no spans from Noemata services arrive for three consecutive one-minute checks.",
+      "guide": "Checks every minute whether spans from Noemata's own services (`ServiceName LIKE 'noemata-%'`) arrived in `otel_traces` during a one-minute window that ends two minutes before the run. The whole signal is one instance, so one alert covers every environment.\n\n**Levels.** A critical alert starts after three consecutive runs without rows and ends at the first run that sees rows again. A stream that stays empty for seven days is forgotten, which also ends the alert.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{},\"@block/frame\":{\"route\":\"@noemata\",\"block\":{\"@block/use_lazy\":\"@frames/@noemata/guides.templates.json#/block/trace_rows\"}}}}}}}\n```\n\n**Next steps.** The chart shows when spans stopped arriving. Check whether the other ingestion rules fire too. When every signal stopped, check the collector first: with the OTel Collector pack installed, its hub page shows dropped items and export failures. When only this signal stopped, check its exporter in the Noemata processes and its collector pipeline. The rule also fires when every Noemata process stops; the [Instances page](frame:@noemata/instances) shows which run.",
+      "enabled": true,
+      "schedule": {
+        "every": "1m",
+        "delay": "2m"
+      },
+      "execute": {
+        "disappears": {
+          "from": {
+            "from": "traces",
+            "select": [
+              {
+                "as": {
+                  "Signal": "'traces'"
+                }
+              },
+              {
+                "as": {
+                  "_ts": "Timestamp"
+                }
+              }
+            ]
+          },
+          "group_by": "Signal",
+          "alert": {
+            "levels": {
+              "critical": "misses >= 3"
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "pipeline"
+            }
+          }
+        }
+      }
+    },
+    "ingestion_stopped_logs": {
+      "title": "Log ingestion stopped",
+      "description": "Fires when no log records from Noemata services arrive for three consecutive one-minute checks.",
+      "guide": "Checks every minute whether log records from Noemata's own services (`ServiceName LIKE 'noemata-%'`) arrived in `otel_logs` during a one-minute window that ends two minutes before the run. The whole signal is one instance, so one alert covers every environment.\n\n**Levels.** A critical alert starts after three consecutive runs without rows and ends at the first run that sees rows again. A stream that stays empty for seven days is forgotten, which also ends the alert.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{},\"@block/frame\":{\"route\":\"@noemata\",\"block\":{\"@block/use_lazy\":\"@frames/@noemata/guides.templates.json#/block/log_rows\"}}}}}}}\n```\n\n**Next steps.** The chart shows when log records stopped arriving. Check whether the other ingestion rules fire too. When every signal stopped, check the collector first: with the OTel Collector pack installed, its hub page shows dropped items and export failures. When only this signal stopped, check its exporter in the Noemata processes and its collector pipeline. The rule also fires when every Noemata process stops; the [Instances page](frame:@noemata/instances) shows which run.",
+      "enabled": true,
+      "schedule": {
+        "every": "1m",
+        "delay": "2m"
+      },
+      "execute": {
+        "disappears": {
+          "from": {
+            "from": "logs",
+            "select": [
+              {
+                "as": {
+                  "Signal": "'logs'"
+                }
+              },
+              {
+                "as": {
+                  "_ts": "Timestamp"
+                }
+              }
+            ]
+          },
+          "group_by": "Signal",
+          "alert": {
+            "levels": {
+              "critical": "misses >= 3"
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "pipeline"
+            }
+          }
+        }
+      }
+    },
+    "ingestion_stopped_metrics": {
+      "title": "Metric ingestion stopped",
+      "description": "Fires when no gauge data points from Noemata services arrive for three consecutive one-minute checks.",
+      "guide": "Checks every minute whether gauge data points from Noemata's own services (`ServiceName LIKE 'noemata-%'`) arrived in `otel_metrics_gauge` during a one-minute window that ends two minutes before the run. The whole signal is one instance, so one alert covers every environment. Sum and histogram metrics are not checked.\n\n**Levels.** A critical alert starts after three consecutive runs without rows and ends at the first run that sees rows again. A stream that stays empty for seven days is forgotten, which also ends the alert.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{},\"@block/frame\":{\"route\":\"@noemata\",\"block\":{\"@block/use_lazy\":\"@frames/@noemata/guides.templates.json#/block/metric_rows\"}}}}}}}\n```\n\n**Next steps.** The chart shows when gauge points stopped arriving. Check whether the other ingestion rules fire too. When every signal stopped, check the collector first: with the OTel Collector pack installed, its hub page shows dropped items and export failures. When only this signal stopped, check its exporter in the Noemata processes and its collector pipeline. The rule also fires when every Noemata process stops; the [Instances page](frame:@noemata/instances) shows which run.",
+      "enabled": true,
+      "schedule": {
+        "every": "1m",
+        "delay": "2m"
+      },
+      "execute": {
+        "disappears": {
+          "from": {
+            "from": "metrics_gauge",
+            "select": [
+              {
+                "as": {
+                  "Signal": "'metrics'"
+                }
+              },
+              {
+                "as": {
+                  "_ts": "TimeUnix"
+                }
+              }
+            ]
+          },
+          "group_by": "Signal",
+          "alert": {
+            "levels": {
+              "critical": "misses >= 3"
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "pipeline"
+            }
+          }
+        }
+      }
+    },
+    "server_api_errors": {
+      "title": "Server API errors",
+      "description": "Fires when a server in an environment has at least 50 requests in five minutes and its error rate exceeds 5% for two one-minute checks. Clears below 2%.",
+      "guide": "Reads server spans for API requests (`/internal/` routes) over the five minutes before each one-minute run. The value is the share of API calls that ended in an error, excluding requests the caller aborted and the working-directory change feed. Each combination of deployment environment and server (`ServerLabel`, the worktree name or the instance ID) has its own alert. A server is evaluated only when it handled at least 50 API calls in the window.\n\n**Levels.** A warning starts when the rate stays above 5% for two consecutive runs and ends when the rate falls below 2%.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"DeploymentEnvironment_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"DeploymentEnvironment\"}}},\"DeploymentEnvironment\":{\"@expr/get\":\"DeploymentEnvironment_row.Value\"},\"ServerLabel_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"ServerLabel\"}}},\"ServerLabel\":{\"@expr/get\":\"ServerLabel_row.Value\"}},\"@block/frame\":{\"route\":\"@noemata/server\",\"block\":{\"@block/use_lazy\":\"@frames/@noemata/guides.templates.json#/block/api_errors\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"env_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"DeploymentEnvironment\"}}},\"environment\":{\"@expr/get\":\"env_row.Value\"}},\"@block/frame\":{\"route\":\"@noemata/server\",\"block\":{\"@block/use_lazy\":{\"ref\":\"@frames/@noemata/guides.templates.json#/block/api_failures_by_route\",\"params\":{\"environment\":{\"@expr/get\":\"environment\"}}}}}}}}}}\n```\n\n**Next steps.** The Failing routes table shows which routes fail and whether with 5xx or 4xx responses, and Error rate by route whether one route stands out statistically. The [Endpoints section](frame:@noemata/server/endpoints) adds each route's status codes and callers, and the [Errors section](frame:@noemata/server/errors) groups the server error logs and failed requests with their traces.",
+      "enabled": true,
+      "schedule": {
+        "every": "1m",
+        "window": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "traces",
+          "where": "IsApiRequest",
+          "group_by": ["DeploymentEnvironment", "ServerLabel"],
+          "observed_route": "@opentelemetry/services/noemata-server",
+          "value": "ApiErrorRate",
+          "require": "ApiRequestCount >= 50",
+          "alert": {
+            "levels": {
+              "warning": {
+                "enter": {
+                  "above": 0.05
+                },
+                "leave": {
+                  "below": 0.02
+                }
+              }
+            },
+            "for": 2
+          },
+          "resource_attributes": {
+            "service.name": {
+              "literal": "noemata-server"
+            }
+          }
+        }
+      }
+    },
+    "api_latency_change": {
+      "version": 2,
+      "title": "Server API latency step",
+      "description": "Fires when a server’s API request p95 in an environment rises in a 24-hour comparison.",
+      "guide": "Reads server spans for API requests and computes the p95 duration per five-minute bucket over the previous 24 hours. Each combination of deployment environment and server (`ServerLabel`) has its own series. A step records once five complete buckets follow it, so a change confirms about 25 minutes after it starts. Steps smaller than one standard deviation of the series are ignored.\n\n**Levels.** A step up raises a one-shot critical alert. A step down records the change without alerting.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"DeploymentEnvironment_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"DeploymentEnvironment\"}}},\"DeploymentEnvironment\":{\"@expr/get\":\"DeploymentEnvironment_row.Value\"},\"ServerLabel_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"ServerLabel\"}}},\"ServerLabel\":{\"@expr/get\":\"ServerLabel_row.Value\"}},\"@block/frame\":{\"route\":\"@noemata/server\",\"block\":{\"@block/use_lazy\":\"@frames/@noemata/guides.templates.json#/block/api_latency\"}}}}}}}\n```\n\n**Next steps.** The chart shows the step, and the Slowest routes table the routes behind the p95. Compare endpoint latency before and after the step in the [Endpoints section](frame:@noemata/server/endpoints). Check whether a server version change or a ClickHouse slowdown happened at the same time; the [Queries page](frame:@noemata/queries) shows Noemata's statement cost in ClickHouse.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "changes": {
+          "from": "traces",
+          "where": "IsApiRequest",
+          "group_by": ["DeploymentEnvironment", "ServerLabel"],
+          "observed_route": "@opentelemetry/services/noemata-server",
+          "value": "ApiDurationP95",
+          "interval": "5m",
+          "window": "24h",
+          "kinds": ["step"],
+          "min_magnitude": 1,
+          "alert": {
+            "levels": {
+              "critical": "change_direction = 'up'"
+            }
+          },
+          "resource_attributes": {
+            "service.name": {
+              "literal": "noemata-server"
+            }
+          }
+        }
+      }
+    },
+    "frame_render_latency": {
+      "title": "Slow frame renders",
+      "description": "Fires when a frame in an environment has at least 20 renders and p95 exceeds 2,000 ms for two checks.",
+      "guide": "Reads `frame.render` spans from browsers, excluding headless captures, and computes the p95 render duration per root frame id (`noemata.frame_id`) over the five minutes before each run. Each combination of deployment environment and frame id has its own alert. A frame is evaluated only when it rendered at least 20 times in the window.\n\n**Levels.** A warning starts when the p95 stays above the `threshold` parameter (default 2,000 ms) for two consecutive runs, and ends when the p95 is at or below the threshold.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"DeploymentEnvironment_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"DeploymentEnvironment\"}}},\"DeploymentEnvironment\":{\"@expr/get\":\"DeploymentEnvironment_row.Value\"},\"FrameInstanceId_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"FrameId\"}}},\"FrameId\":{\"@expr/get\":\"FrameInstanceId_row.Value\"}},\"@block/frame\":{\"route\":\"@noemata/ux\",\"block\":{\"@block/use_lazy\":\"@frames/@noemata/guides.templates.json#/block/frame_renders\"}}}}}}}\n```\n\n**Next steps.** The chart shows the frame's render p95, and the table whether first renders or re-renders are slow. The [Frames section](frame:@noemata/ux/frames) compares render duration with query time. When query time dominates, find the frame's statements on the [Queries page](frame:@noemata/queries), then narrow those queries or the frame's default time range, or add a rollup.\n\n**Limits.** Render spans without a `noemata.frame_id` attribute are excluded, so renders from clients that don't record the ID never alert.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "use": {
+        "ref": "./workflows.templates.json#/workflow/frame_render_latency",
+        "params": {}
+      }
+    },
+    "workflow_failing": {
+      "version": 2,
+      "title": "Failing workflows",
+      "description": "Fires when the latest run fails on three consecutive checks. A check with no run keeps the current state.",
+      "guide": "Reads the `noemata.workflow.run` records from the `noemata.workflows` logger in each five-minute window, takes each workflow's latest finished run, and reads 1 when that run failed. Each workflow (`WorkflowRef`) has its own alert. The alert records carry `run.error` and `run.failed_step` from that latest run.\n\n**Levels.** A critical alert starts after three consecutive checks that saw a failed latest run. A check without a run for the workflow keeps its level and counters, so hourly and daily workflows collect their three failures over several runs. A newer completed or aborted run ends the alert.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"WorkflowRef_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"WorkflowRef\"}}},\"WorkflowRef\":{\"@expr/get\":\"WorkflowRef_row.Value\"}},\"@block/frame\":{\"route\":\"@noemata/scheduler\",\"block\":{\"@block/use_lazy\":\"@frames/@noemata/guides.templates.json#/block/workflow_runs\"}}}}}}}\n```\n\n**Next steps.** The Recent runs table shows the failed step and error of each run. Fix the query or definition, or disable the workflow when its source no longer exists. The [Workflows section](frame:@noemata/scheduler/workflows) shows every workflow's state and latest runs.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"WorkflowRef_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"WorkflowRef\"}}},\"WorkflowRef\":{\"@expr/get\":\"WorkflowRef_row.Value\"}},\"@block/link\":{\"ref\":{\"ref\":{\"@expr/get\":\"WorkflowRef\"},\"text\":\"Open the workflow definition\"}}}}}}}\n```",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "workflow_runs",
+          "where": "Outcome != ''",
+          "group_by": "WorkflowRef",
+          "observed_route": "@opentelemetry/services/noemata-server",
+          "value": "toFloat64(argMax(Outcome, tuple(Timestamp, Outcome)) = 'failed')",
+          "alert": {
+            "levels": {
+              "critical": {
+                "above": 0
+              }
+            },
+            "for": 3,
+            "no_data": "hold"
+          },
+          "attributes": {
+            "run.error": {
+              "sql": "nullIf(argMax(Error, tuple(Timestamp, Outcome)), '')"
+            },
+            "run.failed_step": {
+              "sql": "argMax(FailedStep, tuple(Timestamp, Outcome))"
+            },
+            "subject.type": {
+              "literal": "workflow"
+            }
+          }
+        }
+      }
+    },
+    "workflow_failure_rate": {
+      "title": "Workflow failure rate",
+      "description": "Fires when more than 25% of an environment’s workflow runs fail for two five-minute checks with at least 20 runs each. Critical above 50%.",
+      "guide": "Reads the `noemata.workflow.run` records of each deployment environment over the five minutes before each run, and computes the share of finished runs that failed. Records with the `yielded` outcome don't count. An environment is evaluated only when it recorded at least 20 runs in the window. The alert records carry the most common error cause (`run.error`), the number of failing workflows (`run.failing_workflows`), and the run count (`run.count`).\n\n**Levels.** A warning starts above 25% and a critical alert above 50%, each after two consecutive checks. A shared cause, such as a ClickHouse error that fails many workflows at once, raises this one alert instead of one alert per workflow.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"DeploymentEnvironment_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"DeploymentEnvironment\"}}},\"DeploymentEnvironment\":{\"@expr/get\":\"DeploymentEnvironment_row.Value\"}},\"@block/frame\":{\"route\":\"@noemata/scheduler\",\"block\":{\"@block/use_lazy\":\"@frames/@noemata/guides.templates.json#/block/environment_runs\"}}}}}}}\n```\n\n**Next steps.** The Failures by cause table groups the failed runs; one cause hitting many workflows points at a shared dependency such as ClickHouse. Check ClickHouse availability and the runner instances on the [Instances page](frame:@noemata/instances) when many workflows fail with the same error. The [Runs section](frame:@noemata/scheduler/runs) adds the run outcomes over time.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "workflow_runs",
+          "where": "Outcome != '' AND IsFinished",
+          "group_by": "DeploymentEnvironment",
+          "observed_route": "@opentelemetry/services/noemata-server",
+          "value": "toFloat64(countIf(IsFailed) / count())",
+          "require": "count() >= 20",
+          "alert": {
+            "levels": {
+              "critical": {
+                "above": 0.5
+              },
+              "warning": {
+                "above": 0.25
+              }
+            },
+            "for": 2
+          },
+          "attributes": {
+            "run.error": {
+              "sql": "nullIf(topKIf(1)(ErrorCause, IsFailed)[1], '')"
+            },
+            "run.failing_workflows": {
+              "sql": "toUInt32(uniqIf(WorkflowRef, IsFailed))"
+            },
+            "run.count": {
+              "sql": "toUInt32(count())"
+            },
+            "subject.type": {
+              "literal": "scheduler"
+            }
+          }
+        }
+      }
+    },
+    "workflow_slow": {
+      "title": "Slow workflows",
+      "description": "Fires when a workflow’s run duration p95 exceeds 30 seconds over the last hour.",
+      "guide": "Reads the `noemata.workflow.run` records over the hour before each run and computes each workflow's p95 run duration. Each workflow (`WorkflowRef`) with a p95 above 30 seconds records a recommendation that names the workflow and its p95. A workflow is evaluated only when it finished at least one run in the hour.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"WorkflowRef_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"WorkflowRef\"}}},\"WorkflowRef\":{\"@expr/get\":\"WorkflowRef_row.Value\"}},\"@block/frame\":{\"route\":\"@noemata/scheduler\",\"block\":{\"@block/use_lazy\":\"@frames/@noemata/guides.templates.json#/block/workflow_duration\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"WorkflowRef_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"WorkflowRef\"}}},\"WorkflowRef\":{\"@expr/get\":\"WorkflowRef_row.Value\"}},\"@block/frame\":{\"route\":\"@noemata/scheduler\",\"block\":{\"@block/use_lazy\":\"@frames/@noemata/guides.templates.json#/block/workflow_runs\"}}}}}}}\n```\n\n**Next steps.** The chart shows the workflow's p95 over time, and Recent runs the duration and rows of each run. The [Workflows section](frame:@noemata/scheduler/workflows) shows each workflow's ClickHouse CPU and admission wait. Narrow the workflow's query, read from a rollup, or widen its schedule. A run's deadline equals its schedule interval, so a run that takes longer than the interval fails, and long runs delay other workflows waiting for a runner.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"WorkflowRef_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"WorkflowRef\"}}},\"WorkflowRef\":{\"@expr/get\":\"WorkflowRef_row.Value\"}},\"@block/link\":{\"ref\":{\"ref\":{\"@expr/get\":\"WorkflowRef\"},\"text\":\"Open the workflow definition\"}}}}}}}\n```",
+      "enabled": true,
+      "schedule": {
+        "every": "1h"
+      },
+      "execute": {
+        "threshold": {
+          "from": "workflow_runs",
+          "group_by": "WorkflowRef",
+          "observed_route": "@opentelemetry/services/noemata-server",
+          "value": "RunDurationP95",
+          "require": "RunCount >= 1",
+          "attributes": {
+            "subject.type": {
+              "literal": "workflow"
+            }
+          },
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 30000
+              }
+            }
+          },
+          "recommend": {
+            "title": {
+              "literal": "Speed up the slow workflow"
+            },
+            "body": {
+              "handlebars": "Widen the schedule of {{WorkflowRef}} or narrow its query: its runs take {{value}} ms at p95 against a 30 second budget."
+            }
+          }
+        }
+      }
+    },
+    "workflow_noisy": {
+      "title": "Noisy workflows",
+      "description": "Fires when a workflow emits more than 50 alert transitions in one day.",
+      "guide": "Counts the alert records that each workflow (`WorkflowRef`) emitted during the day before each daily run. A workflow with more than 50 alert records records a recommendation that names the workflow and its count.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"WorkflowRef_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"WorkflowRef\"}}},\"WorkflowRef\":{\"@expr/get\":\"WorkflowRef_row.Value\"}},\"@block/frame\":{\"route\":\"@noemata\",\"block\":{\"@block/use_lazy\":\"@frames/@noemata/guides.templates.json#/block/workflow_alert_records\"}}}}}}}\n```\n\n**Next steps.** The chart shows the records by transition, and Noisiest instances which instances open and close repeatedly. Add hysteresis with separate `enter` and `leave` thresholds, require persistence with `for`, add a `require` volume guard, or raise the threshold. Disable the workflow when its alerts don't lead to action.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"WorkflowRef_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"WorkflowRef\"}}},\"WorkflowRef\":{\"@expr/get\":\"WorkflowRef_row.Value\"}},\"@block/link\":{\"ref\":{\"ref\":{\"@expr/get\":\"WorkflowRef\"},\"text\":\"Open the workflow definition\"}}}}}}}\n```\n\n**Limits.** This pack's tables keep only records about Noemata services (`ServiceName LIKE 'noemata-%'`). A workflow whose alerts are about other services' resources is undercounted or not counted.",
+      "enabled": true,
+      "schedule": {
+        "every": "1d",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "workflow_alerts",
+          "group_by": "WorkflowRef",
+          "observed_route": "@opentelemetry/services/noemata-server",
+          "value": "toFloat64(count())",
+          "attributes": {
+            "subject.type": {
+              "literal": "workflow"
+            }
+          },
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 50
+              }
+            }
+          },
+          "recommend": {
+            "title": {
+              "literal": "Retune the noisy workflow"
+            },
+            "body": {
+              "handlebars": "Retune or disable {{WorkflowRef}}: its {{value}} alert transitions in the window obscure meaningful changes."
+            }
+          }
+        }
+      }
+    },
+    "workflow_silent_stream": {
+      "title": "Silent workflow streams",
+      "description": "Fires when an enabled scheduled detection workflow evaluates no rows for seven consecutive daily runs.",
+      "guide": "Reads the `noemata.workflow.run` records of every enabled, scheduled declarative detection in the workspace catalog, and checks the largest number of rows that its scheduled runs evaluated during the day before each daily run. A day counts as silent only when every scheduled run completed with a known evaluated-row count of zero. Each workflow (`WorkflowRef`) has its own recommendation.\n\n**Levels.** The recommendation records after seven consecutive silent days. A missing day, an incomplete run, or a run that evaluated rows restarts the count. Manual runs don't count. Disabling or removing the workflow resolves the recommendation at the next check.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"WorkflowRef_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"WorkflowRef\"}}},\"WorkflowRef\":{\"@expr/get\":\"WorkflowRef_row.Value\"}},\"@block/frame\":{\"route\":\"@noemata/scheduler\",\"block\":{\"@block/use_lazy\":\"@frames/@noemata/guides.templates.json#/block/workflow_rows\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"WorkflowRef_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"WorkflowRef\"}}},\"WorkflowRef\":{\"@expr/get\":\"WorkflowRef_row.Value\"}},\"@block/frame\":{\"route\":\"@noemata/scheduler\",\"block\":{\"@block/use_lazy\":\"@frames/@noemata/guides.templates.json#/block/workflow_runs\"}}}}}}}\n```\n\n**Next steps.** The Rows evaluated chart shows when the workflow's source went quiet, and Recent runs confirms that the runs complete. Check whether the source the workflow reads still receives data, and whether its `where` filter still matches the data's attribute names and values. Fix the collection or the filter, or disable the workflow.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"WorkflowRef_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"WorkflowRef\"}}},\"WorkflowRef\":{\"@expr/get\":\"WorkflowRef_row.Value\"}},\"@block/link\":{\"ref\":{\"ref\":{\"@expr/get\":\"WorkflowRef\"},\"text\":\"Open the workflow definition\"}}}}}}}\n```\n\n**Limits.** Workflows that run less often than daily never qualify.",
+      "enabled": true,
+      "schedule": {
+        "every": "1d",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "from": "workflow_runs",
+            "inner_join": {
+              "from": {
+                "@expr/from_workflows": {}
+              },
+              "as": "catalog",
+              "on": "WorkflowRef = catalog.Ref"
+            },
+            "select": ["WorkflowRef", "Trigger", "EvaluatedRows", "Outcome"],
+            "where": "catalog.Enabled AND catalog.Scheduled AND catalog.Detection"
+          },
+          "where": "Trigger = 'schedule'",
+          "group_by": "WorkflowRef",
+          "observed_route": "@opentelemetry/services/noemata-server",
+          "value": "toFloat64(max(EvaluatedRows))",
+          "require": "count() > 0 AND countIf(Outcome = 'completed' AND EvaluatedRows IS NOT NULL) = count()",
+          "attributes": {
+            "subject.type": {
+              "literal": "workflow"
+            }
+          },
+          "alert": {
+            "levels": {
+              "info": {
+                "below": 1
+              }
+            },
+            "for": 7
+          },
+          "recommend": {
+            "title": {
+              "literal": "Fix or disable the silent workflow"
+            },
+            "body": {
+              "handlebars": "Disable {{WorkflowRef}} or fix collection for the stream it evaluates: seven scheduled runs in a row read no rows."
+            }
+          }
+        }
+      }
+    },
+    "clickhouse_proxy_slow": {
+      "title": "Slow ClickHouse proxy",
+      "description": "Fires when a server’s proxied ClickHouse query p95 in an environment exceeds five seconds over 15 minutes.",
+      "guide": "Reads `clickhouse.proxy` server spans over the 15 minutes before each run and computes their p95 duration. These spans cover browser queries that the server relays to ClickHouse. Each combination of deployment environment and server (`ServerLabel`) with a p95 above five seconds records a recommendation.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"DeploymentEnvironment_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"DeploymentEnvironment\"}}},\"DeploymentEnvironment\":{\"@expr/get\":\"DeploymentEnvironment_row.Value\"},\"ServerLabel_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"ServerLabel\"}}},\"ServerLabel\":{\"@expr/get\":\"ServerLabel_row.Value\"}},\"@block/frame\":{\"route\":\"@noemata/server\",\"block\":{\"@block/use_lazy\":\"@frames/@noemata/guides.templates.json#/block/proxy_latency\"}}}}}}}\n```\n\n**Next steps.** The charts separate the relayed queries' duration from their admission wait. A long admission wait means requests queue in the server before they reach ClickHouse. Long query time with a short wait points at the queries themselves: the [Queries section](frame:@noemata/server/queries), the [Queries page](frame:@noemata/queries), and the [ClickHouse queries tab](frame:@clickhouse/queries) show the slow statements and the tables they read.",
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "traces",
+          "where": "IsDbProxy",
+          "group_by": ["DeploymentEnvironment", "ServerLabel"],
+          "observed_route": "@opentelemetry/services/noemata-server",
+          "value": "ProxyDurationP95",
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 5000
+              }
+            }
+          },
+          "recommend": {
+            "title": {
+              "literal": "Inspect the slow ClickHouse query path"
+            },
+            "body": {
+              "handlebars": "Inspect the ClickHouse query path of server {{ServerLabel}} in @clickhouse/queries: proxied queries take {{value}} ms at p95."
+            }
+          },
+          "resource_attributes": {
+            "service.name": {
+              "literal": "noemata-server"
+            }
+          }
+        }
+      }
+    },
+    "server_log_errors": {
+      "title": "Server error logs",
+      "description": "Fires when a server scope in an environment emits an error-level log in the last minute, excluding workflow and ClickHouse client scopes.",
+      "guide": {
+        "use": {
+          "ref": "./guides.templates.json#/block/server_log_errors"
+        }
+      },
+      "enabled": true,
+      "schedule": {
+        "every": "1m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "logs",
+          "where": "IsServerService AND IsError AND ScopeName NOT IN ('noemata.workflows', '@noemata/clickhouse')",
+          "group_by": ["DeploymentEnvironment", "ScopeName"],
+          "observed_route": "@opentelemetry/services/noemata-server",
+          "value": "toFloat64(ErrorRecordCount)",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 0
+              }
+            },
+            "limit": 50
+          },
+          "resource_attributes": {
+            "service.name": {
+              "literal": "noemata-server"
+            }
+          }
+        }
+      }
+    },
+    "server_version_changed": {
+      "version": 2,
+      "title": "Server version change",
+      "description": "Records Noemata server versions first seen in each environment's traces during the last 30 days.",
+      "guide": "Tracks the `service.version` reported in `noemata-server` traces in each deployment environment. A version that was not seen in that environment during the previous 30 days records one info-level appearance with a `version` change to the new version. The first run registers every version seen in the previous 30 days without recording anything.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"DeploymentEnvironment_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"DeploymentEnvironment\"}}},\"DeploymentEnvironment\":{\"@expr/get\":\"DeploymentEnvironment_row.Value\"}},\"@block/frame\":{\"route\":\"@noemata/server\",\"block\":{\"@block/use_lazy\":\"@frames/@noemata/guides.templates.json#/block/server_versions\"}}}}}}}\n```\n\n**Next steps.** Use the record to investigate deployments. The chart shows API calls by server version, and the table lists each version's first and last seen times and API error rate. Compare versions when API errors, latency changes, or workflow failures coincide with a version appearance. The [Instances page](frame:@noemata/instances) lists builds and restarts.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m"
+      },
+      "execute": {
+        "appears": {
+          "from": "traces",
+          "where": "ServiceName = 'noemata-server' AND ServiceVersion != ''",
+          "group_by": ["DeploymentEnvironment", "ServiceVersion"],
+          "observed_route": "@opentelemetry/services/noemata-server",
+          "remember": "30d",
+          "alert": {
+            "levels": {
+              "info": "1"
+            }
+          },
+          "change": {
+            "of": {
+              "literal": "version"
+            },
+            "to": {
+              "sql": "ServiceVersion"
+            }
+          },
+          "resource_attributes": {
+            "service.name": {
+              "literal": "noemata-server"
+            }
+          }
+        }
+      }
+    },
+    "slo_api_success": {
+      "version": 2,
+      "title": "API success SLO",
+      "description": "Measures API success against a 99.5% objective over seven days, per environment. Alerts at multi-window burn rates of 14.4 (critical) and 6 (warning).",
+      "guide": {
+        "use": {
+          "ref": "./guides.templates.json#/block/slo_api_success"
+        }
+      },
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "delay": "2m"
+      },
+      "use": {
+        "ref": "./workflows.templates.json#/workflow/slo_api_success",
+        "params": {}
+      }
+    }
+  }
+}

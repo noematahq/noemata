@@ -1,0 +1,781 @@
+{
+  "resources": {
+    "metrics_gauge_host_name": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_gauge",
+        "expression": "ResourceAttributes['host.name']"
+      }
+    },
+    "gauge_samples": {
+      "enabled": false,
+      "rollup": {
+        "from": "metrics_gauge",
+        "dimensions": [],
+        "measures": [
+          {
+            "as": {
+              "SampleCount": "count()"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "k8s_container_status": {
+      "enabled": false,
+      "rollup": {
+        "from": "k8s_container_status",
+        "dimensions": [
+          "ServiceName",
+          "MetricName",
+          "K8sClusterName",
+          "K8sNamespaceName",
+          "K8sPodName",
+          "K8sContainerName",
+          "ContainerImageName",
+          "ContainerImageTag",
+          "K8sPodUid"
+        ],
+        "measures": [
+          "ContainerReady",
+          "ContainerRestartCount",
+          "ContainerCpuRequestCores",
+          "ContainerCpuLimitCores",
+          "ContainerMemoryRequestBytes",
+          "ContainerMemoryLimitBytes",
+          {
+            "as": {
+              "ImageName": "anyIf(ContainerImageName, ContainerImageName != '')"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "k8s_cronjobs": {
+      "enabled": false,
+      "rollup": {
+        "from": "k8s_cronjobs",
+        "dimensions": [
+          "ServiceName",
+          "K8sClusterName",
+          "K8sNamespaceName",
+          "K8sCronJobName",
+          "MetricName"
+        ],
+        "measures": ["CronJobActiveJobs"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "k8s_hpa": {
+      "enabled": false,
+      "rollup": {
+        "from": "k8s_hpa",
+        "dimensions": [
+          "ServiceName",
+          "K8sClusterName",
+          "K8sNamespaceName",
+          "K8sHpaName",
+          "MetricName"
+        ],
+        "measures": [
+          "HpaCurrentReplicas",
+          "HpaDesiredReplicas",
+          "HpaMinReplicas",
+          "HpaMaxReplicas",
+          {
+            "as": {
+              "LastAt": "max(TimeUnix)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "k8s_jobs": {
+      "enabled": false,
+      "rollup": {
+        "from": "k8s_jobs",
+        "dimensions": [
+          "ServiceName",
+          "K8sClusterName",
+          "K8sNamespaceName",
+          "K8sJobName",
+          "MetricName"
+        ],
+        "measures": [
+          "JobActivePods",
+          "JobSuccessfulPods",
+          "JobFailedPods",
+          "JobDesiredSuccessfulPods",
+          "JobMaxParallelPods"
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "k8s_namespaces": {
+      "enabled": false,
+      "rollup": {
+        "from": "k8s_namespaces",
+        "dimensions": ["ServiceName", "K8sClusterName", "K8sNamespaceName", "MetricName"],
+        "measures": ["NamespaceActive"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "k8s_node_status": {
+      "enabled": false,
+      "rollup": {
+        "from": "k8s_node_status",
+        "dimensions": ["ServiceName", "MetricName", "K8sNodeName", "HostName", "K8sClusterName"],
+        "measures": [
+          "NodeConditionReady",
+          "NodeAllocatableCpu",
+          "NodeAllocatableMemory",
+          "NodeAllocatablePods",
+          "NodeDiskPressure",
+          "NodeMemoryPressure",
+          "NodePidPressure",
+          "NodePressure",
+          {
+            "as": {
+              "NodeCount": "uniq(K8sNodeName)",
+              "FirstAt": "min(TimeUnix)",
+              "LastAt": "max(TimeUnix)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "k8s_node_usage": {
+      "enabled": false,
+      "rollup": {
+        "from": "k8s_node_usage",
+        "dimensions": ["ServiceName", "MetricName", "K8sNodeName", "HostName", "K8sClusterName"],
+        "measures": [
+          "NodeCpuUsage",
+          "NodeMemoryWorkingSet",
+          "NodeMemoryAvailable",
+          "NodeFsUsage",
+          "NodeFsCapacity"
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "k8s_pod_phase": {
+      "enabled": false,
+      "rollup": {
+        "from": "k8s_pod_phase",
+        "dimensions": [
+          "ServiceName",
+          "K8sClusterName",
+          "K8sNamespaceName",
+          "K8sPodName",
+          "K8sPodPhase",
+          "MetricName",
+          "K8sPodUid"
+        ],
+        "measures": [
+          "PodPhaseCode",
+          {
+            "as": {
+              "PodCount": "uniq(K8sPodName)",
+              "NamespaceCount": "uniq(K8sNamespaceName)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "k8s_pod_status": {
+      "enabled": false,
+      "rollup": {
+        "from": "k8s_pod_status",
+        "dimensions": [
+          "ServiceName",
+          "K8sClusterName",
+          "K8sNamespaceName",
+          "K8sPodName",
+          "K8sPodUid",
+          "MetricName"
+        ],
+        "measures": ["PodStatusReasonCode"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "k8s_pod_usage": {
+      "enabled": false,
+      "rollup": {
+        "from": "k8s_pod_usage",
+        "dimensions": [
+          "ServiceName",
+          "MetricName",
+          "K8sNamespaceName",
+          "K8sPodName",
+          "K8sClusterName",
+          "K8sPodUid",
+          "K8sWorkloadName",
+          "K8sWorkloadKind",
+          "K8sNodeName",
+          "HostName",
+          {
+            "as": {
+              "PodStartText": "ResourceAttributes['k8s.pod.start_time']"
+            }
+          }
+        ],
+        "measures": [
+          "PodCpuUsage",
+          "PodCpuUsageAvg",
+          "PodMemoryWorkingSet",
+          "PodMemoryRss",
+          "PodFsUsage",
+          "PodFsCapacity",
+          "PodMemoryLimitUtilization",
+          {
+            "as": {
+              "Node": "anyIf(K8sNodeName, K8sNodeName != '')"
+            }
+          },
+          {
+            "as": {
+              "App": "anyIf(K8sPodAppName, K8sPodAppName != '')"
+            }
+          },
+          {
+            "as": {
+              "UsageP95": "quantile(0.95)(Value)",
+              "UsageP90": "quantile(0.9)(Value)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "k8s_resource_quota": {
+      "enabled": false,
+      "rollup": {
+        "from": "k8s_resource_quota",
+        "dimensions": [
+          "ServiceName",
+          "K8sClusterName",
+          "K8sNamespaceName",
+          "K8sResourceQuotaName",
+          "K8sQuotaResource",
+          "MetricName"
+        ],
+        "measures": ["QuotaUsed", "QuotaHardLimit"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "k8s_service_endpoints": {
+      "enabled": false,
+      "rollup": {
+        "from": "k8s_service_endpoints",
+        "dimensions": [
+          "K8sClusterName",
+          "K8sNamespaceName",
+          "K8sServiceName",
+          "ServiceName",
+          "MetricName",
+          "Attributes"
+        ],
+        "measures": ["ServiceEndpoints"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "k8s_volumes": {
+      "enabled": false,
+      "rollup": {
+        "from": "k8s_volumes",
+        "dimensions": [
+          "ServiceName",
+          "K8sClusterName",
+          "K8sNamespaceName",
+          "K8sPodName",
+          "K8sPodUid",
+          "K8sVolumeName",
+          "MetricName"
+        ],
+        "measures": [
+          "VolumeAvailable",
+          "VolumeCapacity",
+          {
+            "as": {
+              "VolumeAvailableP5": "quantileIf(0.05)(Value, MetricName = 'k8s.volume.available')"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "k8s_workloads": {
+      "enabled": false,
+      "rollup": {
+        "from": "k8s_workloads",
+        "dimensions": [
+          "ServiceName",
+          "MetricName",
+          "K8sClusterName",
+          "K8sNamespaceName",
+          "K8sWorkloadName",
+          "K8sWorkloadKind",
+          "K8sDaemonSetName",
+          "K8sStatefulSetName",
+          "K8sWorkloadUid",
+          "K8sDeploymentName"
+        ],
+        "measures": [
+          "WorkloadDesired",
+          "WorkloadAvailable",
+          "DeploymentDesiredMin",
+          "DeploymentDesiredMax"
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "kafka_consumer_lag": {
+      "enabled": false,
+      "rollup": {
+        "from": "kafka_consumer",
+        "dimensions": ["ServiceName", "MetricName", "ServiceInstanceId", "Attributes"],
+        "measures": ["KafkaConsumerLagMax", "KafkaConsumerPartitions"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "metrics_gauge_container_image_name": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_gauge",
+        "expression": "ResourceAttributes['container.image.name']"
+      }
+    },
+    "metrics_gauge_container_image_tag": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_gauge",
+        "expression": "ResourceAttributes['container.image.tag']"
+      }
+    },
+    "metrics_gauge_k8s_cluster_name": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_gauge",
+        "expression": "ResourceAttributes['k8s.cluster.name']"
+      }
+    },
+    "metrics_gauge_k8s_container_name": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_gauge",
+        "expression": "ResourceAttributes['k8s.container.name']"
+      }
+    },
+    "metrics_gauge_k8s_daemonset_name": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_gauge",
+        "expression": "ResourceAttributes['k8s.daemonset.name']"
+      }
+    },
+    "metrics_gauge_k8s_daemonset_uid": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_gauge",
+        "expression": "ResourceAttributes['k8s.daemonset.uid']"
+      }
+    },
+    "metrics_gauge_k8s_deployment_name": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_gauge",
+        "expression": "ResourceAttributes['k8s.deployment.name']"
+      }
+    },
+    "metrics_gauge_k8s_deployment_uid": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_gauge",
+        "expression": "ResourceAttributes['k8s.deployment.uid']"
+      }
+    },
+    "metrics_gauge_k8s_hpa_uid": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_gauge",
+        "expression": "ResourceAttributes['k8s.hpa.uid']"
+      }
+    },
+    "metrics_gauge_k8s_job_uid": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_gauge",
+        "expression": "ResourceAttributes['k8s.job.uid']"
+      }
+    },
+    "metrics_gauge_k8s_namespace_name": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_gauge",
+        "expression": "ResourceAttributes['k8s.namespace.name']"
+      }
+    },
+    "metrics_gauge_k8s_node_name": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_gauge",
+        "expression": "ResourceAttributes['k8s.node.name']"
+      }
+    },
+    "metrics_gauge_k8s_node_uid": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_gauge",
+        "expression": "ResourceAttributes['k8s.node.uid']"
+      }
+    },
+    "metrics_gauge_k8s_pod_label_app_kubernetes_io_name": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_gauge",
+        "expression": "ResourceAttributes['k8s.pod.label.app.kubernetes.io/name']"
+      }
+    },
+    "metrics_gauge_k8s_pod_name": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_gauge",
+        "expression": "ResourceAttributes['k8s.pod.name']"
+      }
+    },
+    "metrics_gauge_k8s_pod_start_time": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_gauge",
+        "expression": "ResourceAttributes['k8s.pod.start_time']"
+      }
+    },
+    "metrics_gauge_k8s_pod_uid": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_gauge",
+        "expression": "ResourceAttributes['k8s.pod.uid']"
+      }
+    },
+    "metrics_gauge_k8s_replicaset_name": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_gauge",
+        "expression": "ResourceAttributes['k8s.replicaset.name']"
+      }
+    },
+    "metrics_gauge_k8s_resourcequota_uid": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_gauge",
+        "expression": "ResourceAttributes['k8s.resourcequota.uid']"
+      }
+    },
+    "metrics_gauge_k8s_service_uid": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_gauge",
+        "expression": "ResourceAttributes['k8s.service.uid']"
+      }
+    },
+    "metrics_gauge_k8s_statefulset_name": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_gauge",
+        "expression": "ResourceAttributes['k8s.statefulset.name']"
+      }
+    },
+    "metrics_gauge_k8s_statefulset_uid": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_gauge",
+        "expression": "ResourceAttributes['k8s.statefulset.uid']"
+      }
+    },
+    "metrics_gauge_service_instance_id": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_gauge",
+        "expression": "ResourceAttributes['service.instance.id']"
+      }
+    }
+  }
+}

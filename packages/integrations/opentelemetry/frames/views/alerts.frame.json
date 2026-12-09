@@ -1,0 +1,43 @@
+{
+  "view": {
+    "imports": {
+      "@core/views/detections": {
+        "tables": ["frame_detections"]
+      }
+    },
+    "tables": {
+      "alerts": {
+        "table": {
+          "from": "frame_detections",
+          "where": "mapContains(LogAttributes, 'noemata.alert.transition')",
+          "with": {
+            "Kind": {
+              "value": {
+                "expression": "LogAttributes['noemata.alert.transition']",
+                "title": "Kind"
+              }
+            },
+            "AlertName": {
+              "value": {
+                "expression": "coalesce(nullif(LogAttributes['noemata.detection.name'], ''), ScopeAttributes['noemata.workflow.ref'])",
+                "title": "Alert"
+              }
+            },
+            "Value": "toFloat64OrNull(LogAttributes[concat('noemata.', DetectionKind, '.value')])",
+            "EvaluatedLevel": "LogAttributes['noemata.alert.evaluated_level']",
+            "WorkflowRunId": "LogAttributes['noemata.workflow.run_id']",
+            "WorkflowHash": "ScopeAttributes['noemata.workflow.hash']",
+            "IsFiring": "argMax(tuple(State), tuple(Timestamp, EventId)).1 = 'firing'",
+            "IsResolved": "argMax(Kind, tuple(Timestamp, EventId)) = 'resolved'",
+            "AlertTransitionCount": {
+              "value": {
+                "expression": "toUInt32(count())",
+                "title": "Transitions"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

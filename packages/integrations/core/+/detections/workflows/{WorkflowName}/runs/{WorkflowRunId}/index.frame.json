@@ -1,0 +1,36 @@
+{
+  "scope": {
+    "inherit": false,
+    "params": [
+      {
+        "WorkflowRunId": "RunId"
+      }
+    ],
+    "where": "OwnerFrameId = _host_frame_id AND WorkflowName = {WorkflowName:String}"
+  },
+  "view": {
+    "imports": {
+      "@core/views/detections": {
+        "tables": {
+          "detections": {
+            "from": "frame_detections"
+          }
+        }
+      },
+      "@core/views/workflows": {
+        "tables": ["workflow_runs", "workflow_run_spans"]
+      },
+      "@opentelemetry/views/traces": {
+        "tables": ["traces"]
+      }
+    },
+    "tables": {
+      "run_trace": {
+        "table": {
+          "from": "traces",
+          "disable_auto_scope": true
+        }
+      }
+    }
+  }
+}

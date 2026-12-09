@@ -1,0 +1,2471 @@
+{
+  "templates": {
+    "blocks": {
+      "server_log_errors": {
+        "reference": {
+          "@block/column": {
+            "gap": "md",
+            "items": [
+              {
+                "@block/md": "A component of the Noemata server logged errors. An error record means an operation failed, such as a workflow step, a ClickHouse query, a file store write, or a request. Depending on the component, users may see panels that fail to load, stale data, or alerts that do not fire. The normal count is zero."
+              },
+              {
+                "@block/case": {
+                  "lookup": {
+                    "from": { "@expr/get": "instance_key" },
+                    "null": { "@block/use": "#/block/server_log_errors_overview" },
+                    "default": { "@block/use": "#/block/server_log_errors_instance" }
+                  }
+                }
+              },
+              {
+                "@block/md": "### What to do\n\n- **Stop the failure first:** roll back a bad build, restore ClickHouse, or disable a workflow that fails on every run.\n- **Fix the most frequent message**, then look at the rest.\n- **Lower the level of expected failures** that need no action, so error records keep meaning something went wrong."
+              }
+            ]
+          }
+        }
+      },
+      "server_log_errors_instance": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "deployment_environment_row": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                  "params": {
+                    "name": "DeploymentEnvironment"
+                  }
+                }
+              },
+              "deployment_environment": {
+                "@expr/get": "deployment_environment_row.Value"
+              },
+              "scope_name_row": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                  "params": {
+                    "name": "ScopeName"
+                  }
+                }
+              },
+              "scope_name": {
+                "@expr/get": "scope_name_row.Value"
+              },
+              "firing_windows": {
+                "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+              }
+            },
+            "@block/context": {
+              "frame": "@noemata/server",
+              "extend": {
+                "error_environment": {
+                  "@expr/get": "deployment_environment"
+                },
+                "error_scope": {
+                  "@expr/get": "scope_name"
+                },
+                "error_series": {
+                  "@expr/timeseries_query": {
+                    "from": "logs",
+                    "where": "IsServerService AND IsError AND ScopeName NOT IN ('noemata.workflows', '@noemata/clickhouse') AND DeploymentEnvironment = {error_environment:String} AND ScopeName = {error_scope:String}",
+                    "select": ["ErrorRecordCount"]
+                  }
+                },
+                "error_totals": {
+                  "@expr/query": {
+                    "from": "logs",
+                    "where": "IsServerService AND IsError AND ScopeName NOT IN ('noemata.workflows', '@noemata/clickhouse') AND DeploymentEnvironment = {error_environment:String} AND ScopeName = {error_scope:String}",
+                    "select": [
+                      {
+                        "as": {
+                          "Records": "toUInt64(count())",
+                          "Messages": "toUInt64(uniq(substring(Body, 1, 200)))",
+                          "Instances": "toUInt64(uniq(InstanceId))",
+                          "ClickHouseShare": "countIf((Body LIKE '%DB::Exception%' OR Body LIKE '%ClickHouse%')) / greatest(count(), 1)",
+                          "WorkflowShare": "countIf(Body LIKE 'Workflow step%') / greatest(count(), 1)"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "error_messages": {
+                  "@expr/query": {
+                    "from": "logs",
+                    "where": "IsServerService AND IsError AND ScopeName NOT IN ('noemata.workflows', '@noemata/clickhouse') AND DeploymentEnvironment = {error_environment:String} AND ScopeName = {error_scope:String}",
+                    "select": [
+                      {
+                        "as": {
+                          "Message": "substring(Body, 1, 200)",
+                          "Records": "toUInt64(count())",
+                          "LastSeen": "max(Timestamp)",
+                          "TraceId": "argMaxIf(TraceId, Timestamp, TraceId != '')",
+                          "FullMessage": "substring(argMax(Body, Timestamp), 1, 4000)"
+                        }
+                      }
+                    ],
+                    "group_by": "Message",
+                    "order_by": {
+                      "by": {
+                        "Records": "desc"
+                      }
+                    },
+                    "limit": 20
+                  }
+                },
+                "error_instances": {
+                  "@expr/timeseries_query": {
+                    "from": "logs",
+                    "where": "IsServerService AND IsError AND ScopeName NOT IN ('noemata.workflows', '@noemata/clickhouse') AND DeploymentEnvironment = {error_environment:String} AND ScopeName = {error_scope:String}",
+                    "select": [
+                      {
+                        "as": {
+                          "Instance": "concat(substring(BuildId, 1, 7), ' / ', substring(InstanceId, 1, 4))",
+                          "Points": "toUInt64(count())"
+                        }
+                      }
+                    ],
+                    "group_by": ["InstanceId", "BuildId"]
+                  }
+                }
+              },
+              "@block/column": {
+                "gap": "md",
+                "items": [
+                  {
+                    "@block/md": {
+                      "@expr/handlebars": "`{{scope_name}}` in `{{deployment_environment}}`"
+                    }
+                  },
+                  {
+                    "@block/md": "### Error volume"
+                  },
+                  {
+                    "@block/kv": {
+                      "from": "error_totals",
+                      "title": "In the selected range",
+                      "description": "Error-level records (severity 17 and above) from this logger scope and environment in the selected range. Few distinct messages across many records means one fault repeating.",
+                      "columns": [
+                        {
+                          "title": "Records",
+                          "value": "Records"
+                        },
+                        {
+                          "title": "Distinct messages",
+                          "value": "Messages"
+                        },
+                        {
+                          "title": "Instances",
+                          "value": "Instances"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "@block/plot": {
+                      "bar_y": {
+                        "from": "error_series",
+                        "y": "ErrorRecordCount",
+                        "height": "48r",
+                        "scales": {
+                          "y": {
+                            "label": "Error records / bucket"
+                          }
+                        },
+                        "annotations": [
+                          {
+                            "range": {
+                              "from": {
+                                "@expr/get": "firing_windows"
+                              },
+                              "x1": "Start",
+                              "x2": "End",
+                              "label": "Label",
+                              "color": {
+                                "severity": "Severity"
+                              },
+                              "fill_opacity": 0.1
+                            }
+                          }
+                        ],
+                        "title": "Error records",
+                        "description": "Error-level records from this scope and environment per bucket. Shaded spans are the detection's firing windows. A steady rate is a persistent fault; a burst at one time points to a shared cause such as a restart or an outage."
+                      }
+                    }
+                  },
+                  {
+                    "@block/md": "### Causes\n\n**One recurring fault.** When a few messages account for most records, fix those first. Select a message for its full text and the trace of the request or job that logged it."
+                  },
+                  {
+                    "@block/table": {
+                      "from": "error_messages",
+                      "title": "Messages",
+                      "content_height": "auto",
+                      "description": "Error records grouped by the first 200 characters of their message, most frequent first.",
+                      "empty": "No error record from this scope in the selected range.",
+                      "row_trigger": {
+                        "click": {
+                          "@block/drawer": {
+                            "title": "Error message",
+                            "size": "lg",
+                            "@block/column": {
+                              "gap": "md",
+                              "items": [
+                                {
+                                  "@block/text": {
+                                    "text": {
+                                      "@expr/get": "FullMessage"
+                                    }
+                                  }
+                                },
+                                {
+                                  "@block/use": {
+                                    "ref": "@frames/@opentelemetry/opentelemetry.templates.json#/block/trace_waterfall_hop",
+                                    "params": {
+                                      "trace_id": {
+                                        "@expr/get": "TraceId"
+                                      }
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      },
+                      "columns": [
+                        {
+                          "title": "Message",
+                          "value": "Message"
+                        },
+                        {
+                          "title": "Records",
+                          "value": "Records"
+                        },
+                        {
+                          "title": "Last seen",
+                          "value": "LastSeen",
+                          "format": "relative"
+                        },
+                        {
+                          "title": "",
+                          "@block/use": {
+                            "ref": "@frames/@opentelemetry/opentelemetry.templates.json#/block/trace_waterfall_hop",
+                            "params": {
+                              "trace_id": {
+                                "@expr/get": "TraceId"
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "@block/md": "**ClickHouse is failing.** Messages with `DB::Exception` or a ClickHouse error code come from queries that the database rejected or could not complete. Many such messages at once point to an unavailable or overloaded database. The [Queries page](frame:@noemata/queries) shows Noemata's queries and their failures.\n\n**A workflow step is failing.** Messages that start with `Workflow step` come from scheduled workflows. A workflow that fails on every run repeats the same message. The [Scheduler page](frame:@noemata/scheduler/runs) lists failed runs."
+                  },
+                  {
+                    "@block/kv": {
+                      "from": "error_totals",
+                      "title": "Message sources",
+                      "description": "The share of this scope's error records whose message contains `DB::Exception` or `ClickHouse`, and the share that starts with `Workflow step`.",
+                      "columns": [
+                        {
+                          "title": "From ClickHouse",
+                          "value": "ClickHouseShare",
+                          "format": "percent"
+                        },
+                        {
+                          "title": "From workflow steps",
+                          "value": "WorkflowShare",
+                          "format": "percent"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "@block/md": "**A restart or a deploy.** Errors that start when an instance starts or a new build rolls out come from the new code or from warm-up, such as connections that are not ready yet. The [Instances page](frame:@noemata/instances) shows when each instance started."
+                  },
+                  {
+                    "@block/plot": {
+                      "bar_y": {
+                        "from": "error_instances",
+                        "y": "Points",
+                        "title": "Error records by instance",
+                        "description": "Error records with this scope per server instance and bucket, labelled with the first characters of the build and instance IDs. An instance that starts logging after a new build points to the release; every instance logging at once points to a shared dependency.",
+                        "scales": {
+                          "y": {
+                            "label": "Records"
+                          }
+                        },
+                        "color": "Instance",
+                        "height": "56r"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "server_log_errors_overview": {
+        "reference": {
+          "@block/context": {
+            "frame": "@noemata/server",
+            "extend": {
+              "error_scopes": {
+                "@expr/timeseries_query": {
+                  "from": "logs",
+                  "where": "IsServerService AND IsError AND ScopeName NOT IN ('noemata.workflows', '@noemata/clickhouse')",
+                  "select": [
+                    {
+                      "as": {
+                        "Scope": "concat(ScopeName, ' · ', DeploymentEnvironment)",
+                        "Points": "toUInt64(count())"
+                      }
+                    }
+                  ],
+                  "group_by": ["ScopeName", "DeploymentEnvironment"]
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/md": "### Every scope"
+                },
+                {
+                  "@block/plot": {
+                    "bar_y": {
+                      "from": "error_scopes",
+                      "y": "Points",
+                      "title": "Error records by scope",
+                      "description": "Error-level records from server components per logger scope and environment, per bucket. Each scope and environment is one alert instance of this rule.",
+                      "scales": {
+                        "y": {
+                          "label": "Records"
+                        }
+                      },
+                      "empty": "No error-level record from a server service in the selected range.",
+                      "color": "Scope",
+                      "height": "56r"
+                    }
+                  }
+                },
+                {
+                  "@block/md": "Open an instance from the Instances table to see the messages, their traces, and the instances that logged them."
+                }
+              ]
+            }
+          }
+        }
+      },
+      "slo_api_success": {
+        "reference": {
+          "@block/column": {
+            "gap": "md",
+            "items": [
+              {
+                "@block/md": "Noemata’s API is returning enough 5xx errors to consume its seven-day error budget early. A high burn rate over both long and short windows indicates ongoing failures. If they continue, the API will miss its objective before the seven days end."
+              },
+              {
+                "@block/case": {
+                  "lookup": {
+                    "from": { "@expr/get": "instance_key" },
+                    "null": {
+                      "@block/md": "Open an instance from the Instances table to see the remaining budget and the routes and instances that fail."
+                    },
+                    "default": { "@block/use": "#/block/slo_api_success_instance" }
+                  }
+                }
+              },
+              {
+                "@block/md": "### What to do\n\n- **Stop the failures first**: roll back a release, restore ClickHouse, or scale the server when it is overloaded.\n- **Fix the route that fails most**, using the server's error logs and traces for that route.\n- **Pause risky changes** while the budget is low, and resume once it recovers."
+              }
+            ]
+          }
+        }
+      },
+      "slo_api_success_instance": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "deployment_environment_row": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                  "params": {
+                    "name": "DeploymentEnvironment"
+                  }
+                }
+              },
+              "deployment_environment": {
+                "@expr/get": "deployment_environment_row.Value"
+              },
+              "budget_readings": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_readings",
+                  "params": {
+                    "metric": "noemata.burn_rate.budget_remaining"
+                  }
+                }
+              },
+              "burn_readings": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_readings",
+                  "params": {
+                    "metric": "noemata.burn_rate"
+                  }
+                }
+              },
+              "firing_windows": {
+                "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+              }
+            },
+            "@block/context": {
+              "frame": "@noemata/server",
+              "extend": {
+                "slo_environment": {
+                  "@expr/get": "deployment_environment"
+                },
+                "budget": {
+                  "@expr/query": {
+                    "from": {
+                      "@expr/get": "budget_readings"
+                    },
+                    "select": [
+                      {
+                        "as": {
+                          "Remaining": "argMax(Value, At)",
+                          "AtStart": "argMin(Value, At)"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "api_errors": {
+                  "@expr/timeseries_query": {
+                    "from": "traces",
+                    "where": "IsApiCall AND DeploymentEnvironment = {slo_environment:String}",
+                    "select": [
+                      {
+                        "as": {
+                          "FailedShare": "countIf(HttpStatusClass = '5xx') / greatest(count(), 1)",
+                          "Failed": "countIf(HttpStatusClass = '5xx')"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "burn_series": {
+                  "@expr/query": {
+                    "from": {
+                      "@expr/get": "burn_readings"
+                    },
+                    "where": "WindowSeconds IS NOT NULL",
+                    "select": [
+                      {
+                        "as": {
+                          "At": "At",
+                          "Value": "Value",
+                          "Window": "if(WindowSeconds < 6000, concat(toString(round(WindowSeconds / 60)), ' min'), concat(toString(round(WindowSeconds / 3600, 1)), ' h'))"
+                        }
+                      }
+                    ],
+                    "order_by": {
+                      "by": {
+                        "WindowSeconds": "asc"
+                      }
+                    }
+                  }
+                }
+              },
+              "@block/column": {
+                "gap": "md",
+                "items": [
+                  {
+                    "@block/md": {
+                      "@expr/handlebars": "`{{deployment_environment}}`"
+                    }
+                  },
+                  {
+                    "@block/md": "### Error budget"
+                  },
+                  {
+                    "@block/kv": {
+                      "from": "budget",
+                      "title": "Budget",
+                      "description": "From the rule's readings in the selected range. Remaining is the share of the error budget left at the latest run, and At range start the share left at the first run in the range.",
+                      "columns": [
+                        {
+                          "title": "Remaining",
+                          "value": "Remaining",
+                          "format": "percent"
+                        },
+                        {
+                          "title": "At range start",
+                          "value": "AtStart",
+                          "format": "percent"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "@block/plot": {
+                      "line_y": {
+                        "from": "burn_series",
+                        "x": "At",
+                        "y": "Value",
+                        "height": "56r",
+                        "scales": {
+                          "y": {
+                            "label": "Burn rate"
+                          },
+                          "color": {
+                            "domain": [
+                              "1 min",
+                              "7 min",
+                              "14 min",
+                              "28 min",
+                              "84 min",
+                              "5.6 h",
+                              "16.8 h"
+                            ]
+                          }
+                        },
+                        "annotations": [
+                          {
+                            "range": {
+                              "from": {
+                                "@expr/get": "firing_windows"
+                              },
+                              "x1": "Start",
+                              "x2": "End",
+                              "label": "Label",
+                              "color": {
+                                "severity": "Severity"
+                              },
+                              "fill_opacity": 0.1
+                            }
+                          },
+                          {
+                            "threshold": {
+                              "at": {
+                                "above": 14.4
+                              },
+                              "color": {
+                                "severity": {
+                                  "literal": "critical"
+                                }
+                              },
+                              "label": {
+                                "literal": "14.4 critical"
+                              }
+                            }
+                          },
+                          {
+                            "threshold": {
+                              "at": {
+                                "above": 6
+                              },
+                              "color": {
+                                "severity": {
+                                  "literal": "warning"
+                                }
+                              },
+                              "label": {
+                                "literal": "6 warning"
+                              }
+                            }
+                          }
+                        ],
+                        "title": "Burn rate",
+                        "description": "The burn rate over each of the rule's windows, at each run. A rate of 1 uses the budget in exactly seven days. The thresholds and windows follow the Google SRE workbook, with the windows scaled to seven days: a rate of 14.4 over the 14-minute window uses 2% of the budget, and a rate of 6 over the 84-minute window uses 5%. The rule fires only when a long window and its short window both exceed a threshold, so a short window spiking alone does not fire. Shaded spans are the detection's firing windows.",
+                        "color": "Window"
+                      }
+                    }
+                  },
+                  {
+                    "@block/md": "### Failing calls\n\nThe budget counts API calls that returned a 5xx status. A route or instance that fails more often than the rest narrows the cause; each breakdown appears only when one does. The [Endpoints section](frame:@noemata/server/endpoints) shows every route's errors and latency."
+                  },
+                  {
+                    "@block/plot": {
+                      "bar_y": {
+                        "from": "api_errors",
+                        "y": "FailedShare",
+                        "height": "56r",
+                        "scales": {
+                          "y": {
+                            "label": "5xx share",
+                            "format": "percent"
+                          }
+                        },
+                        "changes": true,
+                        "title": "Share of API calls with a 5xx status",
+                        "description": "API calls that returned a 5xx status in this environment, as a share of all API calls per bucket. Rules mark steps that change detection finds."
+                      }
+                    }
+                  },
+                  {
+                    "@block/use": {
+                      "ref": "#/block/api_failures_by_route",
+                      "params": {
+                        "environment": {
+                          "@expr/get": "deployment_environment"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "@block/use": {
+                      "ref": "#/block/api_failures_by_instance",
+                      "params": {
+                        "environment": {
+                          "@expr/get": "deployment_environment"
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "api_failures_by_route": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "environment": {
+                "type": "string"
+              }
+            },
+            "required": ["environment"],
+            "additionalProperties": false
+          },
+          "template": {
+            "@block/context": {
+              "extend": {
+                "failures_by_route": {
+                  "@expr/query": "SELECT toUInt8(ifNull(max(Stands), 0)) AS Any, toJSONString(groupArrayIf(Group, Stands = 1)) AS Flagged FROM (SELECT Group, Count, Value, Others, if(isNaN(PValue), NULL, PValue) AS PValue, ifNull(PValue < 0.01 / count() OVER () AND Z > 0 AND Count >= 30, 0) AS Stands FROM (WITH s AS (SELECT ApiRoute AS G, toUInt8(HttpStatusClass = '5xx') AS B FROM traces WHERE IsApiCall AND DeploymentEnvironment = {environment:String}) SELECT g AS Group, countIf(G = g) AS Count, countIf(G = g AND B) / greatest(countIf(G = g), 1) AS Value, countIf(G != g AND B) / greatest(countIf(G != g), 1) AS Others, proportionsZTest(toUInt64(countIf(G = g AND B)), toUInt64(countIf(G != g AND B)), toUInt64(greatest(countIf(G = g), 1)), toUInt64(greatest(countIf(G != g), 1)), 0.95, 'pooled') AS T, T.2 AS PValue, T.1 AS Z FROM s ARRAY JOIN (SELECT arraySlice(topK(20)(G), 1, if(uniq(G) >= 2, 20, 0)) FROM s) AS g GROUP BY g) ORDER BY Stands DESC, PValue ASC)"
+                },
+                "failures_by_route_groups": {
+                  "@expr/get": "failures_by_route.Flagged"
+                },
+                "failures_by_route_series": {
+                  "@expr/timeseries_query": {
+                    "from": "traces",
+                    "where": "IsApiCall AND DeploymentEnvironment = {environment:String}",
+                    "select": [
+                      {
+                        "as": {
+                          "Series": "if(ApiRoute IN JSONExtract({failures_by_route_groups:String}, 'Array(String)'), ApiRoute, 'Other routes')",
+                          "Value": "countIf(HttpStatusClass = '5xx') / greatest(count(), 1)"
+                        }
+                      }
+                    ],
+                    "group_by": "Series"
+                  }
+                }
+              },
+              "@block/case": {
+                "lookup": {
+                  "from": { "@expr/get": "failures_by_route.Any" },
+                  "cases": {
+                    "1": {
+                      "@block/plot": {
+                        "line_y": {
+                          "from": "failures_by_route_series",
+                          "y": "Value",
+                          "color": "Series",
+                          "height": "56r",
+                          "scales": { "y": { "label": "Error rate", "format": "percent" } },
+                          "title": "Error rate by route",
+                          "description": "The error rate of each route that stands out, against all other routes combined. A route stands out when a pooled two-proportion z-test finds its error rate higher than the rest at p < 0.01 divided by the number of routes tested (Bonferroni), and it has at least 30 calls. The 20 most frequent routes are tested."
+                        }
+                      }
+                    }
+                  },
+                  "default": { "@block/md": "No route differs significantly from the others." }
+                }
+              }
+            }
+          }
+        }
+      },
+      "api_failures_by_instance": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "environment": {
+                "type": "string"
+              }
+            },
+            "required": ["environment"],
+            "additionalProperties": false
+          },
+          "template": {
+            "@block/context": {
+              "extend": {
+                "failures_by_instance": {
+                  "@expr/query": "SELECT toUInt8(ifNull(max(Stands), 0)) AS Any, toJSONString(groupArrayIf(Group, Stands = 1)) AS Flagged FROM (SELECT Group, Count, Value, Others, if(isNaN(PValue), NULL, PValue) AS PValue, ifNull(PValue < 0.01 / count() OVER () AND Z > 0 AND Count >= 30, 0) AS Stands FROM (WITH s AS (SELECT InstanceId AS G, toUInt8(HttpStatusClass = '5xx') AS B FROM traces WHERE IsApiCall AND DeploymentEnvironment = {environment:String}) SELECT g AS Group, countIf(G = g) AS Count, countIf(G = g AND B) / greatest(countIf(G = g), 1) AS Value, countIf(G != g AND B) / greatest(countIf(G != g), 1) AS Others, proportionsZTest(toUInt64(countIf(G = g AND B)), toUInt64(countIf(G != g AND B)), toUInt64(greatest(countIf(G = g), 1)), toUInt64(greatest(countIf(G != g), 1)), 0.95, 'pooled') AS T, T.2 AS PValue, T.1 AS Z FROM s ARRAY JOIN (SELECT arraySlice(topK(20)(G), 1, if(uniq(G) >= 2, 20, 0)) FROM s) AS g GROUP BY g) ORDER BY Stands DESC, PValue ASC)"
+                },
+                "failures_by_instance_groups": {
+                  "@expr/get": "failures_by_instance.Flagged"
+                },
+                "failures_by_instance_series": {
+                  "@expr/timeseries_query": {
+                    "from": "traces",
+                    "where": "IsApiCall AND DeploymentEnvironment = {environment:String}",
+                    "select": [
+                      {
+                        "as": {
+                          "Series": "if(InstanceId IN JSONExtract({failures_by_instance_groups:String}, 'Array(String)'), InstanceId, 'Other instances')",
+                          "Value": "countIf(HttpStatusClass = '5xx') / greatest(count(), 1)"
+                        }
+                      }
+                    ],
+                    "group_by": "Series"
+                  }
+                }
+              },
+              "@block/case": {
+                "lookup": {
+                  "from": { "@expr/get": "failures_by_instance.Any" },
+                  "cases": {
+                    "1": {
+                      "@block/plot": {
+                        "line_y": {
+                          "from": "failures_by_instance_series",
+                          "y": "Value",
+                          "color": "Series",
+                          "height": "56r",
+                          "scales": { "y": { "label": "Error rate", "format": "percent" } },
+                          "title": "Error rate by instance",
+                          "description": "The error rate of each instance that stands out, against all other instances combined. An instance stands out when a pooled two-proportion z-test finds its error rate higher than the rest at p < 0.01 divided by the number of instances tested (Bonferroni), and it has at least 30 calls. The 20 most frequent instances are tested."
+                        }
+                      }
+                    }
+                  },
+                  "default": { "@block/md": "No instance differs significantly from the others." }
+                }
+              }
+            }
+          }
+        }
+      },
+      "api_errors": {
+        "reference": {
+          "@block/column": {
+            "gap": "md",
+            "items": [
+              {
+                "@block/plot": {
+                  "line_y": {
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "traces",
+                        "select": ["ApiErrorRate"],
+                        "where": "IsApiServerService AND IsApiCall AND DeploymentEnvironment = {DeploymentEnvironment:String} AND ServerLabel = {ServerLabel:String}"
+                      }
+                    },
+                    "y": "ApiErrorRate",
+                    "height": "56r",
+                    "title": "API error rate",
+                    "description": "The share of this server's API calls that failed per bucket, excluding aborted requests and the change feed. Shaded spans are the detection's firing windows; dotted rules its change records.",
+                    "scales": {
+                      "y": {
+                        "label": "Error rate",
+                        "format": "percent"
+                      }
+                    },
+                    "annotations": [
+                      {
+                        "range": {
+                          "from": {
+                            "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                          },
+                          "x1": "Start",
+                          "x2": "End",
+                          "label": "Label",
+                          "color": {
+                            "severity": "Severity"
+                          },
+                          "fill_opacity": 0.1
+                        }
+                      },
+                      {
+                        "point": {
+                          "from": {
+                            "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                          },
+                          "x": "At",
+                          "label": "Label",
+                          "color": {
+                            "severity": {
+                              "literal": "info"
+                            }
+                          },
+                          "line": {
+                            "literal": "dotted"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "@block/table": {
+                  "from": {
+                    "@expr/query": {
+                      "from": "traces",
+                      "where": "IsApiServerService AND IsApiCall AND DeploymentEnvironment = {DeploymentEnvironment:String} AND ServerLabel = {ServerLabel:String}",
+                      "select": [
+                        "ApiRoute",
+                        "ApiRequestCount",
+                        "ApiErrorCount",
+                        "ApiErrorRate",
+                        {
+                          "as": {
+                            "ServerErrors": "toUInt32(countIf(HttpStatusClass = '5xx'))",
+                            "ClientErrors": "toUInt32(countIf(HttpStatusClass = '4xx'))"
+                          }
+                        },
+                        "ApiDurationP95"
+                      ],
+                      "group_by": "ApiRoute",
+                      "order_by": {
+                        "by": {
+                          "ApiErrorCount": "desc"
+                        }
+                      },
+                      "limit": 15
+                    }
+                  },
+                  "title": "Failing routes",
+                  "description": "This server's API routes with the most failed calls in the selected range, split into 5xx and 4xx responses.",
+                  "empty": "No API call on this server in the selected range.",
+                  "content_height": "auto",
+                  "columns": [
+                    {
+                      "title": "Route",
+                      "value": "ApiRoute"
+                    },
+                    {
+                      "title": "Calls",
+                      "value": "ApiRequestCount"
+                    },
+                    {
+                      "title": "Failed",
+                      "value": "ApiErrorCount"
+                    },
+                    {
+                      "title": "Error rate",
+                      "value": "ApiErrorRate",
+                      "format": "percent"
+                    },
+                    {
+                      "title": "5xx",
+                      "value": "ServerErrors"
+                    },
+                    {
+                      "title": "4xx",
+                      "value": "ClientErrors"
+                    },
+                    {
+                      "title": "p95",
+                      "value": "ApiDurationP95",
+                      "format": {
+                        "duration": {
+                          "input": "milliseconds"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "api_latency": {
+        "reference": {
+          "@block/column": {
+            "gap": "md",
+            "items": [
+              {
+                "@block/plot": {
+                  "line_y": {
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "traces",
+                        "select": ["ApiDurationP95"],
+                        "where": "IsApiServerService AND IsApiCall AND NOT IsAbortedRequest AND DeploymentEnvironment = {DeploymentEnvironment:String} AND ServerLabel = {ServerLabel:String}"
+                      }
+                    },
+                    "y": "ApiDurationP95",
+                    "height": "56r",
+                    "title": "API p95 latency",
+                    "description": "The 95th percentile duration of this server's API calls per bucket. Shaded spans are the detection's firing windows; dotted rules its change records.",
+                    "scales": {
+                      "y": {
+                        "label": "p95",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      }
+                    },
+                    "annotations": [
+                      {
+                        "range": {
+                          "from": {
+                            "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                          },
+                          "x1": "Start",
+                          "x2": "End",
+                          "label": "Label",
+                          "color": {
+                            "severity": "Severity"
+                          },
+                          "fill_opacity": 0.1
+                        }
+                      },
+                      {
+                        "point": {
+                          "from": {
+                            "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                          },
+                          "x": "At",
+                          "label": "Label",
+                          "color": {
+                            "severity": {
+                              "literal": "info"
+                            }
+                          },
+                          "line": {
+                            "literal": "dotted"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "@block/table": {
+                  "from": {
+                    "@expr/query": {
+                      "from": "traces",
+                      "where": "IsApiServerService AND IsApiCall AND NOT IsAbortedRequest AND DeploymentEnvironment = {DeploymentEnvironment:String} AND ServerLabel = {ServerLabel:String}",
+                      "select": [
+                        "ApiRoute",
+                        "ApiRequestCount",
+                        "ApiDurationP50",
+                        "ApiDurationP95",
+                        {
+                          "as": {
+                            "TotalMs": "sum(DurationMs)"
+                          }
+                        }
+                      ],
+                      "group_by": "ApiRoute",
+                      "order_by": {
+                        "by": {
+                          "ApiDurationP95": "desc"
+                        }
+                      },
+                      "limit": 15
+                    }
+                  },
+                  "title": "Slowest routes",
+                  "description": "This server's API routes ordered by p95 over the selected range, with the total time each took.",
+                  "empty": "No API call on this server in the selected range.",
+                  "content_height": "auto",
+                  "columns": [
+                    {
+                      "title": "Route",
+                      "value": "ApiRoute"
+                    },
+                    {
+                      "title": "Calls",
+                      "value": "ApiRequestCount"
+                    },
+                    {
+                      "title": "p50",
+                      "value": "ApiDurationP50",
+                      "format": {
+                        "duration": {
+                          "input": "milliseconds"
+                        }
+                      }
+                    },
+                    {
+                      "title": "p95",
+                      "value": "ApiDurationP95",
+                      "format": {
+                        "duration": {
+                          "input": "milliseconds"
+                        }
+                      }
+                    },
+                    {
+                      "title": "Total time",
+                      "value": "TotalMs",
+                      "format": {
+                        "duration": {
+                          "input": "milliseconds"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "proxy_latency": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "proxy_series": {
+                "@expr/timeseries_query": {
+                  "from": "traces",
+                  "select": [
+                    "ProxyDurationP95",
+                    {
+                      "as": {
+                        "QueueWaitP95Ms": "DbQueueWaitP95 * 1000"
+                      }
+                    }
+                  ],
+                  "where": "IsApiServerService AND IsDbProxy AND NOT IsCancelled AND DeploymentEnvironment = {DeploymentEnvironment:String} AND ServerLabel = {ServerLabel:String}"
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 2,
+              "default_rows": 1,
+              "row_height": "44r",
+              "gap": "md",
+              "items": [
+                {
+                  "@block/plot": {
+                    "line_y": {
+                      "from": "proxy_series",
+                      "y": "ProxyDurationP95",
+                      "height": "56r",
+                      "title": "Proxied query p95",
+                      "description": "The 95th percentile duration of the queries this server relayed to ClickHouse per bucket. Shaded spans are the detection's firing windows; dotted rules its change records.",
+                      "scales": {
+                        "y": {
+                          "label": "p95",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        }
+                      },
+                      "annotations": [
+                        {
+                          "range": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                            },
+                            "x1": "Start",
+                            "x2": "End",
+                            "label": "Label",
+                            "color": {
+                              "severity": "Severity"
+                            },
+                            "fill_opacity": 0.1
+                          }
+                        },
+                        {
+                          "point": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                            },
+                            "x": "At",
+                            "label": "Label",
+                            "color": {
+                              "severity": {
+                                "literal": "info"
+                              }
+                            },
+                            "line": {
+                              "literal": "dotted"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "@block/plot": {
+                    "line_y": {
+                      "from": "proxy_series",
+                      "y": "QueueWaitP95Ms",
+                      "height": "56r",
+                      "title": "Admission wait p95",
+                      "description": "How long relayed queries waited in the server before reaching ClickHouse, per bucket.",
+                      "scales": {
+                        "y": {
+                          "label": "Wait",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        }
+                      },
+                      "annotations": [
+                        {
+                          "range": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                            },
+                            "x1": "Start",
+                            "x2": "End",
+                            "label": "Label",
+                            "color": {
+                              "severity": "Severity"
+                            },
+                            "fill_opacity": 0.1
+                          }
+                        },
+                        {
+                          "point": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                            },
+                            "x": "At",
+                            "label": "Label",
+                            "color": {
+                              "severity": {
+                                "literal": "info"
+                              }
+                            },
+                            "line": {
+                              "literal": "dotted"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "workflow_runs": {
+        "reference": {
+          "@block/column": {
+            "gap": "md",
+            "items": [
+              {
+                "@block/plot": {
+                  "bar_y": {
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "workflow_runs",
+                        "select": ["Outcome", "RunCount"],
+                        "where": "WorkflowRef = {WorkflowRef:String}",
+                        "group_by": "Outcome"
+                      }
+                    },
+                    "y": "RunCount",
+                    "height": "56r",
+                    "title": "Runs by outcome",
+                    "description": "This workflow's finished runs per bucket, stacked by outcome. Shaded spans are the detection's firing windows; dotted rules its change records.",
+                    "scales": {
+                      "y": {
+                        "label": "Runs"
+                      }
+                    },
+                    "annotations": [
+                      {
+                        "range": {
+                          "from": {
+                            "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                          },
+                          "x1": "Start",
+                          "x2": "End",
+                          "label": "Label",
+                          "color": {
+                            "severity": "Severity"
+                          },
+                          "fill_opacity": 0.1
+                        }
+                      },
+                      {
+                        "point": {
+                          "from": {
+                            "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                          },
+                          "x": "At",
+                          "label": "Label",
+                          "color": {
+                            "severity": {
+                              "literal": "info"
+                            }
+                          },
+                          "line": {
+                            "literal": "dotted"
+                          }
+                        }
+                      }
+                    ],
+                    "color": "Outcome"
+                  }
+                }
+              },
+              {
+                "@block/table": {
+                  "from": {
+                    "@expr/query": {
+                      "from": "workflow_runs",
+                      "where": "WorkflowRef = {WorkflowRef:String}",
+                      "select": [
+                        "Timestamp",
+                        "Outcome",
+                        "Trigger",
+                        "RunDurationMs",
+                        "EvaluatedRows",
+                        "FailedStep",
+                        {
+                          "as": {
+                            "Message": "leftUTF8(Error, 160)"
+                          }
+                        }
+                      ],
+                      "order_by": {
+                        "by": {
+                          "Timestamp": "desc"
+                        }
+                      },
+                      "limit": 15
+                    }
+                  },
+                  "title": "Recent runs",
+                  "description": "This workflow's latest runs, newest first, with the failed step and error of a failed run.",
+                  "empty": "No run of this workflow in the selected range.",
+                  "content_height": "auto",
+                  "columns": [
+                    {
+                      "title": "Time",
+                      "value": "Timestamp",
+                      "format": "relative"
+                    },
+                    {
+                      "title": "Outcome",
+                      "value": "Outcome"
+                    },
+                    {
+                      "title": "Trigger",
+                      "value": "Trigger"
+                    },
+                    {
+                      "title": "Duration",
+                      "value": "RunDurationMs",
+                      "format": {
+                        "duration": {
+                          "input": "milliseconds"
+                        }
+                      }
+                    },
+                    {
+                      "title": "Rows",
+                      "value": "EvaluatedRows"
+                    },
+                    {
+                      "title": "Step",
+                      "value": "FailedStep"
+                    },
+                    {
+                      "title": "Error",
+                      "value": "Message"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "workflow_duration": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "workflow_runs",
+                  "select": ["RunDurationP95"],
+                  "where": "WorkflowRef = {WorkflowRef:String}"
+                }
+              },
+              "y": "RunDurationP95",
+              "height": "56r",
+              "title": "Run duration p95",
+              "description": "The 95th percentile run duration of this workflow per bucket. Shaded spans are the detection's firing windows; dotted rules its change records.",
+              "scales": {
+                "y": {
+                  "label": "p95",
+                  "format": {
+                    "duration": {
+                      "input": "milliseconds"
+                    }
+                  }
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "workflow_rows": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "workflow_runs",
+                  "select": [
+                    {
+                      "as": {
+                        "MaxRows": "max(EvaluatedRows)"
+                      }
+                    }
+                  ],
+                  "where": "WorkflowRef = {WorkflowRef:String}"
+                }
+              },
+              "y": "MaxRows",
+              "height": "56r",
+              "title": "Rows evaluated",
+              "description": "The largest number of rows a run of this workflow evaluated per bucket. A flat zero means its source returned nothing. Shaded spans are the detection's firing windows; dotted rules its change records.",
+              "scales": {
+                "y": {
+                  "label": "Rows"
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "workflow_alert_records": {
+        "reference": {
+          "@block/column": {
+            "gap": "md",
+            "items": [
+              {
+                "@block/plot": {
+                  "bar_y": {
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "workflow_alerts",
+                        "select": [
+                          "Transition",
+                          {
+                            "as": {
+                              "Records": "toUInt64(count())"
+                            }
+                          }
+                        ],
+                        "where": "WorkflowRef = {WorkflowRef:String}",
+                        "group_by": "Transition"
+                      }
+                    },
+                    "y": "Records",
+                    "height": "56r",
+                    "title": "Alert records by transition",
+                    "description": "The alert records this workflow emitted per bucket, stacked by transition. Shaded spans are the detection's firing windows; dotted rules its change records.",
+                    "scales": {
+                      "y": {
+                        "label": "Records"
+                      }
+                    },
+                    "annotations": [
+                      {
+                        "range": {
+                          "from": {
+                            "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                          },
+                          "x1": "Start",
+                          "x2": "End",
+                          "label": "Label",
+                          "color": {
+                            "severity": "Severity"
+                          },
+                          "fill_opacity": 0.1
+                        }
+                      },
+                      {
+                        "point": {
+                          "from": {
+                            "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                          },
+                          "x": "At",
+                          "label": "Label",
+                          "color": {
+                            "severity": {
+                              "literal": "info"
+                            }
+                          },
+                          "line": {
+                            "literal": "dotted"
+                          }
+                        }
+                      }
+                    ],
+                    "color": "Transition"
+                  }
+                }
+              },
+              {
+                "@block/table": {
+                  "from": {
+                    "@expr/query": {
+                      "from": "workflow_alerts",
+                      "where": "WorkflowRef = {WorkflowRef:String}",
+                      "select": [
+                        "Instance",
+                        {
+                          "as": {
+                            "Records": "toUInt64(count())",
+                            "Fires": "toUInt64(countIf(Transition = 'fired'))",
+                            "LastAt": "max(Timestamp)"
+                          }
+                        }
+                      ],
+                      "group_by": "Instance",
+                      "order_by": {
+                        "by": {
+                          "Records": "desc"
+                        }
+                      },
+                      "limit": 15
+                    }
+                  },
+                  "title": "Noisiest instances",
+                  "description": "The instances with the most alert records in the selected range. An instance that fires and resolves repeatedly needs hysteresis or persistence.",
+                  "empty": "No alert record from this workflow in the selected range.",
+                  "content_height": "auto",
+                  "columns": [
+                    {
+                      "title": "Instance",
+                      "value": "Instance"
+                    },
+                    {
+                      "title": "Records",
+                      "value": "Records"
+                    },
+                    {
+                      "title": "Fires",
+                      "value": "Fires"
+                    },
+                    {
+                      "title": "Last",
+                      "value": "LastAt",
+                      "format": "relative"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "environment_runs": {
+        "reference": {
+          "@block/column": {
+            "gap": "md",
+            "items": [
+              {
+                "@block/plot": {
+                  "line_y": {
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "workflow_runs",
+                        "select": ["RunFailureRate"],
+                        "where": "DeploymentEnvironment = {DeploymentEnvironment:String}"
+                      }
+                    },
+                    "y": "RunFailureRate",
+                    "height": "56r",
+                    "title": "Run failure rate",
+                    "description": "The share of finished runs in this environment that failed per bucket. Shaded spans are the detection's firing windows; dotted rules its change records.",
+                    "scales": {
+                      "y": {
+                        "label": "Failure rate",
+                        "format": "percent"
+                      }
+                    },
+                    "annotations": [
+                      {
+                        "range": {
+                          "from": {
+                            "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                          },
+                          "x1": "Start",
+                          "x2": "End",
+                          "label": "Label",
+                          "color": {
+                            "severity": "Severity"
+                          },
+                          "fill_opacity": 0.1
+                        }
+                      },
+                      {
+                        "point": {
+                          "from": {
+                            "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                          },
+                          "x": "At",
+                          "label": "Label",
+                          "color": {
+                            "severity": {
+                              "literal": "info"
+                            }
+                          },
+                          "line": {
+                            "literal": "dotted"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "@block/table": {
+                  "from": {
+                    "@expr/query": {
+                      "from": "workflow_runs",
+                      "where": "IsFailed AND DeploymentEnvironment = {DeploymentEnvironment:String}",
+                      "select": [
+                        "ErrorCause",
+                        {
+                          "as": {
+                            "FailedRuns": "toUInt64(count())",
+                            "Workflows": "toUInt64(uniq(WorkflowRef))",
+                            "LastAt": "max(Timestamp)",
+                            "LastError": "leftUTF8(argMax(Error, Timestamp), 160)"
+                          }
+                        }
+                      ],
+                      "group_by": "ErrorCause",
+                      "order_by": {
+                        "by": {
+                          "FailedRuns": "desc"
+                        }
+                      },
+                      "limit": 15
+                    }
+                  },
+                  "title": "Failures by cause",
+                  "description": "Failed runs in this environment grouped by error cause, with how many workflows each cause hit.",
+                  "empty": "No failed run in this environment in the selected range.",
+                  "content_height": "auto",
+                  "columns": [
+                    {
+                      "title": "Cause",
+                      "value": "ErrorCause"
+                    },
+                    {
+                      "title": "Failed runs",
+                      "value": "FailedRuns"
+                    },
+                    {
+                      "title": "Workflows",
+                      "value": "Workflows"
+                    },
+                    {
+                      "title": "Last",
+                      "value": "LastAt",
+                      "format": "relative"
+                    },
+                    {
+                      "title": "Last error",
+                      "value": "LastError"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "frame_renders": {
+        "reference": {
+          "@block/column": {
+            "gap": "md",
+            "items": [
+              {
+                "@block/plot": {
+                  "line_y": {
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "traces",
+                        "select": ["FrameRenderP95"],
+                        "where": "IsClientService AND NOT IsHeadless AND IsFrameRender AND DeploymentEnvironment = {DeploymentEnvironment:String} AND FrameId = {FrameId:String}"
+                      }
+                    },
+                    "y": "FrameRenderP95",
+                    "height": "56r",
+                    "title": "Render p95",
+                    "description": "The 95th percentile render duration of this frame per bucket, excluding headless captures. Shaded spans are the detection's firing windows; dotted rules its change records.",
+                    "scales": {
+                      "y": {
+                        "label": "p95",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      }
+                    },
+                    "annotations": [
+                      {
+                        "range": {
+                          "from": {
+                            "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                          },
+                          "x1": "Start",
+                          "x2": "End",
+                          "label": "Label",
+                          "color": {
+                            "severity": "Severity"
+                          },
+                          "fill_opacity": 0.1
+                        }
+                      },
+                      {
+                        "point": {
+                          "from": {
+                            "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                          },
+                          "x": "At",
+                          "label": "Label",
+                          "color": {
+                            "severity": {
+                              "literal": "info"
+                            }
+                          },
+                          "line": {
+                            "literal": "dotted"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "@block/table": {
+                  "from": {
+                    "@expr/query": {
+                      "from": "traces",
+                      "where": "IsClientService AND NOT IsHeadless AND IsFrameRender AND DeploymentEnvironment = {DeploymentEnvironment:String} AND FrameId = {FrameId:String}",
+                      "select": [
+                        {
+                          "as": {
+                            "Kind": "if(IsFirstRender, 'first render', 're-render')",
+                            "Renders": "toUInt64(count())",
+                            "P50": "quantile(0.5)(DurationMs)",
+                            "P95": "quantile(0.95)(DurationMs)",
+                            "Failed": "toUInt64(countIf(IsFailedRender))"
+                          }
+                        },
+                        "Route"
+                      ],
+                      "group_by": ["Kind", "Route"],
+                      "order_by": {
+                        "by": {
+                          "P95": "desc"
+                        }
+                      },
+                      "limit": 10
+                    }
+                  },
+                  "title": "First renders and re-renders",
+                  "description": "Render durations of this frame split by first render and re-render, with the route it renders.",
+                  "empty": "No render of this frame in the selected range.",
+                  "content_height": "auto",
+                  "columns": [
+                    {
+                      "title": "Kind",
+                      "value": "Kind"
+                    },
+                    {
+                      "title": "Route",
+                      "value": "Route"
+                    },
+                    {
+                      "title": "Renders",
+                      "value": "Renders"
+                    },
+                    {
+                      "title": "p50",
+                      "value": "P50",
+                      "format": {
+                        "duration": {
+                          "input": "milliseconds"
+                        }
+                      }
+                    },
+                    {
+                      "title": "p95",
+                      "value": "P95",
+                      "format": {
+                        "duration": {
+                          "input": "milliseconds"
+                        }
+                      }
+                    },
+                    {
+                      "title": "Failed",
+                      "value": "Failed"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "page_loads": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "load_series": {
+                "@expr/timeseries_query": {
+                  "from": "traces",
+                  "select": [
+                    "DocumentLoadP75",
+                    {
+                      "as": {
+                        "SlowShare": "countIf(DurationMs > 2000) / nullif(count(), 0)"
+                      }
+                    }
+                  ],
+                  "where": "IsClientService AND NOT IsHeadless AND IsDocumentLoad AND DeploymentEnvironment = {DeploymentEnvironment:String}"
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 2,
+              "default_rows": 1,
+              "row_height": "44r",
+              "gap": "md",
+              "items": [
+                {
+                  "@block/plot": {
+                    "line_y": {
+                      "from": "load_series",
+                      "y": "DocumentLoadP75",
+                      "height": "56r",
+                      "title": "Page load p75",
+                      "description": "The 75th percentile document load time in this environment per bucket. Shaded spans are the detection's firing windows; dotted rules its change records.",
+                      "scales": {
+                        "y": {
+                          "label": "p75",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        }
+                      },
+                      "annotations": [
+                        {
+                          "range": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                            },
+                            "x1": "Start",
+                            "x2": "End",
+                            "label": "Label",
+                            "color": {
+                              "severity": "Severity"
+                            },
+                            "fill_opacity": 0.1
+                          }
+                        },
+                        {
+                          "point": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                            },
+                            "x": "At",
+                            "label": "Label",
+                            "color": {
+                              "severity": {
+                                "literal": "info"
+                              }
+                            },
+                            "line": {
+                              "literal": "dotted"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "@block/plot": {
+                    "line_y": {
+                      "from": "load_series",
+                      "y": "SlowShare",
+                      "height": "56r",
+                      "title": "Slow loads",
+                      "description": "The share of page loads over 2,000 ms per bucket, which the objective counts as bad.",
+                      "scales": {
+                        "y": {
+                          "label": "Share",
+                          "format": "percent"
+                        }
+                      },
+                      "annotations": [
+                        {
+                          "range": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                            },
+                            "x1": "Start",
+                            "x2": "End",
+                            "label": "Label",
+                            "color": {
+                              "severity": "Severity"
+                            },
+                            "fill_opacity": 0.1
+                          }
+                        },
+                        {
+                          "point": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                            },
+                            "x": "At",
+                            "label": "Label",
+                            "color": {
+                              "severity": {
+                                "literal": "info"
+                              }
+                            },
+                            "line": {
+                              "literal": "dotted"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "runs_on_time": {
+        "reference": {
+          "@block/column": {
+            "gap": "md",
+            "items": [
+              {
+                "@block/context": {
+                  "extend": {
+                    "lateness_series": {
+                      "@expr/timeseries_query": {
+                        "from": "workflow_run_spans",
+                        "select": [
+                          "AdmissionWaitP95",
+                          {
+                            "as": {
+                              "LateShare": "countIf(StartLatenessS > 60) / nullif(count(), 0)"
+                            }
+                          }
+                        ],
+                        "where": "Trigger = 'schedule' AND NOT Resumed AND DeploymentEnvironment = {DeploymentEnvironment:String}"
+                      }
+                    }
+                  },
+                  "@block/grid": {
+                    "cols": 2,
+                    "default_rows": 1,
+                    "row_height": "44r",
+                    "gap": "md",
+                    "items": [
+                      {
+                        "@block/plot": {
+                          "line_y": {
+                            "from": "lateness_series",
+                            "y": "LateShare",
+                            "height": "56r",
+                            "title": "Late starts",
+                            "description": "The share of scheduled runs in this environment that started more than 60 seconds after their due time, per bucket. Shaded spans are the detection's firing windows; dotted rules its change records.",
+                            "scales": {
+                              "y": {
+                                "label": "Share",
+                                "format": "percent"
+                              }
+                            },
+                            "annotations": [
+                              {
+                                "range": {
+                                  "from": {
+                                    "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                                  },
+                                  "x1": "Start",
+                                  "x2": "End",
+                                  "label": "Label",
+                                  "color": {
+                                    "severity": "Severity"
+                                  },
+                                  "fill_opacity": 0.1
+                                }
+                              },
+                              {
+                                "point": {
+                                  "from": {
+                                    "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                                  },
+                                  "x": "At",
+                                  "label": "Label",
+                                  "color": {
+                                    "severity": {
+                                      "literal": "info"
+                                    }
+                                  },
+                                  "line": {
+                                    "literal": "dotted"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "@block/plot": {
+                          "line_y": {
+                            "from": "lateness_series",
+                            "y": "AdmissionWaitP95",
+                            "height": "56r",
+                            "title": "Admission wait p95",
+                            "description": "How long scheduled runs waited for a runner slot, per bucket.",
+                            "scales": {
+                              "y": {
+                                "label": "Wait",
+                                "format": {
+                                  "duration": {
+                                    "input": "seconds"
+                                  }
+                                }
+                              }
+                            },
+                            "annotations": [
+                              {
+                                "range": {
+                                  "from": {
+                                    "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                                  },
+                                  "x1": "Start",
+                                  "x2": "End",
+                                  "label": "Label",
+                                  "color": {
+                                    "severity": "Severity"
+                                  },
+                                  "fill_opacity": 0.1
+                                }
+                              },
+                              {
+                                "point": {
+                                  "from": {
+                                    "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                                  },
+                                  "x": "At",
+                                  "label": "Label",
+                                  "color": {
+                                    "severity": {
+                                      "literal": "info"
+                                    }
+                                  },
+                                  "line": {
+                                    "literal": "dotted"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "@block/table": {
+                  "from": {
+                    "@expr/query": {
+                      "from": "workflow_run_spans",
+                      "where": "Trigger = 'schedule' AND NOT Resumed AND DeploymentEnvironment = {DeploymentEnvironment:String}",
+                      "select": [
+                        "WorkflowRef",
+                        {
+                          "as": {
+                            "Runs": "toUInt64(count())",
+                            "LateRuns": "toUInt64(countIf(StartLatenessS > 60))",
+                            "LatenessP95": "quantile(0.95)(StartLatenessS)"
+                          }
+                        },
+                        "AdmissionWaitP95"
+                      ],
+                      "group_by": "WorkflowRef",
+                      "order_by": {
+                        "by": {
+                          "LateRuns": "desc"
+                        }
+                      },
+                      "limit": 15
+                    }
+                  },
+                  "title": "Workflows that start late",
+                  "description": "The workflows with the most late starts in this environment, with their start lateness and admission wait.",
+                  "empty": "No scheduled run in this environment in the selected range.",
+                  "content_height": "auto",
+                  "columns": [
+                    {
+                      "title": "Workflow",
+                      "column": "WorkflowRef",
+                      "@block/link": {
+                        "ref": {
+                          "@expr/get": "WorkflowRef"
+                        }
+                      }
+                    },
+                    {
+                      "title": "Runs",
+                      "value": "Runs"
+                    },
+                    {
+                      "title": "Late",
+                      "value": "LateRuns"
+                    },
+                    {
+                      "title": "Lateness p95",
+                      "value": "LatenessP95",
+                      "format": {
+                        "duration": {
+                          "input": "seconds"
+                        }
+                      }
+                    },
+                    {
+                      "title": "Admission wait p95",
+                      "value": "AdmissionWaitP95",
+                      "format": {
+                        "duration": {
+                          "input": "seconds"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "server_versions": {
+        "reference": {
+          "@block/column": {
+            "gap": "md",
+            "items": [
+              {
+                "@block/plot": {
+                  "bar_y": {
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "traces",
+                        "select": ["ServiceVersion", "ApiRequestCount"],
+                        "where": "IsServerService AND IsApiCall AND ServiceVersion != '' AND DeploymentEnvironment = {DeploymentEnvironment:String}",
+                        "group_by": "ServiceVersion"
+                      }
+                    },
+                    "y": "ApiRequestCount",
+                    "height": "56r",
+                    "title": "API calls by server version",
+                    "description": "API calls per bucket in this environment, stacked by the server version that handled them. The switch between versions marks the deployment. Shaded spans are the detection's firing windows; dotted rules its change records.",
+                    "scales": {
+                      "y": {
+                        "label": "Calls"
+                      }
+                    },
+                    "annotations": [
+                      {
+                        "range": {
+                          "from": {
+                            "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                          },
+                          "x1": "Start",
+                          "x2": "End",
+                          "label": "Label",
+                          "color": {
+                            "severity": "Severity"
+                          },
+                          "fill_opacity": 0.1
+                        }
+                      },
+                      {
+                        "point": {
+                          "from": {
+                            "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                          },
+                          "x": "At",
+                          "label": "Label",
+                          "color": {
+                            "severity": {
+                              "literal": "info"
+                            }
+                          },
+                          "line": {
+                            "literal": "dotted"
+                          }
+                        }
+                      }
+                    ],
+                    "color": "ServiceVersion"
+                  }
+                }
+              },
+              {
+                "@block/table": {
+                  "from": {
+                    "@expr/query": {
+                      "from": "traces",
+                      "where": "IsServerService AND ServiceVersion != '' AND DeploymentEnvironment = {DeploymentEnvironment:String}",
+                      "select": [
+                        "ServiceVersion",
+                        "FirstSeen",
+                        "LastSeen",
+                        {
+                          "as": {
+                            "Instances": "toUInt64(uniq(InstanceId))"
+                          }
+                        },
+                        "ApiRequestCount",
+                        "ApiErrorRate"
+                      ],
+                      "group_by": "ServiceVersion",
+                      "order_by": {
+                        "by": {
+                          "LastSeen": "desc"
+                        }
+                      },
+                      "limit": 10
+                    }
+                  },
+                  "title": "Server versions",
+                  "description": "The server versions seen in this environment over the selected range, newest first, with their API error rate.",
+                  "empty": "No server span with a version in this environment in the selected range.",
+                  "content_height": "auto",
+                  "columns": [
+                    {
+                      "title": "Version",
+                      "value": "ServiceVersion"
+                    },
+                    {
+                      "title": "First seen",
+                      "value": "FirstSeen",
+                      "format": "relative"
+                    },
+                    {
+                      "title": "Last seen",
+                      "value": "LastSeen",
+                      "format": "relative"
+                    },
+                    {
+                      "title": "Instances",
+                      "value": "Instances"
+                    },
+                    {
+                      "title": "API calls",
+                      "value": "ApiRequestCount"
+                    },
+                    {
+                      "title": "Error rate",
+                      "value": "ApiErrorRate",
+                      "format": "percent"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "trace_rows": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "traces",
+                  "select": [
+                    {
+                      "as": {
+                        "Rows": "toUInt64(count())"
+                      }
+                    }
+                  ]
+                }
+              },
+              "y": "Rows",
+              "height": "56r",
+              "title": "Spans from Noemata services",
+              "description": "Spans from Noemata's own services per bucket. A gap is the stop the rule detected. Shaded spans are the detection's firing windows; dotted rules its change records.",
+              "scales": {
+                "y": {
+                  "label": "Spans"
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "log_rows": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "logs",
+                  "select": [
+                    {
+                      "as": {
+                        "Rows": "toUInt64(count())"
+                      }
+                    }
+                  ]
+                }
+              },
+              "y": "Rows",
+              "height": "56r",
+              "title": "Log records from Noemata services",
+              "description": "Log records from Noemata's own services per bucket. A gap is the stop the rule detected. Shaded spans are the detection's firing windows; dotted rules its change records.",
+              "scales": {
+                "y": {
+                  "label": "Records"
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "metric_rows": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "metrics_gauge",
+                  "select": [
+                    {
+                      "as": {
+                        "Rows": "toUInt64(count())"
+                      }
+                    }
+                  ]
+                }
+              },
+              "y": "Rows",
+              "height": "56r",
+              "title": "Gauge points from Noemata services",
+              "description": "Gauge data points from Noemata's own services per bucket. A gap is the stop the rule detected. Shaded spans are the detection's firing windows; dotted rules its change records.",
+              "scales": {
+                "y": {
+                  "label": "Points"
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,277 @@
+{
+  "title": "MCP servers",
+  "page": {
+    "@block/page": {
+      "title": "MCP servers",
+      "@block/column": {
+        "items": [
+          {
+            "@block/query_bar": { "comparison": true }
+          },
+          {
+            "@block/context": {
+              "extend": {
+                "mcp_totals": {
+                  "@expr/paired_query": {
+                    "from": "mcp_metrics",
+                    "select": ["McpCallCount", "McpFailureCount", "McpFailureRate"],
+                    "where": "MetricName = 'codex.mcp.call'",
+                    "resolution": "none",
+                    "background": {
+                      "@expr/use": "@frames/@codex/codex.templates.json#/expr/previous_period"
+                    }
+                  }
+                },
+                "mcp_latency": {
+                  "@expr/paired_query": {
+                    "from": "mcp_performance",
+                    "select": ["McpDurationP50", "McpDurationP95"],
+                    "where": "MetricName = 'codex.mcp.call.duration_ms'",
+                    "resolution": "none",
+                    "background": {
+                      "@expr/use": "@frames/@codex/codex.templates.json#/expr/previous_period"
+                    }
+                  }
+                }
+              },
+              "@block/grid": {
+                "cols": 4,
+                "default_rows": 1,
+                "items": [
+                  {
+                    "@block/stat": {
+                      "id": "mcp_calls",
+                      "title": "MCP calls",
+                      "from": "mcp_totals",
+                      "value": "McpCallCount"
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "mcp_failure_rate",
+                      "title": "Failure rate",
+                      "from": "mcp_totals",
+                      "value": "McpFailureRate",
+                      "format": "percent",
+                      "polarity": "negative"
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "mcp_duration_p50",
+                      "title": "Duration p50",
+                      "from": "mcp_latency",
+                      "value": "McpDurationP50",
+                      "format": {
+                        "duration": {
+                          "input": "milliseconds"
+                        }
+                      },
+                      "polarity": "negative"
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "mcp_duration_p95",
+                      "title": "Duration p95",
+                      "from": "mcp_latency",
+                      "value": "McpDurationP95",
+                      "format": {
+                        "duration": {
+                          "input": "milliseconds"
+                        }
+                      },
+                      "polarity": "negative"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "@block/grid": {
+              "cols": 2,
+              "default_rows": 3,
+              "items": [
+                {
+                  "@block/plot": {
+                    "bar_y": {
+                      "id": "mcp_calls_by_server",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "mcp_metrics",
+                          "select": ["McpCallCount", "McpServerName"],
+                          "where": "MetricName = 'codex.mcp.call'",
+                          "group_by": "McpServerName"
+                        }
+                      },
+                      "y": "McpCallCount",
+                      "color": "McpServerName",
+                      "scales": {
+                        "y": {
+                          "label": "Calls"
+                        }
+                      },
+                      "title": "Calls by server",
+                      "description": "MCP activity grouped by server."
+                    }
+                  }
+                },
+                {
+                  "@block/plot": {
+                    "line_y": {
+                      "id": "mcp_latency_by_server",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "mcp_performance",
+                          "select": ["McpDurationP95", "McpServerName"],
+                          "where": "MetricName = 'codex.mcp.call.duration_ms'",
+                          "group_by": "McpServerName"
+                        }
+                      },
+                      "y": "McpDurationP95",
+                      "color": "McpServerName",
+                      "scales": {
+                        "y": {
+                          "label": "Duration p95",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        }
+                      },
+                      "title": "Latency by server",
+                      "description": "95th-percentile call duration grouped by server."
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "@block/grid": {
+              "cols": 1,
+              "items": [
+                {
+                  "rows": 9,
+                  "@block/table": {
+                    "id": "mcp_servers_table",
+                    "from": {
+                      "@expr/query": {
+                        "from": "mcp_metrics",
+                        "select": [
+                          "McpServerName",
+                          "McpCallCount",
+                          "McpFailureCount",
+                          "McpFailureRate"
+                        ],
+                        "where": "MetricName = 'codex.mcp.call' AND McpServerName != ''",
+                        "group_by": "McpServerName",
+                        "order_by": {
+                          "by": {
+                            "McpCallCount": "desc"
+                          }
+                        }
+                      }
+                    },
+                    "defer": {
+                      "latency": {
+                        "from": {
+                          "@expr/query": {
+                            "from": "mcp_performance",
+                            "select": ["McpServerName", "McpDurationP50", "McpDurationP95"],
+                            "where": "MetricName = 'codex.mcp.call.duration_ms' AND McpServerName IN (SELECT McpServerName FROM visible)",
+                            "group_by": "McpServerName"
+                          }
+                        },
+                        "on": "McpServerName"
+                      }
+                    },
+                    "row_trigger": {
+                      "click": {
+                        "@block/drawer": {
+                          "title": {
+                            "@expr/handlebars": "{{McpServerName}}"
+                          },
+                          "size": "sm",
+                          "@block/column": {
+                            "items": [
+                              {
+                                "@block/text": "Open the detail page for tool volume, failures, and latency on this server."
+                              },
+                              {
+                                "@block/link": {
+                                  "route": {
+                                    "route": "@codex/mcp/servers/{McpServerName}",
+                                    "params": {
+                                      "McpServerName": {
+                                        "@expr/get_context": "McpServerName"
+                                      }
+                                    },
+                                    "display": "button",
+                                    "text": "Open server"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "overflow": {
+                      "pagination": {
+                        "page_size": {
+                          "@expr/state": 15
+                        }
+                      }
+                    },
+                    "columns": [
+                      {
+                        "title": "Server",
+                        "value": "McpServerName"
+                      },
+                      {
+                        "title": "Calls",
+                        "value": "McpCallCount"
+                      },
+                      {
+                        "title": "Failures",
+                        "value": "McpFailureCount"
+                      },
+                      {
+                        "title": "Failure rate",
+                        "value": "McpFailureRate",
+                        "format": "percent"
+                      },
+                      {
+                        "title": "Duration p50",
+                        "value": "McpDurationP50",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "Duration p95",
+                        "value": "McpDurationP95",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      }
+                    ],
+                    "title": "MCP servers",
+                    "description": "Call volume, errors, and duration by server. Click a row for its tool breakdown."
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

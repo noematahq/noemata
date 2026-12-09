@@ -1,0 +1,443 @@
+{
+  "templates": {
+    "blocks": {
+      "filters": {
+        "reference": {
+          "@block/row": [
+            {
+              "@block/field_filter": {
+                "placeholder": "Collector",
+                "field": "CollectorInstance",
+                "table": "metrics_sum"
+              }
+            },
+            {
+              "@block/field_filter": {
+                "placeholder": "Collector instance",
+                "field": "ServiceInstanceId",
+                "table": "metrics_sum"
+              }
+            }
+          ]
+        }
+      },
+      "kpis": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "now": {
+                "@expr/paired_query": {
+                  "from": "metrics_sum",
+                  "select": [
+                    "AcceptedRate",
+                    "SentRate",
+                    "FailedItemsDelta",
+                    "UptimeSeconds",
+                    "CollectorCount"
+                  ],
+                  "where": "MetricName LIKE 'otelcol_%'",
+                  "resolution": "low",
+                  "background": {
+                    "timerange": {
+                      "transform": {
+                        "shift": "previous_period"
+                      }
+                    }
+                  }
+                }
+              },
+              "gauge": {
+                "@expr/paired_query": {
+                  "from": "metrics_gauge",
+                  "select": ["QueueUtilizationPeak", "MemoryRssFleetPeak"],
+                  "where": "MetricName LIKE 'otelcol_%'",
+                  "resolution": "low",
+                  "background": {
+                    "timerange": {
+                      "transform": {
+                        "shift": "previous_period"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 7,
+              "default_rows": 1,
+              "items": [
+                {
+                  "@block/stat": {
+                    "id": "kpi_uptime",
+                    "title": "Shortest uptime",
+                    "format": {
+                      "duration": {
+                        "input": "seconds"
+                      }
+                    },
+                    "from": "now",
+                    "value": "UptimeSeconds",
+                    "delta": "absolute",
+                    "series": false
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "kpi_accepted",
+                    "title": "Items in / s",
+                    "format": {
+                      "number": {
+                        "decimals": 1
+                      }
+                    },
+                    "from": "now",
+                    "value": "AcceptedRate"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "kpi_sent",
+                    "title": "Items out / s",
+                    "format": {
+                      "number": {
+                        "decimals": 1
+                      }
+                    },
+                    "from": "now",
+                    "value": "SentRate"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "kpi_failed",
+                    "title": "Failed items",
+                    "format": {
+                      "number": {}
+                    },
+                    "from": "now",
+                    "value": "FailedItemsDelta",
+                    "polarity": "negative",
+                    "series": false
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "kpi_queue",
+                    "title": "Peak queue",
+                    "format": "percent",
+                    "from": "gauge",
+                    "value": "QueueUtilizationPeak",
+                    "polarity": "negative"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "kpi_memory",
+                    "title": "Memory",
+                    "format": "bytes",
+                    "from": "gauge",
+                    "value": "MemoryRssFleetPeak",
+                    "polarity": "negative"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "kpi_collectors",
+                    "title": "Collectors",
+                    "format": {
+                      "number": {}
+                    },
+                    "from": "now",
+                    "value": "CollectorCount",
+                    "polarity": "neutral",
+                    "delta": "absolute",
+                    "series": false
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "charts": {
+        "reference": {
+          "@block/crosshair": {
+            "top_n": 8,
+            "block": {
+              "@block/grid": {
+                "cols": 2,
+                "default_rows": 3,
+                "items": [
+                  {
+                    "@block/plot": {
+                      "area_y": {
+                        "id": "overview_ingest",
+                        "from": {
+                          "@expr/timeseries_query": {
+                            "from": "metrics_sum",
+                            "select": ["Signal", "AcceptedRate"],
+                            "where": "MetricName LIKE 'otelcol_receiver_accepted_%'",
+                            "group_by": "Signal"
+                          }
+                        },
+                        "y": "AcceptedRate",
+                        "color": "Signal",
+                        "scales": {
+                          "y": {
+                            "label": "Items / s"
+                          },
+                          "color": {
+                            "domain": ["logs", "metrics", "traces"],
+                            "range": {
+                              "palette": "signal"
+                            }
+                          }
+                        },
+                        "title": "Items in",
+                        "description": "Telemetry accepted by all receivers, stacked by signal."
+                      }
+                    }
+                  },
+                  {
+                    "@block/plot": {
+                      "area_y": {
+                        "id": "overview_export",
+                        "from": {
+                          "@expr/timeseries_query": {
+                            "from": "metrics_sum",
+                            "select": ["Signal", "SentRate"],
+                            "where": "MetricName LIKE 'otelcol_exporter_sent_%'",
+                            "group_by": "Signal"
+                          }
+                        },
+                        "y": "SentRate",
+                        "color": "Signal",
+                        "scales": {
+                          "y": {
+                            "label": "Items / s"
+                          },
+                          "color": {
+                            "domain": ["logs", "metrics", "traces"],
+                            "range": {
+                              "palette": "signal"
+                            }
+                          }
+                        },
+                        "title": "Items out",
+                        "description": "Telemetry the exporters delivered, stacked by signal."
+                      }
+                    }
+                  },
+                  {
+                    "@block/plot": {
+                      "multi": {
+                        "id": "overview_failures",
+                        "scales": {
+                          "y": {
+                            "label": "Items / s"
+                          }
+                        },
+                        "marks": [
+                          {
+                            "line_y": {
+                              "from": {
+                                "@expr/timeseries_query": {
+                                  "from": "metrics_sum",
+                                  "select": ["RefusedRate"],
+                                  "where": "MetricName LIKE 'otelcol_receiver_refused_%'"
+                                }
+                              },
+                              "y": "RefusedRate",
+                              "label": "refused"
+                            }
+                          },
+                          {
+                            "line_y": {
+                              "from": {
+                                "@expr/timeseries_query": {
+                                  "from": "metrics_sum",
+                                  "select": ["ReceiverFailedRate"],
+                                  "where": "MetricName LIKE 'otelcol_receiver_failed_%'"
+                                }
+                              },
+                              "y": "ReceiverFailedRate",
+                              "label": "failed in pipeline"
+                            }
+                          },
+                          {
+                            "line_y": {
+                              "from": {
+                                "@expr/timeseries_query": {
+                                  "from": "metrics_sum",
+                                  "select": ["SendFailedRate"],
+                                  "where": "MetricName LIKE 'otelcol_exporter_send_failed_%'"
+                                }
+                              },
+                              "y": "SendFailedRate",
+                              "label": "export failed"
+                            }
+                          },
+                          {
+                            "line_y": {
+                              "from": {
+                                "@expr/timeseries_query": {
+                                  "from": "metrics_sum",
+                                  "select": ["EnqueueFailedRate"],
+                                  "where": "MetricName LIKE 'otelcol_exporter_enqueue_failed_%'"
+                                }
+                              },
+                              "y": "EnqueueFailedRate",
+                              "label": "enqueue failed"
+                            }
+                          }
+                        ],
+                        "title": "Failures",
+                        "description": "Items the pipeline could not move: refused or failed at receivers, failed or unqueueable at exporters."
+                      }
+                    }
+                  },
+                  {
+                    "@block/plot": {
+                      "line_y": {
+                        "id": "overview_queue",
+                        "from": {
+                          "@expr/timeseries_query": {
+                            "from": "metrics_gauge",
+                            "select": ["QueueSignal", "QueueUtilization"],
+                            "where": "MetricName LIKE 'otelcol_exporter_queue_%'",
+                            "group_by": "QueueSignal"
+                          }
+                        },
+                        "y": "QueueUtilization",
+                        "color": "QueueSignal",
+                        "scales": {
+                          "y": {
+                            "label": "Utilization",
+                            "format": "percent",
+                            "domain": [0, 1]
+                          },
+                          "color": {
+                            "domain": ["logs", "metrics", "traces"],
+                            "range": {
+                              "palette": "signal"
+                            }
+                          }
+                        },
+                        "title": "Queue utilization",
+                        "description": "Sending-queue fill per signal. A climbing queue means the backend is not keeping up; at 100% new batches are dropped."
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "recent_errors": {
+        "reference": {
+          "@block/table": {
+            "id": "overview_recent_errors",
+            "from": {
+              "query": {
+                "from": "logs",
+                "select": [
+                  "Timestamp",
+                  "ServiceInstanceId",
+                  "SeverityRank",
+                  "SeverityText",
+                  "Body",
+                  "ScopeName",
+                  "LogComponent",
+                  {
+                    "as": {
+                      "LogError": "LogAttributes['error']",
+                      "LogEndpoint": "LogAttributes['endpoint']",
+                      "LogPath": "LogAttributes['path']",
+                      "LogFunction": "LogAttributes['code.function.name']",
+                      "LogLine": "LogAttributes['code.line.number']"
+                    }
+                  }
+                ],
+                "where": "IsError OR IsWarn",
+                "order_by": {
+                  "by": {
+                    "Timestamp": "desc"
+                  }
+                },
+                "limit": 10
+              }
+            },
+            "as": {
+              "selected": "row"
+            },
+            "empty": "No collector errors or warnings in this window.",
+            "columns": [
+              {
+                "title": "Time",
+                "value": "Timestamp",
+                "format": "relative"
+              },
+              {
+                "title": "Severity",
+                "@block/use": "@frames/@opentelemetry/badges.templates.json#/block/severity_badge"
+              },
+              {
+                "title": "Component",
+                "value": "LogComponent"
+              },
+              {
+                "title": "Message",
+                "value": "Body"
+              }
+            ],
+            "compact": true,
+            "content_height": "auto",
+            "row_trigger": {
+              "click": {
+                "@block/drawer": {
+                  "title": {
+                    "@expr/handlebars": "{{SeverityText}} · {{LogComponent}}"
+                  },
+                  "description": {
+                    "@expr/handlebars": "{{Body}}"
+                  },
+                  "size": "xl",
+                  "@block/use": "@frames/@otel_collector/tabs/logs.templates.json#/block/log_detail"
+                }
+              }
+            },
+            "title": "Recent collector errors",
+            "description": "The collector's own error and warning logs. Open the Logs tab for the full stream."
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": "@frames/@otel_collector/tabs/overview.templates.json#/block/filters"
+              },
+              {
+                "@block/use": {
+                  "ref": "@frames/@core/detections.templates.json#/block/frame_rail",
+                  "params": { "frame": "@otel_collector", "compact": true }
+                }
+              },
+              {
+                "@block/use": "@frames/@otel_collector/tabs/overview.templates.json#/block/kpis"
+              },
+              {
+                "@block/use": "@frames/@otel_collector/tabs/overview.templates.json#/block/charts"
+              },
+              {
+                "@block/use": "@frames/@otel_collector/tabs/overview.templates.json#/block/recent_errors"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

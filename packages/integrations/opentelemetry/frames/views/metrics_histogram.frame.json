@@ -1,0 +1,319 @@
+{
+  "view": {
+    "tables": {
+      "metrics_histogram": {
+        "timeseries": {
+          "from": "otel_metrics_histogram",
+          "timestamp": "TimeUnix",
+          "identity": ["ServiceName", "ResourceAttributes", "MetricName", "Attributes"],
+          "accumulation_start": "StartTimeUnix",
+          "with": {
+            "ServiceNamespace": "ResourceAttributes['service.namespace']",
+            "ServiceInstanceId": "ResourceAttributes['service.instance.id']",
+            "ServiceVersion": "ResourceAttributes['service.version']",
+            "DeploymentEnvironment": "coalesce(nullif(ResourceAttributes['deployment.environment.name'], ''), ResourceAttributes['deployment.environment'])",
+            "TelemetrySdkLanguage": "ResourceAttributes['telemetry.sdk.language']",
+            "ProcessRuntimeName": "ResourceAttributes['process.runtime.name']",
+            "ProcessRuntimeVersion": "ResourceAttributes['process.runtime.version']",
+            "HostName": "coalesce(nullif(ResourceAttributes['k8s.node.name'], ''), ResourceAttributes['host.name'])",
+            "K8sClusterName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.cluster.name']",
+                "title": "Cluster"
+              }
+            },
+            "K8sClusterUid": "ResourceAttributes['k8s.cluster.uid']",
+            "K8sNamespaceName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.namespace.name']",
+                "title": "Namespace"
+              }
+            },
+            "K8sNodeName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.node.name']",
+                "title": "Node"
+              }
+            },
+            "K8sNodeUid": "ResourceAttributes['k8s.node.uid']",
+            "K8sPodName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.pod.name']",
+                "title": "Pod"
+              }
+            },
+            "K8sPodUid": "ResourceAttributes['k8s.pod.uid']",
+            "K8sPodIp": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.pod.ip']",
+                "title": "Pod IP"
+              }
+            },
+            "K8sContainerName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.container.name']",
+                "title": "Container"
+              }
+            },
+            "K8sWorkloadKind": {
+              "value": {
+                "expression": "multiIf(ResourceAttributes['k8s.deployment.name'] != '', 'Deployment', ResourceAttributes['k8s.statefulset.name'] != '', 'StatefulSet', ResourceAttributes['k8s.daemonset.name'] != '', 'DaemonSet', ResourceAttributes['k8s.cronjob.name'] != '', 'CronJob', ResourceAttributes['k8s.job.name'] != '', 'Job', ResourceAttributes['k8s.replicaset.name'] != '', 'ReplicaSet', '')",
+                "title": "Workload kind"
+              }
+            },
+            "K8sWorkloadName": {
+              "value": {
+                "expression": "coalesce(nullif(ResourceAttributes['k8s.deployment.name'], ''), nullif(ResourceAttributes['k8s.statefulset.name'], ''), nullif(ResourceAttributes['k8s.daemonset.name'], ''), nullif(ResourceAttributes['k8s.cronjob.name'], ''), nullif(ResourceAttributes['k8s.job.name'], ''), nullif(ResourceAttributes['k8s.replicaset.name'], ''), '')",
+                "title": "Workload"
+              }
+            },
+            "K8sWorkloadUid": "coalesce(nullif(ResourceAttributes['k8s.deployment.uid'], ''), nullif(ResourceAttributes['k8s.statefulset.uid'], ''), nullif(ResourceAttributes['k8s.daemonset.uid'], ''), nullif(ResourceAttributes['k8s.cronjob.uid'], ''), nullif(ResourceAttributes['k8s.job.uid'], ''), nullif(ResourceAttributes['k8s.replicaset.uid'], ''), '')",
+            "K8sDeploymentName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.deployment.name']",
+                "title": "Deployment"
+              }
+            },
+            "K8sDeploymentUid": "ResourceAttributes['k8s.deployment.uid']",
+            "K8sStatefulSetName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.statefulset.name']",
+                "title": "StatefulSet"
+              }
+            },
+            "K8sStatefulSetUid": "ResourceAttributes['k8s.statefulset.uid']",
+            "K8sDaemonSetName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.daemonset.name']",
+                "title": "DaemonSet"
+              }
+            },
+            "K8sDaemonSetUid": "ResourceAttributes['k8s.daemonset.uid']",
+            "K8sCronJobName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.cronjob.name']",
+                "title": "CronJob"
+              }
+            },
+            "K8sCronJobUid": "ResourceAttributes['k8s.cronjob.uid']",
+            "K8sJobName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.job.name']",
+                "title": "Job"
+              }
+            },
+            "K8sJobUid": "ResourceAttributes['k8s.job.uid']",
+            "K8sReplicaSetName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.replicaset.name']",
+                "title": "ReplicaSet"
+              }
+            },
+            "K8sReplicaSetUid": "ResourceAttributes['k8s.replicaset.uid']",
+            "CloudProvider": {
+              "value": {
+                "expression": "ResourceAttributes['cloud.provider']",
+                "title": "Cloud provider"
+              }
+            },
+            "CloudRegion": {
+              "value": {
+                "expression": "ResourceAttributes['cloud.region']",
+                "title": "Region"
+              }
+            },
+            "CloudAvailabilityZone": {
+              "value": {
+                "expression": "ResourceAttributes['cloud.availability_zone']",
+                "title": "Zone"
+              }
+            },
+            "CloudAccountId": "ResourceAttributes['cloud.account.id']",
+            "HostType": {
+              "value": {
+                "expression": "ResourceAttributes['host.type']",
+                "title": "Instance type"
+              }
+            },
+            "HostFamily": {
+              "value": {
+                "expression": "if(startsWith(HostType, 'Standard_'), concat(extract(HostType, '^Standard_([A-Z]+)'), extract(HostType, '^Standard_[A-Z]+[0-9]+([a-z]*)_'), extract(HostType, '_(v[0-9]+)$')), splitByRegexp('[-.]', HostType)[1])",
+                "title": "Instance family"
+              }
+            }
+          }
+        }
+      },
+      "tcp_rtt": {
+        "timeseries": {
+          "from": "otel_metrics_histogram",
+          "timestamp": "TimeUnix",
+          "identity": ["ServiceName", "ResourceAttributes", "MetricName", "Attributes"],
+          "accumulation_start": "StartTimeUnix",
+          "where": "MetricName = 'obi.stat.tcp.rtt'",
+          "with": {
+            "K8sClusterName": {
+              "value": {
+                "expression": "Attributes['k8s.cluster.name']",
+                "title": "Cluster"
+              }
+            },
+            "K8sSrcNamespace": {
+              "value": {
+                "expression": "Attributes['k8s.src.namespace']",
+                "title": "Source namespace"
+              }
+            },
+            "K8sSrcOwnerName": {
+              "value": {
+                "expression": "Attributes['k8s.src.owner.name']",
+                "title": "Source owner"
+              }
+            },
+            "K8sSrcOwnerType": {
+              "value": {
+                "expression": "Attributes['k8s.src.owner.type']",
+                "title": "Source owner kind"
+              }
+            },
+            "K8sDstNamespace": {
+              "value": {
+                "expression": "Attributes['k8s.dst.namespace']",
+                "title": "Destination namespace"
+              }
+            },
+            "K8sDstOwnerName": {
+              "value": {
+                "expression": "Attributes['k8s.dst.owner.name']",
+                "title": "Destination owner"
+              }
+            },
+            "K8sDstOwnerType": {
+              "value": {
+                "expression": "Attributes['k8s.dst.owner.type']",
+                "title": "Destination owner kind"
+              }
+            },
+            "ObiIp": {
+              "value": {
+                "expression": "Attributes['obi.ip']",
+                "title": "Reporting OBI address"
+              }
+            },
+            "SrcZone": {
+              "value": {
+                "expression": "Attributes['src.zone']",
+                "title": "Source zone"
+              }
+            },
+            "DstZone": {
+              "value": {
+                "expression": "Attributes['dst.zone']",
+                "title": "Destination zone"
+              }
+            },
+            "IsInterZone": {
+              "value": {
+                "expression": "SrcZone != '' AND DstZone != '' AND SrcZone != DstZone",
+                "title": "Cross-zone"
+              }
+            },
+            "TcpHandshakeRole": {
+              "value": {
+                "expression": "Attributes['network.tcp.handshake.role']",
+                "title": "Handshake role"
+              }
+            },
+            "ClientNamespace": {
+              "value": {
+                "expression": "multiIf(TcpHandshakeRole = 'server', K8sDstNamespace, TcpHandshakeRole = 'client', K8sSrcNamespace, '')",
+                "title": "Client namespace"
+              }
+            },
+            "ClientOwnerName": {
+              "value": {
+                "expression": "multiIf(TcpHandshakeRole = 'server', K8sDstOwnerName, TcpHandshakeRole = 'client', K8sSrcOwnerName, '')",
+                "title": "Client owner"
+              }
+            },
+            "ClientOwnerType": {
+              "value": {
+                "expression": "multiIf(TcpHandshakeRole = 'server', K8sDstOwnerType, TcpHandshakeRole = 'client', K8sSrcOwnerType, '')",
+                "title": "Client owner kind"
+              }
+            },
+            "ServerNamespace": {
+              "value": {
+                "expression": "multiIf(TcpHandshakeRole = 'server', K8sSrcNamespace, TcpHandshakeRole = 'client', K8sDstNamespace, '')",
+                "title": "Server namespace"
+              }
+            },
+            "ServerOwnerName": {
+              "value": {
+                "expression": "multiIf(TcpHandshakeRole = 'server', K8sSrcOwnerName, TcpHandshakeRole = 'client', K8sDstOwnerName, '')",
+                "title": "Server owner"
+              }
+            },
+            "ServerOwnerType": {
+              "value": {
+                "expression": "multiIf(TcpHandshakeRole = 'server', K8sSrcOwnerType, TcpHandshakeRole = 'client', K8sDstOwnerType, '')",
+                "title": "Server owner kind"
+              }
+            },
+            "TcpRtt": {
+              "distribution": {
+                "buckets": "BucketCounts",
+                "bounds": "ExplicitBounds",
+                "sum": "Sum",
+                "temporality": "cumulative",
+                "where": "MetricName = 'obi.stat.tcp.rtt'",
+                "title": "TCP round-trip time"
+              }
+            },
+            "TcpRttP50": {
+              "quantile": {
+                "of": "TcpRtt",
+                "at": 0.5,
+                "title": "RTT p50",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "TcpRttP95": {
+              "quantile": {
+                "of": "TcpRtt",
+                "at": 0.95,
+                "title": "RTT p95",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "TcpRttMean": {
+              "mean": {
+                "of": "TcpRtt",
+                "title": "Mean RTT",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "TcpRttSamples": {
+              "observations": {
+                "of": "TcpRtt",
+                "title": "RTT samples"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

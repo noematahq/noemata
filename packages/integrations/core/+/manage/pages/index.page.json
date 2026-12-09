@@ -1,0 +1,45 @@
+{
+  "title": "Pages",
+  "icon": "file-text",
+  "page": {
+    "@block/page": {
+      "title": "Pages",
+      "@block/context": {
+        "extend": {
+          "query_costs": {
+            "@expr/use": "@frames/@core/manage.templates.json#/expr/query_costs"
+          },
+          "executions": {
+            "@expr/use": "@frames/@core/manage.templates.json#/expr/plan_executions"
+          },
+          "analysis": {
+            "@expr/command": {
+              "resource/analyze": {
+                "demands": {
+                  "@expr/use": "@frames/@core/manage.templates.json#/expr/analysis_demands"
+                },
+                "executions": {
+                  "@expr/use": "@frames/@core/manage.templates.json#/expr/host_analysis_executions"
+                }
+              }
+            }
+          },
+          "all_resources": {
+            "@expr/from_resources": {
+              "filter": {
+                "paths": ["@frames/**"]
+              }
+            }
+          },
+          "answers": {
+            "@expr/use": "@frames/@core/manage.templates.json#/expr/analysis_answers"
+          },
+          "page_plans": {
+            "@expr/use": "@frames/@core/manage.templates.json#/expr/page_plans"
+          }
+        },
+        "@block/use": "@frames/@noemata/resources/usage.templates.json#/block/page_list"
+      }
+    }
+  }
+}

@@ -1,0 +1,339 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otel-collector-config
+data:
+  config.yaml: |
+    receivers:
+      prometheus/clickhouse:
+        config:
+          scrape_configs:
+            - job_name: clickhouse
+              scrape_interval: 30s
+              static_configs:
+                - targets: ['${env:CLICKHOUSE_PROMETHEUS_TARGET}']
+              metrics_path: /metrics
+      otlp:
+        protocols:
+          grpc:
+            endpoint: 0.0.0.0:4317
+          http:
+            endpoint: 0.0.0.0:4318
+            # The HyperDX browser SDK sends cross-origin requests to this receiver.
+            # Browsers need explicit page origins for a usable CORS response, and
+            # Authorization must be listed as an allowed request header. The page
+            # is served at frontend-proxy:8080 in-cluster and localhost:8080 via
+            # port-forward.
+            cors:
+              allowed_origins:
+                - "http://frontend-proxy:8080"
+                - "http://localhost:8080"
+              allowed_headers:
+                - "*"
+              max_age: 7200
+    processors:
+      resource/clickhouse:
+        attributes:
+          - key: k8s.namespace.name
+            value: otel-demo
+            action: upsert
+          - key: k8s.pod.name
+            value: clickhouse-0
+            action: upsert
+      # The HyperDX browser SDK uses service.name="frontend", the same name as the
+      # Node.js server. Browser resources have telemetry.sdk.language=webjs; this
+      # processor renames those resources to "frontend-web". The service name is
+      # embedded in the built JavaScript bundle and cannot be set through the
+      # frontend environment.
+      transform/split_frontend_web:
+        error_mode: ignore
+        trace_statements:
+          - context: resource
+            statements:
+              - set(resource.attributes["service.name"], "frontend-web") where resource.attributes["service.name"] == "frontend" and resource.attributes["telemetry.sdk.language"] == "webjs"
+        log_statements:
+          - context: resource
+            statements:
+              - set(resource.attributes["service.name"], "frontend-web") where resource.attributes["service.name"] == "frontend" and resource.attributes["telemetry.sdk.language"] == "webjs"
+        metric_statements:
+          - context: resource
+            statements:
+              - set(resource.attributes["service.name"], "frontend-web") where resource.attributes["service.name"] == "frontend" and resource.attributes["telemetry.sdk.language"] == "webjs"
+      # Enriches records with Kubernetes metadata when they identify a pod through
+      # k8s.pod.uid or the k8s.pod.name and k8s.namespace.name pair. Records
+      # without a pod retain no pod metadata; records with k8s.node.name can
+      # still receive node labels. Keep `extract` aligned with the processor in
+      # agent.yaml; k8s_attributes_parity.test.ts checks both configurations.
+      k8s_attributes:
+        auth_type: serviceAccount
+        passthrough: false
+        pod_association:
+          - sources:
+              - from: resource_attribute
+                name: k8s.pod.uid
+          - sources:
+              - from: resource_attribute
+                name: k8s.pod.name
+              - from: resource_attribute
+                name: k8s.namespace.name
+        extract:
+          metadata:
+            - k8s.cluster.uid
+            - k8s.namespace.name
+            - k8s.pod.name
+            - k8s.pod.uid
+            - k8s.pod.ip
+            - k8s.pod.start_time
+            - k8s.node.name
+            - k8s.node.uid
+            - k8s.deployment.name
+            - k8s.deployment.uid
+            - k8s.replicaset.name
+            - k8s.replicaset.uid
+            - k8s.daemonset.name
+            - k8s.daemonset.uid
+            - k8s.statefulset.name
+            - k8s.statefulset.uid
+            - k8s.job.name
+            - k8s.job.uid
+            - k8s.cronjob.name
+            - k8s.cronjob.uid
+            - container.id
+          labels:
+            - tag_name: k8s.pod.label.app.kubernetes.io/$$1
+              key_regex: 'app\.kubernetes\.io/(.*)'
+              from: pod
+            # The machine type GKE labels every node with (`e2-standard-4`), as the
+            # semconv `host.type` a cloud host reports.
+            - tag_name: host.type
+              key: node.kubernetes.io/instance-type
+              from: node
+            # The node's region and zone, from the standard Kubernetes topology labels.
+            - tag_name: cloud.region
+              key: topology.kubernetes.io/region
+              from: node
+            - tag_name: cloud.availability_zone
+              key: topology.kubernetes.io/zone
+              from: node
+      # Cluster identity for records with a namespace, node or persistent volume
+      # and no `k8s.cluster.name`. Browser resources, and detection records
+      # about a subject outside Kubernetes or in another cluster, keep the
+      # resource their sender set. The values come from the container's
+      # environment, which each overlay sets: the cluster name always, the
+      # cloud attributes only on a cloud cluster. The collector expands
+      # `${env:…}` when it loads the config, so an empty variable leaves the
+      # guarded statements inert.
+      transform/cluster_identity:
+        error_mode: ignore
+        trace_statements: &cluster_identity
+          - context: resource
+            conditions:
+              - resource.attributes["k8s.cluster.name"] == nil and (resource.attributes["k8s.namespace.name"] != nil or resource.attributes["k8s.node.name"] != nil or resource.attributes["k8s.persistentvolume.name"] != nil)
+            statements:
+              - set(resource.attributes["k8s.cluster.name"], "${env:K8S_CLUSTER_NAME}")
+              - set(resource.attributes["cloud.provider"], "${env:CLOUD_PROVIDER}") where resource.attributes["cloud.provider"] == nil and "${env:CLOUD_PROVIDER}" != ""
+              - set(resource.attributes["cloud.platform"], "${env:CLOUD_PLATFORM}") where resource.attributes["cloud.platform"] == nil and "${env:CLOUD_PLATFORM}" != ""
+              - set(resource.attributes["cloud.account.id"], "${env:CLOUD_ACCOUNT_ID}") where resource.attributes["cloud.account.id"] == nil and "${env:CLOUD_ACCOUNT_ID}" != ""
+        log_statements: *cluster_identity
+        metric_statements: *cluster_identity
+    exporters:
+      clickhouse:
+        endpoint: tcp://clickhouse:9000?compress=lz4
+        database: default
+        async_insert: true
+        # A failing materialized view skips the batch. ClickHouse records skipped
+        # batches in system.query_views_log.
+        connection_params:
+          materialized_views_ignore_errors: '1'
+        # The exporter only inserts. A publication of the Noemata deployment that
+        # owns the otel_* tables creates them, and their retention comes from
+        # the `table` entries of the deployment's packs.
+        create_schema: false
+        sending_queue:
+          num_consumers: 10
+          batch:
+            min_size: 5000
+            flush_timeout: 5s
+    service:
+      telemetry:
+        logs:
+          level: info
+      pipelines:
+        metrics/clickhouse:
+          receivers: [prometheus/clickhouse]
+          processors: [resource/clickhouse, k8s_attributes, transform/cluster_identity]
+          exporters: [clickhouse]
+        traces:
+          receivers: [otlp]
+          processors:
+            - k8s_attributes
+            - transform/cluster_identity
+            - transform/split_frontend_web
+          exporters: [clickhouse]
+        metrics:
+          receivers: [otlp]
+          processors:
+            - k8s_attributes
+            - transform/cluster_identity
+            - transform/split_frontend_web
+          exporters: [clickhouse]
+        logs:
+          receivers: [otlp]
+          processors:
+            - k8s_attributes
+            - transform/cluster_identity
+            - transform/split_frontend_web
+          exporters: [clickhouse]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: otel-collector
+---
+# k8s_attributes: watch pods cluster-wide, resolve each pod's owning
+# Deployment through its ReplicaSet, and read node labels for `host.type`,
+# `cloud.region` and `cloud.availability_zone`.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: otel-collector
+rules:
+  # k8s_attributes: `replicasets` for the Deployment UID, `jobs` for the
+  # CronJob UID, `nodes` for the node UID. The other workload UIDs come from
+  # the pod's owner reference.
+  - apiGroups: ['']
+    resources: ['pods', 'namespaces', 'nodes']
+    verbs: ['get', 'list', 'watch']
+  - apiGroups: ['apps']
+    resources: ['replicasets']
+    verbs: ['get', 'list', 'watch']
+  - apiGroups: ['batch']
+    resources: ['jobs']
+    verbs: ['get', 'list', 'watch']
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: otel-collector
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: otel-collector
+subjects:
+  - kind: ServiceAccount
+    name: otel-collector
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: otel-collector
+  labels:
+    app: otel-collector
+spec:
+  replicas: 1
+  # Keep one scrape owner during rollouts as well as steady state.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: otel-collector
+  template:
+    metadata:
+      labels:
+        app: otel-collector
+    spec:
+      serviceAccountName: otel-collector
+      # At startup the clickhouse exporter reads which columns the otel_* tables
+      # have. Until the collector restarts, the exporter leaves the columns it
+      # did not find, such as EventName, empty. This init container waits until
+      # ClickHouse answers and every table the exporter writes exists. A
+      # publication of the Noemata deployment that owns the tables creates
+      # them. The init container uses the ClickHouse StatefulSet image, and
+      # sync_ch_pins.mts keeps both image tags equal.
+      initContainers:
+        - name: wait-for-clickhouse
+          image: clickhouse/clickhouse-server:26.10.2.103-alpine
+          command:
+            - sh
+            - -c
+            - |
+              until clickhouse-client --host clickhouse --query 'SELECT 1' >/dev/null 2>&1; do
+                echo 'Waiting for ClickHouse…'
+                sleep 2
+              done
+              for table in otel_logs otel_traces otel_metrics_sum otel_metrics_gauge otel_metrics_histogram otel_metrics_exponential_histogram otel_metrics_summary; do
+                until [ "$(clickhouse-client --host clickhouse --query "EXISTS TABLE default.$table" 2>/dev/null)" = 1 ]; do
+                  echo "Waiting for the default.$table table…"
+                  sleep 2
+                done
+              done
+      containers:
+        - name: otel-collector
+          image: otel/opentelemetry-collector-contrib:0.160.0
+          args: ['--config', '/etc/otelcol/config.yaml']
+          # Read by transform/cluster_identity in the config above. The
+          # overlays set the cluster name; a cloud overlay also sets the cloud
+          # attributes.
+          env:
+            - name: CLICKHOUSE_PROMETHEUS_TARGET
+              value: clickhouse-metrics:9363
+            - name: K8S_CLUSTER_NAME
+              value: ''
+            - name: CLOUD_PROVIDER
+              value: ''
+            - name: CLOUD_PLATFORM
+              value: ''
+            - name: CLOUD_ACCOUNT_ID
+              value: ''
+          ports:
+            - containerPort: 4317
+              name: otlp-grpc
+            - containerPort: 4318
+              name: otlp-http
+          volumeMounts:
+            - name: config
+              mountPath: /etc/otelcol
+      volumes:
+        - name: config
+          configMap:
+            name: otel-collector-config
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: collector
+  labels:
+    app: otel-collector
+spec:
+  type: ClusterIP
+  ports:
+    - port: 4317
+      targetPort: 4317
+      name: otlp-grpc
+    - port: 4318
+      targetPort: 4318
+      name: otlp-http
+  selector:
+    app: otel-collector
+---
+# Alias matching the OTEL_EXPORTER_OTLP_ENDPOINT baked into the ClickHouse
+# opentelemetry-demo manifest (helm release name "my-clickstack"). The demo
+# services export OTLP to my-clickstack-otel-collector:4317/4318; without this
+# alias that name is NXDOMAIN and no demo telemetry ever reaches the collector.
+apiVersion: v1
+kind: Service
+metadata:
+  name: my-clickstack-otel-collector
+  labels:
+    app: otel-collector
+spec:
+  type: ClusterIP
+  ports:
+    - port: 4317
+      targetPort: 4317
+      name: otlp-grpc
+    - port: 4318
+      targetPort: 4318
+      name: otlp-http
+  selector:
+    app: otel-collector

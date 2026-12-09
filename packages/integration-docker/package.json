@@ -1,0 +1,73 @@
+{
+  "name": "@noemata/integration-docker",
+  "version": "0.2.0",
+  "description": "Per-container CPU, memory, network, and block-I/O metrics via the docker_stats receiver",
+  "keywords": [
+    "noemata",
+    "integration",
+    "docker",
+    "opentelemetry"
+  ],
+  "license": "Apache-2.0",
+  "homepage": "https://noemata.sh",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/noematahq/noemata.git",
+    "directory": "packages/integration-docker"
+  },
+  "bugs": "https://github.com/noematahq/noemata/issues",
+  "type": "module",
+  "files": [
+    "dist",
+    "frames",
+    "settings.schema.json"
+  ],
+  "exports": {
+    ".": "./src/index.ts",
+    "./settings.ts": "./src/settings.ts",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "./settings.ts": {
+        "types": "./dist/settings.d.ts",
+        "default": "./dist/settings.js"
+      },
+      "./package.json": "./package.json"
+    }
+  },
+  "scripts": {
+    "build": "node ./build.ts",
+    "prepack": "pnpm run build"
+  },
+  "noemata": {
+    "id": "docker",
+    "name": "Docker",
+    "icon": "container",
+    "description": "Per-container CPU, memory, network, and block-I/O metrics via the docker_stats receiver",
+    "category": "containers",
+    "signals": [
+      "metrics"
+    ],
+    "compatibility": "workspace:^",
+    "requires": [
+      "opentelemetry"
+    ],
+    "frames": "./frames",
+    "settings": "./settings.schema.json"
+  },
+  "peerDependencies": {
+    "@noemata/integration-sdk": "workspace:<1.0.0"
+  },
+  "devDependencies": {
+    "@noemata/dev-config": "workspace:^",
+    "@noemata/integration-sdk": "workspace:*",
+    "execa": "catalog:",
+    "typescript": "catalog:"
+  }
+}

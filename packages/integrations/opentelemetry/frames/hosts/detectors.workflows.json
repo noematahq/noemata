@@ -1,0 +1,1389 @@
+{
+  "workflows": {
+    "host_stopped_reporting": {
+      "title": "Host stopped reporting",
+      "description": "Hosts with CPU metrics in the last seven days that reported none for three consecutive five-minute runs.",
+      "guide": {
+        "use": {
+          "ref": "../guides.templates.json#/block/host_stopped_reporting"
+        }
+      },
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "30s"
+      },
+      "execute": {
+        "disappears": {
+          "from": "hostmetrics",
+          "where": "MetricName = 'system.cpu.time' AND HostName != ''",
+          "group_by": "HostName",
+          "forget": "7d",
+          "alert": {
+            "levels": {
+              "warning": "misses >= 3"
+            }
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "filesystem_used": {
+      "title": "Filesystem usage",
+      "version": 2,
+      "description": "The used share of each writable filesystem per host and mount over the last five minutes, over 90%, clearing below 85%; read-only mounts such as disk images are excluded.",
+      "guide": "Reads `system.filesystem.usage` from `hostmetrics` and divides each filesystem's used bytes by its total bytes (`FsUsedShare`). Each host, mount point, and device has its own alert. On macOS, APFS volumes that share a container report the same space, so they fire together.\n\n**Levels.** The warning starts above 90% used and ends below 85%. The gap between the two thresholds keeps a filesystem near 90% from opening and closing an alert on every run.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/disk.templates.json#/block/filesystems\"}}}}\n```\n\n**Next steps.** The Filesystems table above and the [Disk tab](frame:@opentelemetry/hosts/{HostName}/disk) show each mount's usage. Find the largest directories on the mount, for example with `du`. Remove old logs, caches, and temporary files, rotate logs, or grow the volume. The Filesystem filling up rule projects when a growing mount will be full.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "hostmetrics",
+          "where": "HostName != '' AND FsMode != 'ro'",
+          "group_by": ["HostName", "Mountpoint", "Device"],
+          "value": "FsUsedShare",
+          "alert": {
+            "levels": {
+              "warning": {
+                "enter": {
+                  "above": 0.9
+                },
+                "leave": {
+                  "below": 0.85
+                }
+              }
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "filesystem"
+            },
+            "subject.host.name": {
+              "sql": "HostName"
+            }
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "filesystem_inodes": {
+      "title": "Filesystem inodes",
+      "description": "The used share of inodes of each writable filesystem per host and mount over the last five minutes, over 90%, clearing below 85%; read-only mounts such as disk images are excluded.",
+      "guide": "Reads `system.filesystem.inodes.usage` from `hostmetrics` and computes each filesystem's used inodes as a share of its total inodes (`FsInodesUsedShare`). Each host, mount point, and device has its own alert. Read-only mounts (`FsMode = 'ro'`) are excluded. A filesystem without free inodes rejects new files even when it has free space.\n\n**Levels.** The warning starts above 90% and ends below 85%.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/disk.templates.json#/block/filesystems\"}}}}\n```\n\n**Next steps.** The Filesystems table above and the [Disk tab](frame:@opentelemetry/hosts/{HostName}/disk) show the inodes used per mount. Look for directories with many small files, such as caches, mail spools, session files, or container image layers, and delete the files that are no longer needed. On ext4, the inode count is fixed when the filesystem is created, so a lasting fix can require a new filesystem with more inodes.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "hostmetrics",
+          "where": "HostName != '' AND FsMode != 'ro'",
+          "group_by": ["HostName", "Mountpoint", "Device"],
+          "value": "FsInodesUsedShare",
+          "alert": {
+            "levels": {
+              "warning": {
+                "enter": {
+                  "above": 0.9
+                },
+                "leave": {
+                  "below": 0.85
+                }
+              }
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "filesystem"
+            },
+            "subject.host.name": {
+              "sql": "HostName"
+            }
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "host_rebooted": {
+      "title": "Host rebooted",
+      "version": 2,
+      "description": "A host boot time, derived from system uptime, that has not been seen in the last 30 days.",
+      "guide": "Reads `system.uptime` from `hostmetrics_gauges` and subtracts each point's uptime from its timestamp to get the host's boot time, rounded down to five minutes. Each (host, boot time) pair that is new within 30 days records one `appears` change. The first run registers the existing boot times without recording.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/plot\":{\"line_y\":{\"from\":{\"@expr/timeseries_query\":{\"from\":\"hostmetrics_gauges\",\"where\":\"MetricName = 'system.uptime'\",\"select\":[\"Uptime\"]}},\"y\":\"Uptime\",\"height\":\"40r\",\"title\":\"Uptime\",\"description\":\"The host's uptime at each scrape, from `system.uptime`. A drop to zero is a boot; the dotted rule marks the boot the rule recorded.\",\"scales\":{\"y\":{\"label\":\"Uptime\",\"format\":{\"duration\":{\"input\":\"seconds\"}}}},\"annotations\":[{\"range\":{\"from\":{\"@expr/use_lazy\":\"@frames/@core/detections.templates.json#/expr/firing_windows\"},\"x1\":\"Start\",\"x2\":\"End\",\"label\":\"Label\",\"color\":{\"severity\":\"Severity\"},\"fill_opacity\":0.1}},{\"point\":{\"from\":{\"@expr/use_lazy\":\"@frames/@core/detections.templates.json#/expr/detection_changes\"},\"x\":\"At\",\"label\":\"Label\",\"color\":{\"severity\":{\"literal\":\"info\"}},\"line\":{\"literal\":\"dotted\"}}}]}}}}}}\n```\n\n**Next steps.** Check whether the reboot was planned, for example for a kernel update or a maintenance window. For an unplanned reboot, read the system log from before the boot for kernel panics, out-of-memory kills, and power events. The Everything on this frame rail below lists the host's other alerts; one shortly before the boot, such as Memory pressure, can point at the cause. The [host page](frame:@opentelemetry/hosts/{HostName}) shows its load and memory around the boot.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "appears": {
+          "from": {
+            "from": "hostmetrics_gauges",
+            "select": [
+              "HostName",
+              {
+                "as": {
+                  "BootWindow": "toString(toStartOfFiveMinutes(TimeUnix - toIntervalSecond(toUInt64(Value))))"
+                }
+              },
+              {
+                "as": {
+                  "_ts": "TimeUnix"
+                }
+              }
+            ],
+            "where": "MetricName = 'system.uptime' AND HostName != ''"
+          },
+          "group_by": ["HostName", "BootWindow"],
+          "remember": "30d",
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "cpu_busy_sustained": {
+      "title": "CPU busy",
+      "description": "The busy share of CPU time per host over the last five minutes, over 90% for six consecutive runs, clearing below 80%.",
+      "guide": "Reads `system.cpu.time` from `hostmetrics` and computes the busy share (`CpuBusyShare`): the non-idle CPU seconds per second divided by the logical core count. Non-idle time includes I/O wait and steal time. Each host has its own alert.\n\n**Levels.** The share must stay above 90% for six consecutive runs, about 30 minutes, before the warning starts. The warning ends when the share falls below 80%.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/context\":{\"frame\":\"@opentelemetry/hosts\",\"block\":{\"@block/plot\":{\"line_y\":{\"from\":{\"@expr/timeseries_query\":{\"from\":\"hostmetrics\",\"where\":\"HostName != '' AND MetricName IN ('system.cpu.time', 'system.cpu.logical.count')\",\"select\":[\"HostName\",\"CpuBusyShare\"],\"group_by\":\"HostName\"}},\"y\":\"CpuBusyShare\",\"color\":\"HostName\",\"height\":\"48r\",\"title\":\"CPU busy share per host\",\"description\":\"The busy share of every host, against the 90% level the rule fires at and the 80% level it clears at.\",\"scales\":{\"y\":{\"label\":\"Busy share\",\"format\":\"percent\"}},\"annotations\":[{\"threshold\":{\"at\":{\"above\":0.9},\"color\":{\"severity\":{\"literal\":\"warning\"}},\"label\":{\"literal\":\"90% fires\"}}},{\"threshold\":{\"at\":{\"below\":0.8},\"color\":{\"severity\":{\"literal\":\"info\"}},\"label\":{\"literal\":\"80% clears\"}}}]}}}}},\"default\":{\"@block/context\":{\"extend\":{\"host_facts\":{\"@expr/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/host.templates.json#/expr/host_facts\"}},\"block\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/overview.templates.json#/block/cpu_by_state\"}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/processes.templates.json#/block/top_by_cpu\"}}}}\n```\n\n**Next steps.** The CPU by state chart separates user, system, I/O wait, and steal time; CPU I/O wait and CPU steal have their own rules. The table lists the processes that use the most CPU now; the [Processes tab](frame:@opentelemetry/hosts/{HostName}/processes) lists every process and opens each one's page. Stop or limit runaway processes, spread the workload across hosts, or add cores.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "hostmetrics",
+          "where": "HostName != ''",
+          "group_by": "HostName",
+          "value": "CpuBusyShare",
+          "alert": {
+            "levels": {
+              "warning": {
+                "enter": {
+                  "above": 0.9
+                },
+                "leave": {
+                  "below": 0.8
+                }
+              }
+            },
+            "for": 6
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "swap_in_use": {
+      "title": "Swap in use",
+      "description": "Swap usage per host over the last hour, over 50% of swap capacity or over 1 GiB, for 30 minutes.",
+      "guide": "Reads `system.paging.usage` from `hostmetrics` every hour. The value is the larger of two ratios: used swap as a share of total swap, and used swap bytes divided by 2 GiB. A host therefore records the recommendation when its swap is more than half full or holds more than 1 GiB. Each host has its own recommendation.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/memory.templates.json#/block/paging_ops\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/processes.templates.json#/block/top_by_memory\"}}}}\n```\n\n**Next steps.** The Paging operations chart shows whether the host is actively swapping. Pages that moved to swap once and stay there cost little, while sustained paging slows the host. The table lists the processes with the largest working sets; the [Memory tab](frame:@opentelemetry/hosts/{HostName}/memory) shows memory and paging in detail. Reduce the largest working sets or add memory.",
+      "enabled": true,
+      "schedule": {
+        "every": "1h"
+      },
+      "execute": {
+        "threshold": {
+          "from": "hostmetrics",
+          "where": "HostName != ''",
+          "group_by": "HostName",
+          "value": "greatest(ifNull(SwapUsedShare, 0), SwapUsedBytes / 2147483648)",
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 0.5
+              }
+            },
+            "for": "30m"
+          },
+          "recommend": {
+            "title": {
+              "literal": "Add memory to the host"
+            },
+            "body": {
+              "literal": "This host is memory-undersized for its workload; add memory or reduce its working set."
+            }
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "close_wait_growth": {
+      "title": "CLOSE_WAIT connections",
+      "version": 2,
+      "description": "The peak CLOSE_WAIT connection count per host in the last 15 minutes against its average over the prior day, over 3 times for two consecutive runs with at least 100 connections.",
+      "guide": "Reads `system.network.connections` from `hostmetrics` over the 24 hours before each run. The current count is the highest CLOSE_WAIT count in the last 15 minutes. The baseline is the average CLOSE_WAIT count before the last hour, with a floor of 5. Each host has its own alert. A socket in CLOSE_WAIT was closed by the remote peer, and the local application has not closed it yet.\n\n**Levels.** The warning requires a ratio above 3 and at least 100 CLOSE_WAIT connections on two consecutive runs.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/network.templates.json#/block/connections_by_state\"}}}}\n```\n\n**Next steps.** The TCP connections by state chart shows the CLOSE_WAIT pile against the other states; the [Network tab](frame:@opentelemetry/hosts/{HostName}/network) has it beside the interface counters. On Linux, `ss -tnp state close-wait` names the processes that hold the sockets. A growing count usually means the application leaks connections, often in a connection pool or an error path that skips `close`.\n\n**Limits.** The rule needs the `network` scraper of the `hostmetrics` receiver.",
+      "enabled": true,
+      "schedule": {
+        "every": "15m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "from": "hostmetrics",
+              "select": [
+                "HostName",
+                {
+                  "as": {
+                    "Current": "maxIf(Value, ConnectionState = 'CLOSE_WAIT' AND TimeUnix > fromUnixTimestamp64Milli(_time_end) - INTERVAL 15 MINUTE)"
+                  }
+                },
+                {
+                  "as": {
+                    "Baseline": "avgIf(Value, ConnectionState = 'CLOSE_WAIT' AND TimeUnix <= fromUnixTimestamp64Milli(_time_end) - INTERVAL 1 HOUR)"
+                  }
+                }
+              ],
+              "where": "MetricName = 'system.network.connections' AND HostName != ''",
+              "group_by": "HostName",
+              "timerange": {
+                "transform": {
+                  "window": {
+                    "value": 24,
+                    "unit": "hours"
+                  }
+                }
+              }
+            }
+          },
+          "group_by": "HostName",
+          "value": "any(Current) / greatest(any(Baseline), 5)",
+          "require": "any(Current) >= 100",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 3
+              }
+            },
+            "for": 2
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "new_host": {
+      "title": "Host first seen",
+      "description": "A host name that has not reported memory metrics in the last 30 days.",
+      "guide": "Reads `system.memory.usage` from `hostmetrics` and records an info alert for each `HostName` that has not reported the metric in the previous 30 days. The first run registers the existing hosts without recording.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"host_facts\":{\"@expr/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/host.templates.json#/expr/host_facts\"}},\"block\":{\"@block/kv\":{\"from\":\"host_facts\",\"title\":\"Host\",\"description\":\"The host's platform, logical cores, and memory from its first readings.\",\"columns\":[{\"title\":\"Platform\",\"value\":\"Platform\"},{\"title\":\"Logical cores\",\"value\":\"CoresLogical\"},{\"title\":\"Memory\",\"value\":\"MemBytes\",\"format\":\"bytes\"}]}}}}}}}\n```\n\n**Next steps.** Confirm that the host belongs to the fleet; the [host page](frame:@opentelemetry/hosts/{HostName}) shows what it runs. A renamed host appears as a new host, and its old name raises Host stopped reporting. A collector that derives `host.name` from a short-lived value, such as a container ID, produces a new host after every restart; set `host.name` explicitly in that collector's resource configuration.",
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "delay": "1m"
+      },
+      "execute": {
+        "appears": {
+          "from": "hostmetrics",
+          "where": "MetricName = 'system.memory.usage' AND HostName != ''",
+          "group_by": "HostName",
+          "remember": "30d",
+          "alert": {
+            "levels": {
+              "info": "1"
+            }
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "host_cpu_outlier": {
+      "title": "Host CPU outlier",
+      "version": 2,
+      "description": "The CPU busy share of a host relative to the median of the fleet over the last 15 minutes, over 2 times for three consecutive runs with at least four hosts and 50% busy. Disabled by default: on a fleet that mixes workstations and nodes the median is not a baseline.",
+      "guide": "Computes each host's CPU busy share (`CpuBusyShare` in `host_cpu_utilization`) over the run window and divides it by the median busy share of all reporting hosts. The median has a floor of 5%. Each host has its own alert.\n\n**Levels.** The warning requires a ratio above 2, a busy share of at least 50%, and at least four reporting hosts, on three consecutive 15-minute runs.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/context\":{\"frame\":\"@opentelemetry/hosts\",\"block\":{\"@block/plot\":{\"line_y\":{\"from\":{\"@expr/timeseries_query\":{\"from\":\"hostmetrics\",\"where\":\"HostName != '' AND MetricName IN ('system.cpu.time', 'system.cpu.logical.count')\",\"select\":[\"HostName\",\"CpuBusyShare\"],\"group_by\":\"HostName\"}},\"y\":\"CpuBusyShare\",\"color\":\"HostName\",\"height\":\"48r\",\"title\":\"CPU busy share per host\",\"description\":\"The busy share of every host. The rule compares each host with the median of the fleet.\",\"scales\":{\"y\":{\"label\":\"Busy share\",\"format\":\"percent\"}},\"annotations\":[]}}}}},\"default\":{\"@block/context\":{\"extend\":{\"host_facts\":{\"@expr/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/host.templates.json#/expr/host_facts\"}},\"block\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/overview.templates.json#/block/cpu_by_state\"}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/processes.templates.json#/block/top_by_cpu\"}}}}\n```\n\n**Next steps.** Compare the table of top processes with a peer host's [Processes tab](frame:@opentelemetry/hosts/{HostName}/processes) to find the extra work. Uneven load balancing, a stuck job, or a single busy process on one host produces this pattern.\n\n**Limits.** The rule ships disabled. Enable it in `detectors.workflows.overrides.json` on a fleet whose hosts run the same workload.",
+      "enabled": false,
+      "schedule": {
+        "every": "15m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "from": {
+                "query": {
+                  "from": "host_cpu_utilization",
+                  "select": [
+                    "HostName",
+                    {
+                      "as": {
+                        "Busy": "CpuBusyShare"
+                      }
+                    }
+                  ],
+                  "where": "MetricName IN ('system.cpu.time', 'system.cpu.logical.count') AND HostName != ''",
+                  "group_by": "HostName"
+                }
+              },
+              "select": [
+                "HostName",
+                "Busy",
+                {
+                  "as": {
+                    "CohortMedian": "median(Busy) OVER ()"
+                  }
+                },
+                {
+                  "as": {
+                    "Peers": "toFloat64(count() OVER ())"
+                  }
+                }
+              ]
+            }
+          },
+          "group_by": "HostName",
+          "value": "any(Busy) / greatest(any(CohortMedian), 0.05)",
+          "require": "any(Peers) >= 4 AND any(Busy) >= 0.5",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 2
+              }
+            },
+            "for": 3
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "filesystem_filling_up": {
+      "title": "Filesystem filling up",
+      "version": 3,
+      "description": "The hours until a filesystem container is full, projected from its growth over the last six hours and over the last hour (the longer projection counts), below 24 (critical below 2) for two consecutive runs when free space is under 15%; the APFS volumes of one container count once and read-only mounts are excluded.",
+      "guide": "Reads `system.filesystem.usage` from `hostmetrics` over the six hours before each run, per host and container. The APFS volumes of one macOS `/dev/diskN` container count as one container; every other device is its own container. The value is the hours until the free space runs out, projected from the used-bytes growth over six hours and over the last hour. The larger of the two projections counts.\n\n**Levels.** A container is evaluated only while it has less than 15% free and grew in both periods. The warning starts below 24 hours and the critical level below 2 hours, each for two consecutive runs. The template parameters `threshold` and `critical_threshold` set the two limits.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/plot\":{\"line_y\":{\"from\":{\"@expr/timeseries_query\":{\"from\":\"hostmetrics\",\"where\":\"MetricName = 'system.filesystem.usage' AND Mountpoint != '' AND FsMode != 'ro'\",\"select\":[\"Mountpoint\",\"FsUsedBytes\"],\"group_by\":\"Mountpoint\"}},\"y\":\"FsUsedBytes\",\"color\":\"Mountpoint\",\"height\":\"40r\",\"title\":\"Used bytes per mount\",\"description\":\"Bytes used on each writable mount, from `system.filesystem.usage`. The mount that grows is the one filling up; the APFS volumes of one container share the same space and grow together.\",\"scales\":{\"y\":{\"label\":\"Used\",\"format\":\"bytes\"}},\"annotations\":[{\"range\":{\"from\":{\"@expr/use_lazy\":\"@frames/@core/detections.templates.json#/expr/firing_windows\"},\"x1\":\"Start\",\"x2\":\"End\",\"label\":\"Label\",\"color\":{\"severity\":\"Severity\"},\"fill_opacity\":0.1}}]}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/disk.templates.json#/block/filesystems\"}}}}\n```\n\n**Next steps.** The chart shows which mount grows and how fast; the [Disk tab](frame:@opentelemetry/hosts/{HostName}/disk) adds throughput and operations per device. Find the writer, usually logs, a cache, a database, or core dumps, and stop the growth before you delete files.",
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "delay": "1m"
+      },
+      "use": {
+        "ref": "./workflows.templates.json#/workflow/filesystem_filling_up",
+        "params": {}
+      }
+    },
+    "runaway_process": {
+      "title": "Runaway process",
+      "description": "The CPU cores used per process and host over the last five minutes, over 4 for three consecutive runs.",
+      "guide": "Reads `process.cpu.time` from `host_processes` and computes the CPU cores used per host and executable name (`ProcCpuCores`). The value covers all processes with that executable name on the host. The rule tracks at most 50 instances.\n\n**Levels.** The warning requires more than 4 cores on three consecutive runs. The template parameter `threshold` sets the core count.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/plot\":{\"line_y\":{\"from\":{\"@expr/timeseries_query\":{\"from\":\"host_processes\",\"where\":\"MetricName = 'process.cpu.time'\",\"select\":[\"ProcCpuCores\"]}},\"y\":\"ProcCpuCores\",\"height\":\"40r\",\"title\":\"CPU of the process\",\"description\":\"Cores used by every process with this executable name on the host, from `process.cpu.time`.\",\"scales\":{\"y\":{\"label\":\"Cores\"}},\"annotations\":[{\"range\":{\"from\":{\"@expr/use_lazy\":\"@frames/@core/detections.templates.json#/expr/firing_windows\"},\"x1\":\"Start\",\"x2\":\"End\",\"label\":\"Label\",\"color\":{\"severity\":\"Severity\"},\"fill_opacity\":0.1}},{\"threshold\":{\"at\":{\"above\":4},\"color\":{\"severity\":{\"literal\":\"warning\"}},\"label\":{\"literal\":\"4 cores\"}}}]}}}}}}\n```\n\n**Next steps.** The [process page](frame:@opentelemetry/hosts/{HostName}/processes/{ProcessName}) lists each PID with its owner and command. Check whether the load is expected, such as a build or a batch job, before you restart or throttle the process.\n\n**Limits.** The rule ships disabled because a normal core count depends on the workload. Enable it in `detectors.workflows.overrides.json`. It needs the `process` scraper of the `hostmetrics` receiver.",
+      "enabled": false,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "use": {
+        "ref": "./workflows.templates.json#/workflow/runaway_process",
+        "params": {}
+      }
+    },
+    "load_per_core": {
+      "title": "Load per core",
+      "version": 2,
+      "description": "The five-minute load average per logical core per host, over 2 (critical over 4) for three consecutive runs.",
+      "guide": "Divides each host's five-minute load average (`system.cpu.load_average.5m` in `hostmetrics_gauges`) by its logical core count (`system.cpu.logical.count` in `hostmetrics`). Each host has its own alert. On Linux, the load average counts runnable processes and processes in uninterruptible sleep, which usually wait on disk I/O.\n\n**Levels.** The warning starts above 2 and the critical level above 4, each after three consecutive runs. A firing alert changes level without waiting.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"host_facts\":{\"@expr/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/host.templates.json#/expr/host_facts\"}},\"block\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/overview.templates.json#/block/load\"}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"host_facts\":{\"@expr/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/host.templates.json#/expr/host_facts\"}},\"block\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/overview.templates.json#/block/cpu_by_state\"}}}}}}\n```\n\n**Next steps.** Load above the dashed core line with a full CPU by state stack means the CPUs are saturated. Load with a tall `wait` band points at the disks; the [Disk tab](frame:@opentelemetry/hosts/{HostName}/disk) shows latency and queue depth per device. Reduce the workload or add capacity.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "sql": "SELECT loads.HostName AS HostName, loads.Load AS Load, capacity.Cores AS Cores FROM (SELECT HostName, Load5 AS Load FROM hostmetrics_gauges WHERE HostName != '' GROUP BY HostName) AS loads INNER JOIN (SELECT HostName, CoresLogical AS Cores FROM hostmetrics WHERE HostName != '' GROUP BY HostName) AS capacity USING (HostName)"
+            }
+          },
+          "group_by": "HostName",
+          "value": "any(Load) / nullif(any(Cores), 0)",
+          "alert": {
+            "levels": {
+              "critical": {
+                "above": 4
+              },
+              "warning": {
+                "above": 2
+              }
+            },
+            "for": 3
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "memory_pressure": {
+      "title": "Memory pressure",
+      "description": "The available share of memory per host over the last five minutes, below 10% for three consecutive runs.",
+      "guide": "Reads `system.memory.usage` from `hostmetrics` and computes the available share as one minus the share of memory in the `used` state (`MemUsedShare`). On macOS, inactive pages count as available. Each host has its own alert.\n\n**Levels.** The warning starts when the available share stays below 10% for three consecutive runs, and ends when the share rises to 10% or more.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/overview.templates.json#/block/memory_by_state\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/processes.templates.json#/block/top_by_memory\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/memory.templates.json#/block/paging_ops\"}}}}\n```\n\n**Next steps.** The table lists the processes with the largest working sets, and the Paging operations chart shows whether the host is paging; the [Memory tab](frame:@opentelemetry/hosts/{HostName}/memory) and the [Processes tab](frame:@opentelemetry/hosts/{HostName}/processes) have the detail. On Linux, check the kernel log for OOM killer events. Restart a process that leaks memory, reduce the working set, or add memory.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "hostmetrics",
+          "where": "HostName != ''",
+          "group_by": "HostName",
+          "value": "1 - MemUsedShare",
+          "alert": {
+            "levels": {
+              "warning": {
+                "below": 0.1
+              }
+            },
+            "for": 3
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "network_errors": {
+      "title": "Network errors",
+      "description": "The rate of network interface errors per host and device over the last five minutes, above zero for six consecutive runs.",
+      "guide": "Reads `system.network.errors` from `hostmetrics` and computes the receive and transmit errors per second for each host and interface (`NetErrorsTotalRate`). Loopback interfaces are excluded. Each interface has its own alert.\n\n**Levels.** The warning requires errors on six consecutive runs, about 30 minutes. A run without errors ends the warning.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/network.templates.json#/block/interfaces\"}}}}\n```\n\n**Next steps.** The Interfaces table shows the errors per interface; the [Network tab](frame:@opentelemetry/hosts/{HostName}/network) adds throughput and packets over time. Interface errors usually come from faulty cables, transceivers, or switch ports, or from duplex and MTU mismatches. On Linux, `ip -s link` and `ethtool -S` show which error counters grow.\n\n**Limits.** The rule needs the `network` scraper of the `hostmetrics` receiver.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "hostmetrics",
+          "where": "MetricName = 'system.network.errors' AND HostName != '' AND Device NOT IN ('lo', 'lo0')",
+          "group_by": ["HostName", "Device"],
+          "value": "NetErrorsTotalRate",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 0
+              }
+            },
+            "for": 6
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "network_device"
+            },
+            "subject.host.name": {
+              "sql": "HostName"
+            },
+            "subject.name": {
+              "sql": "Device"
+            }
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "network_drops": {
+      "title": "Network drops",
+      "version": 2,
+      "description": "The share of dropped packets per host and physical network device over the last five minutes, above 0.1% with at least one drop per second for three consecutive runs; loopback, tunnel (utun), AWDL and bridge devices are excluded.",
+      "guide": "Divides the dropped packets per second by the packets per second for each host and interface, both from `hostmetrics` (`system.network.dropped` and `system.network.packets`). Each interface has its own alert.\n\n**Levels.** The warning requires a dropped share above 0.1% and at least one dropped packet per second on three consecutive runs.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/network.templates.json#/block/dropped\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/network.templates.json#/block/interfaces\"}}}}\n```\n\n**Next steps.** The Dropped packets chart and the Interfaces table show the drops per interface; the [Network tab](frame:@opentelemetry/hosts/{HostName}/network) adds throughput and packets. Receive drops usually mean the host could not take packets off the interface fast enough, for example because ring buffers are full or one core handles all interrupts. On Linux, `ethtool -S` shows the drop counters, and `ethtool -G` enlarges the ring buffers.\n\n**Limits.** The rule needs the `network` scraper of the `hostmetrics` receiver.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "hostmetrics",
+          "where": "MetricName IN ('system.network.dropped', 'system.network.packets') AND HostName != '' AND Device NOT IN ('lo', 'lo0') AND NOT match(Device, '^(utun|awdl|bridge)')",
+          "group_by": ["HostName", "Device"],
+          "value": "NetDroppedTotalRate / nullif(NetPacketsTotalRate, 0)",
+          "require": "NetDroppedTotalRate >= 1",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 0.001
+              }
+            },
+            "for": 3
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "network_device"
+            },
+            "subject.host.name": {
+              "sql": "HostName"
+            },
+            "subject.name": {
+              "sql": "Device"
+            }
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "host_resized": {
+      "version": 4,
+      "title": "Host capacity changed",
+      "description": "A change in a host's logical core count or total memory rounded to 1 GiB (slab states excluded from the total), remembered for 30 days.",
+      "guide": "Reads each host's logical core count and total memory from `hostmetrics`, rounds memory to whole GiB, and compares the (cores, memory) pair with the pair retained from earlier runs. Each difference records one `value_change` change with the previous and new values. The total leaves out the Linux slab states, whose sum varies by up to 1% between scrapes. A host absent for more than 30 days starts again from its next value without recording.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"host_facts\":{\"@expr/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/host.templates.json#/expr/host_facts\"}},\"block\":{\"@block/kv\":{\"from\":\"host_facts\",\"title\":\"Host now\",\"description\":\"The host's platform, logical cores, and memory from its readings in the selected range.\",\"columns\":[{\"title\":\"Platform\",\"value\":\"Platform\"},{\"title\":\"Logical cores\",\"value\":\"CoresLogical\"},{\"title\":\"Memory\",\"value\":\"MemBytes\",\"format\":\"bytes\"}]}}}}}}}\n```\n\n**Next steps.** Confirm that the resize was intended, for example an instance type change or a VM reconfiguration. Compare the host's CPU and memory utilization on the [host page](frame:@opentelemetry/hosts/{HostName}) before and after the change.",
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "delay": "1m"
+      },
+      "execute": {
+        "value_change": {
+          "initialization": {
+            "batch": false
+          },
+          "from": {
+            "@expr/query": {
+              "sql": "SELECT cpu.HostName AS HostName, cpu.Cores AS Cores, memory.Memory AS Memory, greatest(cpu.CpuTs, memory.MemoryTs) AS _ts FROM (SELECT HostName, CoresLogical AS Cores, maxIf(TimeUnix, MetricName = 'system.cpu.logical.count') AS CpuTs FROM hostmetrics WHERE HostName != '' GROUP BY HostName) AS cpu INNER JOIN (SELECT HostName, MemBytes AS Memory, maxIf(TimeUnix, MetricName = 'system.memory.usage') AS MemoryTs FROM hostmetrics WHERE HostName != '' AND Attributes['state'] NOT IN ('slab_reclaimable', 'slab_unreclaimable') GROUP BY HostName) AS memory USING (HostName)"
+            }
+          },
+          "group_by": "HostName",
+          "remember": "30d",
+          "change": {
+            "of": {
+              "literal": "size"
+            }
+          },
+          "value": "tuple(Cores, round(Memory / 1073741824))",
+          "require": "Cores > 0 AND Memory > 0",
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "os_version_changed": {
+      "version": 2,
+      "title": "OS version changed",
+      "description": "A change in a host's reported OS version, remembered for 30 days. The collector's resource detection must enable os.version; the attribute is empty by default and the rule stays silent until it is collected.",
+      "guide": "Reads the `os.version` resource attribute (`OsVersion`) from each host's `system.cpu.time` points in `hostmetrics` every hour. A version that differs from the retained one records an info alert with the previous and new versions. A return to an earlier version also records a change.\n\n**Next steps.** Match the change to a planned upgrade or patch. After an unplanned change, read the package manager's logs and compare the host's alerts before and after the change.\n\n**Limits.** The collector's `system` resource detector leaves `os.version` off by default. The rule records nothing until the detector enables that attribute.",
+      "enabled": true,
+      "schedule": {
+        "every": "1h",
+        "delay": "1m"
+      },
+      "execute": {
+        "value_change": {
+          "from": "hostmetrics",
+          "where": "MetricName = 'system.cpu.time' AND HostName != '' AND OsVersion != ''",
+          "group_by": "HostName",
+          "remember": "30d",
+          "alert": {
+            "levels": {
+              "info": "1"
+            }
+          },
+          "change": {
+            "of": {
+              "literal": "os"
+            }
+          },
+          "value": "OsVersion",
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "mount_appeared": {
+      "title": "Mount appeared",
+      "version": 2,
+      "description": "A writable filesystem mount point per host that has not reported usage in the last 30 days; read-only mounts such as disk images are excluded.",
+      "guide": "Reads `system.filesystem.usage` from `hostmetrics` and records an info alert for each (host, mount point) pair that has not reported in the previous 30 days. The first run registers the existing mounts without recording.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/disk.templates.json#/block/filesystems\"}}}}\n```\n\n**Next steps.** Check that the mount is expected, such as a new volume, a network share, or removable media. The Filesystems table shows the mount's size and usage; the [Disk tab](frame:@opentelemetry/hosts/{HostName}/disk) adds its throughput.",
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "delay": "1m"
+      },
+      "execute": {
+        "appears": {
+          "from": "hostmetrics",
+          "where": "MetricName = 'system.filesystem.usage' AND HostName != '' AND Mountpoint != '' AND FsMode != 'ro'",
+          "group_by": ["HostName", "Mountpoint"],
+          "remember": "30d",
+          "alert": {
+            "levels": {
+              "info": "1"
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "filesystem"
+            },
+            "subject.host.name": {
+              "sql": "HostName"
+            },
+            "subject.name": {
+              "sql": "Mountpoint"
+            }
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "mount_disappeared": {
+      "title": "Mount disappeared",
+      "version": 3,
+      "description": "Writable filesystem mounts with usage metrics in the last seven days that reported none for three consecutive 15-minute runs, recorded as an info change; read-only mounts such as disk images are excluded, and a host that stops reporting altogether raises host_stopped_reporting instead.",
+      "guide": "Tracks each (host, mount point) pair that sends `system.filesystem.usage` points to `hostmetrics`. A pair absent for three consecutive 15-minute runs records an info alert. The alert resolves when the mount reports again. A mount absent for seven days is forgotten, and forgetting the mount also resolves its alert. Read-only mounts (`FsMode = 'ro'`) are excluded.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/disk.templates.json#/block/filesystems\"}}}}\n```\n\n**Next steps.** Check whether the volume was unmounted on purpose; the Filesystems table shows the mounts the host still reports, and the [Disk tab](frame:@opentelemetry/hosts/{HostName}/disk) their throughput. An unexpected unmount can come from a failed network share, a detached cloud volume, or a disk failure; the kernel log (`dmesg`) usually records the cause. Check whether applications now write into the empty mount point directory on the parent filesystem.",
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "delay": "1m"
+      },
+      "execute": {
+        "disappears": {
+          "from": "hostmetrics",
+          "where": "MetricName = 'system.filesystem.usage' AND HostName != '' AND Mountpoint != '' AND FsMode != 'ro'",
+          "group_by": ["HostName", "Mountpoint"],
+          "forget": "7d",
+          "alert": {
+            "levels": {
+              "info": "misses >= 3"
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "filesystem"
+            },
+            "subject.host.name": {
+              "sql": "HostName"
+            },
+            "subject.name": {
+              "sql": "Mountpoint"
+            }
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "process_memory_growth": {
+      "title": "Process memory growing",
+      "version": 2,
+      "description": "Resident memory per host and executable name that grows in both halves of the last 72 hours by at least 0.1% of its current level per hour, for two consecutive hourly runs, while the processes use at least 128 MiB and their count is unchanged.",
+      "guide": "Every hour, the rule reads `process.memory.usage` (resident memory) from `host_processes`, takes each process's peak per hour over the past 72 hours, and sums the peaks per host and executable name. It fits one linear regression to the first 36 hours and one to the last 36 hours. The value is the smaller of the two slopes as a percentage of the current resident memory per hour, so a process that grows 0.1% per hour doubles in about a month. Each host and executable name pair has its own alert, and the rule keeps at most 50 alert instances.\n\n**Levels.** A warning starts after two consecutive runs above 0.1% per hour and ends below 0.05% per hour. A critical alert starts above 0.5% per hour (doubling in about six days) and ends below 0.25% per hour. An alert starts only when both halves of the window have at least 24 hourly readings, the summed resident memory is at least 128 MiB, and the number of processes with that name is the same in the first and the last hour of the window. The count condition keeps a host that starts more processes of one name, such as shells or browser helpers, from being reported as growth.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/plot\":{\"line_y\":{\"from\":{\"@expr/timeseries_query\":{\"from\":\"host_processes\",\"where\":\"MetricName = 'process.memory.usage'\",\"select\":[\"ProcRssBytes\"]}},\"y\":\"ProcRssBytes\",\"height\":\"40r\",\"title\":\"Resident memory\",\"description\":\"The summed resident memory of the processes with this executable name, from `process.memory.usage`. The rule reads 72 hours; widen the range to see the slope it measured. Memory that climbs without dropping is a leak or an unbounded cache.\",\"scales\":{\"y\":{\"label\":\"Resident memory\",\"format\":\"bytes\"}},\"annotations\":[{\"range\":{\"from\":{\"@expr/use_lazy\":\"@frames/@core/detections.templates.json#/expr/firing_windows\"},\"x1\":\"Start\",\"x2\":\"End\",\"label\":\"Label\",\"color\":{\"severity\":\"Severity\"},\"fill_opacity\":0.1}}]}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/plot\":{\"bar_y\":{\"from\":{\"@expr/timeseries_query\":{\"from\":\"host_processes\",\"where\":\"MetricName = 'process.memory.usage'\",\"select\":[\"ProcessInstanceCount\"]}},\"y\":\"ProcessInstanceCount\",\"height\":\"40r\",\"title\":\"Processes\",\"description\":\"How many processes carry this executable name per bucket. The rule fires only while the count is the same in the first and the last hour of its window, so a count that changes is new processes, which it does not count as growth.\",\"scales\":{\"y\":{\"label\":\"Processes\"}},\"annotations\":[{\"range\":{\"from\":{\"@expr/use_lazy\":\"@frames/@core/detections.templates.json#/expr/firing_windows\"},\"x1\":\"Start\",\"x2\":\"End\",\"label\":\"Label\",\"color\":{\"severity\":\"Severity\"},\"fill_opacity\":0.1}}]}}}}}}\n```\n\n**Next steps.** The [process page](frame:@opentelemetry/hosts/{HostName}/processes/{ProcessName}) shows whether one PID or many instances grow. Memory that grows steadily without dropping points to a leak or an unbounded cache. Capture a heap profile when the runtime supports one, then restart the process to recover the memory.\n\n**Limits.** The rule needs the `process` scraper of the `hostmetrics` receiver. A leak is reported only once it has lasted most of the 72 hours, and a process that started or restarted inside the window does not alert.",
+      "enabled": true,
+      "schedule": {
+        "every": "1h",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "sql": "SELECT HostName, ProcessName, argMax(L, T) AS LevelNow, argMin(Pids, T) AS PidsFirst, argMax(Pids, T) AS PidsLast, countIf(T < Tmax - 36) AS PointsFirst, countIf(T >= Tmax - 36) AS PointsSecond, tupleElement(simpleLinearRegressionIf(T, L, T < Tmax - 36), 1) AS SlopeFirst, tupleElement(simpleLinearRegressionIf(T, L, T >= Tmax - 36), 1) AS SlopeSecond FROM (SELECT HostName, ProcessName, T, L, Pids, max(T) OVER (PARTITION BY HostName, ProcessName) AS Tmax FROM (SELECT HostName, ProcessName, T, sum(Lpid) AS L, count() AS Pids FROM (SELECT HostName, ProcessName, ProcessPid, toFloat64(toUnixTimestamp(toStartOfHour(TimeUnix))) / 3600 AS T, max(Value) AS Lpid FROM host_processes WHERE MetricName = 'process.memory.usage' AND HostName != '' AND ProcessName != '' GROUP BY HostName, ProcessName, ProcessPid, T) GROUP BY HostName, ProcessName, T)) GROUP BY HostName, ProcessName",
+              "timerange": {
+                "transform": {
+                  "window": {
+                    "value": 72,
+                    "unit": "hours"
+                  }
+                }
+              }
+            }
+          },
+          "group_by": ["HostName", "ProcessName"],
+          "value": "least(any(SlopeFirst), any(SlopeSecond)) / nullif(any(LevelNow), 0) * 100",
+          "require": "any(PointsFirst) >= 24 AND any(PointsSecond) >= 24 AND any(LevelNow) >= 134217728 AND any(PidsFirst) = any(PidsLast)",
+          "alert": {
+            "levels": {
+              "warning": {
+                "enter": {
+                  "above": 0.1
+                },
+                "leave": {
+                  "below": 0.05
+                }
+              },
+              "critical": {
+                "enter": {
+                  "above": 0.5
+                },
+                "leave": {
+                  "below": 0.25
+                }
+              }
+            },
+            "for": 2,
+            "limit": 50
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "process"
+            },
+            "subject.host.name": {
+              "sql": "HostName"
+            },
+            "subject.name": {
+              "sql": "ProcessName"
+            },
+            "measurement": {
+              "literal": "memory"
+            }
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "fd_usage_high": {
+      "title": "Open file descriptors",
+      "description": "The open file descriptors per process and host over the last five minutes, over 8192.",
+      "guide": "Reads `process.open_file_descriptors` from `host_processes` per host and executable name (`ProcOpenFds`). The value adds up the descriptors of all processes with that executable name, so many small processes can cross the threshold together. The rule tracks at most 50 instances.\n\n**Levels.** The warning starts on the first run above 8192 and ends when the count falls to 8192 or below.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/plot\":{\"line_y\":{\"from\":{\"@expr/timeseries_query\":{\"from\":\"host_processes\",\"where\":\"MetricName = 'process.open_file_descriptors'\",\"select\":[\"ProcOpenFds\"]}},\"y\":\"ProcOpenFds\",\"height\":\"40r\",\"title\":\"Open file descriptors\",\"description\":\"Descriptors open across the processes with this executable name, from `process.open_file_descriptors`.\",\"scales\":{\"y\":{\"label\":\"Descriptors\"}},\"annotations\":[{\"range\":{\"from\":{\"@expr/use_lazy\":\"@frames/@core/detections.templates.json#/expr/firing_windows\"},\"x1\":\"Start\",\"x2\":\"End\",\"label\":\"Label\",\"color\":{\"severity\":\"Severity\"},\"fill_opacity\":0.1}},{\"threshold\":{\"at\":{\"above\":8192},\"color\":{\"severity\":{\"literal\":\"warning\"}},\"label\":{\"literal\":\"8192\"}}}]}}}}}}\n```\n\n**Next steps.** Compare the count with each process's limit (`ulimit -n`, or `/proc/<pid>/limits` on Linux); the [process page](frame:@opentelemetry/hosts/{HostName}/processes/{ProcessName}) lists the PIDs. A count that keeps rising points to a leak of sockets or files; `lsof -p <pid>` lists the open descriptors. Raise the limit only when the workload needs more descriptors.\n\n**Limits.** The rule ships disabled because normal counts depend on the workload. Enable it in `detectors.workflows.overrides.json`.",
+      "enabled": false,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "host_processes",
+          "where": "HostName != '' AND ProcessName != ''",
+          "group_by": ["HostName", "ProcessName"],
+          "value": "ProcOpenFds",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 8192
+              }
+            },
+            "limit": 50
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "process"
+            },
+            "subject.host.name": {
+              "sql": "HostName"
+            },
+            "subject.name": {
+              "sql": "ProcessName"
+            }
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "disk_latency": {
+      "title": "Disk latency",
+      "description": "The average disk operation latency per host and device over the last five minutes, over 100 ms with at least 10 operations per second for three consecutive runs.",
+      "guide": "Divides the disk operation time per second by the operations per second for each host and device (`DiskLatencySeconds`), both from `hostmetrics` (`system.disk.operation_time` and `system.disk.operations`). The result is the mean time per read or write. Each device has its own alert.\n\n**Levels.** The warning requires a mean latency above 100 ms and at least 10 operations per second on three consecutive runs. The operation guard keeps a mostly idle disk with a few slow operations from alerting.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/disk.templates.json#/block/latency\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/disk.templates.json#/block/pending\"}}}}\n```\n\n**Next steps.** Compare the Operation latency and Pending operations charts to see whether latency rises with queue depth; the [Disk tab](frame:@opentelemetry/hosts/{HostName}/disk) adds throughput and operations per device. Find the processes doing the I/O, for example with `iotop` on Linux. Check the device's health (SMART data) or, for a cloud volume, its IOPS and throughput limits.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "hostmetrics",
+          "where": "HostName != '' AND Device != '' AND MetricName IN ('system.disk.operation_time', 'system.disk.operations')",
+          "group_by": ["HostName", "Device"],
+          "value": "DiskLatencySeconds",
+          "require": "DiskOpsTotalRate >= 10",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 0.1
+              }
+            },
+            "for": 3
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "disk"
+            },
+            "subject.host.name": {
+              "sql": "HostName"
+            },
+            "subject.name": {
+              "sql": "Device"
+            }
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "host_underutilized": {
+      "title": "Host underutilized",
+      "version": 2,
+      "description": "The p95 CPU busy share and memory used share per host over the last seven days, below 20% and 30% respectively, for hosts on a cloud provider.",
+      "guide": "Reads `host_utilization` in hourly buckets over the seven days before each daily run and takes the 95th percentile of the CPU busy share and of the memory used share. Only hosts with a `cloud.provider` resource attribute are evaluated, and hosts without both percentiles are skipped. Each host has its own recommendation.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"host_facts\":{\"@expr/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/host.templates.json#/expr/host_facts\"}},\"block\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/overview.templates.json#/block/cpu_by_state\"}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/overview.templates.json#/block/memory_by_state\"}}}}\n```\n\n**Next steps.** The charts show the host's CPU and memory over the selected range; widen it to the seven days the rule reads. Move the host to a smaller instance type, or move its workload onto other hosts. Before downsizing, check for peaks that a seven-day window misses, such as monthly batch or billing jobs. The [host page](frame:@opentelemetry/hosts/{HostName}) lists the services running on it.",
+      "enabled": true,
+      "schedule": {
+        "every": "1d",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "from": {
+                "timeseries_query": {
+                  "from": "host_utilization",
+                  "select": [
+                    "HostName",
+                    {
+                      "as": {
+                        "Cpu": "CpuBusyShare"
+                      }
+                    },
+                    {
+                      "as": {
+                        "Memory": "MemUsedShare"
+                      }
+                    },
+                    {
+                      "as": {
+                        "CloudProvider": "argMaxIf(CloudProvider, TimeUnix, MetricName = 'system.cpu.logical.count')"
+                      }
+                    }
+                  ],
+                  "group_by": "HostName",
+                  "resolution": {
+                    "interval": {
+                      "value": 1,
+                      "unit": "hours"
+                    }
+                  },
+                  "timerange": {
+                    "transform": {
+                      "window": {
+                        "value": 7,
+                        "unit": "days"
+                      }
+                    }
+                  }
+                }
+              },
+              "select": ["HostName", "Cpu", "Memory", "CloudProvider"]
+            }
+          },
+          "group_by": "HostName",
+          "value": "greatest(quantile(0.95)(Cpu) / 0.2, quantile(0.95)(Memory) / 0.3)",
+          "require": "isFinite(quantile(0.95)(Cpu)) AND isFinite(quantile(0.95)(Memory)) AND anyIf(CloudProvider, CloudProvider != '') != ''",
+          "alert": {
+            "levels": {
+              "info": {
+                "below": 1
+              }
+            }
+          },
+          "recommend": {
+            "title": {
+              "literal": "Downsize the host"
+            },
+            "body": {
+              "literal": "Downsize this persistently underutilized host."
+            }
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "uptime_over_180d": {
+      "title": "Host uptime",
+      "description": "The uptime per host, over 180 days.",
+      "guide": "Reads `system.uptime` from `hostmetrics_gauges` once a day and records a recommendation for each host whose uptime exceeds 180 days (15,552,000 seconds).\n\n**Next steps.** Schedule a reboot in a maintenance window. Kernel updates take effect only after a reboot, and so do updates to libraries that running processes keep loaded. Live-patching services apply some kernel fixes without a reboot. Drain the host's workload first when it serves traffic; the [host page](frame:@opentelemetry/hosts/{HostName}) lists the services running on it.",
+      "enabled": true,
+      "schedule": {
+        "every": "1d",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "hostmetrics_gauges",
+          "where": "MetricName = 'system.uptime' AND HostName != ''",
+          "group_by": "HostName",
+          "value": "Uptime",
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 15552000
+              }
+            }
+          },
+          "recommend": {
+            "title": {
+              "literal": "Reboot the host"
+            },
+            "body": {
+              "literal": "Reboot this host to apply pending kernel and OS updates."
+            }
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "disk_busy": {
+      "title": "Disk busy",
+      "description": "The share of wall time a disk spent busy per host and device over the last five minutes, over 90% for three consecutive runs.",
+      "guide": "Reads the `system.disk.io_time` counter from `hostmetrics` for each host and device. The value is the busy seconds added during the run window divided by the seconds between the first and last points. A device is evaluated only when its points span at least 60 seconds. Each device has its own alert.\n\n**Levels.** The warning requires a busy share above 90% on three consecutive runs.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/disk.templates.json#/block/throughput\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/disk.templates.json#/block/latency\"}}}}\n```\n\n**Next steps.** Check the Operation latency chart and the [Disk tab](frame:@opentelemetry/hosts/{HostName}/disk)'s Pending operations chart. SSDs and NVMe devices serve many requests in parallel, so a busy share near 100% means saturation only when latency and queue depth rise too. Find the processes doing the I/O, throttle or move them, or move the data to a faster device.\n\n**Limits.** A counter reset can produce a wrong delta for one run.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "from": "hostmetrics",
+            "select": [
+              "HostName",
+              "Device",
+              {
+                "as": {
+                  "BusySec": "max(Value) - min(Value)"
+                }
+              },
+              {
+                "as": {
+                  "SpanSec": "dateDiff('nanosecond', min(TimeUnix), max(TimeUnix)) / 1e9"
+                }
+              }
+            ],
+            "where": "MetricName = 'system.disk.io_time' AND HostName != '' AND Device != ''",
+            "group_by": ["HostName", "Device"]
+          },
+          "group_by": ["HostName", "Device"],
+          "value": "any(BusySec) / greatest(any(SpanSec), 1)",
+          "require": "any(SpanSec) >= 60 AND any(BusySec) >= 0",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 0.9
+              }
+            },
+            "for": 3
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "disk"
+            },
+            "subject.host.name": {
+              "sql": "HostName"
+            },
+            "subject.name": {
+              "sql": "Device"
+            }
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "cpu_iowait": {
+      "title": "CPU I/O wait",
+      "description": "The share of CPU time spent waiting on I/O per host over the last five minutes, over 20% for three consecutive runs.",
+      "guide": "Reads the `system.cpu.time` counter from `hostmetrics` and computes the share of CPU seconds spent in the `wait` state during the run window, across all cores. Hosts that don't report a `wait` state are skipped. Each host has its own alert. I/O wait is idle CPU time during which a disk operation is outstanding.\n\n**Levels.** The warning requires a share above 20% on three consecutive runs.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"host_facts\":{\"@expr/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/host.templates.json#/expr/host_facts\"}},\"block\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/overview.templates.json#/block/cpu_by_state\"}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/disk.templates.json#/block/latency\"}}}}\n```\n\n**Next steps.** The `wait` band of the CPU by state chart is the share the rule measures. Find the device with high Operation latency, or high Pending operations on the [Disk tab](frame:@opentelemetry/hosts/{HostName}/disk). Check the [Memory tab](frame:@opentelemetry/hosts/{HostName}/memory) for paging, which also produces I/O wait. Network filesystems such as NFS produce I/O wait when the server responds slowly.\n\n**Limits.** A counter reset can produce a wrong delta for one run.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "from": "hostmetrics",
+            "select": [
+              "HostName",
+              "Cpu",
+              "CpuState",
+              {
+                "as": {
+                  "Secs": "max(Value) - min(Value)"
+                }
+              }
+            ],
+            "where": "MetricName = 'system.cpu.time' AND HostName != ''",
+            "group_by": ["HostName", "Cpu", "CpuState"]
+          },
+          "group_by": "HostName",
+          "value": "sumIf(Secs, CpuState = 'wait') / nullif(sum(Secs), 0)",
+          "require": "sum(Secs) > 0 AND countIf(CpuState = 'wait') > 0",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 0.2
+              }
+            },
+            "for": 3
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "cpu_steal": {
+      "title": "CPU steal",
+      "description": "The share of CPU time stolen by the hypervisor per host over the last five minutes, over 10% for three consecutive runs.",
+      "guide": "Reads the `system.cpu.time` counter from `hostmetrics` and computes the share of CPU seconds in the `steal` state during the run window, across all cores. Steal time is time a virtual CPU was ready to run while the hypervisor ran other work. Hosts that don't report a `steal` state are skipped. Each host has its own alert.\n\n**Levels.** The warning requires a share above 10% on three consecutive runs.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"host_facts\":{\"@expr/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/host.templates.json#/expr/host_facts\"}},\"block\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/overview.templates.json#/block/cpu_by_state\"}}}}}}\n```\n\n**Next steps.** The `steal` band of the CPU by state chart is the share the rule measures. Steal time comes from contention on the physical host, so the VM's own processes don't explain it. On a burstable instance type, check whether the CPU credits are used up. Otherwise move to a larger or dedicated instance type.\n\n**Limits.** A counter reset can produce a wrong delta for one run.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "from": "hostmetrics",
+            "select": [
+              "HostName",
+              "Cpu",
+              "CpuState",
+              {
+                "as": {
+                  "Secs": "max(Value) - min(Value)"
+                }
+              }
+            ],
+            "where": "MetricName = 'system.cpu.time' AND HostName != ''",
+            "group_by": ["HostName", "Cpu", "CpuState"]
+          },
+          "group_by": "HostName",
+          "value": "sumIf(Secs, CpuState = 'steal') / nullif(sum(Secs), 0)",
+          "require": "sum(Secs) > 0 AND countIf(CpuState = 'steal') > 0",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 0.1
+              }
+            },
+            "for": 3
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "major_faults_high": {
+      "title": "Major page faults",
+      "description": "The major page fault rate per host over the last 15 minutes against its average over the prior day, over 3 times for three consecutive runs with at least 100 faults per second.",
+      "guide": {
+        "use": {
+          "ref": "../guides.templates.json#/block/major_faults_high"
+        }
+      },
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "from": "hostmetrics",
+              "select": [
+                "HostName",
+                {
+                  "as": {
+                    "Current": "(maxIf(Value, TimeUnix > fromUnixTimestamp64Milli(_time_end) - INTERVAL 15 MINUTE) - minIf(Value, TimeUnix > fromUnixTimestamp64Milli(_time_end) - INTERVAL 15 MINUTE)) / 900"
+                  }
+                },
+                {
+                  "as": {
+                    "Baseline": "(maxIf(Value, TimeUnix <= fromUnixTimestamp64Milli(_time_end) - INTERVAL 1 HOUR) - minIf(Value, TimeUnix <= fromUnixTimestamp64Milli(_time_end) - INTERVAL 1 HOUR)) / greatest(dateDiff('nanosecond', minIf(TimeUnix, TimeUnix <= fromUnixTimestamp64Milli(_time_end) - INTERVAL 1 HOUR), maxIf(TimeUnix, TimeUnix <= fromUnixTimestamp64Milli(_time_end) - INTERVAL 1 HOUR)) / 1e9, 1)"
+                  }
+                }
+              ],
+              "where": "MetricName = 'system.paging.faults' AND PagingType = 'major' AND HostName != ''",
+              "group_by": "HostName",
+              "timerange": {
+                "transform": {
+                  "window": {
+                    "value": 24,
+                    "unit": "hours"
+                  }
+                }
+              }
+            }
+          },
+          "group_by": "HostName",
+          "value": "any(Current) / greatest(any(Baseline), 1)",
+          "require": "any(Current) >= 100",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 3
+              }
+            },
+            "for": 3
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "zombie_processes": {
+      "title": "Zombie processes",
+      "description": "The zombie process count per host over the last 15 minutes, over 50 for two consecutive runs.",
+      "guide": "Reads `system.processes.count` with status `zombies` from `hostmetrics` for each host every 15 minutes. A zombie is a process that has exited and whose parent has not yet collected its exit status.\n\n**Levels.** The warning requires more than 50 zombies on two consecutive runs.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/processes.templates.json#/block/by_status\"}}}}\n```\n\n**Next steps.** The By status chart shows the zombie count against the other states; the [Processes tab](frame:@opentelemetry/hosts/{HostName}/processes) shows the count over time. Find the parent with `ps -eo pid,ppid,stat,comm` and look for state `Z`. Fix the parent so it waits on its children, or restart it; PID 1 then reaps the orphaned zombies. In containers, run an init process such as `tini` as PID 1.\n\n**Limits.** The rule needs the `processes` scraper of the `hostmetrics` receiver.",
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "hostmetrics",
+          "where": "MetricName = 'system.processes.count' AND ProcessStatus = 'zombies' AND HostName != ''",
+          "group_by": "HostName",
+          "value": "ProcessesTotal",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 50
+              }
+            },
+            "for": 2
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "host_reporting_intermittent": {
+      "title": "Host reporting intermittently",
+      "description": "The number of host metric scrapes received per five-minute run, below 3 for two consecutive runs while the host still reports.",
+      "guide": "Counts the distinct timestamps of each host's `system.cpu.logical.count` points in `hostmetrics` during each five-minute run. Each timestamp is one scrape by the collector's `hostmetrics` receiver. Each host has its own alert. A host without any points is absent from the evaluation and raises Host stopped reporting instead.\n\n**Levels.** The warning requires fewer than 3 scrapes on two consecutive runs. A receiver with a `collection_interval` of two minutes or longer can stay below 3 without losing data.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/plot\":{\"bar_y\":{\"from\":{\"@expr/timeseries_query\":{\"from\":\"hostmetrics\",\"where\":\"MetricName = 'system.cpu.logical.count'\",\"select\":[{\"as\":{\"Scrapes\":\"toUInt32(uniqExact(TimeUnix))\"}}]}},\"y\":\"Scrapes\",\"height\":\"40r\",\"title\":\"Scrapes per bucket\",\"description\":\"Distinct scrape timestamps of `system.cpu.logical.count` from this host per bucket. A bucket with fewer scrapes than its neighbours is a gap in the host's reporting.\",\"scales\":{\"y\":{\"label\":\"Scrapes\"}},\"annotations\":[{\"range\":{\"from\":{\"@expr/use_lazy\":\"@frames/@core/detections.templates.json#/expr/firing_windows\"},\"x1\":\"Start\",\"x2\":\"End\",\"label\":\"Label\",\"color\":{\"severity\":\"Severity\"},\"fill_opacity\":0.1}}]}}}}}}\n```\n\n**Next steps.** Read the collector's logs for export failures, retries, and dropped batches, and check the network path to the OTLP endpoint. An overloaded host, or a laptop that sleeps, also leaves gaps between scrapes; the [host page](frame:@opentelemetry/hosts/{HostName}) shows its load.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "hostmetrics",
+          "where": "MetricName = 'system.cpu.logical.count' AND HostName != ''",
+          "group_by": "HostName",
+          "value": "toFloat64(uniqExact(TimeUnix))",
+          "alert": {
+            "levels": {
+              "warning": {
+                "below": 3
+              }
+            },
+            "for": 2
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "host_scraper_coverage": {
+      "title": "Host scraper coverage",
+      "description": "The hostmetrics families a host reports against the most any host in the fleet reports, hourly; recommends enabling the missing scrapers.",
+      "guide": "Counts the `system.*` metric families each host reports to `hostmetrics` during each hourly run. The family is the second part of the metric name, such as `cpu`, `memory`, or `network`. Each host's count is divided by the highest count of any host, and a host below 1 records a recommendation.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/table\":{\"from\":{\"@expr/query\":{\"from\":\"hostmetrics\",\"where\":\"MetricName LIKE 'system.%'\",\"select\":[{\"as\":{\"Family\":\"splitByChar('.', MetricName)[2]\",\"Metrics\":\"toUInt32(uniqExact(MetricName))\",\"LastSeen\":\"max(TimeUnix)\"}}],\"group_by\":\"Family\",\"order_by\":{\"by\":{\"Family\":\"asc\"}}}},\"title\":\"Metric families this host reports\",\"description\":\"The `system.*` families in the selected range, with the number of distinct metrics in each. Compare the list with a host that reports every family.\",\"content_height\":\"auto\",\"columns\":[{\"title\":\"Family\",\"value\":\"Family\"},{\"title\":\"Metrics\",\"value\":\"Metrics\"},{\"title\":\"Last seen\",\"value\":\"LastSeen\",\"format\":\"relative\"}]}}}}}\n```\n\n**Next steps.** Compare the host's collector configuration with that of a host that reports every family, and add the missing scrapers to the `hostmetrics` receiver. Some scrapers don't support every operating system, so a host on another OS can keep its recommendation after its configuration matches.",
+      "enabled": true,
+      "schedule": {
+        "every": "1h",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "from": {
+                "query": {
+                  "from": "hostmetrics",
+                  "select": [
+                    "HostName",
+                    {
+                      "as": {
+                        "Families": "toFloat64(uniqExact(splitByChar('.', MetricName)[2]))"
+                      }
+                    }
+                  ],
+                  "where": "HostName != '' AND MetricName LIKE 'system.%'",
+                  "group_by": "HostName"
+                }
+              },
+              "select": [
+                "HostName",
+                "Families",
+                {
+                  "as": {
+                    "FleetFamilies": "max(Families) OVER ()"
+                  }
+                }
+              ]
+            }
+          },
+          "group_by": "HostName",
+          "value": "any(Families) / greatest(any(FleetFamilies), 1)",
+          "require": "any(FleetFamilies) >= 1",
+          "alert": {
+            "levels": {
+              "info": {
+                "below": 1
+              }
+            }
+          },
+          "recommend": {
+            "title": {
+              "literal": "Enable the missing host scrapers"
+            },
+            "body": {
+              "literal": "This host reports fewer hostmetrics families than its fleet; enable the missing scrapers (network, processes, paging) in its collector."
+            }
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "disk_queue_depth": {
+      "title": "Disk queue depth",
+      "description": "The pending disk operations per host and device over the last five minutes, over 64 for three consecutive runs.",
+      "guide": "Reads `system.disk.pending_operations` from `hostmetrics` for each host and device. The value is the highest queue depth reported during the run window. Each device has its own alert.\n\n**Levels.** The warning requires more than 64 pending operations on three consecutive runs.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/disk.templates.json#/block/pending\"}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/use_lazy\":\"@frames/@opentelemetry/hosts/{HostName}/tabs/disk.templates.json#/block/latency\"}}}}\n```\n\n**Next steps.** Compare the Pending operations and Operation latency charts; the [Disk tab](frame:@opentelemetry/hosts/{HostName}/disk) adds throughput and operations per device. A deep queue with rising latency means the device cannot keep up with the requests. NVMe devices can serve deep queues at low latency, so check latency before acting. Find the processes doing the I/O, spread the load across devices, or move to a device with more IOPS.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "hostmetrics",
+          "where": "MetricName = 'system.disk.pending_operations' AND HostName != '' AND Device != ''",
+          "group_by": ["HostName", "Device"],
+          "value": "DiskPendingOps",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 64
+              }
+            },
+            "for": 3
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "disk"
+            },
+            "subject.host.name": {
+              "sql": "HostName"
+            },
+            "subject.name": {
+              "sql": "Device"
+            }
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "watched_process_gone": {
+      "title": "Watched process gone",
+      "description": "A process from the process_names list that stopped reporting on a host for two consecutive five-minute runs.",
+      "guide": "Tracks each (host, executable name) pair from `host_processes` whose name appears in the template parameter `process_names`. A pair absent for two consecutive five-minute runs fires a warning, and the alert resolves when the process reports again. A pair absent for seven days is forgotten, and forgetting the pair also resolves its alert.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/plot\":{\"bar_y\":{\"from\":{\"@expr/timeseries_query\":{\"from\":\"host_processes\",\"where\":\"MetricName = 'process.memory.usage'\",\"select\":[\"ProcessInstanceCount\"]}},\"y\":\"ProcessInstanceCount\",\"height\":\"40r\",\"title\":\"Running processes\",\"description\":\"Processes with this executable name per bucket, from `process.memory.usage`. A bucket with none is the gap the rule fired on.\",\"scales\":{\"y\":{\"label\":\"Processes\"}},\"annotations\":[{\"range\":{\"from\":{\"@expr/use_lazy\":\"@frames/@core/detections.templates.json#/expr/firing_windows\"},\"x1\":\"Start\",\"x2\":\"End\",\"label\":\"Label\",\"color\":{\"severity\":\"Severity\"},\"fill_opacity\":0.1}}]}}}}}}\n```\n\n**Next steps.** Check why the process stopped with the service manager (`systemctl status`, `journalctl -u`) or the application's logs; the [process page](frame:@opentelemetry/hosts/{HostName}/processes/{ProcessName}) shows its last readings. Check the kernel log for OOM killer events, then restart the process.\n\n**Limits.** The rule ships disabled with an empty `process_names` list. Set `enabled` and `process_names` in `detectors.workflows.overrides.json`; the names must match `process.executable.name`. The rule needs the `process` scraper of the `hostmetrics` receiver.",
+      "enabled": false,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "use": {
+        "ref": "./workflows.templates.json#/workflow/watched_process_gone",
+        "params": {}
+      }
+    }
+  }
+}

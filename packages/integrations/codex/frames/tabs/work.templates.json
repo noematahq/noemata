@@ -1,0 +1,397 @@
+{
+  "templates": {
+    "blocks": {
+      "kpis": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "work_totals": {
+                "@expr/paired_query": {
+                  "from": "item_events",
+                  "select": [
+                    "CommandExecutionCount",
+                    "CommandFailureRate",
+                    "FileChangeItemCount",
+                    "ChangedFiles",
+                    "McpItemCallCount"
+                  ],
+                  "where": "ItemType IN ('CommandExecution', 'FileChange', 'McpToolCall')",
+                  "resolution": "none",
+                  "background": {
+                    "@expr/use": "@frames/@codex/codex.templates.json#/expr/previous_period"
+                  }
+                }
+              },
+              "thread_totals": {
+                "@expr/paired_query": {
+                  "from": "session_meta",
+                  "select": ["ChildThreadCount"],
+                  "resolution": "none",
+                  "background": {
+                    "@expr/use": "@frames/@codex/codex.templates.json#/expr/previous_period"
+                  }
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 3,
+              "default_rows": 1,
+              "items": [
+                {
+                  "@block/stat": {
+                    "id": "work_commands",
+                    "title": "Commands",
+                    "from": "work_totals",
+                    "value": "CommandExecutionCount",
+                    "format": {
+                      "number": {
+                        "compact": true
+                      }
+                    }
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "work_command_failures",
+                    "title": "Command failure rate",
+                    "from": "work_totals",
+                    "value": "CommandFailureRate",
+                    "format": "percent",
+                    "polarity": "negative"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "work_file_batches",
+                    "title": "File change batches",
+                    "from": "work_totals",
+                    "value": "FileChangeItemCount"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "work_files_changed",
+                    "title": "Files changed",
+                    "from": "work_totals",
+                    "value": "ChangedFiles",
+                    "format": {
+                      "number": {
+                        "compact": true
+                      }
+                    }
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "work_child_threads",
+                    "title": "Child threads",
+                    "from": "thread_totals",
+                    "value": "ChildThreadCount",
+                    "description": "Distinct transcript threads with a parent thread or a subagent source."
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "work_mcp_calls",
+                    "title": "MCP work items",
+                    "from": "work_totals",
+                    "value": "McpItemCallCount"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "navigation": {
+        "reference": {
+          "@block/row": {
+            "items": [
+              {
+                "@block/link": {
+                  "route": {
+                    "route": "@codex/threads",
+                    "text": "Explore threads"
+                  }
+                }
+              },
+              {
+                "@block/link": {
+                  "route": {
+                    "route": "@codex/tools",
+                    "text": "Explore tools"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "charts": {
+        "reference": {
+          "@block/grid": {
+            "cols": 2,
+            "default_rows": 3,
+            "items": [
+              {
+                "@block/plot": {
+                  "bar_y": {
+                    "id": "work_items_by_type",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "item_events",
+                        "select": ["CompletedItemCount", "ItemType"],
+                        "group_by": "ItemType"
+                      }
+                    },
+                    "y": "CompletedItemCount",
+                    "color": "ItemType",
+                    "scales": {
+                      "y": {
+                        "label": "Completed items"
+                      }
+                    },
+                    "title": "Work item mix",
+                    "description": "Completed transcript items by Codex item type."
+                  }
+                }
+              },
+              {
+                "@block/plot": {
+                  "bar_y": {
+                    "id": "work_commands_by_source",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "command_executions",
+                        "select": [
+                          "CommandExecutionCount",
+                          {
+                            "as": {
+                              "SourceName": "coalesce(nullif(CommandSource, ''), 'unknown')"
+                            }
+                          }
+                        ],
+                        "group_by": "SourceName"
+                      }
+                    },
+                    "y": "CommandExecutionCount",
+                    "color": "SourceName",
+                    "scales": {
+                      "y": {
+                        "label": "Commands"
+                      }
+                    },
+                    "title": "Command sources",
+                    "description": "Command execution activity grouped by the transcript source classification."
+                  }
+                }
+              },
+              {
+                "@block/plot": {
+                  "bar_y": {
+                    "id": "work_file_changes",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "file_changes",
+                        "select": ["ChangedFiles"]
+                      }
+                    },
+                    "y": "ChangedFiles",
+                    "scales": {
+                      "y": {
+                        "label": "Files"
+                      }
+                    },
+                    "title": "Files changed",
+                    "description": "File paths recorded in completed file-change items. File contents are not queried."
+                  }
+                }
+              },
+              {
+                "@block/plot": {
+                  "bar_y": {
+                    "id": "work_child_threads_over_time",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "session_meta",
+                        "select": [
+                          "ChildThreadCount",
+                          {
+                            "as": {
+                              "WorkspaceName": "coalesce(nullif(Workspace, ''), 'unknown')"
+                            }
+                          }
+                        ],
+                        "where": "IsSubagent",
+                        "group_by": "WorkspaceName"
+                      }
+                    },
+                    "y": "ChildThreadCount",
+                    "color": "WorkspaceName",
+                    "scales": {
+                      "y": {
+                        "label": "Child threads"
+                      }
+                    },
+                    "title": "Child-thread activity",
+                    "description": "Distinct child threads by workspace."
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "breakdowns": {
+        "reference": {
+          "@block/grid": {
+            "cols": 2,
+            "default_rows": 5,
+            "items": [
+              {
+                "@block/table": {
+                  "id": "work_command_summary",
+                  "from": {
+                    "@expr/query": {
+                      "from": "command_executions",
+                      "select": [
+                        {
+                          "as": {
+                            "SourceName": "coalesce(nullif(CommandSource, ''), 'unknown')"
+                          }
+                        },
+                        "CommandExecutionCount",
+                        "CommandFailureCount",
+                        "CommandFailureRate",
+                        "CommandDurationP95"
+                      ],
+                      "group_by": "SourceName",
+                      "order_by": {
+                        "by": {
+                          "CommandExecutionCount": "desc"
+                        }
+                      }
+                    }
+                  },
+                  "columns": [
+                    {
+                      "title": "Source",
+                      "value": "SourceName"
+                    },
+                    {
+                      "title": "Commands",
+                      "value": "CommandExecutionCount"
+                    },
+                    {
+                      "title": "Failures",
+                      "value": "CommandFailureCount"
+                    },
+                    {
+                      "title": "Failure rate",
+                      "value": "CommandFailureRate",
+                      "format": "percent"
+                    },
+                    {
+                      "title": "Duration p95",
+                      "value": "CommandDurationP95",
+                      "format": {
+                        "duration": {
+                          "input": "milliseconds"
+                        }
+                      }
+                    }
+                  ],
+                  "title": "Command execution",
+                  "description": "Performance and outcomes by command source. Command text is omitted from this aggregate view."
+                }
+              },
+              {
+                "@block/table": {
+                  "id": "work_item_summary",
+                  "from": {
+                    "@expr/query": {
+                      "from": "item_events",
+                      "select": ["ItemType", "ItemStatus", "CompletedItemCount"],
+                      "group_by": ["ItemType", "ItemStatus"],
+                      "order_by": {
+                        "by": {
+                          "CompletedItemCount": "desc"
+                        }
+                      },
+                      "limit": 50
+                    }
+                  },
+                  "overflow": {
+                    "pagination": {
+                      "page_size": {
+                        "@expr/state": 8
+                      }
+                    }
+                  },
+                  "columns": [
+                    {
+                      "title": "Item type",
+                      "value": "ItemType"
+                    },
+                    {
+                      "title": "Status",
+                      "value": "ItemStatus"
+                    },
+                    {
+                      "title": "Items",
+                      "value": "CompletedItemCount"
+                    }
+                  ],
+                  "title": "Transcript work items",
+                  "description": "Completed items by type and status."
+                }
+              }
+            ]
+          }
+        }
+      },
+      "recent_threads": {
+        "reference": {
+          "@block/grid": {
+            "cols": 1,
+            "items": [
+              {
+                "rows": 6,
+                "@block/use": {
+                  "ref": "@frames/@codex/codex.templates.json#/block/threads_table",
+                  "params": {
+                    "page_size": 8,
+                    "link_to_all": true
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": "#/block/kpis"
+              },
+              {
+                "@block/use": "#/block/navigation"
+              },
+              {
+                "@block/use": "#/block/charts"
+              },
+              {
+                "@block/use": "#/block/breakdowns"
+              },
+              {
+                "@block/use": "#/block/recent_threads"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

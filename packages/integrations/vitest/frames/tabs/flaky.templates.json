@@ -1,0 +1,174 @@
+{
+  "templates": {
+    "blocks": {
+      "body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": "#/block/kpis"
+              },
+              {
+                "@block/use": "#/block/flaky_tests"
+              }
+            ]
+          }
+        }
+      },
+      "kpis": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "retry_totals": {
+                "@expr/paired_query": {
+                  "from": "tests",
+                  "select": ["FlakyTestCount", "RetriedExecutionCount", "FailedAfterRetryCount"],
+                  "resolution": "low",
+                  "background": {
+                    "timerange": {
+                      "transform": {
+                        "shift": "previous_period"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 12,
+              "default_rows": 1,
+              "items": [
+                {
+                  "cols": 4,
+                  "@block/stat": {
+                    "id": "stat_flaky_tests",
+                    "title": "Flaky tests",
+                    "from": "retry_totals",
+                    "value": "FlakyTestCount",
+                    "format": {
+                      "number": {}
+                    },
+                    "series": {
+                      "mark": "bar"
+                    },
+                    "polarity": "negative",
+                    "description": "Distinct tests that passed after at least one retry in the window."
+                  }
+                },
+                {
+                  "cols": 4,
+                  "@block/stat": {
+                    "id": "stat_retried_runs",
+                    "title": "Retried runs",
+                    "from": "retry_totals",
+                    "value": "RetriedExecutionCount",
+                    "format": {
+                      "number": {}
+                    },
+                    "series": {
+                      "mark": "bar"
+                    },
+                    "polarity": "negative",
+                    "description": "Runs in which at least one test was retried."
+                  }
+                },
+                {
+                  "cols": 4,
+                  "@block/stat": {
+                    "id": "stat_failed_after_retries",
+                    "title": "Failed after retries",
+                    "from": "retry_totals",
+                    "value": "FailedAfterRetryCount",
+                    "format": {
+                      "number": {}
+                    },
+                    "series": {
+                      "mark": "bar"
+                    },
+                    "polarity": "negative",
+                    "description": "Runs in which a test failed every attempt."
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "flaky_tests": {
+        "reference": {
+          "@block/table": {
+            "id": "flaky_tests",
+            "from": {
+              "query": {
+                "from": "tests",
+                "select": [
+                  "TestName",
+                  "ProjectLabel",
+                  {
+                    "as": {
+                      "Title": "any(TestTitle)",
+                      "Module": "any(ModulePath)"
+                    }
+                  },
+                  "FlakyPassCount",
+                  "FailedAfterRetryCount",
+                  "RetriedExecutionCount",
+                  "RetryTotal",
+                  "TestExecutionCount",
+                  "LastFlakyAt"
+                ],
+                "where": "(TestName, ProjectLabel) IN (SELECT TestName, ProjectLabel FROM tests WHERE IsRetriedTest)",
+                "group_by": ["TestName", "ProjectLabel"],
+                "order_by": {
+                  "by": {
+                    "FlakyPassCount": "desc",
+                    "RetriedExecutionCount": "desc"
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Test",
+                "value": "Title",
+                "subtitle": "Module"
+              },
+              {
+                "title": "Project",
+                "value": "ProjectLabel"
+              },
+              {
+                "title": "Flaky passes",
+                "value": "FlakyPassCount"
+              },
+              {
+                "title": "Failed after retries",
+                "value": "FailedAfterRetryCount"
+              },
+              {
+                "title": "Retried runs",
+                "value": "RetriedExecutionCount"
+              },
+              {
+                "title": "Retries",
+                "value": "RetryTotal"
+              },
+              {
+                "title": "Runs",
+                "value": "TestExecutionCount"
+              },
+              {
+                "title": "Last flaky",
+                "value": "LastFlakyAt"
+              }
+            ],
+            "title": "Retried tests",
+            "description": "Tests that were retried at least once, ranked by flaky passes. A flaky pass failed before passing on a retry. Failed after retries counts runs that failed every attempt. Vitest retries only tests configured with `retry`.",
+            "empty": "No test was retried in the window. Vitest retries only tests with `retry` set in the config or on the test.",
+            "content_height": "auto"
+          }
+        }
+      }
+    }
+  }
+}

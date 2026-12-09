@@ -1,0 +1,521 @@
+{
+  "title": "{{ContainerName}}",
+  "page": {
+    "@block/page": {
+      "title": {
+        "@expr/handlebars": "{{ContainerName}}"
+      },
+      "@block/context": {
+        "extend": {
+          "c_now": {
+            "@expr/paired_query": {
+              "from": "metrics_sum",
+              "select": [
+                "CpuCoresUsed",
+                "MemUsedBytes",
+                "MemLimitBytes",
+                "NetRxRate",
+                "NetTxRate",
+                {
+                  "Image": "anyIf(ImageName, ImageName != '')"
+                },
+                {
+                  "Id": "anyIf(ContainerIdShort, ContainerIdShort != '')"
+                },
+                {
+                  "Rt": "anyIf(Runtime, Runtime != '')"
+                },
+                "LastSeen"
+              ],
+              "resolution": "low"
+            }
+          }
+        },
+        "@block/column": {
+          "items": [
+            {
+              "@block/row": {
+                "justify_content": "end",
+                "items": [
+                  {
+                    "@block/timerange": {}
+                  }
+                ]
+              }
+            },
+            {
+              "@block/kv": {
+                "from": "c_now",
+                "columns": [
+                  {
+                    "value": "Image",
+                    "title": "Image"
+                  },
+                  {
+                    "value": "Id",
+                    "title": "Container"
+                  },
+                  {
+                    "value": "Rt",
+                    "title": "Runtime"
+                  },
+                  {
+                    "value": "MemLimitBytes",
+                    "title": "Memory limit",
+                    "format": "bytes"
+                  }
+                ],
+                "chrome": false
+              }
+            },
+            {
+              "@block/grid": {
+                "cols": 5,
+                "default_rows": 1,
+                "items": [
+                  {
+                    "@block/stat": {
+                      "id": "c_cpu",
+                      "title": "CPU (cores)",
+                      "format": {
+                        "number": {
+                          "decimals": 2
+                        }
+                      },
+                      "from": "c_now",
+                      "value": "CpuCoresUsed"
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "c_memory",
+                      "title": "Memory",
+                      "format": "bytes",
+                      "from": "c_now",
+                      "value": "MemUsedBytes"
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "c_net_rx",
+                      "title": "Network ↓ / s",
+                      "format": "bytes",
+                      "from": "c_now",
+                      "value": "NetRxRate"
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "c_net_tx",
+                      "title": "Network ↑ / s",
+                      "format": "bytes",
+                      "from": "c_now",
+                      "value": "NetTxRate"
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "c_seen",
+                      "title": "Last seen",
+                      "format": "relative",
+                      "from": "c_now",
+                      "value": "LastSeen",
+                      "series": false
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "@block/crosshair": {
+                "top_n": 8,
+                "block": {
+                  "@block/grid": {
+                    "cols": 2,
+                    "default_rows": 3,
+                    "items": [
+                      {
+                        "@block/plot": {
+                          "multi": {
+                            "id": "c_cpu_chart",
+                            "scales": {
+                              "y": {
+                                "label": "Cores"
+                              }
+                            },
+                            "marks": [
+                              {
+                                "area_y": {
+                                  "from": {
+                                    "@expr/timeseries_query": {
+                                      "from": "metrics_sum",
+                                      "select": ["CpuCoresUsed"],
+                                      "where": "MetricName = 'container.cpu.usage.total'"
+                                    }
+                                  },
+                                  "y": "CpuCoresUsed",
+                                  "fill": null,
+                                  "label": "used"
+                                }
+                              },
+                              {
+                                "rule_y": {
+                                  "from": {
+                                    "@expr/query": {
+                                      "from": "metrics_gauge",
+                                      "select": ["CpuLimitCores"],
+                                      "where": "MetricName = 'container.cpu.limit'"
+                                    }
+                                  },
+                                  "y": "CpuLimitCores",
+                                  "label": "limit",
+                                  "color": {
+                                    "literal": "#dc2626"
+                                  },
+                                  "stroke_dasharray": "6,3"
+                                }
+                              }
+                            ],
+                            "title": "CPU",
+                            "description": "Cores in use, against the container's CPU limit (dashed) — the quota the scheduler throttles to. No limit line means the container runs unconstrained: `container.cpu.limit` is emitted only for a container started with `--cpus`, `--cpu-quota` or `--cpuset-cpus`."
+                          }
+                        }
+                      },
+                      {
+                        "@block/plot": {
+                          "multi": {
+                            "id": "c_memory_chart",
+                            "scales": {
+                              "y": {
+                                "label": "Memory",
+                                "format": "bytes"
+                              }
+                            },
+                            "marks": [
+                              {
+                                "area_y": {
+                                  "from": {
+                                    "@expr/timeseries_query": {
+                                      "from": "metrics_sum",
+                                      "select": ["MemUsedBytes"],
+                                      "where": "MetricName = 'container.memory.usage.total'"
+                                    }
+                                  },
+                                  "y": "MemUsedBytes",
+                                  "fill": null,
+                                  "label": "used"
+                                }
+                              },
+                              {
+                                "line_y": {
+                                  "from": {
+                                    "@expr/timeseries_query": {
+                                      "from": "metrics_sum",
+                                      "select": ["MemFileBytes"],
+                                      "where": "MetricName = 'container.memory.file'"
+                                    }
+                                  },
+                                  "y": "MemFileBytes",
+                                  "label": "file cache"
+                                }
+                              },
+                              {
+                                "rule_y": {
+                                  "from": {
+                                    "@expr/query": {
+                                      "from": "metrics_sum",
+                                      "select": ["MemLimitBytes"],
+                                      "where": "MetricName = 'container.memory.usage.limit'"
+                                    }
+                                  },
+                                  "y": "MemLimitBytes",
+                                  "label": "limit",
+                                  "color": {
+                                    "literal": "#dc2626"
+                                  },
+                                  "stroke_dasharray": "6,3"
+                                }
+                              }
+                            ],
+                            "title": "Memory",
+                            "description": "Working memory and file cache, against the container's limit (dashed) — the line the OOM killer enforces."
+                          }
+                        }
+                      },
+                      {
+                        "@block/context": {
+                          "extend": {
+                            "c_network_breakdown": {
+                              "@expr/url_state": {
+                                "key": "c_network_breakdown",
+                                "schema": {
+                                  "type": "string"
+                                },
+                                "defaults": "By direction"
+                              }
+                            }
+                          },
+                          "@block/panel": {
+                            "title": "Network",
+                            "description": "Throughput across the container's interfaces.",
+                            "aside": {
+                              "@block/option": {
+                                "single": {
+                                  "placeholder": "Break down by",
+                                  "options": [
+                                    {
+                                      "value": "None"
+                                    },
+                                    {
+                                      "value": "By interface"
+                                    },
+                                    {
+                                      "value": "By direction"
+                                    }
+                                  ],
+                                  "selected": {
+                                    "@expr/context_state": "c_network_breakdown"
+                                  }
+                                }
+                              }
+                            },
+                            "@block/case": {
+                              "lookup": {
+                                "from": { "@expr/get": "c_network_breakdown" },
+                                "cases": {
+                                  "None": {
+                                    "@block/plot": {
+                                      "line_y": {
+                                        "id": "c_network_chart_total",
+                                        "from": {
+                                          "@expr/timeseries_query": {
+                                            "from": "metrics_sum",
+                                            "select": [
+                                              { "as": { "Total": "NetRxRate + NetTxRate" } }
+                                            ],
+                                            "where": "MetricName IN ('container.network.io.usage.rx_bytes', 'container.network.io.usage.tx_bytes')"
+                                          }
+                                        },
+                                        "y": "Total",
+                                        "scales": {
+                                          "y": { "label": "Bytes / s", "format": "bytes" }
+                                        },
+                                        "chrome": false
+                                      }
+                                    }
+                                  },
+                                  "By interface": {
+                                    "@block/plot": {
+                                      "line_y": {
+                                        "id": "c_network_chart_by_interface",
+                                        "from": {
+                                          "@expr/timeseries_query": {
+                                            "from": "metrics_sum",
+                                            "select": [
+                                              "NetInterface",
+                                              { "as": { "Total": "NetRxRate + NetTxRate" } }
+                                            ],
+                                            "where": "MetricName IN ('container.network.io.usage.rx_bytes', 'container.network.io.usage.tx_bytes') AND NetInterface != ''",
+                                            "group_by": "NetInterface"
+                                          }
+                                        },
+                                        "y": "Total",
+                                        "color": "NetInterface",
+                                        "scales": {
+                                          "y": { "label": "Bytes / s", "format": "bytes" }
+                                        },
+                                        "chrome": false
+                                      }
+                                    }
+                                  }
+                                },
+                                "default": {
+                                  "@block/plot": {
+                                    "multi": {
+                                      "id": "c_network_chart",
+                                      "scales": {
+                                        "y": { "label": "Bytes / s", "format": "bytes" }
+                                      },
+                                      "marks": [
+                                        {
+                                          "line_y": {
+                                            "from": {
+                                              "@expr/timeseries_query": {
+                                                "from": "metrics_sum",
+                                                "select": ["NetRxRate"],
+                                                "where": "MetricName = 'container.network.io.usage.rx_bytes'"
+                                              }
+                                            },
+                                            "y": "NetRxRate",
+                                            "label": "receive"
+                                          }
+                                        },
+                                        {
+                                          "line_y": {
+                                            "from": {
+                                              "@expr/timeseries_query": {
+                                                "from": "metrics_sum",
+                                                "select": ["NetTxRate"],
+                                                "where": "MetricName = 'container.network.io.usage.tx_bytes'"
+                                              }
+                                            },
+                                            "y": "NetTxRate",
+                                            "label": "transmit"
+                                          }
+                                        }
+                                      ],
+                                      "chrome": false
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "@block/context": {
+                          "extend": {
+                            "c_blockio_breakdown": {
+                              "@expr/url_state": {
+                                "key": "c_blockio_breakdown",
+                                "schema": {
+                                  "type": "string"
+                                },
+                                "defaults": "By operation"
+                              }
+                            }
+                          },
+                          "@block/panel": {
+                            "title": "Block I/O",
+                            "description": "Bytes read and written through the block layer.",
+                            "aside": {
+                              "@block/option": {
+                                "single": {
+                                  "placeholder": "Break down by",
+                                  "options": [
+                                    {
+                                      "value": "None"
+                                    },
+                                    {
+                                      "value": "By device"
+                                    },
+                                    {
+                                      "value": "By operation"
+                                    }
+                                  ],
+                                  "selected": {
+                                    "@expr/context_state": "c_blockio_breakdown"
+                                  }
+                                }
+                              }
+                            },
+                            "@block/case": {
+                              "lookup": {
+                                "from": { "@expr/get": "c_blockio_breakdown" },
+                                "cases": {
+                                  "None": {
+                                    "@block/plot": {
+                                      "line_y": {
+                                        "id": "c_blockio_chart_total",
+                                        "from": {
+                                          "@expr/timeseries_query": {
+                                            "from": "metrics_sum",
+                                            "select": [
+                                              {
+                                                "as": { "Total": "BlockReadRate + BlockWriteRate" }
+                                              }
+                                            ],
+                                            "where": "MetricName = 'container.blockio.io_service_bytes_recursive'"
+                                          }
+                                        },
+                                        "y": "Total",
+                                        "scales": {
+                                          "y": { "label": "Bytes / s", "format": "bytes" }
+                                        },
+                                        "chrome": false
+                                      }
+                                    }
+                                  },
+                                  "By device": {
+                                    "@block/plot": {
+                                      "line_y": {
+                                        "id": "c_blockio_chart_by_device",
+                                        "from": {
+                                          "@expr/timeseries_query": {
+                                            "from": "metrics_sum",
+                                            "select": [
+                                              "BlockDevice",
+                                              {
+                                                "as": { "Total": "BlockReadRate + BlockWriteRate" }
+                                              }
+                                            ],
+                                            "where": "MetricName = 'container.blockio.io_service_bytes_recursive'",
+                                            "group_by": "BlockDevice"
+                                          }
+                                        },
+                                        "y": "Total",
+                                        "color": "BlockDevice",
+                                        "scales": {
+                                          "y": { "label": "Bytes / s", "format": "bytes" }
+                                        },
+                                        "chrome": false
+                                      }
+                                    }
+                                  }
+                                },
+                                "default": {
+                                  "@block/plot": {
+                                    "multi": {
+                                      "id": "c_blockio_chart",
+                                      "scales": {
+                                        "y": { "label": "Bytes / s", "format": "bytes" }
+                                      },
+                                      "marks": [
+                                        {
+                                          "line_y": {
+                                            "from": {
+                                              "@expr/timeseries_query": {
+                                                "from": "metrics_sum",
+                                                "select": ["BlockReadRate"],
+                                                "where": "MetricName = 'container.blockio.io_service_bytes_recursive'"
+                                              }
+                                            },
+                                            "y": "BlockReadRate",
+                                            "label": "read"
+                                          }
+                                        },
+                                        {
+                                          "line_y": {
+                                            "from": {
+                                              "@expr/timeseries_query": {
+                                                "from": "metrics_sum",
+                                                "select": ["BlockWriteRate"],
+                                                "where": "MetricName = 'container.blockio.io_service_bytes_recursive'"
+                                              }
+                                            },
+                                            "y": "BlockWriteRate",
+                                            "label": "write"
+                                          }
+                                        }
+                                      ],
+                                      "chrome": false
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

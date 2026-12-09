@@ -1,0 +1,371 @@
+{
+  "templates": {
+    "blocks": {
+      "kpis": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "now": {
+                "@expr/paired_query": {
+                  "from": "hostmetrics",
+                  "select": [
+                    "CpuBusyShare",
+                    "MemUsedShare",
+                    "DiskReadRate",
+                    "DiskWriteRate",
+                    "FsUsedShare"
+                  ],
+                  "resolution": {
+                    "low": {
+                      "min_interval": {
+                        "value": 1,
+                        "unit": "minutes"
+                      }
+                    }
+                  }
+                }
+              },
+              "gauges_now": {
+                "@expr/paired_query": {
+                  "from": "hostmetrics_gauges",
+                  "select": ["Load1"],
+                  "resolution": "low"
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 6,
+              "default_rows": 1,
+              "items": [
+                {
+                  "@block/stat": {
+                    "id": "kpi_cpu",
+                    "title": "CPU busy",
+                    "format": "percent",
+                    "from": "now",
+                    "value": "CpuBusyShare",
+                    "polarity": "negative"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "kpi_memory",
+                    "title": "Memory used",
+                    "format": "percent",
+                    "from": "now",
+                    "value": "MemUsedShare",
+                    "polarity": "negative"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "kpi_load",
+                    "title": "Load (1m)",
+                    "format": {
+                      "number": {
+                        "decimals": 2
+                      }
+                    },
+                    "from": "gauges_now",
+                    "value": "Load1",
+                    "polarity": "negative"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "kpi_disk_read",
+                    "title": "Disk read / s",
+                    "format": "bytes",
+                    "from": "now",
+                    "value": "DiskReadRate"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "kpi_disk_write",
+                    "title": "Disk write / s",
+                    "format": "bytes",
+                    "from": "now",
+                    "value": "DiskWriteRate"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "kpi_fs",
+                    "title": "Filesystems used",
+                    "format": "percent",
+                    "from": "now",
+                    "value": "FsUsedShare",
+                    "polarity": "negative",
+                    "description": "Used bytes of every mount added together, divided by the capacity of every mount. A nearly full small mount barely moves the share, so check the Disk tab for the fullest mount."
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "cpu_by_state": {
+        "reference": {
+          "@block/plot": {
+            "multi": {
+              "id": "overview_cpu",
+              "scales": {
+                "y": {
+                  "label": "Cores"
+                }
+              },
+              "marks": [
+                {
+                  "area_y": {
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "hostmetrics",
+                        "select": ["CpuState", "CpuCoresUsed"],
+                        "where": "MetricName = 'system.cpu.time' AND CpuState != 'idle'",
+                        "group_by": "CpuState",
+                        "resolution": {
+                          "high": {
+                            "min_interval": {
+                              "value": 1,
+                              "unit": "minutes"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "y": "CpuCoresUsed",
+                    "color": "CpuState"
+                  }
+                },
+                {
+                  "rule_y": {
+                    "from": "host_facts",
+                    "y": "CoresLogical",
+                    "label": "cores",
+                    "color": {
+                      "literal": "#9ca3af"
+                    },
+                    "stroke_dasharray": "6,3"
+                  }
+                }
+              ],
+              "empty": "No CPU time samples for this host in the window.",
+              "title": "CPU by state",
+              "description": "Cores in use, stacked by state, against the machine's logical cores (dashed). A stack that reaches the line is a saturated machine; a tall `wait` band is a machine waiting on disk."
+            }
+          }
+        }
+      },
+      "memory_by_state": {
+        "reference": {
+          "@block/plot": {
+            "area_y": {
+              "id": "overview_memory",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "hostmetrics",
+                  "select": ["MemoryState", "MemBytes"],
+                  "where": "MetricName = 'system.memory.usage'",
+                  "group_by": "MemoryState"
+                }
+              },
+              "y": "MemBytes",
+              "color": "MemoryState",
+              "curve": "step",
+              "fill": null,
+              "scales": {
+                "y": {
+                  "label": "Memory",
+                  "format": "bytes"
+                }
+              },
+              "empty": "No memory samples for this host in the window.",
+              "title": "Memory by state",
+              "description": "Physical memory, stacked by state; the full stack is the machine's RAM. Watch `used` grow at the expense of `free` and cache. Each step holds the last sample; a gap is a missed scrape."
+            }
+          }
+        }
+      },
+      "load": {
+        "reference": {
+          "@block/plot": {
+            "multi": {
+              "id": "overview_load",
+              "scales": {
+                "y": {
+                  "label": "Load"
+                }
+              },
+              "marks": [
+                {
+                  "line_y": {
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "hostmetrics_gauges",
+                        "select": ["Load1", "Load5", "Load15"]
+                      }
+                    },
+                    "y": ["Load1", "Load5", "Load15"],
+                    "label": ["1m", "5m", "15m"],
+                    "curve": "step",
+                    "fill": null
+                  }
+                },
+                {
+                  "rule_y": {
+                    "from": "host_facts",
+                    "y": "CoresLogical",
+                    "label": "cores",
+                    "color": {
+                      "literal": "#9ca3af"
+                    },
+                    "stroke_dasharray": "6,3"
+                  }
+                }
+              ],
+              "empty": "No load average samples for this host in the window.",
+              "title": "Load average",
+              "description": "Runnable threads averaged over 1, 5 and 15 minutes. Sustained load above the core count (dashed) means work is queueing."
+            }
+          }
+        }
+      },
+      "disk_io": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "id": "overview_disk",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "hostmetrics",
+                  "select": ["DiskReadRate", "DiskWriteRate"],
+                  "resolution": {
+                    "high": {
+                      "min_interval": {
+                        "value": 1,
+                        "unit": "minutes"
+                      }
+                    }
+                  }
+                }
+              },
+              "y": ["DiskReadRate", "DiskWriteRate"],
+              "label": ["read", "write"],
+              "scales": {
+                "y": {
+                  "label": "Bytes / s",
+                  "format": "bytes"
+                }
+              },
+              "empty": "No disk I/O counters for this host in the window.",
+              "title": "Disk I/O",
+              "description": "Bytes read and written per second across all disks. A prebuilt darwin collector without cgo reports zero here."
+            }
+          }
+        }
+      },
+      "charts": {
+        "reference": {
+          "@block/crosshair": {
+            "top_n": 8,
+            "block": {
+              "@block/grid": {
+                "cols": 2,
+                "default_rows": 1,
+                "row_height": "56r",
+                "items": [
+                  {
+                    "@block/use": "@frames/@opentelemetry/hosts/{HostName}/tabs/overview.templates.json#/block/cpu_by_state"
+                  },
+                  {
+                    "@block/use": "@frames/@opentelemetry/hosts/{HostName}/tabs/overview.templates.json#/block/memory_by_state"
+                  },
+                  {
+                    "@block/use": "@frames/@opentelemetry/hosts/{HostName}/tabs/overview.templates.json#/block/load"
+                  },
+                  {
+                    "@block/use": "@frames/@opentelemetry/hosts/{HostName}/tabs/overview.templates.json#/block/disk_io"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "detail": {
+        "reference": {
+          "@block/case": {
+            "lookup": {
+              "from": { "@expr/get": "detail" },
+              "cases": {
+                "node": {
+                  "@block/column": {
+                    "items": [
+                      {
+                        "@block/use": "@frames/@opentelemetry/hosts/{HostName}/host.templates.json#/block/node_facts"
+                      },
+                      {
+                        "@block/grid": {
+                          "cols": 2,
+                          "default_rows": 1,
+                          "items": [
+                            {
+                              "@block/use": "@frames/@opentelemetry/hosts/{HostName}/host.templates.json#/block/node_pods"
+                            },
+                            {
+                              "@block/use": "@frames/@opentelemetry/hosts/{HostName}/host.templates.json#/block/services_here"
+                            }
+                          ],
+                          "row_height": "80r"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "processes": {
+                  "@block/grid": {
+                    "cols": 2,
+                    "default_rows": 1,
+                    "items": [
+                      {
+                        "@block/use": {
+                          "ref": "@frames/@opentelemetry/hosts/{HostName}/tabs/processes.templates.json#/block/top_by_cpu",
+                          "id": "overview_top_processes"
+                        }
+                      },
+                      {
+                        "@block/use": "@frames/@opentelemetry/hosts/{HostName}/host.templates.json#/block/services_here"
+                      }
+                    ],
+                    "row_height": "96r"
+                  }
+                }
+              },
+              "default": {
+                "@block/use": "@frames/@opentelemetry/hosts/{HostName}/host.templates.json#/block/services_here"
+              }
+            }
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": "@frames/@opentelemetry/hosts/{HostName}/tabs/overview.templates.json#/block/kpis"
+              },
+              {
+                "@block/use": "@frames/@opentelemetry/hosts/{HostName}/tabs/overview.templates.json#/block/charts"
+              },
+              {
+                "@block/use": "@frames/@opentelemetry/hosts/{HostName}/tabs/overview.templates.json#/block/detail"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

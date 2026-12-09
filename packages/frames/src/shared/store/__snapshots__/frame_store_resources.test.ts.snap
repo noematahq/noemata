@@ -1,0 +1,292 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`FrameStore resource templates > declares a used template under the entry key after evaluating its parameters and expressions 1`] = `
+{
+  "declarations": {
+    "@frames/metrics/acceleration.resources.json#hourly/1h": [
+      "metrics#sums",
+      false,
+      {
+        "rollup": {
+          "dimensions": [
+            "ServiceName",
+          ],
+          "grain": "1h",
+          "measures": [
+            "Requests",
+          ],
+        },
+      },
+    ],
+    "@frames/metrics/acceleration.resources.json#kept/1m": [
+      "metrics#sums",
+      false,
+      {
+        "rollup": {
+          "dimensions": [],
+          "grain": "1m",
+          "measures": [
+            "Requests",
+          ],
+          "retention": "400d",
+        },
+      },
+    ],
+    "@frames/metrics/acceleration.resources.json#namespace": [
+      "metrics#sums",
+      false,
+      {
+        "column": {
+          "expression": "ResourceAttributes['service.namespace']",
+        },
+      },
+    ],
+    "@frames/metrics/acceleration.resources.json#red/1h": [
+      "metrics#sums",
+      true,
+      {
+        "rollup": {
+          "dimensions": [
+            "ServiceName",
+            {
+              "as": {
+                "namespace": "ResourceAttributes['service.namespace']",
+              },
+            },
+          ],
+          "finer": "@frames/metrics/acceleration.resources.json#red/1m",
+          "grain": "1h",
+          "measures": [
+            "Requests",
+            "Errors",
+          ],
+        },
+      },
+    ],
+    "@frames/metrics/acceleration.resources.json#red/1m": [
+      "metrics#sums",
+      true,
+      {
+        "rollup": {
+          "dimensions": [
+            "ServiceName",
+            {
+              "as": {
+                "namespace": "ResourceAttributes['service.namespace']",
+              },
+            },
+          ],
+          "grain": "1m",
+          "measures": [
+            "Requests",
+            "Errors",
+          ],
+          "retention": "90d",
+        },
+      },
+    ],
+    "@frames/metrics/acceleration.resources.json#red_default/1m": [
+      "metrics#sums",
+      false,
+      {
+        "rollup": {
+          "dimensions": [
+            "ServiceName",
+            {
+              "as": {
+                "namespace": "ResourceAttributes['service.namespace']",
+              },
+            },
+          ],
+          "grain": "1m",
+          "measures": [
+            "Requests",
+            "Errors",
+          ],
+          "retention": "30d",
+        },
+      },
+    ],
+  },
+  "errors": {},
+}
+`;
+
+exports[`FrameStore resource templates > reports unresolved templates and unsupported resource expressions 1`] = `
+{
+  "errors": {
+    "@frames/metrics/acceleration.resources.json": [
+      "/resources/unknown/use Resource "unknown": No resource template "@frames/metrics/templates.templates.json#/resource/nothing".",
+      "/resources/shorthand/use Resource "shorthand": Resource template "@frames/metrics/templates.templates.json#/resource/service_red" accepts parameters; use the object form { ref, params }.",
+      "/resources/bad_params/use Resource "bad_params": Input does not match schema:
+	- Property "variants" does not match schema.
+	- Instance type "number" is invalid. Expected "object".",
+      "/resources/queried/use Resource "queried": Resource template "@frames/metrics/queried.templates.json#/resource/queried" is invalid in "@frames/metrics/queried.templates.json".",
+      "/resources/stateful/use Resource "stateful": Expression "@expr/state" is not allowed in resources. Allowed expressions: @expr/case, @expr/concat, @expr/from_settings, @expr/get, @expr/get_context, @expr/handlebars, @expr/json_parse, @expr/literal, @expr/merge_map, @expr/object, @expr/struct/query, @expr/spread, @expr/use.",
+    ],
+    "@frames/metrics/queried.templates.json": [
+      "/templates/resources/queried/reference/rollup/variants/@expr~1query Instance does not match any of ["@expr/literal","@expr/handlebars","@expr/get_context","@expr/get","@expr/object","@expr/spread","@expr/case","@expr/struct/query","@expr/from_settings","@expr/use","@expr/merge_map","@expr/json_parse","@expr/concat"].",
+    ],
+  },
+  "warnings": {},
+}
+`;
+
+exports[`FrameStore resources files > accepts rollup dimensions and measures defined under as, and reports the ones it cannot store 1`] = `
+{
+  "errors": {
+    "@frames/metrics/otel.resources.json": [
+      "/resources/rejected/rollup/dimensions/0/as/Counted Resource "rejected": "Counted" aggregates rows. A dimension is a row expression.",
+      "/resources/rejected/rollup/dimensions/0/as/ServiceNamespace Resource "rejected": view table metrics#sums already defines "ServiceNamespace". Name the scalar, or define this one under another name.",
+      "/resources/rejected/rollup/measures/0/as/Raw Resource "rejected": "Raw" is a row scalar of metrics#sums; a rollup stores measures and aggregate scalars.",
+      "/resources/rejected/rollup/measures/0/as/Broken Resource "rejected": \`count(\` does not parse as a SQL expression.",
+      "/resources/rejected/rollup/measures/1/as/Twice Resource "rejected": "Twice" is defined twice in this rollup.",
+    ],
+  },
+  "warnings": {},
+}
+`;
+
+exports[`FrameStore resources files > checks names alone when the store has no database checks 1`] = `
+{
+  "errors": {
+    "@frames/metrics/otel.resources.json": [
+      "/resources/by_measure/projection/order_by/0 Resource "by_measure": "Requests" is a measure or aggregate scalar of view table metrics#sums, not a physical column.",
+    ],
+  },
+  "warnings": {},
+}
+`;
+
+exports[`FrameStore resources files > groups the declarations of every shared file by physical table, with qualified names 1`] = `
+{
+  "errors": {
+    "@frames/logs/c.resources.json": [
+      "FrameValidationError",
+    ],
+    "@frames/metrics/a.resources.json": [
+      "FrameValidationError",
+    ],
+  },
+  "tables": {
+    "otel_logs": [
+      {
+        "async": false,
+        "frameId": "logs",
+        "name": "@frames/logs/b.resources.json#body",
+        "resource": {
+          "column": {
+            "expression": "lower(Body)",
+            "index": "text",
+          },
+        },
+        "table": "logs#logs",
+      },
+      {
+        "async": false,
+        "frameId": "logs",
+        "name": "@frames/logs/b.resources.json#by_body",
+        "resource": {
+          "projection": {
+            "order_by": [
+              "lower(Body)",
+              "Timestamp",
+            ],
+          },
+        },
+        "table": "logs#logs",
+      },
+    ],
+    "otel_metrics_sum": [
+      {
+        "async": false,
+        "frameId": "metrics",
+        "name": "@frames/metrics/a.resources.json#namespace",
+        "resource": {
+          "column": {
+            "expression": "ResourceAttributes['service.namespace']",
+          },
+        },
+        "table": "metrics#sums",
+      },
+      {
+        "async": true,
+        "frameId": "metrics",
+        "name": "@frames/metrics/a.resources.json#by_namespace",
+        "resource": {
+          "projection": {
+            "order_by": [
+              "ResourceAttributes['service.namespace']",
+              "TimeUnix",
+            ],
+          },
+        },
+        "table": "metrics#sums",
+      },
+    ],
+  },
+  "views": {
+    "logs#logs": "otel_logs",
+    "metrics#sums": "otel_metrics_sum",
+  },
+}
+`;
+
+exports[`FrameStore resources files > rejects local resources files, duplicate keys, and files without a frame host 1`] = `
+{
+  "errors": {
+    "@frames/metrics/.local/mine.resources.json": [
+      "- Resources file "@frames/metrics/.local/mine.resources.json" is in a local directory and cannot declare database objects.",
+    ],
+    "@frames/metrics/twice.resources.json": [
+      "/resources/a Resource "a": the file declares this key more than once; validation uses the last declaration.",
+    ],
+    "@frames/unhosted.resources.json": [
+      "- Resources file "@frames/unhosted.resources.json" cannot resolve its table aliases: no frame holds the file.",
+    ],
+  },
+  "warnings": {},
+}
+`;
+
+exports[`FrameStore resources files > reports every reference and expression error of a file 1`] = `
+{
+  "errors": {
+    "@frames/metrics/broken.resources.json": [
+      "/resources/no_alias/column/table Resource "no_alias": the view of the hosting frame "metrics" has no table "gauges". Its tables are logs, sums.",
+      "/resources/unparsed/column/expression Resource "unparsed": \`ResourceAttributes['k8s\` does not parse as a SQL expression: unrecognized token at offset 19.",
+      "/resources/aggregate/column/expression Resource "aggregate": \`count()\` calls an aggregate function. Column expressions must return one value per row.",
+      "/resources/qualified/column/expression Resource "qualified": \`sums.Body\` reads qualified name \`sums.Body\`. Column expressions must use unqualified physical column names.",
+      "/resources/reads_measure/column/expression Resource "reads_measure": \`Errors + 1\` reads "Errors", a measure or aggregate scalar of view table metrics#sums. Column expressions must return one value per row.",
+      "/resources/namespace_again/column Resource "namespace_again": it stores the same expression on "otel_metrics_sum" as column resource "namespace".",
+      "/resources/bare_column/column/expression Resource "bare_column": \`ServiceName\` is a physical column. Declare an \`index\` or remove the column entry.",
+      "/resources/index_on_measure/column/expression Resource "index_on_measure": \`Requests\` reads "Requests", a measure or aggregate scalar of view table metrics#sums. Column expressions must return one value per row.",
+      "/resources/other_table/projection/order_by/0 Resource "other_table": no enabled column resource stores \`lower(Body)\` on view table metrics#sums or a table it imports or derives from. Declare a column resource with "expression": "lower(Body)" bound to one of those tables.",
+      "/resources/by_row/rollup/dimensions/0 Resource "by_row": "Errors" is a measure or aggregate scalar of view table metrics#sums, not a physical column.",
+      "/resources/by_row/rollup/measures/0 Resource "by_row": "ServiceNamespace" is a row scalar of metrics#sums; a rollup stores measures and aggregate scalars.",
+      "/resources/by_row/rollup/measures/1 Resource "by_row": view table metrics#sums defines no measure or scalar "Missing".",
+      "/resources/by_row/rollup/variants/1m Resource "by_row" variant "1m": cannot be installed on this database: rollups are not installable.",
+      "/resources/same_grain/rollup/variants/fine Resource "same_grain" variant "fine": cannot be installed on this database: rollups are not installable.",
+      "/resources/same_grain/rollup/variants/minute Resource "same_grain" variant "minute": cannot be installed on this database: rollups are not installable.",
+      "/resources/same_grain/rollup/variants/minute/grain Resource "same_grain": variants "fine" and "minute" have the same grain 1m.",
+      "/resources/off_ladder/rollup/variants/1m Resource "off_ladder" variant "1m": cannot be installed on this database: rollups are not installable.",
+      "/resources/off_ladder/rollup/variants/90s Resource "off_ladder" variant "90s": cannot be installed on this database: rollups are not installable.",
+      "/resources/filtered_by_measure/rollup/where Resource "filtered_by_measure": "Errors" is a measure or aggregate scalar of "sums". A rollup's where condition filters rows.",
+      "/resources/filtered_by_measure/rollup/variants/1m Resource "filtered_by_measure" variant "1m": cannot be installed on this database: rollups are not installable.",
+    ],
+  },
+  "warnings": {},
+}
+`;
+
+exports[`FrameStore resources files > validates resources against the host frame and reports unsupported resources 1`] = `
+{
+  "errors": {
+    "@frames/metrics/otel.resources.json": [
+      "/resources/by_service/rollup/variants/1m Resource "by_service" variant "1m": cannot be installed on this database: rollups are not installable.",
+      "/resources/by_service/rollup/variants/1h Resource "by_service" variant "1h": cannot be installed on this database: rollups are not installable.",
+    ],
+  },
+  "warnings": {},
+}
+`;

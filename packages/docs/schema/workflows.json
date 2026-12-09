@@ -1,0 +1,3718 @@
+{
+  "$id": "workflows.json",
+  "$defs": {
+    "WorkflowsFile": {
+      "required": ["workflows"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "provenance": {
+          "required": ["integration"],
+          "additionalProperties": false,
+          "description": "The integration whose pack installed this file. A file without the field was written by a user.",
+          "type": "object",
+          "properties": {
+            "integration": {
+              "required": ["id"],
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "suggestSortText": "0_id"
+                }
+              },
+              "suggestSortText": "0_integration"
+            }
+          }
+        },
+        "workflows": {
+          "$ref": "#/$defs/WorkflowsDefinition",
+          "suggestSortText": "0_workflows"
+        },
+        "templates": {
+          "$ref": "templates.json#/$defs/WorkflowTemplatesDefinition"
+        }
+      }
+    },
+    "WorkflowsDefinition": {
+      "additionalProperties": {
+        "$ref": "#/$defs/AuthoredWorkflowDefinition"
+      },
+      "propertyNames": {
+        "pattern": "^[a-zA-Z_][a-zA-Z0-9_-]*$",
+        "type": "string"
+      },
+      "type": "object"
+    },
+    "AuthoredWorkflowDefinition": {
+      "oneOf": [
+        {
+          "required": ["title", "enabled", "schedule", "execute"],
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "then": {
+              "$ref": "#/$defs/WorkflowThen"
+            },
+            "title": {
+              "type": "string",
+              "suggestSortText": "0_title"
+            },
+            "description": {
+              "type": "string"
+            },
+            "guide": {
+              "$ref": "#/$defs/WorkflowGuide"
+            },
+            "enabled": {
+              "type": "boolean",
+              "suggestSortText": "0_enabled"
+            },
+            "schedule": {
+              "oneOf": [
+                {
+                  "const": false,
+                  "type": "boolean"
+                },
+                {
+                  "$ref": "#/$defs/WorkflowSchedule"
+                }
+              ],
+              "suggestSortText": "0_schedule"
+            },
+            "timeout": {
+              "$ref": "#/$defs/WorkflowDuration"
+            },
+            "version": {
+              "minimum": 1,
+              "multipleOf": 1,
+              "type": "number"
+            },
+            "execute": {
+              "$ref": "#/$defs/WorkflowExecute",
+              "suggestSortText": "0_execute"
+            }
+          }
+        },
+        {
+          "required": ["title", "enabled", "schedule", "use"],
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "then": {
+              "$ref": "#/$defs/WorkflowThen"
+            },
+            "title": {
+              "type": "string",
+              "suggestSortText": "0_title"
+            },
+            "description": {
+              "type": "string"
+            },
+            "guide": {
+              "$ref": "#/$defs/WorkflowGuide"
+            },
+            "enabled": {
+              "type": "boolean",
+              "suggestSortText": "0_enabled"
+            },
+            "schedule": {
+              "oneOf": [
+                {
+                  "const": false,
+                  "type": "boolean"
+                },
+                {
+                  "$ref": "#/$defs/WorkflowSchedule"
+                }
+              ],
+              "suggestSortText": "0_schedule"
+            },
+            "timeout": {
+              "$ref": "#/$defs/WorkflowDuration"
+            },
+            "version": {
+              "minimum": 1,
+              "multipleOf": 1,
+              "type": "number"
+            },
+            "use": {
+              "$ref": "#/$defs/WorkflowUseInput",
+              "suggestSortText": "0_use"
+            }
+          }
+        }
+      ]
+    },
+    "WorkflowThen": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/WorkflowConnection"
+        },
+        {
+          "propertyNames": {
+            "pattern": "^(?!ref$)[a-zA-Z_][a-zA-Z0-9_-]*$",
+            "type": "string"
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/WorkflowConnection"
+          },
+          "type": "object"
+        }
+      ]
+    },
+    "WorkflowConnection": {
+      "anyOf": [
+        {
+          "$ref": "blocks.json#/$defs/TemplateUseInput"
+        },
+        {
+          "$ref": "#/$defs/TemplateExpression"
+        },
+        {
+          "$ref": "#/$defs/InvocationStep"
+        }
+      ]
+    },
+    "TemplateExpression": {
+      "oneOf": [
+        {
+          "allOf": [
+            {
+              "$ref": "blocks.json#/$defs/Expression"
+            },
+            {
+              "not": {
+                "type": "object",
+                "properties": {},
+                "required": ["@expr/pipeline"]
+              }
+            }
+          ]
+        },
+        {
+          "$ref": "#/$defs/EffectExpression"
+        },
+        {
+          "additionalProperties": false,
+          "required": ["@expr/pipeline"],
+          "type": "object",
+          "properties": {
+            "@expr/pipeline": {
+              "oneOf": [
+                {
+                  "allOf": [{}],
+                  "type": "array",
+                  "items": [
+                    {
+                      "$ref": "#/$defs/TemplateExpression"
+                    }
+                  ],
+                  "minItems": 1,
+                  "additionalItems": {
+                    "$ref": "#/$defs/InvocationStep"
+                  }
+                },
+                {
+                  "type": "array",
+                  "minItems": 2,
+                  "items": [
+                    {
+                      "$ref": "#/$defs/TemplateExpression"
+                    },
+                    {
+                      "additionalProperties": false,
+                      "required": ["steps"],
+                      "type": "object",
+                      "properties": {
+                        "steps": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/InvocationStep"
+                          },
+                          "suggestSortText": "0_steps"
+                        }
+                      }
+                    }
+                  ],
+                  "additionalItems": false
+                },
+                {
+                  "additionalProperties": false,
+                  "required": ["from", "steps"],
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "$ref": "#/$defs/TemplateExpression",
+                      "suggestSortText": "0_from"
+                    },
+                    "steps": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/InvocationStep"
+                      },
+                      "suggestSortText": "0_steps"
+                    }
+                  }
+                }
+              ],
+              "suggestSortText": "0_@expr/pipeline"
+            }
+          }
+        }
+      ]
+    },
+    "EffectExpression": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "enum": [
+          "@expr/log",
+          "@expr/emit",
+          "@expr/http",
+          "@expr/assert",
+          "@expr/connect",
+          "@expr/agent_session"
+        ]
+      },
+      "dependentSchemas": {
+        "@expr/log": {
+          "$ref": "#/$defs/ExprLog"
+        },
+        "@expr/emit": {
+          "$ref": "#/$defs/ExprEmit"
+        },
+        "@expr/http": {
+          "$ref": "#/$defs/ExprHTTP"
+        },
+        "@expr/assert": {
+          "$ref": "#/$defs/ExprAssert"
+        },
+        "@expr/connect": {
+          "$ref": "#/$defs/ExprConnect"
+        },
+        "@expr/agent_session": {
+          "$ref": "#/$defs/ExprAgentSession"
+        }
+      }
+    },
+    "ExprLog": {
+      "additionalProperties": false,
+      "required": ["@expr/log"],
+      "type": "object",
+      "properties": {
+        "@expr/log": {
+          "oneOf": [
+            {
+              "type": "array",
+              "minItems": 2,
+              "items": [
+                {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/$defs/TemplateExpression"
+                    }
+                  ]
+                },
+                {
+                  "unevaluatedProperties": false,
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/ExprLogProps"
+                    }
+                  ]
+                }
+              ],
+              "additionalItems": false
+            },
+            {
+              "unevaluatedProperties": false,
+              "allOf": [
+                {
+                  "required": ["from"],
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/$defs/TemplateExpression"
+                        }
+                      ],
+                      "suggestSortText": "0_from"
+                    }
+                  }
+                },
+                {
+                  "$ref": "#/$defs/ExprLogProps"
+                }
+              ]
+            }
+          ],
+          "suggestSortText": "0_@expr/log"
+        }
+      }
+    },
+    "ExprLogProps": {
+      "type": "object",
+      "properties": {
+        "message": {
+          "$ref": "blocks.json#/$defs/ExpressibleString"
+        },
+        "level": {
+          "enum": ["debug", "info", "warn", "error"],
+          "type": "string"
+        }
+      }
+    },
+    "ExprEmit": {
+      "additionalProperties": false,
+      "required": ["@expr/emit"],
+      "type": "object",
+      "properties": {
+        "@expr/emit": {
+          "oneOf": [
+            {
+              "type": "array",
+              "minItems": 2,
+              "items": [
+                {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/$defs/TemplateExpression"
+                    }
+                  ]
+                },
+                {
+                  "unevaluatedProperties": false,
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/ExprEmitProps"
+                    }
+                  ]
+                }
+              ],
+              "additionalItems": false
+            },
+            {
+              "unevaluatedProperties": false,
+              "allOf": [
+                {
+                  "required": ["from"],
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/$defs/TemplateExpression"
+                        }
+                      ],
+                      "suggestSortText": "0_from"
+                    }
+                  }
+                },
+                {
+                  "$ref": "#/$defs/ExprEmitProps"
+                }
+              ]
+            }
+          ],
+          "suggestSortText": "0_@expr/emit"
+        }
+      }
+    },
+    "ExprEmitProps": {
+      "oneOf": [
+        {
+          "required": ["log"],
+          "type": "object",
+          "properties": {
+            "log": {
+              "$ref": "#/$defs/StandaloneLogEmit",
+              "suggestSortText": "0_log"
+            }
+          }
+        },
+        {
+          "required": ["metric_sum"],
+          "type": "object",
+          "properties": {
+            "metric_sum": {
+              "$ref": "#/$defs/StandaloneMetricSumEmit",
+              "suggestSortText": "0_metric_sum"
+            }
+          }
+        },
+        {
+          "required": ["metric_gauge"],
+          "type": "object",
+          "properties": {
+            "metric_gauge": {
+              "$ref": "#/$defs/StandaloneMetricGaugeEmit",
+              "suggestSortText": "0_metric_gauge"
+            }
+          }
+        },
+        {
+          "required": ["metric_histogram"],
+          "type": "object",
+          "properties": {
+            "metric_histogram": {
+              "$ref": "#/$defs/StandaloneMetricHistogramEmit",
+              "suggestSortText": "0_metric_histogram"
+            }
+          }
+        },
+        {
+          "required": ["multi"],
+          "type": "object",
+          "properties": {
+            "multi": {
+              "$ref": "#/$defs/MultiEmit",
+              "suggestSortText": "0_multi"
+            }
+          }
+        }
+      ]
+    },
+    "StandaloneLogEmit": {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "event_name": {
+          "type": "string"
+        },
+        "severity": {
+          "$ref": "#/$defs/EmitSeverityValue"
+        },
+        "body": {
+          "$ref": "#/$defs/EmitBodyValue"
+        },
+        "id": {
+          "$ref": "db.json#/$defs/QueryValueExpressionObject"
+        },
+        "where": {
+          "$ref": "db.json#/$defs/QueryWhereExpressionText"
+        },
+        "time": {
+          "$ref": "#/$defs/EmitValue"
+        },
+        "attributes": {
+          "$ref": "#/$defs/EmitAttributes"
+        },
+        "resource_attributes": {
+          "$ref": "#/$defs/EmitResourceAttributes"
+        },
+        "service_name": {
+          "$ref": "#/$defs/EmitValue"
+        },
+        "order_by": {
+          "$ref": "db.json#/$defs/QueryOrderByClause"
+        },
+        "limit": {
+          "minimum": 1,
+          "multipleOf": 1,
+          "type": "number"
+        }
+      }
+    },
+    "EmitSeverityValue": {
+      "oneOf": [
+        {
+          "enum": ["debug", "info", "warn", "error"],
+          "type": "string"
+        },
+        {
+          "$ref": "db.json#/$defs/QueryValueExpressionObject"
+        }
+      ]
+    },
+    "EmitBodyValue": {
+      "oneOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": false,
+          "required": ["literal"],
+          "type": "object",
+          "properties": {
+            "literal": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "suggestSortText": "0_literal"
+            }
+          }
+        },
+        {
+          "$ref": "db.json#/$defs/QueryValueExpressionObject"
+        },
+        {
+          "additionalProperties": false,
+          "required": ["handlebars"],
+          "type": "object",
+          "properties": {
+            "handlebars": {
+              "type": "string",
+              "suggestSortText": "0_handlebars"
+            }
+          }
+        }
+      ]
+    },
+    "EmitValue": {
+      "oneOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "boolean"
+        },
+        {
+          "additionalProperties": false,
+          "required": ["literal"],
+          "type": "object",
+          "properties": {
+            "literal": {
+              "oneOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "boolean"
+                }
+              ],
+              "suggestSortText": "0_literal"
+            }
+          }
+        },
+        {
+          "$ref": "db.json#/$defs/QueryValueExpressionObject"
+        }
+      ]
+    },
+    "EmitAttributes": {
+      "additionalProperties": {
+        "$ref": "#/$defs/EmitValue"
+      },
+      "propertyNames": {
+        "pattern": "^(?!noemata\\.|event\\.name$).+$",
+        "type": "string"
+      },
+      "type": "object"
+    },
+    "EmitResourceAttributes": {
+      "additionalProperties": {
+        "$ref": "#/$defs/EmitValue"
+      },
+      "propertyNames": {
+        "pattern": "^(?!telemetry\\.sdk\\.).+$",
+        "type": "string"
+      },
+      "type": "object"
+    },
+    "StandaloneMetricSumEmit": {
+      "required": ["name", "value"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "name": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_./-]{0,254}$",
+          "type": "string",
+          "suggestSortText": "0_name"
+        },
+        "description": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "value": {
+          "$ref": "db.json#/$defs/QueryValueExpressionText",
+          "suggestSortText": "0_value"
+        },
+        "start_time": {
+          "$ref": "db.json#/$defs/QueryValueExpressionText"
+        },
+        "where": {
+          "$ref": "db.json#/$defs/QueryWhereExpressionText"
+        },
+        "time": {
+          "$ref": "#/$defs/EmitValue"
+        },
+        "attributes": {
+          "$ref": "#/$defs/EmitAttributes"
+        },
+        "resource_attributes": {
+          "$ref": "#/$defs/EmitResourceAttributes"
+        },
+        "service_name": {
+          "$ref": "#/$defs/EmitValue"
+        },
+        "order_by": {
+          "$ref": "db.json#/$defs/QueryOrderByClause"
+        },
+        "limit": {
+          "minimum": 1,
+          "multipleOf": 1,
+          "type": "number"
+        }
+      }
+    },
+    "StandaloneMetricGaugeEmit": {
+      "required": ["name", "value"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "name": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_./-]{0,254}$",
+          "type": "string",
+          "suggestSortText": "0_name"
+        },
+        "description": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "value": {
+          "$ref": "db.json#/$defs/QueryValueExpressionText",
+          "suggestSortText": "0_value"
+        },
+        "where": {
+          "$ref": "db.json#/$defs/QueryWhereExpressionText"
+        },
+        "time": {
+          "$ref": "#/$defs/EmitValue"
+        },
+        "attributes": {
+          "$ref": "#/$defs/EmitAttributes"
+        },
+        "resource_attributes": {
+          "$ref": "#/$defs/EmitResourceAttributes"
+        },
+        "service_name": {
+          "$ref": "#/$defs/EmitValue"
+        },
+        "order_by": {
+          "$ref": "db.json#/$defs/QueryOrderByClause"
+        },
+        "limit": {
+          "minimum": 1,
+          "multipleOf": 1,
+          "type": "number"
+        }
+      }
+    },
+    "StandaloneMetricHistogramEmit": {
+      "required": ["name", "count", "sum"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "name": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_./-]{0,254}$",
+          "type": "string",
+          "suggestSortText": "0_name"
+        },
+        "description": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "count": {
+          "$ref": "db.json#/$defs/QueryValueExpressionText",
+          "suggestSortText": "0_count"
+        },
+        "sum": {
+          "$ref": "db.json#/$defs/QueryValueExpressionText",
+          "suggestSortText": "0_sum"
+        },
+        "start_time": {
+          "$ref": "db.json#/$defs/QueryValueExpressionText"
+        },
+        "where": {
+          "$ref": "db.json#/$defs/QueryWhereExpressionText"
+        },
+        "time": {
+          "$ref": "#/$defs/EmitValue"
+        },
+        "attributes": {
+          "$ref": "#/$defs/EmitAttributes"
+        },
+        "resource_attributes": {
+          "$ref": "#/$defs/EmitResourceAttributes"
+        },
+        "service_name": {
+          "$ref": "#/$defs/EmitValue"
+        },
+        "order_by": {
+          "$ref": "db.json#/$defs/QueryOrderByClause"
+        },
+        "limit": {
+          "minimum": 1,
+          "multipleOf": 1,
+          "type": "number"
+        }
+      }
+    },
+    "MultiEmit": {
+      "required": ["events"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "where": {
+          "$ref": "db.json#/$defs/QueryWhereExpressionText"
+        },
+        "time": {
+          "$ref": "#/$defs/EmitValue"
+        },
+        "attributes": {
+          "$ref": "#/$defs/EmitAttributes"
+        },
+        "resource_attributes": {
+          "$ref": "#/$defs/EmitResourceAttributes"
+        },
+        "service_name": {
+          "$ref": "#/$defs/EmitValue"
+        },
+        "order_by": {
+          "$ref": "db.json#/$defs/QueryOrderByClause"
+        },
+        "limit": {
+          "minimum": 1,
+          "multipleOf": 1,
+          "type": "number"
+        },
+        "events": {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EmitKind"
+          },
+          "suggestSortText": "0_events"
+        }
+      }
+    },
+    "EmitKind": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "enum": ["log", "metric_sum", "metric_gauge", "metric_histogram"]
+      },
+      "dependentSchemas": {
+        "log": {
+          "required": ["log"],
+          "type": "object",
+          "properties": {
+            "log": {
+              "$ref": "#/$defs/LogEmit",
+              "suggestSortText": "0_log"
+            }
+          }
+        },
+        "metric_sum": {
+          "required": ["metric_sum"],
+          "type": "object",
+          "properties": {
+            "metric_sum": {
+              "$ref": "#/$defs/MetricSumEmit",
+              "suggestSortText": "0_metric_sum"
+            }
+          }
+        },
+        "metric_gauge": {
+          "required": ["metric_gauge"],
+          "type": "object",
+          "properties": {
+            "metric_gauge": {
+              "$ref": "#/$defs/MetricGaugeEmit",
+              "suggestSortText": "0_metric_gauge"
+            }
+          }
+        },
+        "metric_histogram": {
+          "required": ["metric_histogram"],
+          "type": "object",
+          "properties": {
+            "metric_histogram": {
+              "$ref": "#/$defs/MetricHistogramEmit",
+              "suggestSortText": "0_metric_histogram"
+            }
+          }
+        }
+      }
+    },
+    "LogEmit": {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "event_name": {
+          "type": "string"
+        },
+        "severity": {
+          "$ref": "#/$defs/EmitSeverityValue"
+        },
+        "body": {
+          "$ref": "#/$defs/EmitBodyValue"
+        },
+        "id": {
+          "$ref": "db.json#/$defs/QueryValueExpressionObject"
+        },
+        "where": {
+          "$ref": "db.json#/$defs/QueryWhereExpressionText"
+        },
+        "time": {
+          "$ref": "#/$defs/EmitValue"
+        },
+        "attributes": {
+          "$ref": "#/$defs/EmitAttributes"
+        },
+        "resource_attributes": {
+          "$ref": "#/$defs/EmitResourceAttributes"
+        },
+        "service_name": {
+          "$ref": "#/$defs/EmitValue"
+        }
+      }
+    },
+    "MetricSumEmit": {
+      "required": ["name", "value"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "name": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_./-]{0,254}$",
+          "type": "string",
+          "suggestSortText": "0_name"
+        },
+        "description": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "value": {
+          "$ref": "db.json#/$defs/QueryValueExpressionText",
+          "suggestSortText": "0_value"
+        },
+        "start_time": {
+          "$ref": "db.json#/$defs/QueryValueExpressionText"
+        },
+        "where": {
+          "$ref": "db.json#/$defs/QueryWhereExpressionText"
+        },
+        "time": {
+          "$ref": "#/$defs/EmitValue"
+        },
+        "attributes": {
+          "$ref": "#/$defs/EmitAttributes"
+        },
+        "resource_attributes": {
+          "$ref": "#/$defs/EmitResourceAttributes"
+        },
+        "service_name": {
+          "$ref": "#/$defs/EmitValue"
+        }
+      }
+    },
+    "MetricGaugeEmit": {
+      "required": ["name", "value"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "name": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_./-]{0,254}$",
+          "type": "string",
+          "suggestSortText": "0_name"
+        },
+        "description": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "value": {
+          "$ref": "db.json#/$defs/QueryValueExpressionText",
+          "suggestSortText": "0_value"
+        },
+        "where": {
+          "$ref": "db.json#/$defs/QueryWhereExpressionText"
+        },
+        "time": {
+          "$ref": "#/$defs/EmitValue"
+        },
+        "attributes": {
+          "$ref": "#/$defs/EmitAttributes"
+        },
+        "resource_attributes": {
+          "$ref": "#/$defs/EmitResourceAttributes"
+        },
+        "service_name": {
+          "$ref": "#/$defs/EmitValue"
+        }
+      }
+    },
+    "MetricHistogramEmit": {
+      "required": ["name", "count", "sum"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "name": {
+          "pattern": "^[A-Za-z][A-Za-z0-9_./-]{0,254}$",
+          "type": "string",
+          "suggestSortText": "0_name"
+        },
+        "description": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string"
+        },
+        "count": {
+          "$ref": "db.json#/$defs/QueryValueExpressionText",
+          "suggestSortText": "0_count"
+        },
+        "sum": {
+          "$ref": "db.json#/$defs/QueryValueExpressionText",
+          "suggestSortText": "0_sum"
+        },
+        "start_time": {
+          "$ref": "db.json#/$defs/QueryValueExpressionText"
+        },
+        "where": {
+          "$ref": "db.json#/$defs/QueryWhereExpressionText"
+        },
+        "time": {
+          "$ref": "#/$defs/EmitValue"
+        },
+        "attributes": {
+          "$ref": "#/$defs/EmitAttributes"
+        },
+        "resource_attributes": {
+          "$ref": "#/$defs/EmitResourceAttributes"
+        },
+        "service_name": {
+          "$ref": "#/$defs/EmitValue"
+        }
+      }
+    },
+    "ExprHTTP": {
+      "additionalProperties": false,
+      "required": ["@expr/http"],
+      "type": "object",
+      "properties": {
+        "@expr/http": {
+          "oneOf": [
+            {
+              "type": "array",
+              "minItems": 2,
+              "items": [
+                {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/$defs/TemplateExpression"
+                    }
+                  ]
+                },
+                {
+                  "unevaluatedProperties": false,
+                  "allOf": [
+                    {
+                      "$ref": "#/$defs/HTTPRequest"
+                    }
+                  ]
+                }
+              ],
+              "additionalItems": false
+            },
+            {
+              "unevaluatedProperties": false,
+              "allOf": [
+                {
+                  "required": ["from"],
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/$defs/TemplateExpression"
+                        }
+                      ],
+                      "suggestSortText": "0_from"
+                    }
+                  }
+                },
+                {
+                  "$ref": "#/$defs/HTTPRequest"
+                }
+              ]
+            }
+          ],
+          "suggestSortText": "0_@expr/http"
+        }
+      }
+    },
+    "HTTPRequest": {
+      "required": ["url"],
+      "type": "object",
+      "properties": {
+        "method": {
+          "enum": ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"],
+          "type": "string"
+        },
+        "url": {
+          "$ref": "blocks.json#/$defs/ExpressibleString",
+          "suggestSortText": "0_url"
+        },
+        "headers": {
+          "propertyNames": {
+            "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$(?![\\s\\S])",
+            "type": "string"
+          },
+          "additionalProperties": {
+            "$ref": "blocks.json#/$defs/ExpressibleString"
+          },
+          "type": "object"
+        },
+        "authentication": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "propertyNames": {
+            "type": "string",
+            "enum": ["bearer", "basic"]
+          },
+          "dependentSchemas": {
+            "bearer": {
+              "additionalProperties": false,
+              "required": ["bearer"],
+              "type": "object",
+              "properties": {
+                "bearer": {
+                  "$ref": "blocks.json#/$defs/Expression",
+                  "suggestSortText": "0_bearer"
+                }
+              }
+            },
+            "basic": {
+              "additionalProperties": false,
+              "required": ["basic"],
+              "type": "object",
+              "properties": {
+                "basic": {
+                  "additionalProperties": false,
+                  "required": ["username", "password"],
+                  "type": "object",
+                  "properties": {
+                    "username": {
+                      "$ref": "blocks.json#/$defs/ExpressibleString",
+                      "suggestSortText": "0_username"
+                    },
+                    "password": {
+                      "$ref": "blocks.json#/$defs/Expression",
+                      "suggestSortText": "0_password"
+                    }
+                  },
+                  "suggestSortText": "0_basic"
+                }
+              }
+            }
+          }
+        },
+        "body": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "propertyNames": {
+            "type": "string",
+            "enum": ["json", "text", "form"]
+          },
+          "dependentSchemas": {
+            "json": {
+              "additionalProperties": false,
+              "required": ["json"],
+              "type": "object",
+              "properties": {
+                "json": {
+                  "$ref": "blocks.json#/$defs/ExpressibleUnknown",
+                  "suggestSortText": "0_json"
+                }
+              }
+            },
+            "text": {
+              "additionalProperties": false,
+              "required": ["text"],
+              "type": "object",
+              "properties": {
+                "text": {
+                  "$ref": "blocks.json#/$defs/ExpressibleString",
+                  "suggestSortText": "0_text"
+                }
+              }
+            },
+            "form": {
+              "additionalProperties": false,
+              "required": ["form"],
+              "type": "object",
+              "properties": {
+                "form": {
+                  "$ref": "blocks.json#/$defs/HTTPForm",
+                  "suggestSortText": "0_form"
+                }
+              }
+            }
+          }
+        },
+        "timeout_ms": {
+          "minimum": 1,
+          "multipleOf": 1,
+          "type": "number"
+        }
+      }
+    },
+    "ExprAssert": {
+      "additionalProperties": false,
+      "required": ["@expr/assert"],
+      "type": "object",
+      "properties": {
+        "@expr/assert": {
+          "oneOf": [
+            {
+              "type": "array",
+              "minItems": 2,
+              "items": [
+                {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/$defs/TemplateExpression"
+                    }
+                  ]
+                },
+                {
+                  "unevaluatedProperties": false,
+                  "allOf": [
+                    {
+                      "required": ["error"],
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "$ref": "db.json#/$defs/QueryValueExpressionText",
+                          "suggestSortText": "0_error"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "additionalItems": false
+            },
+            {
+              "unevaluatedProperties": false,
+              "allOf": [
+                {
+                  "required": ["from"],
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/$defs/TemplateExpression"
+                        }
+                      ],
+                      "suggestSortText": "0_from"
+                    }
+                  }
+                },
+                {
+                  "required": ["error"],
+                  "type": "object",
+                  "properties": {
+                    "error": {
+                      "$ref": "db.json#/$defs/QueryValueExpressionText",
+                      "suggestSortText": "0_error"
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "suggestSortText": "0_@expr/assert"
+        }
+      }
+    },
+    "ExprConnect": {
+      "additionalProperties": false,
+      "required": ["@expr/connect"],
+      "type": "object",
+      "properties": {
+        "@expr/connect": {
+          "oneOf": [
+            {
+              "$ref": "blocks.json#/$defs/TemplateUseInput"
+            },
+            {
+              "type": "array",
+              "minItems": 2,
+              "items": [
+                {
+                  "$ref": "blocks.json#/$defs/Expression"
+                },
+                {
+                  "$ref": "blocks.json#/$defs/TemplateUseInput"
+                }
+              ],
+              "additionalItems": false
+            },
+            {
+              "required": ["from", "ref"],
+              "additionalProperties": false,
+              "type": "object",
+              "properties": {
+                "from": {
+                  "$ref": "blocks.json#/$defs/Expression",
+                  "suggestSortText": "0_from"
+                },
+                "ref": {
+                  "$ref": "blocks.json#/$defs/TemplateUseInputReferenceText",
+                  "suggestSortText": "0_ref"
+                },
+                "params": {
+                  "additionalProperties": {},
+                  "type": "object"
+                }
+              }
+            }
+          ],
+          "suggestSortText": "0_@expr/connect"
+        }
+      }
+    },
+    "ExprAgentSession": {
+      "additionalProperties": false,
+      "required": ["@expr/agent_session"],
+      "type": "object",
+      "properties": {
+        "@expr/agent_session": {
+          "oneOf": [
+            {
+              "type": "array",
+              "minItems": 2,
+              "items": [
+                {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/$defs/TemplateExpression"
+                    }
+                  ]
+                },
+                {
+                  "type": "object",
+                  "minProperties": 1,
+                  "maxProperties": 1,
+                  "propertyNames": {
+                    "type": "string",
+                    "enum": ["claude_code", "codex", "pi"]
+                  },
+                  "dependentSchemas": {
+                    "claude_code": {
+                      "additionalProperties": false,
+                      "required": ["claude_code"],
+                      "type": "object",
+                      "properties": {
+                        "claude_code": {
+                          "$ref": "#/$defs/ClaudeCodeSessionSettings",
+                          "suggestSortText": "0_claude_code"
+                        }
+                      }
+                    },
+                    "codex": {
+                      "additionalProperties": false,
+                      "required": ["codex"],
+                      "type": "object",
+                      "properties": {
+                        "codex": {
+                          "$ref": "#/$defs/CodexSessionSettings",
+                          "suggestSortText": "0_codex"
+                        }
+                      }
+                    },
+                    "pi": {
+                      "additionalProperties": false,
+                      "required": ["pi"],
+                      "type": "object",
+                      "properties": {
+                        "pi": {
+                          "$ref": "#/$defs/PiSessionSettings",
+                          "suggestSortText": "0_pi"
+                        }
+                      }
+                    }
+                  }
+                }
+              ],
+              "additionalItems": false
+            },
+            {
+              "additionalProperties": false,
+              "required": ["from", "claude_code"],
+              "type": "object",
+              "properties": {
+                "from": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/$defs/TemplateExpression"
+                    }
+                  ],
+                  "suggestSortText": "0_from"
+                },
+                "claude_code": {
+                  "$ref": "#/$defs/ClaudeCodeSessionSettings",
+                  "suggestSortText": "0_claude_code"
+                }
+              }
+            },
+            {
+              "additionalProperties": false,
+              "required": ["from", "codex"],
+              "type": "object",
+              "properties": {
+                "from": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/$defs/TemplateExpression"
+                    }
+                  ],
+                  "suggestSortText": "0_from"
+                },
+                "codex": {
+                  "$ref": "#/$defs/CodexSessionSettings",
+                  "suggestSortText": "0_codex"
+                }
+              }
+            },
+            {
+              "additionalProperties": false,
+              "required": ["from", "pi"],
+              "type": "object",
+              "properties": {
+                "from": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "$ref": "#/$defs/TemplateExpression"
+                    }
+                  ],
+                  "suggestSortText": "0_from"
+                },
+                "pi": {
+                  "$ref": "#/$defs/PiSessionSettings",
+                  "suggestSortText": "0_pi"
+                }
+              }
+            }
+          ],
+          "suggestSortText": "0_@expr/agent_session"
+        }
+      }
+    },
+    "ClaudeCodeSessionSettings": {
+      "required": ["prompt"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "prompt": {
+          "$ref": "blocks.json#/$defs/ExpressibleString",
+          "suggestSortText": "0_prompt"
+        },
+        "title": {
+          "$ref": "blocks.json#/$defs/ExpressibleString"
+        },
+        "model": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "effort": {
+          "enum": ["low", "medium", "high", "xhigh", "max"],
+          "type": "string"
+        }
+      }
+    },
+    "CodexSessionSettings": {
+      "required": ["prompt"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "prompt": {
+          "$ref": "blocks.json#/$defs/ExpressibleString",
+          "suggestSortText": "0_prompt"
+        },
+        "title": {
+          "$ref": "blocks.json#/$defs/ExpressibleString"
+        },
+        "model": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "effort": {
+          "enum": ["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"],
+          "type": "string"
+        }
+      }
+    },
+    "PiSessionSettings": {
+      "required": ["prompt"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "prompt": {
+          "$ref": "blocks.json#/$defs/ExpressibleString",
+          "suggestSortText": "0_prompt"
+        },
+        "title": {
+          "$ref": "blocks.json#/$defs/ExpressibleString"
+        },
+        "model": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "effort": {
+          "enum": ["none", "minimal", "low", "medium", "high", "xhigh", "max"],
+          "type": "string"
+        }
+      }
+    },
+    "InvocationStep": {
+      "oneOf": [
+        {
+          "allOf": [
+            {
+              "$ref": "blocks.json#/$defs/ExpressionOperator"
+            },
+            {
+              "not": {
+                "type": "object",
+                "properties": {},
+                "required": ["@expr/pipeline"]
+              }
+            }
+          ]
+        },
+        {
+          "$ref": "#/$defs/EffectOperator"
+        },
+        {
+          "additionalProperties": false,
+          "required": ["@expr/pipeline"],
+          "type": "object",
+          "properties": {
+            "@expr/pipeline": {
+              "oneOf": [
+                {
+                  "additionalProperties": false,
+                  "required": ["steps"],
+                  "type": "object",
+                  "properties": {
+                    "steps": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/InvocationStep"
+                      },
+                      "suggestSortText": "0_steps"
+                    }
+                  }
+                },
+                {
+                  "oneOf": [
+                    {
+                      "allOf": [{}],
+                      "type": "array",
+                      "items": [
+                        {
+                          "$ref": "#/$defs/TemplateExpression"
+                        }
+                      ],
+                      "minItems": 1,
+                      "additionalItems": {
+                        "$ref": "#/$defs/InvocationStep"
+                      }
+                    },
+                    {
+                      "type": "array",
+                      "minItems": 2,
+                      "items": [
+                        {
+                          "$ref": "#/$defs/TemplateExpression"
+                        },
+                        {
+                          "additionalProperties": false,
+                          "required": ["steps"],
+                          "type": "object",
+                          "properties": {
+                            "steps": {
+                              "type": "array",
+                              "items": {
+                                "$ref": "#/$defs/InvocationStep"
+                              },
+                              "suggestSortText": "0_steps"
+                            }
+                          }
+                        }
+                      ],
+                      "additionalItems": false
+                    },
+                    {
+                      "additionalProperties": false,
+                      "required": ["from", "steps"],
+                      "type": "object",
+                      "properties": {
+                        "from": {
+                          "$ref": "#/$defs/TemplateExpression",
+                          "suggestSortText": "0_from"
+                        },
+                        "steps": {
+                          "type": "array",
+                          "items": {
+                            "$ref": "#/$defs/InvocationStep"
+                          },
+                          "suggestSortText": "0_steps"
+                        }
+                      }
+                    }
+                  ]
+                }
+              ],
+              "suggestSortText": "0_@expr/pipeline"
+            }
+          }
+        }
+      ]
+    },
+    "EffectOperator": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "enum": [
+          "@expr/log",
+          "@expr/emit",
+          "@expr/http",
+          "@expr/assert",
+          "@expr/connect",
+          "@expr/agent_session"
+        ]
+      },
+      "dependentSchemas": {
+        "@expr/log": {
+          "$ref": "#/$defs/ExprLogOperator"
+        },
+        "@expr/emit": {
+          "$ref": "#/$defs/ExprEmitOperator"
+        },
+        "@expr/http": {
+          "$ref": "#/$defs/ExprHTTPOperator"
+        },
+        "@expr/assert": {
+          "$ref": "#/$defs/ExprAssertOperator"
+        },
+        "@expr/connect": {
+          "$ref": "#/$defs/ExprConnectOperator"
+        },
+        "@expr/agent_session": {
+          "$ref": "#/$defs/ExprAgentSessionOperator"
+        }
+      }
+    },
+    "ExprLogOperator": {
+      "additionalProperties": false,
+      "required": ["@expr/log"],
+      "type": "object",
+      "properties": {
+        "@expr/log": {
+          "oneOf": [
+            {
+              "unevaluatedProperties": false,
+              "allOf": [
+                {
+                  "$ref": "#/$defs/ExprLogProps"
+                }
+              ]
+            },
+            {
+              "oneOf": [
+                {
+                  "type": "array",
+                  "minItems": 2,
+                  "items": [
+                    {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/$defs/TemplateExpression"
+                        }
+                      ]
+                    },
+                    {
+                      "unevaluatedProperties": false,
+                      "allOf": [
+                        {
+                          "$ref": "#/$defs/ExprLogProps"
+                        }
+                      ]
+                    }
+                  ],
+                  "additionalItems": false
+                },
+                {
+                  "unevaluatedProperties": false,
+                  "allOf": [
+                    {
+                      "required": ["from"],
+                      "type": "object",
+                      "properties": {
+                        "from": {
+                          "oneOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "$ref": "#/$defs/TemplateExpression"
+                            }
+                          ],
+                          "suggestSortText": "0_from"
+                        }
+                      }
+                    },
+                    {
+                      "$ref": "#/$defs/ExprLogProps"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "suggestSortText": "0_@expr/log"
+        }
+      }
+    },
+    "ExprEmitOperator": {
+      "additionalProperties": false,
+      "required": ["@expr/emit"],
+      "type": "object",
+      "properties": {
+        "@expr/emit": {
+          "oneOf": [
+            {
+              "unevaluatedProperties": false,
+              "allOf": [
+                {
+                  "$ref": "#/$defs/ExprEmitProps"
+                }
+              ]
+            },
+            {
+              "oneOf": [
+                {
+                  "type": "array",
+                  "minItems": 2,
+                  "items": [
+                    {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/$defs/TemplateExpression"
+                        }
+                      ]
+                    },
+                    {
+                      "unevaluatedProperties": false,
+                      "allOf": [
+                        {
+                          "$ref": "#/$defs/ExprEmitProps"
+                        }
+                      ]
+                    }
+                  ],
+                  "additionalItems": false
+                },
+                {
+                  "unevaluatedProperties": false,
+                  "allOf": [
+                    {
+                      "required": ["from"],
+                      "type": "object",
+                      "properties": {
+                        "from": {
+                          "oneOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "$ref": "#/$defs/TemplateExpression"
+                            }
+                          ],
+                          "suggestSortText": "0_from"
+                        }
+                      }
+                    },
+                    {
+                      "$ref": "#/$defs/ExprEmitProps"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "suggestSortText": "0_@expr/emit"
+        }
+      }
+    },
+    "ExprHTTPOperator": {
+      "additionalProperties": false,
+      "required": ["@expr/http"],
+      "type": "object",
+      "properties": {
+        "@expr/http": {
+          "oneOf": [
+            {
+              "unevaluatedProperties": false,
+              "allOf": [
+                {
+                  "$ref": "#/$defs/HTTPRequest"
+                }
+              ]
+            },
+            {
+              "oneOf": [
+                {
+                  "type": "array",
+                  "minItems": 2,
+                  "items": [
+                    {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/$defs/TemplateExpression"
+                        }
+                      ]
+                    },
+                    {
+                      "unevaluatedProperties": false,
+                      "allOf": [
+                        {
+                          "$ref": "#/$defs/HTTPRequest"
+                        }
+                      ]
+                    }
+                  ],
+                  "additionalItems": false
+                },
+                {
+                  "unevaluatedProperties": false,
+                  "allOf": [
+                    {
+                      "required": ["from"],
+                      "type": "object",
+                      "properties": {
+                        "from": {
+                          "oneOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "$ref": "#/$defs/TemplateExpression"
+                            }
+                          ],
+                          "suggestSortText": "0_from"
+                        }
+                      }
+                    },
+                    {
+                      "$ref": "#/$defs/HTTPRequest"
+                    }
+                  ]
+                }
+              ]
+            }
+          ],
+          "suggestSortText": "0_@expr/http"
+        }
+      }
+    },
+    "ExprAssertOperator": {
+      "additionalProperties": false,
+      "required": ["@expr/assert"],
+      "type": "object",
+      "properties": {
+        "@expr/assert": {
+          "oneOf": [
+            {
+              "oneOf": [
+                {
+                  "unevaluatedProperties": false,
+                  "allOf": [
+                    {
+                      "required": ["error"],
+                      "type": "object",
+                      "properties": {
+                        "error": {
+                          "$ref": "db.json#/$defs/QueryValueExpressionText",
+                          "suggestSortText": "0_error"
+                        }
+                      }
+                    }
+                  ]
+                },
+                {
+                  "oneOf": [
+                    {
+                      "type": "array",
+                      "minItems": 2,
+                      "items": [
+                        {
+                          "oneOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "$ref": "#/$defs/TemplateExpression"
+                            }
+                          ]
+                        },
+                        {
+                          "unevaluatedProperties": false,
+                          "allOf": [
+                            {
+                              "required": ["error"],
+                              "type": "object",
+                              "properties": {
+                                "error": {
+                                  "$ref": "db.json#/$defs/QueryValueExpressionText",
+                                  "suggestSortText": "0_error"
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      ],
+                      "additionalItems": false
+                    },
+                    {
+                      "unevaluatedProperties": false,
+                      "allOf": [
+                        {
+                          "required": ["from"],
+                          "type": "object",
+                          "properties": {
+                            "from": {
+                              "oneOf": [
+                                {
+                                  "type": "string"
+                                },
+                                {
+                                  "$ref": "#/$defs/TemplateExpression"
+                                }
+                              ],
+                              "suggestSortText": "0_from"
+                            }
+                          }
+                        },
+                        {
+                          "required": ["error"],
+                          "type": "object",
+                          "properties": {
+                            "error": {
+                              "$ref": "db.json#/$defs/QueryValueExpressionText",
+                              "suggestSortText": "0_error"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "$ref": "db.json#/$defs/QueryValueExpressionText"
+            }
+          ],
+          "suggestSortText": "0_@expr/assert"
+        }
+      }
+    },
+    "ExprConnectOperator": {
+      "$ref": "#/$defs/ExprConnect"
+    },
+    "ExprAgentSessionOperator": {
+      "additionalProperties": false,
+      "required": ["@expr/agent_session"],
+      "type": "object",
+      "properties": {
+        "@expr/agent_session": {
+          "oneOf": [
+            {
+              "type": "object",
+              "minProperties": 1,
+              "maxProperties": 1,
+              "propertyNames": {
+                "type": "string",
+                "enum": ["claude_code", "codex", "pi"]
+              },
+              "dependentSchemas": {
+                "claude_code": {
+                  "additionalProperties": false,
+                  "required": ["claude_code"],
+                  "type": "object",
+                  "properties": {
+                    "claude_code": {
+                      "$ref": "#/$defs/ClaudeCodeSessionSettings",
+                      "suggestSortText": "0_claude_code"
+                    }
+                  }
+                },
+                "codex": {
+                  "additionalProperties": false,
+                  "required": ["codex"],
+                  "type": "object",
+                  "properties": {
+                    "codex": {
+                      "$ref": "#/$defs/CodexSessionSettings",
+                      "suggestSortText": "0_codex"
+                    }
+                  }
+                },
+                "pi": {
+                  "additionalProperties": false,
+                  "required": ["pi"],
+                  "type": "object",
+                  "properties": {
+                    "pi": {
+                      "$ref": "#/$defs/PiSessionSettings",
+                      "suggestSortText": "0_pi"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "oneOf": [
+                {
+                  "type": "array",
+                  "minItems": 2,
+                  "items": [
+                    {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/$defs/TemplateExpression"
+                        }
+                      ]
+                    },
+                    {
+                      "type": "object",
+                      "minProperties": 1,
+                      "maxProperties": 1,
+                      "propertyNames": {
+                        "type": "string",
+                        "enum": ["claude_code", "codex", "pi"]
+                      },
+                      "dependentSchemas": {
+                        "claude_code": {
+                          "additionalProperties": false,
+                          "required": ["claude_code"],
+                          "type": "object",
+                          "properties": {
+                            "claude_code": {
+                              "$ref": "#/$defs/ClaudeCodeSessionSettings",
+                              "suggestSortText": "0_claude_code"
+                            }
+                          }
+                        },
+                        "codex": {
+                          "additionalProperties": false,
+                          "required": ["codex"],
+                          "type": "object",
+                          "properties": {
+                            "codex": {
+                              "$ref": "#/$defs/CodexSessionSettings",
+                              "suggestSortText": "0_codex"
+                            }
+                          }
+                        },
+                        "pi": {
+                          "additionalProperties": false,
+                          "required": ["pi"],
+                          "type": "object",
+                          "properties": {
+                            "pi": {
+                              "$ref": "#/$defs/PiSessionSettings",
+                              "suggestSortText": "0_pi"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "additionalItems": false
+                },
+                {
+                  "additionalProperties": false,
+                  "required": ["from", "claude_code"],
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/$defs/TemplateExpression"
+                        }
+                      ],
+                      "suggestSortText": "0_from"
+                    },
+                    "claude_code": {
+                      "$ref": "#/$defs/ClaudeCodeSessionSettings",
+                      "suggestSortText": "0_claude_code"
+                    }
+                  }
+                },
+                {
+                  "additionalProperties": false,
+                  "required": ["from", "codex"],
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/$defs/TemplateExpression"
+                        }
+                      ],
+                      "suggestSortText": "0_from"
+                    },
+                    "codex": {
+                      "$ref": "#/$defs/CodexSessionSettings",
+                      "suggestSortText": "0_codex"
+                    }
+                  }
+                },
+                {
+                  "additionalProperties": false,
+                  "required": ["from", "pi"],
+                  "type": "object",
+                  "properties": {
+                    "from": {
+                      "oneOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "$ref": "#/$defs/TemplateExpression"
+                        }
+                      ],
+                      "suggestSortText": "0_from"
+                    },
+                    "pi": {
+                      "$ref": "#/$defs/PiSessionSettings",
+                      "suggestSortText": "0_pi"
+                    }
+                  }
+                }
+              ]
+            }
+          ],
+          "suggestSortText": "0_@expr/agent_session"
+        }
+      }
+    },
+    "WorkflowGuide": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "required": ["text", "extend"],
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string",
+              "suggestSortText": "0_text"
+            },
+            "extend": {
+              "$ref": "blocks.json#/$defs/ContextExtend",
+              "suggestSortText": "0_extend"
+            }
+          }
+        },
+        {
+          "required": ["use"],
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "use": {
+              "$ref": "blocks.json#/$defs/TemplateUseInput",
+              "suggestSortText": "0_use"
+            }
+          }
+        }
+      ]
+    },
+    "WorkflowSchedule": {
+      "required": ["every"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "every": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/WorkflowDuration"
+            },
+            {
+              "$ref": "#/$defs/WorkflowCalendar"
+            }
+          ],
+          "suggestSortText": "0_every"
+        },
+        "window": {
+          "$ref": "#/$defs/WorkflowDuration"
+        },
+        "delay": {
+          "$ref": "#/$defs/WorkflowDuration"
+        },
+        "catch_up": {
+          "$ref": "#/$defs/WorkflowCatchUp"
+        },
+        "phase": {
+          "$ref": "#/$defs/WorkflowPhase"
+        },
+        "timezone": {
+          "type": "string"
+        }
+      }
+    },
+    "WorkflowDuration": {
+      "pattern": "^[1-9][0-9]*(ms|s|m|h|d)$",
+      "description": "A duration: an integer count with a unit (ms|s|m|h|d), e.g. \"30s\" or \"5m\".",
+      "type": "string"
+    },
+    "WorkflowCalendar": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "enum": ["day", "week", "month"]
+      },
+      "dependentSchemas": {
+        "day": {
+          "required": ["day"],
+          "type": "object",
+          "properties": {
+            "day": {
+              "additionalProperties": false,
+              "type": "object",
+              "properties": {
+                "at": {
+                  "$ref": "#/$defs/WorkflowTimeOfDay"
+                }
+              },
+              "suggestSortText": "0_day"
+            }
+          }
+        },
+        "week": {
+          "required": ["week"],
+          "type": "object",
+          "properties": {
+            "week": {
+              "additionalProperties": false,
+              "type": "object",
+              "properties": {
+                "on": {
+                  "enum": [
+                    "monday",
+                    "tuesday",
+                    "wednesday",
+                    "thursday",
+                    "friday",
+                    "saturday",
+                    "sunday"
+                  ],
+                  "type": "string"
+                },
+                "at": {
+                  "$ref": "#/$defs/WorkflowTimeOfDay"
+                }
+              },
+              "suggestSortText": "0_week"
+            }
+          }
+        },
+        "month": {
+          "required": ["month"],
+          "type": "object",
+          "properties": {
+            "month": {
+              "additionalProperties": false,
+              "type": "object",
+              "properties": {
+                "on": {
+                  "minimum": 1,
+                  "maximum": 31,
+                  "type": "number"
+                },
+                "at": {
+                  "$ref": "#/$defs/WorkflowTimeOfDay"
+                }
+              },
+              "suggestSortText": "0_month"
+            }
+          }
+        }
+      }
+    },
+    "WorkflowTimeOfDay": {
+      "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$",
+      "description": "Time of day, 24-hour \"HH:MM\", e.g. \"07:00\".",
+      "type": "string"
+    },
+    "WorkflowCatchUp": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "enum": ["latest", "backfill"]
+      },
+      "dependentSchemas": {
+        "latest": {
+          "required": ["latest"],
+          "type": "object",
+          "properties": {
+            "latest": {
+              "additionalProperties": false,
+              "type": "object",
+              "suggestSortText": "0_latest"
+            }
+          }
+        },
+        "backfill": {
+          "required": ["backfill"],
+          "type": "object",
+          "properties": {
+            "backfill": {
+              "additionalProperties": false,
+              "required": ["limit"],
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "minimum": 1,
+                  "type": "number",
+                  "suggestSortText": "0_limit"
+                }
+              },
+              "suggestSortText": "0_backfill"
+            }
+          }
+        }
+      }
+    },
+    "WorkflowPhase": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "enum": ["fixed", "spread"]
+      },
+      "dependentSchemas": {
+        "fixed": {
+          "required": ["fixed"],
+          "type": "object",
+          "properties": {
+            "fixed": {
+              "$ref": "#/$defs/WorkflowOffset",
+              "suggestSortText": "0_fixed"
+            }
+          }
+        },
+        "spread": {
+          "required": ["spread"],
+          "type": "object",
+          "properties": {
+            "spread": {
+              "additionalProperties": false,
+              "type": "object",
+              "properties": {
+                "max": {
+                  "$ref": "#/$defs/WorkflowDuration"
+                }
+              },
+              "suggestSortText": "0_spread"
+            }
+          }
+        }
+      }
+    },
+    "WorkflowOffset": {
+      "pattern": "^(0|[1-9][0-9]*)(ms|s|m|h|d)$",
+      "description": "An offset: a non-negative integer count with a unit (ms|s|m|h|d), e.g. \"0s\" or \"30s\".",
+      "type": "string"
+    },
+    "WorkflowExecute": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "enum": [
+          "steps",
+          "detect",
+          "extract",
+          "threshold",
+          "appears",
+          "value_change",
+          "disappears",
+          "changes",
+          "burn_rate"
+        ]
+      },
+      "dependentSchemas": {
+        "steps": {
+          "required": ["steps"],
+          "type": "object",
+          "properties": {
+            "steps": {
+              "$ref": "#/$defs/WorkflowSteps",
+              "suggestSortText": "0_steps"
+            }
+          }
+        },
+        "detect": {
+          "required": ["detect"],
+          "type": "object",
+          "properties": {
+            "detect": {
+              "$ref": "#/$defs/DetectionDefinition",
+              "suggestSortText": "0_detect"
+            }
+          }
+        },
+        "extract": {
+          "required": ["extract"],
+          "type": "object",
+          "properties": {
+            "extract": {
+              "$ref": "#/$defs/DetectionExtract",
+              "suggestSortText": "0_extract"
+            }
+          }
+        },
+        "threshold": {
+          "required": ["threshold"],
+          "type": "object",
+          "properties": {
+            "threshold": {
+              "$ref": "#/$defs/DetectionThreshold",
+              "suggestSortText": "0_threshold"
+            }
+          }
+        },
+        "appears": {
+          "required": ["appears"],
+          "type": "object",
+          "properties": {
+            "appears": {
+              "$ref": "#/$defs/DetectionAppears",
+              "suggestSortText": "0_appears"
+            }
+          }
+        },
+        "value_change": {
+          "required": ["value_change"],
+          "type": "object",
+          "properties": {
+            "value_change": {
+              "$ref": "#/$defs/DetectionValueChange",
+              "suggestSortText": "0_value_change"
+            }
+          }
+        },
+        "disappears": {
+          "required": ["disappears"],
+          "type": "object",
+          "properties": {
+            "disappears": {
+              "$ref": "#/$defs/DetectionDisappears",
+              "suggestSortText": "0_disappears"
+            }
+          }
+        },
+        "changes": {
+          "required": ["changes"],
+          "type": "object",
+          "properties": {
+            "changes": {
+              "$ref": "#/$defs/DetectionChanges",
+              "suggestSortText": "0_changes"
+            }
+          }
+        },
+        "burn_rate": {
+          "required": ["burn_rate"],
+          "type": "object",
+          "properties": {
+            "burn_rate": {
+              "$ref": "#/$defs/DetectionBurnRate",
+              "suggestSortText": "0_burn_rate"
+            }
+          }
+        }
+      }
+    },
+    "WorkflowSteps": {
+      "minItems": 1,
+      "type": "array",
+      "items": [
+        {
+          "$ref": "#/$defs/TemplateExpression"
+        }
+      ],
+      "additionalItems": {
+        "$ref": "#/$defs/InvocationStep"
+      }
+    },
+    "DetectionDefinition": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "enum": [
+          "extract",
+          "threshold",
+          "appears",
+          "disappears",
+          "value_change",
+          "changes",
+          "burn_rate"
+        ]
+      },
+      "dependentSchemas": {
+        "extract": {
+          "required": ["extract"],
+          "type": "object",
+          "properties": {
+            "extract": {
+              "$ref": "#/$defs/DetectionExtract",
+              "suggestSortText": "0_extract"
+            }
+          }
+        },
+        "threshold": {
+          "required": ["threshold"],
+          "type": "object",
+          "properties": {
+            "threshold": {
+              "$ref": "#/$defs/DetectionThreshold",
+              "suggestSortText": "0_threshold"
+            }
+          }
+        },
+        "appears": {
+          "required": ["appears"],
+          "type": "object",
+          "properties": {
+            "appears": {
+              "$ref": "#/$defs/DetectionAppears",
+              "suggestSortText": "0_appears"
+            }
+          }
+        },
+        "disappears": {
+          "required": ["disappears"],
+          "type": "object",
+          "properties": {
+            "disappears": {
+              "$ref": "#/$defs/DetectionDisappears",
+              "suggestSortText": "0_disappears"
+            }
+          }
+        },
+        "value_change": {
+          "required": ["value_change"],
+          "type": "object",
+          "properties": {
+            "value_change": {
+              "$ref": "#/$defs/DetectionValueChange",
+              "suggestSortText": "0_value_change"
+            }
+          }
+        },
+        "changes": {
+          "required": ["changes"],
+          "type": "object",
+          "properties": {
+            "changes": {
+              "$ref": "#/$defs/DetectionChanges",
+              "suggestSortText": "0_changes"
+            }
+          }
+        },
+        "burn_rate": {
+          "required": ["burn_rate"],
+          "type": "object",
+          "properties": {
+            "burn_rate": {
+              "$ref": "#/$defs/DetectionBurnRate",
+              "suggestSortText": "0_burn_rate"
+            }
+          }
+        }
+      }
+    },
+    "DetectionExtract": {
+      "required": ["from"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/DetectionSource",
+          "suggestSortText": "0_from"
+        },
+        "where": {
+          "$ref": "db.json#/$defs/QueryWhereExpression"
+        },
+        "select": {
+          "$ref": "db.json#/$defs/QuerySelectClause"
+        },
+        "group_by": {
+          "$ref": "db.json#/$defs/QueryFlatGroupByClause"
+        },
+        "id": {
+          "$ref": "db.json#/$defs/QueryValueExpressionText"
+        },
+        "order_by": {
+          "$ref": "db.json#/$defs/QueryOrderByClause"
+        },
+        "limit": {
+          "$ref": "blocks.json#/$defs/DetectionExtractLimit"
+        },
+        "alert": {
+          "$ref": "#/$defs/DetectionClassification"
+        },
+        "then": {
+          "$ref": "#/$defs/WorkflowThen"
+        },
+        "attributes": {
+          "$ref": "#/$defs/EmitAttributes"
+        },
+        "resource_attributes": {
+          "$ref": "#/$defs/EmitResourceAttributes"
+        },
+        "recommend": {
+          "$ref": "#/$defs/Recommendation"
+        },
+        "observed_route": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "emit": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/ExprEmitProps"
+            }
+          ]
+        }
+      }
+    },
+    "DetectionSource": {
+      "oneOf": [
+        {
+          "$ref": "db.json#/$defs/QueryTableExpressionText"
+        },
+        {
+          "$ref": "blocks.json#/$defs/ExpressionStructuredQuery"
+        },
+        {
+          "$ref": "blocks.json#/$defs/ExprQuery"
+        },
+        {
+          "$ref": "blocks.json#/$defs/ExprUse"
+        }
+      ]
+    },
+    "DetectionClassification": {
+      "required": ["levels"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "levels": {
+          "additionalProperties": false,
+          "minProperties": 1,
+          "type": "object",
+          "properties": {
+            "info": {
+              "$ref": "db.json#/$defs/QueryWhereExpressionText"
+            },
+            "warning": {
+              "$ref": "db.json#/$defs/QueryWhereExpressionText"
+            },
+            "critical": {
+              "$ref": "db.json#/$defs/QueryWhereExpressionText"
+            }
+          },
+          "suggestSortText": "0_levels"
+        }
+      }
+    },
+    "Recommendation": {
+      "required": ["title", "body"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "title": {
+          "$ref": "#/$defs/RecommendationTitle",
+          "suggestSortText": "0_title"
+        },
+        "body": {
+          "$ref": "#/$defs/EmitBodyValue",
+          "suggestSortText": "0_body"
+        },
+        "where": {
+          "$ref": "db.json#/$defs/QueryWhereExpressionText"
+        },
+        "attributes": {
+          "$ref": "#/$defs/EmitAttributes"
+        }
+      }
+    },
+    "RecommendationTitle": {
+      "additionalProperties": false,
+      "required": ["literal"],
+      "type": "object",
+      "properties": {
+        "literal": {
+          "minLength": 1,
+          "type": "string",
+          "suggestSortText": "0_literal"
+        }
+      }
+    },
+    "DetectionThreshold": {
+      "required": ["from", "value"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/DetectionSource",
+          "suggestSortText": "0_from"
+        },
+        "where": {
+          "$ref": "db.json#/$defs/QueryWhereExpression"
+        },
+        "group_by": {
+          "$ref": "db.json#/$defs/QueryFlatGroupByClause"
+        },
+        "value": {
+          "$ref": "db.json#/$defs/QueryValueExpressionText",
+          "suggestSortText": "0_value"
+        },
+        "require": {
+          "$ref": "db.json#/$defs/QueryWhereExpressionText"
+        },
+        "order_by": {
+          "$ref": "db.json#/$defs/QueryOrderByClause"
+        },
+        "limit": {
+          "$ref": "blocks.json#/$defs/DetectionThresholdLimit"
+        },
+        "alert": {
+          "$ref": "#/$defs/DetectionThresholdAlertState"
+        },
+        "then": {
+          "$ref": "#/$defs/WorkflowThen"
+        },
+        "attributes": {
+          "$ref": "#/$defs/EmitAttributes"
+        },
+        "resource_attributes": {
+          "$ref": "#/$defs/EmitResourceAttributes"
+        },
+        "recommend": {
+          "$ref": "#/$defs/Recommendation"
+        },
+        "observed_route": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "emit": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/ExprEmitProps"
+            }
+          ]
+        }
+      }
+    },
+    "DetectionThresholdAlertState": {
+      "required": ["levels"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "for": {
+          "$ref": "blocks.json#/$defs/DetectionThresholdAlertFor"
+        },
+        "levels": {
+          "additionalProperties": false,
+          "minProperties": 1,
+          "type": "object",
+          "properties": {
+            "info": {
+              "$ref": "#/$defs/DetectionThresholdAlertTransition"
+            },
+            "warning": {
+              "$ref": "#/$defs/DetectionThresholdAlertTransition"
+            },
+            "critical": {
+              "$ref": "#/$defs/DetectionThresholdAlertTransition"
+            }
+          },
+          "suggestSortText": "0_levels"
+        },
+        "no_data": {
+          "$ref": "blocks.json#/$defs/DetectionThresholdAlertNoData"
+        },
+        "limit": {
+          "$ref": "blocks.json#/$defs/DetectionThresholdAlertLimit"
+        },
+        "order_by": {
+          "$ref": "blocks.json#/$defs/DetectionThresholdAlertOrderBy"
+        },
+        "body": {
+          "$ref": "#/$defs/EmitValue"
+        },
+        "emit": {
+          "$ref": "#/$defs/AuthoredAlertEmit"
+        }
+      }
+    },
+    "DetectionThresholdAlertTransition": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ValueComparator"
+        },
+        {
+          "required": ["enter"],
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "enter": {
+              "$ref": "#/$defs/ValueComparator",
+              "suggestSortText": "0_enter"
+            },
+            "leave": {
+              "$ref": "#/$defs/ValueComparator"
+            }
+          }
+        }
+      ]
+    },
+    "ValueComparator": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "enum": ["above", "below", "between", "outside"]
+      },
+      "dependentSchemas": {
+        "above": {
+          "required": ["above"],
+          "type": "object",
+          "properties": {
+            "above": {
+              "$ref": "blocks.json#/$defs/WorkflowComparatorOperand",
+              "suggestSortText": "0_above"
+            }
+          }
+        },
+        "below": {
+          "required": ["below"],
+          "type": "object",
+          "properties": {
+            "below": {
+              "$ref": "blocks.json#/$defs/WorkflowComparatorOperand",
+              "suggestSortText": "0_below"
+            }
+          }
+        },
+        "between": {
+          "required": ["between"],
+          "type": "object",
+          "properties": {
+            "between": {
+              "type": "array",
+              "minItems": 2,
+              "items": [
+                {
+                  "$ref": "blocks.json#/$defs/WorkflowComparatorOperand"
+                },
+                {
+                  "$ref": "blocks.json#/$defs/WorkflowComparatorOperand"
+                }
+              ],
+              "suggestSortText": "0_between",
+              "additionalItems": false
+            }
+          }
+        },
+        "outside": {
+          "required": ["outside"],
+          "type": "object",
+          "properties": {
+            "outside": {
+              "type": "array",
+              "minItems": 2,
+              "items": [
+                {
+                  "$ref": "blocks.json#/$defs/WorkflowComparatorOperand"
+                },
+                {
+                  "$ref": "blocks.json#/$defs/WorkflowComparatorOperand"
+                }
+              ],
+              "suggestSortText": "0_outside",
+              "additionalItems": false
+            }
+          }
+        }
+      }
+    },
+    "AuthoredAlertEmit": {
+      "oneOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "$ref": "#/$defs/ExprEmitProps"
+        },
+        {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EmitKind"
+          }
+        }
+      ]
+    },
+    "DetectionAppears": {
+      "required": ["from", "group_by"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/DetectionSource",
+          "suggestSortText": "0_from"
+        },
+        "where": {
+          "$ref": "db.json#/$defs/QueryWhereExpression"
+        },
+        "then": {
+          "$ref": "#/$defs/WorkflowThen"
+        },
+        "attributes": {
+          "$ref": "#/$defs/EmitAttributes"
+        },
+        "resource_attributes": {
+          "$ref": "#/$defs/EmitResourceAttributes"
+        },
+        "recommend": {
+          "$ref": "#/$defs/Recommendation"
+        },
+        "observed_route": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "group_by": {
+          "$ref": "#/$defs/IdentityGroupBy",
+          "suggestSortText": "0_group_by"
+        },
+        "change": {
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "of": {
+              "$ref": "#/$defs/EmitValue"
+            },
+            "from": {
+              "$ref": "#/$defs/EmitValue"
+            },
+            "to": {
+              "$ref": "#/$defs/EmitValue"
+            }
+          }
+        },
+        "initialization": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "propertyNames": {
+            "type": "string",
+            "enum": ["batch", "max_source_range"]
+          },
+          "dependentSchemas": {
+            "batch": {
+              "additionalProperties": false,
+              "required": ["batch"],
+              "type": "object",
+              "properties": {
+                "batch": {
+                  "const": false,
+                  "type": "boolean",
+                  "suggestSortText": "0_batch"
+                }
+              }
+            },
+            "max_source_range": {
+              "required": ["max_source_range"],
+              "additionalProperties": false,
+              "type": "object",
+              "properties": {
+                "max_source_range": {
+                  "$ref": "blocks.json#/$defs/DetectionIdentityInitializationRange",
+                  "suggestSortText": "0_max_source_range"
+                }
+              }
+            }
+          }
+        },
+        "remember": {
+          "$ref": "blocks.json#/$defs/DetectionAppearsRemember"
+        },
+        "alert": {
+          "$ref": "#/$defs/AppearsAlertState"
+        },
+        "emit": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/ExprEmitProps"
+            }
+          ]
+        }
+      }
+    },
+    "IdentityGroupBy": {
+      "oneOf": [
+        {
+          "$ref": "db.json#/$defs/QueryValueExpression"
+        },
+        {
+          "minItems": 1,
+          "type": "array",
+          "items": {
+            "$ref": "db.json#/$defs/QueryValueExpression"
+          }
+        }
+      ]
+    },
+    "AppearsAlertState": {
+      "required": ["levels"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "for": {
+          "$ref": "blocks.json#/$defs/AppearsAlertFor"
+        },
+        "levels": {
+          "additionalProperties": false,
+          "minProperties": 1,
+          "type": "object",
+          "properties": {
+            "info": {
+              "$ref": "#/$defs/AppearsAlertTransition"
+            },
+            "warning": {
+              "$ref": "#/$defs/AppearsAlertTransition"
+            },
+            "critical": {
+              "$ref": "#/$defs/AppearsAlertTransition"
+            }
+          },
+          "suggestSortText": "0_levels"
+        },
+        "no_data": {
+          "$ref": "blocks.json#/$defs/AppearsAlertNoData"
+        },
+        "limit": {
+          "$ref": "blocks.json#/$defs/AppearsAlertLimit"
+        },
+        "order_by": {
+          "$ref": "blocks.json#/$defs/AppearsAlertOrderBy"
+        },
+        "body": {
+          "$ref": "#/$defs/EmitValue"
+        },
+        "emit": {
+          "$ref": "#/$defs/AuthoredAlertEmit"
+        }
+      }
+    },
+    "AppearsAlertTransition": {
+      "oneOf": [
+        {
+          "$ref": "db.json#/$defs/QueryWhereExpressionText"
+        },
+        {
+          "required": ["enter"],
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "enter": {
+              "$ref": "db.json#/$defs/QueryWhereExpressionText",
+              "suggestSortText": "0_enter"
+            },
+            "leave": {
+              "$ref": "db.json#/$defs/QueryWhereExpressionText"
+            }
+          }
+        }
+      ]
+    },
+    "DetectionDisappears": {
+      "required": ["from", "group_by"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/DetectionSource",
+          "suggestSortText": "0_from"
+        },
+        "where": {
+          "$ref": "db.json#/$defs/QueryWhereExpression"
+        },
+        "then": {
+          "$ref": "#/$defs/WorkflowThen"
+        },
+        "attributes": {
+          "$ref": "#/$defs/EmitAttributes"
+        },
+        "resource_attributes": {
+          "$ref": "#/$defs/EmitResourceAttributes"
+        },
+        "recommend": {
+          "$ref": "#/$defs/Recommendation"
+        },
+        "observed_route": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "group_by": {
+          "$ref": "#/$defs/IdentityGroupBy",
+          "suggestSortText": "0_group_by"
+        },
+        "change": {
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "of": {
+              "$ref": "#/$defs/EmitValue"
+            },
+            "from": {
+              "$ref": "#/$defs/EmitValue"
+            },
+            "to": {
+              "$ref": "#/$defs/EmitValue"
+            }
+          }
+        },
+        "initialization": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "propertyNames": {
+            "type": "string",
+            "enum": ["batch", "max_source_range"]
+          },
+          "dependentSchemas": {
+            "batch": {
+              "additionalProperties": false,
+              "required": ["batch"],
+              "type": "object",
+              "properties": {
+                "batch": {
+                  "const": false,
+                  "type": "boolean",
+                  "suggestSortText": "0_batch"
+                }
+              }
+            },
+            "max_source_range": {
+              "required": ["max_source_range"],
+              "additionalProperties": false,
+              "type": "object",
+              "properties": {
+                "max_source_range": {
+                  "$ref": "blocks.json#/$defs/DetectionIdentityInitializationRange",
+                  "suggestSortText": "0_max_source_range"
+                }
+              }
+            }
+          }
+        },
+        "forget": {
+          "$ref": "blocks.json#/$defs/DetectionDisappearsForget"
+        },
+        "alert": {
+          "$ref": "#/$defs/DisappearsAlertState"
+        },
+        "emit": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/ExprEmitProps"
+            }
+          ]
+        }
+      }
+    },
+    "DisappearsAlertState": {
+      "required": ["levels"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "for": {
+          "$ref": "blocks.json#/$defs/DisappearsAlertFor"
+        },
+        "levels": {
+          "additionalProperties": false,
+          "minProperties": 1,
+          "type": "object",
+          "properties": {
+            "info": {
+              "$ref": "#/$defs/DisappearsAlertTransition"
+            },
+            "warning": {
+              "$ref": "#/$defs/DisappearsAlertTransition"
+            },
+            "critical": {
+              "$ref": "#/$defs/DisappearsAlertTransition"
+            }
+          },
+          "suggestSortText": "0_levels"
+        },
+        "no_data": {
+          "$ref": "blocks.json#/$defs/DisappearsAlertNoData"
+        },
+        "limit": {
+          "$ref": "blocks.json#/$defs/DisappearsAlertLimit"
+        },
+        "order_by": {
+          "$ref": "blocks.json#/$defs/DisappearsAlertOrderBy"
+        },
+        "body": {
+          "$ref": "#/$defs/EmitValue"
+        },
+        "emit": {
+          "$ref": "#/$defs/AuthoredAlertEmit"
+        }
+      }
+    },
+    "DisappearsAlertTransition": {
+      "oneOf": [
+        {
+          "$ref": "db.json#/$defs/QueryWhereExpressionText"
+        },
+        {
+          "required": ["enter"],
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "enter": {
+              "$ref": "db.json#/$defs/QueryWhereExpressionText",
+              "suggestSortText": "0_enter"
+            },
+            "leave": {
+              "$ref": "db.json#/$defs/QueryWhereExpressionText"
+            }
+          }
+        }
+      ]
+    },
+    "DetectionValueChange": {
+      "required": ["from", "group_by", "value"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/DetectionSource",
+          "suggestSortText": "0_from"
+        },
+        "where": {
+          "$ref": "db.json#/$defs/QueryWhereExpression"
+        },
+        "then": {
+          "$ref": "#/$defs/WorkflowThen"
+        },
+        "attributes": {
+          "$ref": "#/$defs/EmitAttributes"
+        },
+        "resource_attributes": {
+          "$ref": "#/$defs/EmitResourceAttributes"
+        },
+        "recommend": {
+          "$ref": "#/$defs/Recommendation"
+        },
+        "observed_route": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "group_by": {
+          "$ref": "#/$defs/IdentityGroupBy",
+          "suggestSortText": "0_group_by"
+        },
+        "change": {
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "of": {
+              "$ref": "#/$defs/EmitValue"
+            },
+            "from": {
+              "$ref": "#/$defs/EmitValue"
+            },
+            "to": {
+              "$ref": "#/$defs/EmitValue"
+            }
+          }
+        },
+        "initialization": {
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 1,
+          "propertyNames": {
+            "type": "string",
+            "enum": ["batch", "max_source_range"]
+          },
+          "dependentSchemas": {
+            "batch": {
+              "additionalProperties": false,
+              "required": ["batch"],
+              "type": "object",
+              "properties": {
+                "batch": {
+                  "const": false,
+                  "type": "boolean",
+                  "suggestSortText": "0_batch"
+                }
+              }
+            },
+            "max_source_range": {
+              "required": ["max_source_range"],
+              "additionalProperties": false,
+              "type": "object",
+              "properties": {
+                "max_source_range": {
+                  "$ref": "blocks.json#/$defs/DetectionIdentityInitializationRange",
+                  "suggestSortText": "0_max_source_range"
+                }
+              }
+            }
+          }
+        },
+        "value": {
+          "$ref": "db.json#/$defs/QueryValueExpressionText",
+          "suggestSortText": "0_value"
+        },
+        "require": {
+          "$ref": "db.json#/$defs/QueryWhereExpressionText"
+        },
+        "remember": {
+          "$ref": "blocks.json#/$defs/DetectionValueChangeRemember"
+        },
+        "alert": {
+          "$ref": "#/$defs/DetectionChangesAlert"
+        },
+        "emit": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/ExprEmitProps"
+            }
+          ]
+        }
+      }
+    },
+    "DetectionChangesAlert": {
+      "required": ["levels"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "levels": {
+          "additionalProperties": false,
+          "minProperties": 1,
+          "type": "object",
+          "properties": {
+            "info": {
+              "$ref": "db.json#/$defs/QueryWhereExpressionText"
+            },
+            "warning": {
+              "$ref": "db.json#/$defs/QueryWhereExpressionText"
+            },
+            "critical": {
+              "$ref": "db.json#/$defs/QueryWhereExpressionText"
+            }
+          },
+          "suggestSortText": "0_levels"
+        },
+        "limit": {
+          "$ref": "blocks.json#/$defs/DetectionChangesAlertLimit"
+        },
+        "order_by": {
+          "$ref": "blocks.json#/$defs/DetectionChangesAlertOrderBy"
+        },
+        "body": {
+          "$ref": "#/$defs/EmitValue"
+        },
+        "emit": {
+          "$ref": "#/$defs/AuthoredAlertEmit"
+        }
+      }
+    },
+    "DetectionChanges": {
+      "required": ["from", "value", "window"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/DetectionSource",
+          "suggestSortText": "0_from"
+        },
+        "where": {
+          "$ref": "db.json#/$defs/QueryWhereExpression"
+        },
+        "group_by": {
+          "$ref": "db.json#/$defs/QueryFlatGroupByClause"
+        },
+        "value": {
+          "$ref": "db.json#/$defs/QueryValueExpressionText",
+          "suggestSortText": "0_value"
+        },
+        "interval": {
+          "$ref": "blocks.json#/$defs/DetectionChangesInterval"
+        },
+        "window": {
+          "$ref": "blocks.json#/$defs/DetectionChangesWindow",
+          "suggestSortText": "0_window"
+        },
+        "fill": {
+          "$ref": "blocks.json#/$defs/DetectionChangesFill"
+        },
+        "kinds": {
+          "$ref": "blocks.json#/$defs/DetectionChangesKinds"
+        },
+        "min_magnitude": {
+          "$ref": "blocks.json#/$defs/DetectionChangesMinMagnitude"
+        },
+        "min_segment_size": {
+          "$ref": "blocks.json#/$defs/DetectionChangesMinSegmentSize"
+        },
+        "seasonality": {
+          "$ref": "blocks.json#/$defs/DetectionChangesSeasonality"
+        },
+        "alert": {
+          "$ref": "#/$defs/DetectionChangesAlert"
+        },
+        "then": {
+          "$ref": "#/$defs/WorkflowThen"
+        },
+        "attributes": {
+          "$ref": "#/$defs/EmitAttributes"
+        },
+        "resource_attributes": {
+          "$ref": "#/$defs/EmitResourceAttributes"
+        },
+        "recommend": {
+          "$ref": "#/$defs/Recommendation"
+        },
+        "observed_route": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "emit": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/ExprEmitProps"
+            }
+          ]
+        }
+      }
+    },
+    "DetectionBurnRate": {
+      "required": ["from", "sli", "objective", "window"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "from": {
+          "$ref": "db.json#/$defs/QueryTableExpressionText",
+          "suggestSortText": "0_from"
+        },
+        "where": {
+          "$ref": "db.json#/$defs/QueryWhereExpression"
+        },
+        "group_by": {
+          "$ref": "db.json#/$defs/QueryFlatGroupByClause"
+        },
+        "sli": {
+          "minLength": 1,
+          "type": "string",
+          "suggestSortText": "0_sli"
+        },
+        "objective": {
+          "$ref": "blocks.json#/$defs/DetectionBurnRateObjective",
+          "suggestSortText": "0_objective"
+        },
+        "window": {
+          "$ref": "blocks.json#/$defs/DetectionBurnRateWindow",
+          "suggestSortText": "0_window"
+        },
+        "alert": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/BurnRateAlertState"
+            }
+          ]
+        },
+        "then": {
+          "$ref": "#/$defs/WorkflowThen"
+        },
+        "attributes": {
+          "$ref": "#/$defs/EmitAttributes"
+        },
+        "resource_attributes": {
+          "$ref": "#/$defs/EmitResourceAttributes"
+        },
+        "recommend": {
+          "$ref": "#/$defs/Recommendation"
+        },
+        "observed_route": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "emit": {
+          "oneOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "$ref": "#/$defs/ExprEmitProps"
+            }
+          ]
+        }
+      }
+    },
+    "BurnRateAlertState": {
+      "required": ["levels"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "for": {
+          "$ref": "blocks.json#/$defs/BurnRateAlertFor"
+        },
+        "levels": {
+          "additionalProperties": false,
+          "minProperties": 1,
+          "type": "object",
+          "properties": {
+            "info": {
+              "$ref": "#/$defs/BurnRateAlertTransition"
+            },
+            "warning": {
+              "$ref": "#/$defs/BurnRateAlertTransition"
+            },
+            "critical": {
+              "$ref": "#/$defs/BurnRateAlertTransition"
+            }
+          },
+          "suggestSortText": "0_levels"
+        },
+        "no_data": {
+          "$ref": "blocks.json#/$defs/BurnRateAlertNoData"
+        },
+        "limit": {
+          "$ref": "blocks.json#/$defs/BurnRateAlertLimit"
+        },
+        "order_by": {
+          "$ref": "blocks.json#/$defs/BurnRateAlertOrderBy"
+        },
+        "body": {
+          "$ref": "#/$defs/EmitValue"
+        },
+        "emit": {
+          "$ref": "#/$defs/AuthoredAlertEmit"
+        }
+      }
+    },
+    "BurnRateAlertTransition": {
+      "oneOf": [
+        {
+          "$ref": "db.json#/$defs/QueryWhereExpressionText"
+        },
+        {
+          "required": ["enter"],
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "enter": {
+              "$ref": "db.json#/$defs/QueryWhereExpressionText",
+              "suggestSortText": "0_enter"
+            },
+            "leave": {
+              "$ref": "db.json#/$defs/QueryWhereExpressionText"
+            }
+          }
+        }
+      ]
+    },
+    "WorkflowUseInput": {
+      "oneOf": [
+        {
+          "type": "string"
+        },
+        {
+          "$ref": "#/$defs/WorkflowUse"
+        }
+      ]
+    },
+    "WorkflowUse": {
+      "required": ["ref"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "suggestSortText": "0_ref"
+        },
+        "params": {
+          "additionalProperties": {},
+          "type": "object"
+        }
+      }
+    },
+    "AlertOrderBy": {
+      "oneOf": [
+        {
+          "$ref": "db.json#/$defs/QueryOrderByExpression"
+        },
+        {
+          "$ref": "db.json#/$defs/QueryOrderByValue"
+        },
+        {
+          "$ref": "db.json#/$defs/QueryOrderByNames"
+        }
+      ]
+    }
+  },
+  "$ref": "#/$defs/WorkflowsFile"
+}

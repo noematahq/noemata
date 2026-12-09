@@ -1,0 +1,423 @@
+{
+  "templates": {
+    "blocks": {
+      "page": {
+        "reference": {
+          "@block/context": {
+            "id": "rs_page_context",
+            "extend": {
+              "rs_targets": {
+                "@expr/query": {
+                  "from": "rollup_targets",
+                  "select": [
+                    "Declaration",
+                    "ResourceRef",
+                    "ResourceFrameId",
+                    "RollupName",
+                    "RollupTarget",
+                    {
+                      "as": {
+                        "Bytes": "toFloat64(StoredBytes)",
+                        "Rows": "toFloat64(StoredRows)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "rs_inserts": {
+                "@expr/query": {
+                  "from": "rollup_inserts",
+                  "select": [
+                    {
+                      "as": {
+                        "InsertTarget": "RollupTarget",
+                        "Seconds": "toFloat64(InsertSeconds)",
+                        "Inserts": "toFloat64(InsertCount)",
+                        "MsPerInsert": "toFloat64(InsertMsAvg)",
+                        "Failed": "toFloat64(FailedInsertCount)"
+                      }
+                    }
+                  ],
+                  "where": "InDeployment",
+                  "group_by": "InsertTarget"
+                }
+              },
+              "rs_reads": {
+                "@expr/query": {
+                  "from": "noemata_queries",
+                  "select": [
+                    {
+                      "as": {
+                        "ReadTarget": "arrayJoin(RollupTargetsRead)",
+                        "Reads": "toFloat64(count())",
+                        "LastReadAt": "toDateTime64(max(event_time), 3)"
+                      }
+                    }
+                  ],
+                  "where": "QueryKind = 'Select'",
+                  "group_by": "ReadTarget"
+                }
+              },
+              "rs_insert_totals": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": "rollup_inserts",
+                      "select": [
+                        "InsertQueryId",
+                        {
+                          "as": {
+                            "RollupMs": "sum(InsertMs)"
+                          }
+                        }
+                      ],
+                      "where": "InDeployment AND InsertQueryId != ''",
+                      "group_by": "InsertQueryId"
+                    }
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "RollupMsPerInsert": "avgOrNull(RollupMs)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "rs_other_deployments": {
+                "@expr/query": {
+                  "from": "rollup_inserts",
+                  "select": [
+                    "RollupDatabase",
+                    "ViewName",
+                    {
+                      "as": {
+                        "Seconds": "toFloat64(InsertSeconds)",
+                        "Inserts": "toFloat64(InsertCount)",
+                        "MsPerInsert": "toFloat64(InsertMsAvg)"
+                      }
+                    }
+                  ],
+                  "where": "NOT InDeployment",
+                  "group_by": ["RollupDatabase", "ViewName"],
+                  "order_by": {
+                    "by": {
+                      "Seconds": "desc"
+                    }
+                  },
+                  "limit": 100
+                }
+              },
+              "rs_rollups": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "rs_targets"
+                  },
+                  "as": "t",
+                  "left_join": [
+                    {
+                      "from": {
+                        "@expr/get": "rs_inserts"
+                      },
+                      "as": "i",
+                      "on": "t.RollupTarget = i.InsertTarget"
+                    },
+                    {
+                      "from": {
+                        "@expr/get": "rs_reads"
+                      },
+                      "as": "r",
+                      "on": "t.RollupTarget = r.ReadTarget"
+                    }
+                  ],
+                  "select": [
+                    {
+                      "as": {
+                        "Declaration": "t.Declaration",
+                        "ResourceRef": "t.ResourceRef",
+                        "ResourceFrameId": "t.ResourceFrameId",
+                        "RollupTarget": "t.RollupTarget",
+                        "Bytes": "t.Bytes",
+                        "StoredRows": "t.Rows",
+                        "InsertSeconds": "coalesce(i.Seconds, 0)",
+                        "Inserts": "coalesce(i.Inserts, 0)",
+                        "MsPerInsert": "i.MsPerInsert",
+                        "FailedInsertCount": "coalesce(i.Failed, 0)",
+                        "Reads": "coalesce(r.Reads, 0)",
+                        "LastReadAt": "r.LastReadAt"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "Bytes": "desc"
+                    }
+                  },
+                  "limit": 100,
+                  "settings": {
+                    "clickhouse": {
+                      "join_use_nulls": 1
+                    }
+                  }
+                }
+              },
+              "rs_stored_columns": {
+                "@expr/query": {
+                  "from": "stored_columns",
+                  "select": [
+                    "Declaration",
+                    "ResourceRef",
+                    "ResourceFrameId",
+                    "ColumnName",
+                    "TableName",
+                    "StoredExpression",
+                    {
+                      "as": {
+                        "Bytes": "toFloat64(CompressedBytes)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "rs_columns": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "rs_stored_columns"
+                  },
+                  "order_by": {
+                    "by": {
+                      "Bytes": "desc"
+                    }
+                  },
+                  "limit": 100
+                }
+              },
+              "rs_totals": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "rs_rollups"
+                  },
+                  "cross_join": {
+                    "from": {
+                      "@expr/get": "rs_insert_totals"
+                    },
+                    "as": "p"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "RollupCount": "count()",
+                        "RollupBytes": "sum(Bytes)",
+                        "RollupInsertSeconds": "sum(InsertSeconds)",
+                        "RollupMsPerInsert": "any(p.RollupMsPerInsert)",
+                        "RollupFailedInserts": "sum(FailedInsertCount)"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/panel": {
+                    "title": "What do rollups cost?",
+                    "description": "Noemata rollups in this ClickHouse database. Storage is current; insert time covers the selected time range. Added per insert is the time this deployment's rollups add to each insert that runs at least one of them.",
+                    "@block/kv": {
+                      "id": "rs_totals",
+                      "chrome": false,
+                      "direction": "row",
+                      "from": "rs_totals",
+                      "columns": [
+                        {
+                          "title": "Rollups",
+                          "value": "RollupCount",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Stored",
+                          "value": "RollupBytes",
+                          "format": "bytes"
+                        },
+                        {
+                          "title": "Insert time (s)",
+                          "value": "RollupInsertSeconds",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Added per insert",
+                          "value": "RollupMsPerInsert",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        },
+                        {
+                          "title": "Failed inserts",
+                          "value": "RollupFailedInserts",
+                          "format": "number"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "@block/panel": {
+                    "title": "What does each rollup cost?",
+                    "description": "Rollup storage is current. Insert time and reads cover the selected time range. Per insert is the average time the rollup's materialized view adds to one insert into its source table. A rollup that no Noemata query reads still adds that time to every insert, including a retired rollup that waits for prune.",
+                    "@block/table": {
+                      "id": "rs_rollups",
+                      "chrome": false,
+                      "compact": true,
+                      "empty": "No rollups with recorded owner comments were found.",
+                      "from": "rs_rollups",
+                      "row_trigger": {
+                        "link": {
+                          "ref": {
+                            "@expr/get_context": "ResourceRef"
+                          }
+                        }
+                      },
+                      "columns": [
+                        {
+                          "title": "Declaration",
+                          "value": "Declaration",
+                          "subtitle": "ResourceFrameId"
+                        },
+                        {
+                          "title": "Stored",
+                          "value": "Bytes",
+                          "format": "bytes"
+                        },
+                        {
+                          "title": "Rows",
+                          "value": "StoredRows",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Insert time (s)",
+                          "value": "InsertSeconds",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Inserts",
+                          "value": "Inserts",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Per insert",
+                          "value": "MsPerInsert",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        },
+                        {
+                          "title": "Failed inserts",
+                          "value": "FailedInsertCount",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Reads",
+                          "value": "Reads",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Last read",
+                          "value": "LastReadAt",
+                          "format": "relative"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "@block/panel": {
+                    "title": "Which rollups of other deployments run on the same server?",
+                    "description": "Noemata rollup views in other ClickHouse databases, such as another deployment or a worktree. Each one adds its time to every insert into its source table, including inserts this deployment's collector sends.",
+                    "@block/table": {
+                      "id": "rs_other_deployments",
+                      "chrome": false,
+                      "compact": true,
+                      "empty": "No other deployment's rollups ran in the selected time range.",
+                      "from": "rs_other_deployments",
+                      "columns": [
+                        {
+                          "title": "Materialized view",
+                          "value": "ViewName"
+                        },
+                        {
+                          "title": "Database",
+                          "value": "RollupDatabase"
+                        },
+                        {
+                          "title": "Insert time (s)",
+                          "value": "Seconds",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Inserts",
+                          "value": "Inserts",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Per insert",
+                          "value": "MsPerInsert",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "@block/panel": {
+                    "title": "What does each stored column store?",
+                    "description": "Noemata stored columns in this ClickHouse database, with their stored expression and compressed size.",
+                    "@block/table": {
+                      "id": "rs_columns",
+                      "chrome": false,
+                      "compact": true,
+                      "empty": "No stored columns with recorded owner comments were found.",
+                      "from": "rs_columns",
+                      "row_trigger": {
+                        "link": {
+                          "ref": {
+                            "@expr/get_context": "ResourceRef"
+                          }
+                        }
+                      },
+                      "columns": [
+                        {
+                          "title": "Declaration",
+                          "value": "Declaration",
+                          "subtitle": "ResourceFrameId"
+                        },
+                        {
+                          "title": "Stores",
+                          "value": "StoredExpression",
+                          "subtitle": "TableName"
+                        },
+                        {
+                          "title": "Stored",
+                          "value": "Bytes",
+                          "format": "bytes"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

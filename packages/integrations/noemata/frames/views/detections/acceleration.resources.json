@@ -1,0 +1,54 @@
+{
+  "resources": {
+    "detection_states": {
+      "enabled": false,
+      "rollup": {
+        "from": "detection_records",
+        "dimensions": ["Domain", "RuleName", "DetectionName", "InstanceKey", "Transition"],
+        "measures": [
+          "DetectionCount",
+          {
+            "as": {
+              "LatestState": "argMax(State, (Timestamp, EventId))"
+            }
+          },
+          {
+            "as": {
+              "LatestLevelRank": "argMax(LevelRank, (Timestamp, EventId))"
+            }
+          },
+          {
+            "as": {
+              "HasAdvice": "max(RecommendationName != '')"
+            }
+          },
+          "LatestBudgetRemaining",
+          {
+            "as": {
+              "LastBudgetRemaining": "argMax(BudgetRemaining, Timestamp)"
+            }
+          },
+          "BudgetReadingCount"
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    }
+  }
+}

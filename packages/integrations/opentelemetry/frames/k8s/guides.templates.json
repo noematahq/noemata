@@ -1,0 +1,582 @@
+{
+  "templates": {
+    "blocks": {
+      "object_events": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "group": {
+                "type": "string",
+                "default": "K8sPodName"
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "@block/context": {
+              "extend": {
+                "object_row": {
+                  "@expr/use_lazy": {
+                    "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                    "params": {
+                      "name": {
+                        "@expr/get": "group"
+                      }
+                    }
+                  }
+                },
+                "object_name": {
+                  "@expr/get": "object_row.Value"
+                }
+              },
+              "@block/context": {
+                "frame": "@opentelemetry/k8s",
+                "@block/table": {
+                  "from": {
+                    "@expr/query": {
+                      "from": "k8s_events",
+                      "where": "ObjectName = {object_name:String} AND ObjectNamespace = {K8sNamespaceName:String}",
+                      "select": [
+                        "Timestamp",
+                        "EventReason",
+                        {
+                          "as": {
+                            "Count": "toUInt32(EventOccurrences)",
+                            "Message": "substring(Body, 1, 300)"
+                          }
+                        }
+                      ],
+                      "order_by": {
+                        "by": {
+                          "Timestamp": "desc"
+                        }
+                      },
+                      "limit": 50
+                    }
+                  },
+                  "title": "Events",
+                  "description": "Kubernetes events for this object in the selected range, latest first, from the events receiver. The count is how many times the event recurred.",
+                  "empty": "No event for this object in the selected range. The events receiver may not be configured.",
+                  "content_height": "auto",
+                  "columns": [
+                    {
+                      "title": "Time",
+                      "value": "Timestamp",
+                      "format": "relative"
+                    },
+                    {
+                      "title": "Reason",
+                      "value": "EventReason"
+                    },
+                    {
+                      "title": "Count",
+                      "value": "Count"
+                    },
+                    {
+                      "title": "Message",
+                      "value": "Message"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "node_events": {
+        "reference": {
+          "@block/context": {
+            "frame": "@opentelemetry/k8s",
+            "@block/table": {
+              "from": {
+                "@expr/query": {
+                  "from": "k8s_events",
+                  "where": "ObjectKind = 'Node' AND ObjectName = {HostName:String}",
+                  "select": [
+                    "Timestamp",
+                    "EventReason",
+                    {
+                      "as": {
+                        "Count": "toUInt32(EventOccurrences)",
+                        "Message": "substring(Body, 1, 300)"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "Timestamp": "desc"
+                    }
+                  },
+                  "limit": 50
+                }
+              },
+              "title": "Node events",
+              "description": "Kubernetes events for this node in the selected range, latest first, from the events receiver.",
+              "empty": "No event for this node in the selected range. The events receiver may not be configured.",
+              "content_height": "auto",
+              "columns": [
+                {
+                  "title": "Time",
+                  "value": "Timestamp",
+                  "format": "relative"
+                },
+                {
+                  "title": "Reason",
+                  "value": "EventReason"
+                },
+                {
+                  "title": "Count",
+                  "value": "Count"
+                },
+                {
+                  "title": "Message",
+                  "value": "Message"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "hpa_replicas": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "hpa_row": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                  "params": {
+                    "name": "K8sHpaName"
+                  }
+                }
+              },
+              "hpa": {
+                "@expr/get": "hpa_row.Value"
+              }
+            },
+            "@block/context": {
+              "frame": "@opentelemetry/k8s",
+              "@block/plot": {
+                "multi": {
+                  "from": {
+                    "@expr/timeseries_query": {
+                      "from": "k8s_hpa",
+                      "where": "ServiceName = '' AND K8sHpaName = {hpa:String} AND K8sNamespaceName = {K8sNamespaceName:String} AND MetricName IN ('k8s.hpa.current_replicas', 'k8s.hpa.min_replicas', 'k8s.hpa.max_replicas')",
+                      "select": ["HpaCurrentReplicas", "HpaMinReplicas", "HpaMaxReplicas"]
+                    }
+                  },
+                  "height": "56r",
+                  "scales": {
+                    "y": {
+                      "label": "Replicas",
+                      "zero": true,
+                      "nice": true
+                    }
+                  },
+                  "marks": [
+                    {
+                      "line_y": {
+                        "y": "HpaCurrentReplicas",
+                        "label": "current",
+                        "curve": "step"
+                      }
+                    },
+                    {
+                      "line_y": {
+                        "y": "HpaMinReplicas",
+                        "label": "min",
+                        "curve": "step",
+                        "color": {
+                          "literal": "#9ca3af"
+                        },
+                        "stroke_dasharray": "2,2"
+                      }
+                    },
+                    {
+                      "line_y": {
+                        "y": "HpaMaxReplicas",
+                        "label": "max",
+                        "curve": "step",
+                        "color": {
+                          "literal": "#dc2626"
+                        },
+                        "stroke_dasharray": "6,3"
+                      }
+                    }
+                  ],
+                  "annotations": [
+                    {
+                      "range": {
+                        "from": {
+                          "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                        },
+                        "x1": "Start",
+                        "x2": "End",
+                        "label": "Label",
+                        "color": {
+                          "severity": "Severity"
+                        },
+                        "fill_opacity": 0.1
+                      }
+                    },
+                    {
+                      "point": {
+                        "from": {
+                          "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                        },
+                        "x": "At",
+                        "label": "Label",
+                        "color": {
+                          "severity": {
+                            "literal": "info"
+                          }
+                        },
+                        "line": {
+                          "literal": "dotted"
+                        }
+                      }
+                    }
+                  ],
+                  "title": "Autoscaler replicas",
+                  "description": "The current replicas of the autoscaler against its minimum (dotted) and maximum (dashed), from the cluster receiver. A current count that sits on the maximum cannot grow; a count that changes every few minutes is thrashing."
+                }
+              }
+            }
+          }
+        }
+      },
+      "service_endpoints": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "service_row": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                  "params": {
+                    "name": "K8sServiceName"
+                  }
+                }
+              },
+              "service": {
+                "@expr/get": "service_row.Value"
+              }
+            },
+            "@block/context": {
+              "frame": "@opentelemetry/k8s",
+              "@block/plot": {
+                "line_y": {
+                  "from": {
+                    "@expr/timeseries_query": {
+                      "from": "k8s_service_endpoints",
+                      "where": "ServiceName = '' AND K8sServiceName = {service:String} AND K8sNamespaceName = {K8sNamespaceName:String} AND MetricName = 'k8s.service.endpoint.count'",
+                      "select": [
+                        {
+                          "as": {
+                            "Condition": "Attributes['k8s.service.endpoint.condition']"
+                          }
+                        },
+                        "ServiceEndpoints"
+                      ],
+                      "group_by": "Condition"
+                    }
+                  },
+                  "y": "ServiceEndpoints",
+                  "color": "Condition",
+                  "curve": "step",
+                  "height": "56r",
+                  "scales": {
+                    "y": {
+                      "label": "Endpoints",
+                      "zero": true
+                    }
+                  },
+                  "annotations": [
+                    {
+                      "range": {
+                        "from": {
+                          "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                        },
+                        "x1": "Start",
+                        "x2": "End",
+                        "label": "Label",
+                        "color": {
+                          "severity": "Severity"
+                        },
+                        "fill_opacity": 0.1
+                      }
+                    }
+                  ],
+                  "title": "Endpoints by condition",
+                  "description": "The endpoints of the Service per condition (ready, serving, terminating) at each scrape. The rule counts the ready endpoints; terminating endpoints do not count."
+                }
+              }
+            }
+          }
+        }
+      },
+      "pod_volume": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "volume_row": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                  "params": {
+                    "name": "Volume"
+                  }
+                }
+              },
+              "volume": {
+                "@expr/get": "volume_row.Value"
+              }
+            },
+            "@block/plot": {
+              "multi": {
+                "from": {
+                  "@expr/timeseries_query": {
+                    "from": "k8s_volumes",
+                    "where": "ServiceName = '' AND K8sVolumeName = {volume:String} AND MetricName IN ('k8s.volume.available', 'k8s.volume.capacity')",
+                    "select": ["VolumeAvailable", "VolumeCapacity"]
+                  }
+                },
+                "height": "56r",
+                "scales": {
+                  "y": {
+                    "label": "Bytes",
+                    "format": "bytes",
+                    "zero": true
+                  }
+                },
+                "marks": [
+                  {
+                    "line_y": {
+                      "y": "VolumeAvailable",
+                      "label": "available",
+                      "curve": "step"
+                    }
+                  },
+                  {
+                    "line_y": {
+                      "y": "VolumeCapacity",
+                      "label": "capacity",
+                      "curve": "step",
+                      "color": {
+                        "literal": "#9ca3af"
+                      },
+                      "stroke_dasharray": "6,3"
+                    }
+                  }
+                ],
+                "annotations": [
+                  {
+                    "range": {
+                      "from": {
+                        "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                      },
+                      "x1": "Start",
+                      "x2": "End",
+                      "label": "Label",
+                      "color": {
+                        "severity": "Severity"
+                      },
+                      "fill_opacity": 0.1
+                    }
+                  }
+                ],
+                "title": "Volume space",
+                "description": "Available bytes on the claim against its capacity, from the kubelet. A line that falls steadily is data that grows; one that falls in steps is a batch writer."
+              }
+            }
+          }
+        }
+      },
+      "namespace_quotas": {
+        "reference": {
+          "@block/context": {
+            "frame": "@opentelemetry/k8s",
+            "@block/table": {
+              "from": {
+                "@expr/query": {
+                  "from": "k8s_resource_quota",
+                  "where": "ServiceName = '' AND K8sNamespaceName = {K8sNamespaceName:String} AND MetricName IN ('k8s.resource_quota.used', 'k8s.resource_quota.hard_limit')",
+                  "select": [
+                    "K8sResourceQuotaName",
+                    "K8sQuotaResource",
+                    "QuotaUsed",
+                    "QuotaHardLimit",
+                    {
+                      "as": {
+                        "Share": "QuotaUsed / nullIf(QuotaHardLimit, 0)"
+                      }
+                    }
+                  ],
+                  "group_by": ["K8sResourceQuotaName", "K8sQuotaResource"],
+                  "order_by": {
+                    "by": {
+                      "Share": "desc"
+                    }
+                  },
+                  "limit": 50
+                }
+              },
+              "title": "Quotas in this namespace",
+              "description": "Every resource of every ResourceQuota in the namespace, with its used share of the hard limit now.",
+              "empty": "No ResourceQuota reported for this namespace in the selected range.",
+              "content_height": "auto",
+              "columns": [
+                {
+                  "title": "Quota",
+                  "value": "K8sResourceQuotaName"
+                },
+                {
+                  "title": "Resource",
+                  "value": "K8sQuotaResource"
+                },
+                {
+                  "title": "Used",
+                  "value": "QuotaUsed"
+                },
+                {
+                  "title": "Hard limit",
+                  "value": "QuotaHardLimit"
+                },
+                {
+                  "title": "Share",
+                  "value": "Share",
+                  "format": "percent"
+                },
+                {
+                  "title": "",
+                  "column": "Share",
+                  "@block/progress": {
+                    "value": {
+                      "@expr/get": "Share"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "node_memory": {
+        "reference": {
+          "@block/plot": {
+            "multi": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "k8s_node_usage",
+                  "where": "ServiceName = '' AND MetricName IN ('k8s.node.memory.working_set', 'k8s.node.memory.available')",
+                  "select": ["NodeMemoryWorkingSet", "NodeMemoryAvailable"]
+                }
+              },
+              "height": "56r",
+              "scales": {
+                "y": {
+                  "label": "Memory",
+                  "format": "bytes",
+                  "zero": true
+                }
+              },
+              "marks": [
+                {
+                  "line_y": {
+                    "y": "NodeMemoryWorkingSet",
+                    "label": "working set",
+                    "curve": "step"
+                  }
+                },
+                {
+                  "line_y": {
+                    "y": "NodeMemoryAvailable",
+                    "label": "available",
+                    "curve": "step"
+                  }
+                }
+              ],
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                }
+              ],
+              "title": "Node memory",
+              "description": "The working set and available memory of the node from the kubelet. Available memory that falls toward zero reaches the eviction threshold."
+            }
+          }
+        }
+      },
+      "node_filesystem": {
+        "reference": {
+          "@block/plot": {
+            "multi": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "k8s_node_usage",
+                  "where": "ServiceName = '' AND MetricName IN ('k8s.node.filesystem.usage', 'k8s.node.filesystem.capacity')",
+                  "select": ["NodeFsUsage", "NodeFsCapacity"]
+                }
+              },
+              "height": "56r",
+              "scales": {
+                "y": {
+                  "label": "Bytes",
+                  "format": "bytes",
+                  "zero": true
+                }
+              },
+              "marks": [
+                {
+                  "line_y": {
+                    "y": "NodeFsUsage",
+                    "label": "used",
+                    "curve": "step"
+                  }
+                },
+                {
+                  "line_y": {
+                    "y": "NodeFsCapacity",
+                    "label": "capacity",
+                    "curve": "step",
+                    "color": {
+                      "literal": "#9ca3af"
+                    },
+                    "stroke_dasharray": "6,3"
+                  }
+                }
+              ],
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                }
+              ],
+              "title": "Node filesystem",
+              "description": "Used bytes on the node filesystem against its capacity, from the kubelet. The slope is what the forecast extrapolates."
+            }
+          }
+        }
+      }
+    }
+  }
+}

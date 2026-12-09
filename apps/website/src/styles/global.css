@@ -1,0 +1,83 @@
+@import 'tailwindcss';
+@import './brand.css';
+
+/*
+ * Gradient-bordered command pill (the `npm install noemata@latest` buttons).
+ * Two stacked backgrounds: a solid ink fill clipped to the padding box, and the
+ * neon gradient clipped to the border box, so only the 1px border shows colour.
+ */
+@utility gradient-border {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(var(--color-ink), var(--color-ink)) padding-box,
+    linear-gradient(120deg, #ffd60a, #ff45a3, #22d3ee) border-box;
+}
+
+/*
+ * The gradient border with the same gradient at 15% opacity as the fill, used
+ * on the comparison page's verdict rows.
+ */
+@utility gradient-panel {
+  border: 1px solid transparent;
+  background:
+    linear-gradient(
+        120deg,
+        color-mix(in srgb, #ffd60a 15%, transparent),
+        color-mix(in srgb, #ff45a3 15%, transparent),
+        color-mix(in srgb, #22d3ee 15%, transparent)
+      )
+      padding-box,
+    linear-gradient(var(--color-ink), var(--color-ink)) padding-box,
+    linear-gradient(120deg, #ffd60a, #ff45a3, #22d3ee) border-box;
+}
+
+/* A quick tilt left and right, used on feature card icons on hover. */
+@theme {
+  --animate-wiggle: wiggle 0.5s ease-in-out;
+  @keyframes wiggle {
+    0%,
+    100% {
+      transform: rotate(0);
+    }
+    35% {
+      transform: rotate(-8deg);
+    }
+    70% {
+      transform: rotate(6deg);
+    }
+  }
+}
+
+/* Slightly thinner stroke than Lucide's default 2 across all @lucide/astro icons. */
+.lucide {
+  stroke-width: 1.75;
+}
+
+/*
+ * Code in the home page's showcase windows. Astro's `css-variables` Shiki theme
+ * reads these variables, which use the brand colors.
+ */
+.showcase-code {
+  --astro-code-foreground: var(--color-muted);
+  --astro-code-background: transparent;
+  --astro-code-token-constant: #22d3ee;
+  --astro-code-token-string: #ffd60a;
+  --astro-code-token-string-expression: #ffd60a;
+  --astro-code-token-comment: var(--color-faint);
+  --astro-code-token-keyword: var(--color-pink);
+  --astro-code-token-parameter: var(--color-muted);
+  --astro-code-token-function: var(--color-white);
+  --astro-code-token-punctuation: var(--color-faint);
+  --astro-code-token-link: var(--color-pink);
+}
+.showcase-code pre {
+  overflow-x: auto;
+  padding: 1rem;
+  font-size: 0.8125rem;
+  line-height: 1.7;
+}
+@media (width >= 40rem) {
+  .showcase-code pre {
+    padding: 1.25rem;
+  }
+}

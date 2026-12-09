@@ -1,0 +1,386 @@
+{
+  "$schema": "../../../../.data/schemas/page.json",
+  "title": "product-catalog",
+  "page": {
+    "@block/context": {
+      "extend": {
+        "facts": {
+          "@expr/query": {
+            "from": "traces",
+            "select": [
+              {
+                "as": {
+                  "Environment": "anyIf(DeploymentEnvironment, DeploymentEnvironment != '')"
+                }
+              },
+              {
+                "as": {
+                  "Versions": "arrayStringConcat(arraySort(groupUniqArrayIf(ServiceVersion, ServiceVersion != '')), ', ')"
+                }
+              },
+              {
+                "as": {
+                  "Language": "anyIf(TelemetrySdkLanguage, TelemetrySdkLanguage != '')"
+                }
+              },
+              {
+                "as": {
+                  "LastSeen": "maxOrNull(Timestamp)"
+                }
+              }
+            ]
+          }
+        },
+        "tab": {
+          "@expr/url_state": {
+            "key": "tab",
+            "schema": {
+              "type": "string"
+            },
+            "defaults": "overview"
+          }
+        }
+      },
+      "@block/column": {
+        "items": [
+          {
+            "@block/row": [
+              {
+                "@block/field_filter": {
+                  "placeholder": "Environment",
+                  "field": "DeploymentEnvironment"
+                }
+              },
+              {
+                "@block/field_filter": {
+                  "placeholder": "Version",
+                  "field": "ServiceVersion"
+                }
+              },
+              {
+                "@block/field_filter": {
+                  "placeholder": "Instance",
+                  "field": "ServiceInstanceId"
+                }
+              },
+              {
+                "@block/query_bar": { "comparison": true }
+              }
+            ]
+          },
+          {
+            "@block/kv": {
+              "id": "service_facts",
+              "from": "facts",
+              "direction": "row",
+              "empty": "Nothing reported for this service in the window.",
+              "columns": [
+                {
+                  "title": "Environment",
+                  "value": "Environment",
+                  "column": "DeploymentEnvironment"
+                },
+                {
+                  "title": "Version",
+                  "value": "Versions",
+                  "column": "ServiceVersion"
+                },
+                {
+                  "title": "Language",
+                  "value": "Language",
+                  "column": "TelemetrySdkLanguage"
+                },
+                {
+                  "title": "Last seen",
+                  "value": "LastSeen",
+                  "format": "relative"
+                }
+              ],
+              "chrome": false
+            }
+          },
+          {
+            "@block/tabs": {
+              "tabs": {
+                "selected": {
+                  "@expr/context_state": "tab"
+                },
+                "items": {
+                  "overview": {
+                    "title": "Overview",
+                    "@block/context": {
+                      "extend": {
+                        "catalog_kpis": {
+                          "@expr/paired_query": {
+                            "from": "catalog_requests",
+                            "select": ["EntryRequestCount", "EntryErrorRate", "EntryDurationP95"],
+                            "resolution": "low",
+                            "background": {
+                              "timerange": {
+                                "transform": {
+                                  "shift": "previous_period"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "catalog_size": {
+                          "@expr/query": {
+                            "from": "catalog_lists",
+                            "select": [
+                              {
+                                "as": {
+                                  "CurrentCatalogSize": "argMaxOrNull(CatalogSize, Timestamp)"
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "@block/column": {
+                        "items": [
+                          {
+                            "@block/grid": {
+                              "cols": 12,
+                              "default_cols": 3,
+                              "default_rows": 1,
+                              "items": [
+                                {
+                                  "@block/stat": {
+                                    "id": "catalog_requests_stat",
+                                    "title": "Catalog requests",
+                                    "from": "catalog_kpis",
+                                    "value": "EntryRequestCount",
+                                    "series": {
+                                      "mark": "line"
+                                    }
+                                  }
+                                },
+                                {
+                                  "@block/stat": {
+                                    "id": "catalog_error_rate",
+                                    "title": "Error rate",
+                                    "format": "percent",
+                                    "from": "catalog_kpis",
+                                    "value": "EntryErrorRate",
+                                    "polarity": "negative",
+                                    "series": {
+                                      "mark": "line"
+                                    }
+                                  }
+                                },
+                                {
+                                  "@block/stat": {
+                                    "id": "catalog_p95",
+                                    "title": "p95 latency",
+                                    "format": {
+                                      "duration": {
+                                        "input": "milliseconds"
+                                      }
+                                    },
+                                    "from": "catalog_kpis",
+                                    "value": "EntryDurationP95",
+                                    "polarity": "negative",
+                                    "series": {
+                                      "mark": "line"
+                                    }
+                                  }
+                                },
+                                {
+                                  "@block/stat": {
+                                    "id": "catalog_size_stat",
+                                    "title": "Products in catalog",
+                                    "from": "catalog_size",
+                                    "value": "CurrentCatalogSize",
+                                    "description": "As reported by the most recent ListProducts response (demo.product.count)."
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "@block/grid": {
+                              "cols": 12,
+                              "default_rows": 4,
+                              "items": [
+                                {
+                                  "cols": 7,
+                                  "@block/plot": {
+                                    "area_y": {
+                                      "id": "catalog_traffic",
+                                      "from": {
+                                        "@expr/timeseries_query": {
+                                          "from": "catalog_requests",
+                                          "select": [
+                                            "EntryThroughput",
+                                            {
+                                              "as": {
+                                                "Call": "if(Operation = 'oteldemo.ProductCatalogService/GetProduct', 'GetProduct', if(Operation = 'oteldemo.ProductCatalogService/ListProducts', 'ListProducts', 'other'))"
+                                              }
+                                            }
+                                          ],
+                                          "group_by": "Call"
+                                        }
+                                      },
+                                      "y": "EntryThroughput",
+                                      "color": "Call",
+                                      "empty": "No catalog requests in the window.",
+                                      "scales": {
+                                        "y": {
+                                          "label": "Requests",
+                                          "format": {
+                                            "rate": {
+                                              "output": "seconds"
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "title": "Catalog traffic by call",
+                                      "description": "GetProduct is a single product read (product pages, cart, checkout and recommendations all do them); ListProducts returns the whole catalog. Lookups outnumber lists roughly six to one — a swing in that ratio means a caller changed its access pattern."
+                                    }
+                                  }
+                                },
+                                {
+                                  "cols": 5,
+                                  "@block/table": {
+                                    "id": "catalog_failing_products",
+                                    "from": {
+                                      "@expr/query": {
+                                        "from": {
+                                          "query": {
+                                            "from": "product_lookups",
+                                            "select": [
+                                              "ProductName",
+                                              "ProductId",
+                                              {
+                                                "as": {
+                                                  "FailedLookups": "toUInt32(countIf(IsError))"
+                                                }
+                                              },
+                                              {
+                                                "as": {
+                                                  "LookupFailureShare": "countIf(IsError) / nullif(count(), 0)"
+                                                }
+                                              },
+                                              {
+                                                "as": {
+                                                  "LastFailure": "maxIfOrNull(Timestamp, IsError)"
+                                                }
+                                              }
+                                            ],
+                                            "group_by": ["ProductName", "ProductId"]
+                                          }
+                                        },
+                                        "select": [
+                                          "ProductName",
+                                          "ProductId",
+                                          "FailedLookups",
+                                          "LookupFailureShare",
+                                          "LastFailure"
+                                        ],
+                                        "where": "FailedLookups > 0",
+                                        "order_by": {
+                                          "by": {
+                                            "FailedLookups": "desc"
+                                          }
+                                        },
+                                        "limit": 10
+                                      }
+                                    },
+                                    "columns": [
+                                      {
+                                        "title": "Product",
+                                        "value": "ProductName"
+                                      },
+                                      {
+                                        "title": "Failed lookups",
+                                        "value": "FailedLookups"
+                                      },
+                                      {
+                                        "title": "Failure share",
+                                        "value": "LookupFailureShare",
+                                        "format": "percent"
+                                      },
+                                      {
+                                        "title": "Last failure",
+                                        "value": "LastFailure",
+                                        "format": "relative"
+                                      }
+                                    ],
+                                    "compact": true,
+                                    "empty": "No product failed a lookup in the window — every page the catalog lists is being served.",
+                                    "row_trigger": {
+                                      "link": {
+                                        "route": {
+                                          "route": "@opentelemetry/services/product-catalog/products/{ProductId}",
+                                          "params": {
+                                            "ProductId": {
+                                              "@expr/get": "ProductId"
+                                            }
+                                          },
+                                          "label": {
+                                            "@expr/handlebars": "Open {{ProductName}}"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "title": "Products failing lookups",
+                                    "description": "When `productCatalogFailure` is on, GetProduct fails for one specific product — shoppers see a broken product page while the rest of the catalog looks healthy and the fleet error rate barely moves. This names the product. A row opens the product's own page."
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "@block/use": {
+                              "ref": "@frames/@opentelemetry/services/shop.templates.json#/block/service_flags",
+                              "params": {
+                                "service": "product-catalog",
+                                "title": "Feature flags the catalog evaluates",
+                                "empty": "The catalog recorded no feature-flag evaluations in the window.",
+                                "description": "`productCatalogFailure` is evaluated on every GetProduct. Its variant flipping away from `off` should line up exactly with the failing-products table filling up."
+                              }
+                            }
+                          },
+                          {
+                            "@block/link": {
+                              "route": {
+                                "route": "@opentelemetry/services/product-catalog/products",
+                                "text": "All products →",
+                                "display": "button"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "operations": {
+                    "title": "Operations",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_operations"
+                  },
+                  "dependencies": {
+                    "title": "Dependencies",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_dependencies"
+                  },
+                  "traces": {
+                    "title": "Traces",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_traces"
+                  },
+                  "logs": {
+                    "title": "Logs",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_logs"
+                  },
+                  "infrastructure": {
+                    "title": "Infrastructure",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_infrastructure"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

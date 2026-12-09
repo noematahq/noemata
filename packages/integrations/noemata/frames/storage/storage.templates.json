@@ -1,0 +1,338 @@
+{
+  "templates": {
+    "blocks": {
+      "page": {
+        "reference": {
+          "@block/context": {
+            "id": "st_page_context",
+            "extend": {
+              "st_disk": {
+                "@expr/query": {
+                  "from": "disks",
+                  "select": [
+                    "UsedShare",
+                    "UsedPct",
+                    "FullestDisk",
+                    "DiskFreeLabel",
+                    {
+                      "as": {
+                        "UsedLabel": "concat(toString(UsedPct), '% used · ', DiskFreeLabel)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "st_tables": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": "table_parts",
+                      "select": [
+                        "TableName",
+                        {
+                          "as": {
+                            "Bytes": "toFloat64(sum(PartBytes))",
+                            "Uncompressed": "toFloat64(sum(PartUncompressedBytes))",
+                            "TableRows": "toFloat64(sum(PartRowCount))",
+                            "Parts": "toUInt32(count())",
+                            "OldestDay": "min(PartDay)",
+                            "NewestDay": "max(PartDay)",
+                            "ModifiedAt": "toDateTime64(max(PartModifiedAt), 3)",
+                            "FileStore": "max(IsFileStoreTable)"
+                          }
+                        }
+                      ],
+                      "group_by": "TableName"
+                    }
+                  },
+                  "select": [
+                    "TableName",
+                    "Bytes",
+                    "TableRows",
+                    "Parts",
+                    "OldestDay",
+                    "NewestDay",
+                    "ModifiedAt",
+                    {
+                      "as": {
+                        "Share": "Bytes / nullif(max(Bytes) OVER (), 0)",
+                        "BytesLabel": "formatReadableSize(Bytes)",
+                        "Ratio": "round(Uncompressed / nullif(Bytes, 0), 1)",
+                        "DaysHeld": "if(OldestDay IS NULL, NULL, dateDiff('day', OldestDay, NewestDay) + 1)",
+                        "Kind": "if(FileStore, 'file store', 'telemetry and other')",
+                        "OldestLabel": "if(OldestDay IS NULL, '', toString(OldestDay))"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "Bytes": "desc"
+                    }
+                  },
+                  "limit": 100
+                }
+              },
+              "st_totals": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "st_tables"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "AllBytes": "sum(Bytes)",
+                        "FileStoreBytes": "sumIf(Bytes, Kind = 'file store')",
+                        "TableCount": "count()",
+                        "AllParts": "sum(Parts)",
+                        "AllRows": "sum(TableRows)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "st_days": {
+                "@expr/query": {
+                  "from": "table_parts",
+                  "where": "PartDay IS NOT NULL AND PartDay >= today() - 21",
+                  "select": [
+                    "TableName",
+                    "PartDay",
+                    {
+                      "as": {
+                        "DayBytes": "toFloat64(sum(PartBytes))"
+                      }
+                    }
+                  ],
+                  "group_by": ["PartDay", "TableName"],
+                  "order_by": {
+                    "by": {
+                      "PartDay": "asc"
+                    }
+                  }
+                }
+              },
+              "st_stores": {
+                "@expr/query": {
+                  "from": "file_store_parts",
+                  "select": [
+                    "Database",
+                    "Table",
+                    {
+                      "as": {
+                        "StoreBytes": "toFloat64(StoredBytes)",
+                        "StoreRows": "toFloat64(StoredRows)"
+                      }
+                    },
+                    "ActivePartCount"
+                  ],
+                  "group_by": ["Database", "Table"],
+                  "order_by": {
+                    "by": {
+                      "StoreBytes": "desc"
+                    }
+                  },
+                  "limit": 100
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/panel": {
+                    "title": "Is there room?",
+                    "description": "Current ClickHouse disk use and on-disk bytes for each table in Noemata’s database, including the file store.",
+                    "@block/kv": {
+                      "id": "st_totals",
+                      "chrome": false,
+                      "direction": "row",
+                      "from": "st_totals",
+                      "columns": [
+                        {
+                          "title": "Fullest disk",
+                          "@block/progress": {
+                            "size": "sm",
+                            "value": {
+                              "@expr/get": "st_disk.UsedShare"
+                            },
+                            "prepend": {
+                              "@expr/get": "st_disk.FullestDisk"
+                            },
+                            "append": {
+                              "@expr/get": "st_disk.UsedLabel"
+                            }
+                          }
+                        },
+                        {
+                          "title": "On disk",
+                          "value": "AllBytes",
+                          "format": "bytes"
+                        },
+                        {
+                          "title": "File store",
+                          "value": "FileStoreBytes",
+                          "format": "bytes"
+                        },
+                        {
+                          "title": "Tables",
+                          "value": "TableCount",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Active parts",
+                          "value": "AllParts",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Rows",
+                          "value": "AllRows",
+                          "format": "number"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "85r",
+                    "gap": "md",
+                    "items": [
+                      {
+                        "cols": 7,
+                        "@block/panel": {
+                          "title": "How much does a day of data weigh?",
+                          "description": "On-disk bytes per daily partition for the last 21 days, grouped by table. Tables without daily partitions are omitted.",
+                          "@block/plot": {
+                            "bar_y": {
+                              "id": "st_days",
+                              "chrome": false,
+                              "height": "63r",
+                              "from": "st_days",
+                              "x": "PartDay",
+                              "y": "DayBytes",
+                              "color": "TableName",
+                              "scales": {
+                                "y": {
+                                  "label": "Bytes on disk",
+                                  "format": "bytes"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "cols": 5,
+                        "@block/panel": {
+                          "title": "How large is each file store?",
+                          "description": "Bytes, rows and active parts in each file-store table across the server’s workspace databases.",
+                          "@block/table": {
+                            "id": "st_stores",
+                            "chrome": false,
+                            "compact": true,
+                            "empty": "No file store table.",
+                            "from": "st_stores",
+                            "overflow": {
+                              "scroll": {}
+                            },
+                            "height": "63r",
+                            "columns": [
+                              {
+                                "title": "Database",
+                                "value": "Database",
+                                "subtitle": "Table"
+                              },
+                              {
+                                "title": "Stored",
+                                "value": "StoreBytes",
+                                "format": "bytes"
+                              },
+                              {
+                                "title": "Rows",
+                                "value": "StoreRows",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Parts",
+                                "value": "ActivePartCount",
+                                "format": "number"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/panel": {
+                    "title": "Which tables hold the disk?",
+                    "description": "Tables in Noemata’s database with on-disk bytes, rows, active parts and compression ratio. Oldest and newest day show the retained history for daily-partitioned tables.",
+                    "@block/table": {
+                      "id": "st_tables",
+                      "chrome": false,
+                      "compact": true,
+                      "empty": "No table.",
+                      "from": "st_tables",
+                      "columns": [
+                        {
+                          "title": "Table",
+                          "value": "TableName",
+                          "subtitle": "Kind"
+                        },
+                        {
+                          "title": "On disk",
+                          "column": "Share",
+                          "@block/progress": {
+                            "size": "sm",
+                            "value": {
+                              "@expr/get": "Share"
+                            },
+                            "append": {
+                              "@expr/get": "BytesLabel"
+                            }
+                          }
+                        },
+                        {
+                          "title": "Rows",
+                          "value": "TableRows",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Parts",
+                          "value": "Parts",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Compression",
+                          "value": "Ratio",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Oldest day",
+                          "value": "OldestLabel"
+                        },
+                        {
+                          "title": "Days held",
+                          "value": "DaysHeld",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Last write",
+                          "value": "ModifiedAt",
+                          "format": "relative"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

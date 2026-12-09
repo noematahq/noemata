@@ -1,0 +1,38 @@
+{
+  "scope": {
+    "inherit": false,
+    "params": ["InstanceKey"],
+    "where": "OwnerFrameId = _host_frame_id AND WorkflowName = {WorkflowName:String}"
+  },
+  "view": {
+    "imports": {
+      "@core/views/detections": {
+        "tables": {
+          "detections": {
+            "from": "frame_detections"
+          },
+          "frame_detections": {}
+        }
+      },
+      "@core/views/workflows": {
+        "tables": ["workflow_readings"]
+      }
+    },
+    "tables": {
+      "all_detections": {
+        "table": {
+          "from": "frame_detections",
+          "disable_auto_scope": true
+        }
+      },
+      "frame_readings": {
+        "timeseries": {
+          "from": {
+            "extend": "workflow_readings"
+          },
+          "disable_auto_scope": true
+        }
+      }
+    }
+  }
+}

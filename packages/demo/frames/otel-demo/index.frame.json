@@ -1,0 +1,231 @@
+{
+  "$schema": "../../.data/schemas/frame.json",
+  "settings": {
+    "default_timerange": {
+      "from": "now-24h",
+      "comparison": { "value": -1, "unit": "days" }
+    }
+  },
+  "view": {
+    "imports": {
+      "@opentelemetry/views/traces": {
+        "tables": [
+          "traces",
+          "entry_requests",
+          "outbound_calls",
+          "db_calls",
+          "web_vitals",
+          "browser_errors"
+        ]
+      },
+      "@opentelemetry/views/metrics_sum": {
+        "tables": ["metrics_sum"]
+      }
+    },
+    "tables": {
+      "shop_orders": {
+        "table": {
+          "from": "entry_requests",
+          "where": "ServiceName = 'checkout' AND Operation = 'oteldemo.CheckoutService/PlaceOrder'",
+          "with": {
+            "OrderId": {
+              "value": {
+                "expression": "SpanAttributes['demo.order.id']",
+                "title": "Order"
+              }
+            },
+            "OrderAmount": {
+              "value": {
+                "expression": "toFloat64OrNull(SpanAttributes['demo.order.amount']) / 100",
+                "title": "Order value",
+                "format": {
+                  "currency": "USD"
+                }
+              }
+            },
+            "OrdersCompleted": {
+              "value": {
+                "expression": "toUInt32(countIf(OrderId != ''))",
+                "title": "Orders"
+              }
+            },
+            "CheckoutFailureRate": {
+              "value": {
+                "expression": "countIf(IsError) / nullif(count(), 0)",
+                "title": "Checkout failure rate",
+                "format": "percent"
+              }
+            },
+            "CheckoutConversion": {
+              "value": {
+                "expression": "countIf(OrderId != '') / nullif(count(), 0)",
+                "title": "Checkout conversion",
+                "format": "percent"
+              }
+            },
+            "Revenue": {
+              "value": {
+                "expression": "sumOrNull(OrderAmount)",
+                "title": "Revenue",
+                "format": {
+                  "currency": "USD"
+                }
+              }
+            },
+            "AvgOrderValue": {
+              "value": {
+                "expression": "avgOrNull(OrderAmount)",
+                "title": "Avg order value",
+                "format": {
+                  "currency": "USD"
+                }
+              }
+            }
+          }
+        }
+      },
+      "browser_activity": {
+        "table": {
+          "from": "traces",
+          "where": "ServiceName = 'frontend-web'",
+          "with": {
+            "FetchPath": {
+              "value": {
+                "expression": "path(SpanAttributes['http.url'])",
+                "title": "Request path"
+              }
+            },
+            "FetchFailed": {
+              "value": {
+                "expression": "startsWith(SpanName, 'HTTP ') AND toUInt16OrZero(SpanAttributes['http.status_code']) >= 400",
+                "title": "Failed request"
+              }
+            },
+            "IsPageView": {
+              "value": {
+                "expression": "SpanName IN ('documentLoad', 'routeChange')",
+                "title": "Page view"
+              }
+            },
+            "IsCrash": {
+              "value": {
+                "expression": "SpanName = 'unhandledrejection'",
+                "title": "Page crash"
+              }
+            },
+            "SessionsViewedProduct": {
+              "value": {
+                "expression": "toUInt32(uniqExactIf(RumSessionId, IsPageView AND PagePath = '/product/{id}'))",
+                "title": "Viewed a product"
+              }
+            },
+            "SessionsAddedToCart": {
+              "value": {
+                "expression": "toUInt32(uniqExactIf(RumSessionId, SpanName = 'HTTP POST' AND FetchPath = '/api/cart'))",
+                "title": "Added to cart"
+              }
+            },
+            "SessionsStartedCheckout": {
+              "value": {
+                "expression": "toUInt32(uniqExactIf(RumSessionId, SpanName = 'HTTP POST' AND FetchPath = '/api/checkout'))",
+                "title": "Started checkout"
+              }
+            },
+            "SessionsCompletedOrder": {
+              "value": {
+                "expression": "toUInt32(uniqExactIf(RumSessionId, IsPageView AND PagePath = '/cart/checkout/{id}'))",
+                "title": "Completed an order"
+              }
+            },
+            "ImpactedSessionShare": {
+              "value": {
+                "expression": "uniqExactIf(RumSessionId, FetchFailed OR IsCrash) / nullif(uniqExactIf(RumSessionId, RumSessionId != ''), 0)",
+                "title": "Sessions hitting an error",
+                "format": "percent"
+              }
+            }
+          }
+        }
+      },
+      "product_lookups": {
+        "table": {
+          "from": "entry_requests",
+          "where": "ServiceName = 'product-catalog' AND Operation = 'oteldemo.ProductCatalogService/GetProduct'",
+          "with": {
+            "ProductId": {
+              "value": {
+                "expression": "SpanAttributes['demo.product.id']",
+                "title": "Product ID"
+              }
+            },
+            "ProductName": {
+              "value": {
+                "expression": "SpanAttributes['demo.product.name']",
+                "title": "Product"
+              }
+            },
+            "Lookups": {
+              "value": {
+                "expression": "toUInt32(count())",
+                "title": "Lookups"
+              }
+            }
+          }
+        }
+      },
+      "shop_backends": {
+        "table": {
+          "from": "entry_requests",
+          "where": "ServiceName IN ('frontend', 'checkout', 'payment', 'product-catalog', 'recommendation', 'ad', 'quote', 'shipping', 'currency', 'email', 'fraud-detection')",
+          "with": {
+            "IsFailed": {
+              "value": {
+                "expression": "IsError",
+                "title": "Failed"
+              }
+            },
+            "FailedCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsFailed))",
+                "title": "Failed requests"
+              }
+            },
+            "FailedShare": {
+              "value": {
+                "expression": "countIf(IsFailed) / nullif(count(), 0)",
+                "title": "Failed share",
+                "format": "percent"
+              }
+            }
+          }
+        }
+      },
+      "shop_spans": {
+        "table": {
+          "from": "traces",
+          "where": "ServiceName IN ('frontend', 'frontend-web', 'frontend-proxy', 'checkout', 'payment', 'product-catalog', 'recommendation', 'ad', 'quote', 'shipping', 'currency', 'email', 'fraud-detection', 'flagd')"
+        }
+      },
+      "flag_impressions": {
+        "table": {
+          "from": "metrics_sum",
+          "where": "ServiceName = 'flagd' AND MetricName = 'feature_flag.flagd.impression'",
+          "with": {
+            "FlagKey": {
+              "value": {
+                "expression": "Attributes['feature_flag.key']",
+                "title": "Flag"
+              }
+            },
+            "FlagVariant": {
+              "value": {
+                "expression": "Attributes['feature_flag.variant']",
+                "title": "Variant"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

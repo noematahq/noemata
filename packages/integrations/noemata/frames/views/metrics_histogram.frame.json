@@ -1,0 +1,140 @@
+{
+  "view": {
+    "imports": {
+      "@opentelemetry/views/metrics_histogram": {
+        "tables": ["metrics_histogram"],
+        "where": "ServiceNamespace = 'noemata' AND ServiceName LIKE 'noemata-%'",
+        "with": {
+          "InstanceId": {
+            "value": {
+              "expression": "ResourceAttributes['service.instance.id']",
+              "title": "Instance"
+            }
+          },
+          "Role": {
+            "value": {
+              "expression": "ResourceAttributes['noemata.role']",
+              "title": "Role"
+            }
+          },
+          "WorkspaceName": {
+            "value": {
+              "expression": "if(DeploymentEnvironment != 'development' OR NOT endsWith(ResourceAttributes['process.command'], '/apps/noemata-app/src/server/start.ts'), '', if(position(ResourceAttributes['process.command'], '.claude/worktrees/') > 0, arrayElement(splitByString('/', arrayElement(splitByString('.claude/worktrees/', ResourceAttributes['process.command']), 2)), 1), 'main'))",
+              "title": "Workspace"
+            }
+          },
+          "ServerLabel": {
+            "value": {
+              "expression": "if(WorkspaceName != '', WorkspaceName, InstanceId)",
+              "title": "Server"
+            }
+          },
+          "IsClientService": "ServiceName = 'noemata-client'",
+          "IsHeadless": "ResourceAttributes['noemata.headless'] = 'true'",
+          "Component": {
+            "value": {
+              "expression": "Attributes['noemata.component']",
+              "title": "Component"
+            }
+          },
+          "GcType": {
+            "value": {
+              "expression": "Attributes['v8js.gc.type']",
+              "title": "GC type"
+            }
+          },
+          "GcSecondsDelta": {
+            "counter": {
+              "value": "Sum",
+              "where": "MetricName = 'v8js.gc.duration'",
+              "temporality": "cumulative",
+              "nullable": false,
+              "monotonic": true,
+              "title": "Time in GC",
+              "format": {
+                "duration": {
+                  "input": "seconds"
+                }
+              }
+            }
+          },
+          "GcSecondsRate": {
+            "rate": {
+              "of": "GcSecondsDelta",
+              "title": "GC seconds / s",
+              "format": {
+                "number": {
+                  "decimals": 3
+                }
+              }
+            }
+          },
+          "GcTimeShare": {
+            "value": {
+              "expression": "GcSecondsRate / nullif(uniq(InstanceId), 0)",
+              "title": "Time in GC",
+              "format": "percent"
+            }
+          },
+          "WebVitalName": {
+            "value": {
+              "expression": "Attributes['noemata.web_vital']",
+              "title": "Web vital"
+            }
+          },
+          "NavRoute": {
+            "value": {
+              "expression": "Attributes['http.route']",
+              "title": "Route"
+            }
+          },
+          "DbCacheStatus": {
+            "value": {
+              "expression": "Attributes['noemata.db.cache']",
+              "title": "Cache"
+            }
+          },
+          "DbOperationName": {
+            "value": {
+              "expression": "Attributes['db.operation.name']",
+              "title": "Operation"
+            }
+          },
+          "QueryKind": {
+            "value": {
+              "expression": "Attributes['noemata.db.query_kind']",
+              "title": "Query kind"
+            }
+          },
+          "MetricErrorType": {
+            "value": {
+              "expression": "Attributes['error.type']",
+              "title": "Error type"
+            }
+          },
+          "AutocompleteOperation": {
+            "value": {
+              "expression": "Attributes['noemata.autocomplete.operation']",
+              "title": "Autocomplete operation"
+            }
+          },
+          "SessionId": "ResourceAttributes['session.id']",
+          "UserId": "ResourceAttributes['noemata.user.id']",
+          "BrowserName": {
+            "value": {
+              "expression": "ResourceAttributes['browser.name']",
+              "title": "Browser"
+            }
+          },
+          "BuildId": {
+            "value": {
+              "expression": "ResourceAttributes['noemata.build.id']",
+              "title": "Build"
+            }
+          }
+        }
+      }
+    },
+    "tables": {}
+  }
+}

@@ -1,0 +1,285 @@
+{
+  "templates": {
+    "workflows": {
+      "service_error_budget": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "objective": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "exclusiveMaximum": 100,
+                "default": 99.5
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "execute": {
+              "burn_rate": {
+                "from": "traces",
+                "where": "ServiceName != ''",
+                "group_by": "ServiceName",
+                "sli": "EntryAvailability",
+                "objective": {
+                  "@expr/get_context": "objective"
+                },
+                "window": "7d",
+                "alert": {
+                  "levels": {
+                    "critical": "burn_long_1 >= 14.4 AND burn_short_1 >= 14.4",
+                    "warning": "burn_long_2 >= 6 AND burn_short_2 >= 6"
+                  }
+                },
+                "resource_attributes": {
+                  "service.name": {
+                    "sql": "ServiceName"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "entry_latency": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "critical_threshold": {
+                "type": "number",
+                "default": 5000
+              },
+              "warning_threshold": {
+                "type": "number",
+                "default": 1000
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "execute": {
+              "threshold": {
+                "from": "traces",
+                "where": "ServiceName != ''",
+                "group_by": "ServiceName",
+                "value": "EntryDurationP95",
+                "require": "EntryRequestCount >= 20",
+                "alert": {
+                  "levels": {
+                    "critical": {
+                      "above": {
+                        "@expr/get_context": "critical_threshold"
+                      }
+                    },
+                    "warning": {
+                      "above": {
+                        "@expr/get_context": "warning_threshold"
+                      }
+                    }
+                  },
+                  "for": 3
+                },
+                "resource_attributes": {
+                  "service.name": {
+                    "sql": "ServiceName"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "latency_slo_burn": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "objective": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "exclusiveMaximum": 100,
+                "default": 99
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "execute": {
+              "burn_rate": {
+                "from": "traces",
+                "where": "ServiceName != ''",
+                "group_by": "ServiceName",
+                "sli": "EntryLatencyCompliance",
+                "objective": {
+                  "@expr/get_context": "objective"
+                },
+                "window": "7d",
+                "alert": {
+                  "levels": {
+                    "critical": "burn_long_1 >= 14.4 AND burn_short_1 >= 14.4",
+                    "warning": "burn_long_2 >= 6 AND burn_short_2 >= 6"
+                  }
+                },
+                "resource_attributes": {
+                  "service.name": {
+                    "sql": "ServiceName"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "db_call_latency": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "threshold": {
+                "type": "number",
+                "default": 500
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "execute": {
+              "threshold": {
+                "from": "db_calls",
+                "where": "ServiceName != ''",
+                "group_by": ["ServiceName", "DbSystem"],
+                "value": "DurationP95",
+                "require": "RequestCount >= 20",
+                "alert": {
+                  "levels": {
+                    "warning": {
+                      "above": {
+                        "@expr/get_context": "threshold"
+                      }
+                    }
+                  },
+                  "for": 2
+                },
+                "resource_attributes": {
+                  "service.name": {
+                    "sql": "ServiceName"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "alert_storm": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "threshold": {
+                "type": "number",
+                "default": 9
+              },
+              "rule_name": {
+                "type": "string",
+                "default": "alert_storm"
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "execute": {
+              "threshold": {
+                "from": "alerts",
+                "where": "Kind = 'fired' AND NOT endsWith(WorkflowRef, concat('#', {rule_name:String}))",
+                "value": "toFloat64(uniq(WorkflowRef, Instance))",
+                "alert": {
+                  "levels": {
+                    "critical": {
+                      "above": {
+                        "@expr/get_context": "threshold"
+                      }
+                    }
+                  }
+                },
+                "attributes": {
+                  "subject.type": {
+                    "literal": "platform"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "alert_flapping": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "threshold": {
+                "type": "number",
+                "default": 10
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "execute": {
+              "threshold": {
+                "from": {
+                  "from": "alerts",
+                  "select": [
+                    "WorkflowRef",
+                    "Instance",
+                    {
+                      "as": {
+                        "Transitions": "toFloat64(count())"
+                      }
+                    }
+                  ],
+                  "where": "Kind IN ('fired', 'resolved')",
+                  "group_by": ["WorkflowRef", "Instance"],
+                  "timerange": {
+                    "transform": {
+                      "window": {
+                        "value": 24,
+                        "unit": "hours"
+                      }
+                    }
+                  }
+                },
+                "group_by": ["WorkflowRef", "Instance"],
+                "value": "any(Transitions)",
+                "attributes": {
+                  "subject.type": {
+                    "literal": "rule"
+                  }
+                },
+                "alert": {
+                  "levels": {
+                    "info": {
+                      "above": {
+                        "@expr/get_context": "threshold"
+                      }
+                    }
+                  },
+                  "limit": 50
+                },
+                "recommend": {
+                  "title": {
+                    "literal": "Retune the flapping alert"
+                  },
+                  "body": {
+                    "literal": "Retune or disable this alert because repeated transitions obscure meaningful changes."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "templates": {
+    "expressions": {
+      "subtree_spans": {
+        "reference": {
+          "@expr/query": {
+            "from": "traces",
+            "where": "TraceId = {RunTrace:String} AND (SpanId = {RunSpan:String} OR ParentSpanId = {RunSpan:String} OR ParentSpanId IN (SELECT SpanId FROM otel_traces WHERE TraceId = {RunTrace:String} AND ParentSpanId = {RunSpan:String} AND Timestamp >= fromUnixTimestamp64Milli(_time_start) - INTERVAL 1 HOUR AND Timestamp < fromUnixTimestamp64Milli(_time_end) + INTERVAL 1 HOUR) OR ParentSpanId IN (SELECT SpanId FROM otel_traces WHERE TraceId = {RunTrace:String} AND ParentSpanId IN (SELECT SpanId FROM otel_traces WHERE TraceId = {RunTrace:String} AND ParentSpanId = {RunSpan:String} AND Timestamp >= fromUnixTimestamp64Milli(_time_start) - INTERVAL 1 HOUR AND Timestamp < fromUnixTimestamp64Milli(_time_end) + INTERVAL 1 HOUR) AND Timestamp >= fromUnixTimestamp64Milli(_time_start) - INTERVAL 1 HOUR AND Timestamp < fromUnixTimestamp64Milli(_time_end) + INTERVAL 1 HOUR) OR ParentSpanId IN (SELECT SpanId FROM otel_traces WHERE TraceId = {RunTrace:String} AND ParentSpanId IN (SELECT SpanId FROM otel_traces WHERE TraceId = {RunTrace:String} AND ParentSpanId IN (SELECT SpanId FROM otel_traces WHERE TraceId = {RunTrace:String} AND ParentSpanId = {RunSpan:String} AND Timestamp >= fromUnixTimestamp64Milli(_time_start) - INTERVAL 1 HOUR AND Timestamp < fromUnixTimestamp64Milli(_time_end) + INTERVAL 1 HOUR) AND Timestamp >= fromUnixTimestamp64Milli(_time_start) - INTERVAL 1 HOUR AND Timestamp < fromUnixTimestamp64Milli(_time_end) + INTERVAL 1 HOUR) AND Timestamp >= fromUnixTimestamp64Milli(_time_start) - INTERVAL 1 HOUR AND Timestamp < fromUnixTimestamp64Milli(_time_end) + INTERVAL 1 HOUR))",
+            "select": [
+              "SpanId",
+              "ParentSpanId",
+              "SpanName",
+              "ServiceName",
+              "DurationMs",
+              {
+                "as": {
+                  "Start": "toUnixTimestamp64Milli(Timestamp)",
+                  "End": "toUnixTimestamp64Milli(Timestamp) + intDiv(Duration, 1000000)"
+                }
+              }
+            ],
+            "order_by": {
+              "by": {
+                "Start": "asc"
+              }
+            },
+            "limit": 500,
+            "timerange": {
+              "transform": {
+                "expand": {
+                  "unit": "hours",
+                  "value": 1
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

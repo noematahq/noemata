@@ -1,0 +1,215 @@
+{
+  "view": {
+    "imports": {
+      "@clickhouse/views/queries": {
+        "tables": ["queries"]
+      }
+    },
+    "tables": {
+      "noemata_queries": {
+        "table": {
+          "from": "queries",
+          "where": "JSONExtractString(log_comment, 'app') = 'noemata'",
+          "with": {
+            "Component": {
+              "value": {
+                "expression": "JSONExtractString(log_comment, 'component')",
+                "title": "Component"
+              }
+            },
+            "WorkflowRef": {
+              "value": {
+                "expression": "JSONExtractString(log_comment, 'workflow')",
+                "title": "Workflow"
+              }
+            },
+            "NoemataQueryKind": {
+              "value": {
+                "expression": "JSONExtractString(log_comment, 'kind')",
+                "title": "Noemata query kind"
+              }
+            },
+            "EmitterService": {
+              "value": {
+                "expression": "JSONExtractString(log_comment, 'service')",
+                "title": "Service"
+              }
+            },
+            "EmitterInstance": {
+              "value": {
+                "expression": "JSONExtractString(log_comment, 'instance')",
+                "title": "Instance"
+              }
+            },
+            "DeploymentEnvironment": {
+              "value": {
+                "expression": "JSONExtractString(log_comment, 'environment')",
+                "title": "Environment"
+              }
+            },
+            "DeploymentName": {
+              "value": {
+                "expression": "JSONExtractString(log_comment, 'deployment')",
+                "title": "Deployment"
+              }
+            },
+            "Plan": {
+              "value": {
+                "expression": "JSONExtractString(log_comment, 'plan')",
+                "title": "Plan"
+              }
+            },
+            "Route": {
+              "value": {
+                "expression": "JSONExtractString(log_comment, 'route')",
+                "title": "Route"
+              }
+            },
+            "FrameId": {
+              "value": {
+                "expression": "JSONExtractString(log_comment, 'frame_id')",
+                "title": "Frame ID"
+              }
+            },
+            "PageId": {
+              "value": {
+                "expression": "JSONExtractString(log_comment, 'page_id')",
+                "title": "Page ID"
+              }
+            },
+            "QueryRoute": {
+              "value": {
+                "expression": "JSONExtractString(log_comment, 'query_route')",
+                "title": "Query route"
+              }
+            },
+            "QueryFrameId": {
+              "value": {
+                "expression": "JSONExtractString(log_comment, 'query_frame_id')",
+                "title": "Query frame ID"
+              }
+            },
+            "QueryFrameDocumentId": {
+              "value": {
+                "expression": "JSONExtractString(log_comment, 'query_frame_document_id')",
+                "title": "Query frame document ID"
+              }
+            },
+            "NodePath": {
+              "value": {
+                "expression": "JSONExtractString(log_comment, 'node')",
+                "title": "Node path"
+              }
+            },
+            "RollupTargetsRead": {
+              "value": {
+                "expression": "arrayFilter(t -> match(t, '^[^.]+[.]noemata_rollup_[0-9A-Za-z_]+__[0-9a-f]{8}$'), Tables)",
+                "title": "Rollup targets read"
+              }
+            },
+            "StoredColumnsRead": {
+              "value": {
+                "expression": "arrayFilter(c -> match(c, '[.]__nm_[0-9a-f]{8}$'), Columns)",
+                "title": "Stored columns read"
+              }
+            },
+            "ProjectionsRead": {
+              "value": {
+                "expression": "arrayFilter(p -> match(p, '[.]__nm_[0-9a-f]{8}$'), Projections)",
+                "title": "Projections read"
+              }
+            },
+            "MapKeysRead": {
+              "value": {
+                "expression": "arrayFilter(c -> match(c, '[.]`[^`]+[.]key_[^`]*`$'), Columns)",
+                "title": "Map keys read"
+              }
+            },
+            "BucketSeconds": {
+              "value": {
+                "expression": "JSONExtractUInt(log_comment, 'bucket_seconds')",
+                "title": "Time bucket (s)"
+              }
+            },
+            "WindowSeconds": {
+              "value": {
+                "expression": "JSONExtractUInt(log_comment, 'window_seconds')",
+                "title": "Window (s)"
+              }
+            },
+            "Statement": {
+              "value": {
+                "expression": "replaceRegexpOne(query, '\\\\s+FORMAT \\\\w+$', '')",
+                "title": "Statement"
+              }
+            },
+            "ClickHouseHost": {
+              "value": {
+                "expression": "splitByChar('.', hostname)[1]",
+                "title": "ClickHouse host"
+              }
+            },
+            "ExceptionText": {
+              "value": {
+                "expression": "substring(replaceRegexpOne(exception, ' \\\\(version [^)]*\\\\)\\\\s*$', ''), 1, 300)",
+                "title": "Exception"
+              }
+            },
+            "ResultBytesTotal": {
+              "value": {
+                "expression": "sum(ResultBytes)",
+                "title": "Result bytes",
+                "format": "bytes"
+              }
+            },
+            "PlanCount": {
+              "value": {
+                "expression": "uniqExact(Plan)",
+                "title": "Plans"
+              }
+            }
+          }
+        }
+      },
+      "resource_hosts": {
+        "table": {
+          "from": "otel_metrics_gauge",
+          "timestamp": "TimeUnix",
+          "where": "ResourceAttributes['host.type'] != ''",
+          "with": {
+            "HostLabel": {
+              "value": {
+                "expression": "coalesce(nullif(ResourceAttributes['k8s.pod.name'], ''), ResourceAttributes['host.name'])",
+                "title": "Pod or host"
+              }
+            },
+            "CloudProvider": {
+              "value": {
+                "expression": "ResourceAttributes['cloud.provider']",
+                "title": "Cloud provider"
+              }
+            },
+            "HostType": {
+              "value": {
+                "expression": "ResourceAttributes['host.type']",
+                "title": "Instance type"
+              }
+            },
+            "HostFamily": {
+              "value": {
+                "expression": "if(startsWith(HostType, 'Standard_'), concat(extract(HostType, '^Standard_([A-Z]+)'), extract(HostType, '^Standard_[A-Z]+[0-9]+([a-z]*)_'), extract(HostType, '_(v[0-9]+)$')), splitByRegexp('[-.]', HostType)[1])",
+                "title": "Instance family"
+              }
+            },
+            "CloudRegion": {
+              "value": {
+                "expression": "ResourceAttributes['cloud.region']",
+                "title": "Region"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

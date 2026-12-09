@@ -1,0 +1,340 @@
+{
+  "view": {
+    "imports": {
+      "@opentelemetry/views/metrics_sum": {
+        "tables": ["metrics_sum"],
+        "where": "ServiceName IN ('otelcol-contrib', 'otelcol', 'otelcol-k8s')",
+        "with": {
+          "CollectorVersion": "ResourceAttributes['service.version']",
+          "CollectorInstance": {
+            "value": {
+              "expression": "multiIf(ResourceAttributes['noemata.collector.instance'] != '', ResourceAttributes['noemata.collector.instance'], ResourceAttributes['k8s.deployment.name'] != '', concat(ResourceAttributes['k8s.namespace.name'], '/Deployment/', ResourceAttributes['k8s.deployment.name']), ResourceAttributes['k8s.statefulset.name'] != '', concat(ResourceAttributes['k8s.namespace.name'], '/StatefulSet/', ResourceAttributes['k8s.statefulset.name']), ResourceAttributes['k8s.daemonset.name'] != '', concat(ResourceAttributes['k8s.namespace.name'], '/DaemonSet/', ResourceAttributes['k8s.daemonset.name']), ServiceName)",
+              "title": "Collector"
+            }
+          },
+          "Receiver": "Attributes['receiver']",
+          "Transport": "Attributes['transport']",
+          "Exporter": "Attributes['exporter']",
+          "Processor": "Attributes['processor']",
+          "Scraper": "Attributes['scraper']",
+          "Signal": {
+            "value": {
+              "expression": "if(Attributes['otel.signal'] != '', Attributes['otel.signal'], if(MetricName LIKE '%_spans', 'traces', if(MetricName LIKE '%_metric_points', 'metrics', if(MetricName LIKE '%_log_records', 'logs', ''))))",
+              "title": "Signal"
+            }
+          },
+          "LastSeen": {
+            "value": {
+              "expression": "toDateTime64(maxOrNull(TimeUnix), 3)",
+              "title": "Last seen",
+              "format": "relative"
+            }
+          },
+          "AcceptedDelta": {
+            "counter": {
+              "value": "Value",
+              "where": "MetricName LIKE 'otelcol_receiver_accepted_%'",
+              "temporality": "cumulative",
+              "nullable": false,
+              "monotonic": true,
+              "title": "Items accepted"
+            }
+          },
+          "AcceptedRate": {
+            "rate": {
+              "of": "AcceptedDelta",
+              "title": "Accepted / s",
+              "format": {
+                "rate": {
+                  "output": "seconds"
+                }
+              }
+            }
+          },
+          "RefusedDelta": {
+            "counter": {
+              "value": "Value",
+              "where": "MetricName LIKE 'otelcol_receiver_refused_%'",
+              "temporality": "cumulative",
+              "nullable": false,
+              "monotonic": true,
+              "title": "Items refused"
+            }
+          },
+          "RefusedRate": {
+            "rate": {
+              "of": "RefusedDelta",
+              "title": "Refused / s",
+              "format": {
+                "rate": {
+                  "output": "seconds"
+                }
+              }
+            }
+          },
+          "MemoryLimiterRefusedDelta": {
+            "counter": {
+              "value": "Value",
+              "where": "MetricName LIKE 'otelcol_processor_memory_limiter_refused_%'",
+              "temporality": "cumulative",
+              "nullable": false,
+              "monotonic": true,
+              "title": "Items refused by memory limiter"
+            }
+          },
+          "ReceiverFailedDelta": {
+            "counter": {
+              "value": "Value",
+              "where": "MetricName LIKE 'otelcol_receiver_failed_%'",
+              "temporality": "cumulative",
+              "nullable": false,
+              "monotonic": true,
+              "title": "Items failed in pipeline"
+            }
+          },
+          "ReceiverFailedRate": {
+            "rate": {
+              "of": "ReceiverFailedDelta",
+              "title": "Failed / s",
+              "format": {
+                "rate": {
+                  "output": "seconds"
+                }
+              }
+            }
+          },
+          "SentDelta": {
+            "counter": {
+              "value": "Value",
+              "where": "MetricName LIKE 'otelcol_exporter_sent_%'",
+              "temporality": "cumulative",
+              "nullable": false,
+              "monotonic": true,
+              "title": "Items exported"
+            }
+          },
+          "SentRate": {
+            "rate": {
+              "of": "SentDelta",
+              "title": "Exported / s",
+              "format": {
+                "rate": {
+                  "output": "seconds"
+                }
+              }
+            }
+          },
+          "SendFailedDelta": {
+            "counter": {
+              "value": "Value",
+              "where": "MetricName LIKE 'otelcol_exporter_send_failed_%'",
+              "temporality": "cumulative",
+              "nullable": false,
+              "monotonic": true,
+              "title": "Failed exports"
+            }
+          },
+          "SendFailedRate": {
+            "rate": {
+              "of": "SendFailedDelta",
+              "title": "Failed exports / s",
+              "format": {
+                "rate": {
+                  "output": "seconds"
+                }
+              }
+            }
+          },
+          "EnqueueFailedDelta": {
+            "counter": {
+              "value": "Value",
+              "where": "MetricName LIKE 'otelcol_exporter_enqueue_failed_%'",
+              "temporality": "cumulative",
+              "nullable": false,
+              "monotonic": true,
+              "title": "Enqueue failures"
+            }
+          },
+          "EnqueueFailedRate": {
+            "rate": {
+              "of": "EnqueueFailedDelta",
+              "title": "Enqueue failures / s",
+              "format": {
+                "rate": {
+                  "output": "seconds"
+                }
+              }
+            }
+          },
+          "ScrapedDelta": {
+            "counter": {
+              "value": "Value",
+              "where": "MetricName = 'otelcol_scraper_scraped_metric_points'",
+              "temporality": "cumulative",
+              "nullable": false,
+              "monotonic": true,
+              "title": "Points scraped"
+            }
+          },
+          "ScrapedRate": {
+            "rate": {
+              "of": "ScrapedDelta",
+              "title": "Scraped / s",
+              "format": {
+                "rate": {
+                  "output": "seconds"
+                }
+              }
+            }
+          },
+          "ScrapeErroredDelta": {
+            "counter": {
+              "value": "Value",
+              "where": "MetricName = 'otelcol_scraper_errored_metric_points'",
+              "temporality": "cumulative",
+              "nullable": false,
+              "monotonic": true,
+              "title": "Scrape errors"
+            }
+          },
+          "ProcInDelta": {
+            "counter": {
+              "value": "Value",
+              "where": "MetricName = 'otelcol_processor_incoming_items'",
+              "temporality": "cumulative",
+              "nullable": false,
+              "monotonic": true,
+              "title": "Items in"
+            }
+          },
+          "ProcInRate": {
+            "rate": {
+              "of": "ProcInDelta",
+              "title": "In / s",
+              "format": {
+                "rate": {
+                  "output": "seconds"
+                }
+              }
+            }
+          },
+          "ProcOutDelta": {
+            "counter": {
+              "value": "Value",
+              "where": "MetricName = 'otelcol_processor_outgoing_items'",
+              "temporality": "cumulative",
+              "nullable": false,
+              "monotonic": true,
+              "title": "Items out"
+            }
+          },
+          "ProcOutRate": {
+            "rate": {
+              "of": "ProcOutDelta",
+              "title": "Out / s",
+              "format": {
+                "rate": {
+                  "output": "seconds"
+                }
+              }
+            }
+          },
+          "ProcDroppedDelta": {
+            "value": {
+              "expression": "greatest(0., ProcInDelta - ProcOutDelta)",
+              "title": "Items in minus items out"
+            }
+          },
+          "CpuSecondsDelta": {
+            "counter": {
+              "value": "Value",
+              "where": "MetricName = 'otelcol_process_cpu_seconds'",
+              "temporality": "cumulative",
+              "nullable": false,
+              "monotonic": true,
+              "title": "CPU seconds"
+            }
+          },
+          "CpuUtilization": {
+            "rate": {
+              "of": "CpuSecondsDelta",
+              "title": "CPU (share of one core)",
+              "format": "percent"
+            }
+          },
+          "AllocDelta": {
+            "counter": {
+              "value": "Value",
+              "where": "MetricName = 'otelcol_process_runtime_total_alloc_bytes'",
+              "temporality": "cumulative",
+              "nullable": false,
+              "monotonic": true,
+              "title": "Allocated bytes"
+            }
+          },
+          "AllocRate": {
+            "rate": {
+              "of": "AllocDelta",
+              "title": "Allocation / s",
+              "format": "bytes"
+            }
+          },
+          "FailedItemsDelta": {
+            "value": {
+              "expression": "RefusedDelta + ReceiverFailedDelta + SendFailedDelta + EnqueueFailedDelta + ScrapeErroredDelta",
+              "title": "Failed items"
+            }
+          },
+          "UptimeSeconds": {
+            "level": {
+              "value": "Value",
+              "where": "MetricName = 'otelcol_process_uptime'",
+              "reduce": "latest",
+              "combine": "min",
+              "title": "Shortest uptime",
+              "format": {
+                "duration": {
+                  "input": "seconds"
+                }
+              }
+            }
+          },
+          "OpenFiles": {
+            "level": {
+              "value": "Value",
+              "where": "MetricName = 'otelcol_fileconsumer_open_files'",
+              "reduce": "latest",
+              "combine": "sum",
+              "title": "Open files"
+            }
+          },
+          "CollectorCount": {
+            "value": {
+              "expression": "toUInt32(uniq(ServiceInstanceId))",
+              "title": "Collectors"
+            }
+          },
+          "InstanceCollector": {
+            "value": {
+              "expression": "anyIf(CollectorInstance, CollectorInstance != '')",
+              "title": "Collector"
+            }
+          },
+          "InstanceHostName": {
+            "value": {
+              "expression": "any(HostName)",
+              "title": "Host"
+            }
+          },
+          "InstanceVersion": {
+            "value": {
+              "expression": "any(ServiceVersion)",
+              "title": "Version"
+            }
+          }
+        }
+      }
+    },
+    "tables": {}
+  }
+}

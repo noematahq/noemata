@@ -1,0 +1,362 @@
+{
+  "view": {
+    "imports": {
+      "@opentelemetry/views/logs": {
+        "tables": ["logs"],
+        "with": {
+          "FrameId": {
+            "value": {
+              "expression": "LogAttributes['noemata.frame_id']",
+              "title": "Frame"
+            }
+          },
+          "Route": "LogAttributes['noemata.route']",
+          "WorkflowFrameId": {
+            "value": {
+              "expression": "LogAttributes['noemata.workflow.frame_id']",
+              "title": "Workflow frame"
+            }
+          },
+          "WorkflowRoute": "LogAttributes['noemata.workflow.route']",
+          "OwnerFrameId": {
+            "value": {
+              "expression": "if(startsWith(WorkflowFrameId, '+/') OR WorkflowFrameId = '+', '', splitByString('/+/', WorkflowFrameId)[1])",
+              "title": "Owner frame"
+            }
+          },
+          "SubjectFrameId": {
+            "value": {
+              "expression": "if(FrameId != '', FrameId, WorkflowFrameId)",
+              "title": "Subject"
+            }
+          }
+        }
+      },
+      "@opentelemetry/views/metrics_gauge": {
+        "tables": ["metrics_gauge"],
+        "with": {
+          "FrameId": {
+            "value": {
+              "expression": "Attributes['noemata.frame_id']",
+              "title": "Frame"
+            }
+          },
+          "Route": "Attributes['noemata.route']",
+          "WorkflowFrameId": {
+            "value": {
+              "expression": "Attributes['noemata.workflow.frame_id']",
+              "title": "Workflow frame"
+            }
+          },
+          "WorkflowRoute": "Attributes['noemata.workflow.route']",
+          "OwnerFrameId": {
+            "value": {
+              "expression": "if(startsWith(WorkflowFrameId, '+/') OR WorkflowFrameId = '+', '', splitByString('/+/', WorkflowFrameId)[1])",
+              "title": "Owner frame"
+            }
+          },
+          "SubjectFrameId": {
+            "value": {
+              "expression": "if(FrameId != '', FrameId, WorkflowFrameId)",
+              "title": "Subject"
+            }
+          },
+          "WorkflowRef": {
+            "value": {
+              "expression": "ScopeAttributes['noemata.workflow.ref']",
+              "title": "Workflow"
+            }
+          },
+          "WorkflowName": {
+            "value": {
+              "expression": "arrayElement(splitByChar('#', WorkflowRef), -1)",
+              "title": "Name"
+            }
+          }
+        }
+      }
+    },
+    "tables": {
+      "all_frame_detections": {
+        "parameterized_table": {
+          "parameters": ["frames"],
+          "table": {
+            "from": "logs",
+            "where": "EventName IN ('noemata.detection.extract', 'noemata.detection.appears', 'noemata.detection.disappears', 'noemata.detection.changes', 'noemata.detection.value_change', 'noemata.detection.threshold', 'noemata.detection.burn_rate') AND ScopeName = 'noemata.workflows' AND arrayExists(f -> f = '' OR LogAttributes['noemata.workflow.frame_id'] = f OR startsWith(LogAttributes['noemata.workflow.frame_id'], concat(f, '/')) OR LogAttributes['noemata.frame_id'] = f OR startsWith(LogAttributes['noemata.frame_id'], concat(f, '/')), frames)",
+            "with": {
+              "EventId": "LogAttributes['noemata.event.id']",
+              "RunId": {
+                "value": {
+                  "expression": "LogAttributes['noemata.workflow.run_id']",
+                  "title": "Run"
+                }
+              },
+              "DetectionKind": {
+                "value": {
+                  "expression": "LogAttributes['noemata.detection.kind']",
+                  "title": "Detector"
+                }
+              },
+              "WorkflowRef": {
+                "value": {
+                  "expression": "ScopeAttributes['noemata.workflow.ref']",
+                  "title": "Workflow"
+                }
+              },
+              "WorkflowName": {
+                "value": {
+                  "expression": "arrayElement(splitByChar('#', WorkflowRef), -1)",
+                  "title": "Name"
+                }
+              },
+              "WorkflowTitle": {
+                "value": {
+                  "expression": "if(ScopeAttributes['noemata.workflow.title'] != '', ScopeAttributes['noemata.workflow.title'], WorkflowName)",
+                  "title": "Title"
+                }
+              },
+              "WorkflowId": {
+                "value": {
+                  "expression": "concat(arrayElement(splitByChar('/', WorkflowRef), 2), '.', WorkflowName)",
+                  "title": "Workflow ID"
+                }
+              },
+              "Instance": "LogAttributes['noemata.detection.instance']",
+              "InstanceKey": {
+                "value": {
+                  "expression": "if(LogAttributes['noemata.detection.key'] != '', LogAttributes['noemata.detection.key'], '~')",
+                  "title": "Key"
+                }
+              },
+              "InstanceLabel": "if(LogAttributes['noemata.detection.label'] != '', LogAttributes['noemata.detection.label'], InstanceKey)",
+              "Transition": {
+                "value": {
+                  "expression": "LogAttributes['noemata.alert.transition']",
+                  "title": "Transition"
+                }
+              },
+              "State": "LogAttributes['noemata.alert.state']",
+              "Level": {
+                "value": {
+                  "expression": "LogAttributes['noemata.alert.level']",
+                  "title": "Level"
+                }
+              },
+              "PreviousLevel": "LogAttributes['noemata.alert.previous_level']",
+              "LevelRank": "indexOf(['info', 'warning', 'critical'], if(Level != '', Level, PreviousLevel))",
+              "FiredAt": "parseDateTime64BestEffortOrNull(LogAttributes['noemata.alert.fired_at'])",
+              "ConditionAbove": "toFloat64OrNull(LogAttributes['noemata.alert.condition.above'])",
+              "ConditionBelow": "toFloat64OrNull(LogAttributes['noemata.alert.condition.below'])",
+              "RecommendationName": "LogAttributes['noemata.recommendation.name']",
+              "RecommendationTitle": {
+                "value": {
+                  "expression": "multiIf(LogAttributes['noemata.recommendation.title'] != '', LogAttributes['noemata.recommendation.title'], RecommendationName != '', WorkflowTitle, '')",
+                  "title": "Advice"
+                }
+              },
+              "Recommendation": {
+                "value": {
+                  "expression": "LogAttributes['noemata.recommendation.body']",
+                  "title": "Recommendation"
+                }
+              },
+              "ChangeOf": {
+                "value": {
+                  "expression": "LogAttributes[concat('noemata.', DetectionKind, '.of')]",
+                  "title": "What changed"
+                }
+              },
+              "ValueBefore": "LogAttributes[concat('noemata.', DetectionKind, '.from')]",
+              "ValueAfter": "LogAttributes[concat('noemata.', DetectionKind, '.to')]",
+              "IsAlert": "LogAttributes['noemata.alert.state'] != ''",
+              "IsChange": "DetectionKind IN ('appears', 'changes', 'value_change')",
+              "IsRecommendation": "RecommendationName != '' AND LogAttributes['noemata.alert.transition'] NOT IN ('resolved', 'retired')",
+              "Label": {
+                "value": {
+                  "expression": "if(InstanceKey = '~', WorkflowTitle, concat(WorkflowTitle, ' · ', InstanceLabel))",
+                  "title": "Event"
+                }
+              },
+              "Summary": "multiIf(IsChange AND Transition = '', if(ChangeOf != '', concat(DetectionKind, ' · ', ChangeOf), DetectionKind), Level != '', concat(Transition, ' at ', Level), concat(Transition, ' from ', PreviousLevel))",
+              "DisplayRow": "if(IsChange AND NOT IsAlert, 'Changes', 'Alerts')",
+              "DisplaySeverity": "multiIf(Transition IN ('resolved', 'retired'), 'neutral', Level != '', Level, 'info')",
+              "DisplayBefore": "multiIf(Transition IN ('escalated', 'de-escalated'), PreviousLevel, IsChange, ValueBefore, '')",
+              "DisplayAfter": "multiIf(Transition IN ('escalated', 'de-escalated'), Level, IsChange, ValueAfter, '')",
+              "IsWindow": "Transition = 'fired' AND State = 'firing'",
+              "DetectionCount": {
+                "value": {
+                  "expression": "toUInt32(count())",
+                  "title": "Detections"
+                }
+              }
+            }
+          }
+        }
+      },
+      "frame_detections": {
+        "table": {
+          "from": "all_frame_detections",
+          "params": {
+            "frames": {
+              "array": [
+                {
+                  "literal": ""
+                }
+              ]
+            }
+          }
+        }
+      },
+      "detections": {
+        "table": {
+          "from": "all_frame_detections",
+          "params": {
+            "frames": {
+              "array": [
+                {
+                  "identifier": "_host_frame_id"
+                }
+              ]
+            }
+          },
+          "disable_auto_scope": true
+        }
+      },
+      "all_detection_alerts": {
+        "table": {
+          "from": "all_frame_detections",
+          "where": "IsAlert"
+        }
+      },
+      "detection_alerts": {
+        "table": {
+          "from": "all_detection_alerts",
+          "params": {
+            "frames": {
+              "array": [
+                {
+                  "identifier": "_host_frame_id"
+                }
+              ]
+            }
+          },
+          "disable_auto_scope": true
+        }
+      },
+      "all_detection_changes": {
+        "table": {
+          "from": "all_frame_detections",
+          "where": "IsChange"
+        }
+      },
+      "detection_changes": {
+        "table": {
+          "from": "all_detection_changes",
+          "params": {
+            "frames": {
+              "array": [
+                {
+                  "identifier": "_host_frame_id"
+                }
+              ]
+            }
+          },
+          "disable_auto_scope": true
+        }
+      },
+      "all_detection_recommendations": {
+        "table": {
+          "from": "all_frame_detections",
+          "where": "IsRecommendation"
+        }
+      },
+      "detection_recommendations": {
+        "table": {
+          "from": "all_detection_recommendations",
+          "params": {
+            "frames": {
+              "array": [
+                {
+                  "identifier": "_host_frame_id"
+                }
+              ]
+            }
+          },
+          "disable_auto_scope": true
+        }
+      },
+      "all_frame_alert_readings": {
+        "parameterized_table": {
+          "parameters": ["frames"],
+          "timeseries": {
+            "from": {
+              "extend": "metrics_gauge"
+            },
+            "identity": ["WorkflowRef", "Instance"],
+            "where": "ScopeName = 'noemata.workflows' AND MetricName = 'noemata.alert.level' AND arrayExists(f -> f = '' OR Attributes['noemata.workflow.frame_id'] = f OR startsWith(Attributes['noemata.workflow.frame_id'], concat(f, '/')) OR Attributes['noemata.frame_id'] = f OR startsWith(Attributes['noemata.frame_id'], concat(f, '/')), frames)",
+            "with": {
+              "WorkflowTitle": {
+                "value": {
+                  "expression": "ScopeAttributes['noemata.workflow.title']",
+                  "title": "Title"
+                }
+              },
+              "Instance": "Attributes['noemata.detection.instance']",
+              "InstanceKey": "if(Attributes['noemata.detection.key'] = '', '~', Attributes['noemata.detection.key'])",
+              "InstanceLabel": "if(Attributes['noemata.detection.label'] != '', Attributes['noemata.detection.label'], InstanceKey)",
+              "FiredAt": {
+                "value": {
+                  "expression": "parseDateTime64BestEffortOrNull(Attributes['noemata.alert.fired_at'])",
+                  "title": "Started"
+                }
+              },
+              "IntervalSeconds": {
+                "value": {
+                  "expression": "toFloat64OrNull(ScopeAttributes['noemata.workflow.interval_seconds'])",
+                  "title": "Schedule interval",
+                  "format": {
+                    "duration": {
+                      "input": "seconds"
+                    }
+                  }
+                }
+              },
+              "AlertLevel": {
+                "level": {
+                  "value": "Value",
+                  "combine": "max",
+                  "title": "Alert level"
+                }
+              },
+              "PeakAlertLevel": {
+                "level": {
+                  "value": "Value",
+                  "reduce": "max",
+                  "combine": "max",
+                  "title": "Peak alert level"
+                }
+              }
+            }
+          }
+        }
+      },
+      "alert_readings": {
+        "timeseries": {
+          "from": {
+            "extend": "all_frame_alert_readings"
+          },
+          "params": {
+            "frames": {
+              "array": [
+                {
+                  "identifier": "_host_frame_id"
+                }
+              ]
+            }
+          },
+          "disable_auto_scope": true
+        }
+      }
+    }
+  }
+}

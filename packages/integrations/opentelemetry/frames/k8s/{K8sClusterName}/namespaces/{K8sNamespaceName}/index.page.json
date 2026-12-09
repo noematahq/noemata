@@ -1,0 +1,80 @@
+{
+  "title": "Namespace {{K8sNamespaceName}}",
+  "routes": {
+    "default": "overview",
+    "children": {
+      "overview": {
+        "title": "Overview",
+        "@block/column": {
+          "items": [
+            {
+              "@block/context": {
+                "extend": {
+                  "entity_frame": {
+                    "@expr/handlebars": "@opentelemetry/k8s/{{K8sClusterName}}/namespaces/{{K8sNamespaceName}}"
+                  }
+                },
+                "@block/use": "@frames/@opentelemetry/detections.templates.json#/block/k8s_entity_detections"
+              }
+            },
+            {
+              "@block/use": "@frames/@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/namespace.templates.json#/block/namespace_kpis"
+            },
+            {
+              "@block/use": "@frames/@opentelemetry/k8s/network.templates.json#/block/workload_graph_section"
+            },
+            {
+              "@block/use": "@frames/@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/namespace.templates.json#/block/namespace_cost"
+            },
+            {
+              "@block/use": "@frames/@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/namespace.templates.json#/block/namespace_activity"
+            },
+            {
+              "@block/use": "@frames/@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/namespace.templates.json#/block/namespace_usage"
+            },
+            {
+              "@block/use": "@frames/@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/namespace.templates.json#/block/namespace_workloads"
+            }
+          ]
+        }
+      },
+      "pods": {
+        "title": "Pods",
+        "@block/use": "@frames/@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/namespace.templates.json#/block/namespace_pods"
+      },
+      "events": {
+        "title": "Events",
+        "@block/use": "@frames/@opentelemetry/k8s/events.templates.json#/block/object_events"
+      }
+    }
+  },
+  "page": {
+    "@block/page": {
+      "title": {
+        "@expr/handlebars": "{{K8sNamespaceName}}"
+      },
+      "@block/column": {
+        "items": [
+          {
+            "@block/row": [
+              {
+                "@block/field_filter": {
+                  "placeholder": "Node",
+                  "field": "K8sNodeName"
+                }
+              },
+              {
+                "@block/query_bar": { "comparison": true }
+              }
+            ]
+          },
+          {
+            "@block/tabs": {
+              "children": ["overview", "pods", "events"]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

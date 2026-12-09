@@ -1,0 +1,527 @@
+{
+  "templates": {
+    "blocks": {
+      "filters": {
+        "reference": {
+          "@block/row": [
+            {
+              "@block/field_filter": {
+                "placeholder": "Severity",
+                "field": "SeverityRank",
+                "table": "logs"
+              }
+            },
+            {
+              "@block/field_filter": {
+                "placeholder": "Component",
+                "field": "LogComponent",
+                "table": "logs"
+              }
+            },
+            {
+              "@block/search": {}
+            }
+          ]
+        }
+      },
+      "volume": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "id": "collector_log_volume",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "app_logs",
+                  "select": ["LogCount", "SeverityRank"],
+                  "group_by": "SeverityRank"
+                }
+              },
+              "y": "LogCount",
+              "color": "SeverityRank",
+              "empty": "The collector logged nothing in this window.",
+              "scales": {
+                "y": {
+                  "label": "Logs"
+                },
+                "color": {
+                  "domain": ["fatal", "error", "warn", "info", "debug", "trace", "unspecified"],
+                  "range": {
+                    "palette": "severity"
+                  }
+                }
+              },
+              "title": "Volume by severity",
+              "description": "The collector's own log output. It is quiet in steady state — bursts line up with restarts and export errors."
+            }
+          }
+        }
+      },
+      "log_detail": {
+        "reference": {
+          "@block/column": [
+            {
+              "@block/kv": {
+                "from": "row",
+                "direction": "row",
+                "columns": [
+                  {
+                    "title": "Time",
+                    "value": "Timestamp"
+                  },
+                  {
+                    "title": "Severity",
+                    "value": "SeverityText"
+                  },
+                  {
+                    "title": "Component",
+                    "value": "LogComponent"
+                  },
+                  {
+                    "title": "Collector",
+                    "value": "ServiceInstanceId"
+                  }
+                ],
+                "chrome": false
+              }
+            },
+            {
+              "@block/code": {
+                "language": "text",
+                "code": {
+                  "@expr/get": "Body"
+                }
+              }
+            },
+            {
+              "@block/kv": {
+                "from": "row",
+                "empty": "This record carries no attributes.",
+                "columns": [
+                  {
+                    "title": "Error",
+                    "value": "LogError"
+                  },
+                  {
+                    "title": "Endpoint",
+                    "value": "LogEndpoint"
+                  },
+                  {
+                    "title": "Path",
+                    "value": "LogPath"
+                  },
+                  {
+                    "title": "Source",
+                    "value": "LogFunction"
+                  },
+                  {
+                    "title": "Line",
+                    "value": "LogLine"
+                  },
+                  {
+                    "title": "Scope",
+                    "value": "ScopeName"
+                  }
+                ],
+                "title": "Attributes"
+              }
+            },
+            {
+              "@block/case": {
+                "lookup": {
+                  "from": { "@expr/get": "LogComponent" },
+                  "cases": { "": { "@block/text": "" } },
+                  "default": {
+                    "@block/button": {
+                      "title": "Everything this component logged",
+                      "click": {
+                        "@block/drawer": {
+                          "title": { "@expr/handlebars": "{{LogComponent}}" },
+                          "description": "Every record this component wrote in the selected window.",
+                          "size": "lg",
+                          "@block/context": {
+                            "extend": {
+                              "ComponentMatch": { "@expr/handlebars": "{{LogComponent}}" },
+                              "ComponentHelper": { "@expr/handlebars": "{{LogComponent}}" }
+                            },
+                            "@block/use": "@frames/@otel_collector/tabs/logs.templates.json#/block/component_logs"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "@block/context": {
+                "extend": {
+                  "ctx_logs": {
+                    "@expr/unbound_query": "SELECT Timestamp, SeverityText, Body FROM otel_logs WHERE ServiceName IN ('otelcol-contrib', 'otelcol', 'otelcol-k8s') AND ResourceAttributes['service.instance.id'] = {ServiceInstanceId:String} AND Timestamp BETWEEN ({Timestamp:DateTime64(9)} - INTERVAL 2 MINUTE) AND ({Timestamp:DateTime64(9)} + INTERVAL 2 MINUTE) ORDER BY Timestamp ASC LIMIT 500"
+                  }
+                },
+                "@block/table": {
+                  "from": "ctx_logs",
+                  "empty": "This collector logged nothing else within ±2 minutes.",
+                  "columns": [
+                    {
+                      "title": "Time",
+                      "value": "Timestamp"
+                    },
+                    {
+                      "title": "Severity",
+                      "value": "SeverityText"
+                    },
+                    {
+                      "title": "Message",
+                      "value": "Body"
+                    }
+                  ],
+                  "compact": true,
+                  "title": "±2 minutes, same collector"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "component_logs": {
+        "reference": {
+          "@block/table": {
+            "from": {
+              "query": {
+                "from": "logs",
+                "select": [
+                  "Timestamp",
+                  "ServiceInstanceId",
+                  "SeverityRank",
+                  "SeverityText",
+                  "ScopeName",
+                  "LogComponent",
+                  "Body",
+                  {
+                    "as": {
+                      "LogError": "LogAttributes['error']",
+                      "LogEndpoint": "LogAttributes['endpoint']",
+                      "LogPath": "LogAttributes['path']",
+                      "LogFunction": "LogAttributes['code.function.name']",
+                      "LogLine": "LogAttributes['code.line.number']"
+                    }
+                  }
+                ],
+                "where": "LogComponent != '' AND (position(LogComponent, replaceRegexpAll(lower(arrayElement(splitByChar('/', {ComponentMatch:String}), 1)), '[^a-z0-9]', '')) > 0 OR LogComponent = {ComponentHelper:String})",
+                "order_by": {
+                  "by": {
+                    "Timestamp": "desc"
+                  }
+                },
+                "limit": 100
+              }
+            },
+            "as": {
+              "selected": "row"
+            },
+            "empty": "Nothing in this window came from this component. The collector attributes a log line to the Go package that wrote it, so lines from the shared pipeline helpers land under the helper instead.",
+            "columns": [
+              {
+                "title": "Time",
+                "value": "Timestamp",
+                "format": "relative"
+              },
+              {
+                "title": "Severity",
+                "@block/use": "@frames/@opentelemetry/badges.templates.json#/block/severity_badge"
+              },
+              {
+                "title": "Component",
+                "value": "LogComponent"
+              },
+              {
+                "title": "Message",
+                "value": "Body"
+              }
+            ],
+            "compact": true,
+            "content_height": "auto",
+            "row_trigger": {
+              "click": {
+                "@block/drawer": {
+                  "title": {
+                    "@expr/handlebars": "{{SeverityText}} · {{LogComponent}}"
+                  },
+                  "description": {
+                    "@expr/handlebars": "{{Body}}"
+                  },
+                  "size": "lg",
+                  "@block/column": [
+                    {
+                      "@block/code": {
+                        "language": "text",
+                        "code": {
+                          "@expr/get": "Body"
+                        }
+                      }
+                    },
+                    {
+                      "@block/kv": {
+                        "from": "row",
+                        "empty": "This record carries no attributes.",
+                        "columns": [
+                          {
+                            "title": "Time",
+                            "value": "Timestamp"
+                          },
+                          {
+                            "title": "Collector",
+                            "value": "ServiceInstanceId"
+                          },
+                          {
+                            "title": "Error",
+                            "value": "LogError"
+                          },
+                          {
+                            "title": "Endpoint",
+                            "value": "LogEndpoint"
+                          },
+                          {
+                            "title": "Path",
+                            "value": "LogPath"
+                          },
+                          {
+                            "title": "Source",
+                            "value": "LogFunction"
+                          },
+                          {
+                            "title": "Line",
+                            "value": "LogLine"
+                          }
+                        ],
+                        "title": "Attributes"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "title": "Component logs",
+            "description": "The collector names components only through the Go package that wrote the line, so records from the shared receiver/exporter helpers are matched by helper package, not by the configured component id."
+          }
+        }
+      },
+      "instance_logs": {
+        "reference": {
+          "@block/table": {
+            "from": {
+              "query": {
+                "from": "logs",
+                "select": [
+                  "Timestamp",
+                  "ServiceInstanceId",
+                  "SeverityRank",
+                  "SeverityText",
+                  "ScopeName",
+                  "LogComponent",
+                  "Body",
+                  {
+                    "as": {
+                      "LogError": "LogAttributes['error']",
+                      "LogEndpoint": "LogAttributes['endpoint']",
+                      "LogPath": "LogAttributes['path']",
+                      "LogFunction": "LogAttributes['code.function.name']",
+                      "LogLine": "LogAttributes['code.line.number']"
+                    }
+                  }
+                ],
+                "where": "ServiceInstanceId = {CollectorInstanceId:String}",
+                "order_by": {
+                  "by": {
+                    "Timestamp": "desc"
+                  }
+                },
+                "limit": 100
+              }
+            },
+            "as": {
+              "selected": "row"
+            },
+            "empty": "This collector logged nothing in the selected window.",
+            "columns": [
+              {
+                "title": "Time",
+                "value": "Timestamp",
+                "format": "relative"
+              },
+              {
+                "title": "Severity",
+                "@block/use": "@frames/@opentelemetry/badges.templates.json#/block/severity_badge"
+              },
+              {
+                "title": "Component",
+                "value": "LogComponent"
+              },
+              {
+                "title": "Message",
+                "value": "Body"
+              }
+            ],
+            "compact": true,
+            "content_height": "auto",
+            "row_trigger": {
+              "click": {
+                "@block/drawer": {
+                  "title": {
+                    "@expr/handlebars": "{{SeverityText}} · {{LogComponent}}"
+                  },
+                  "description": {
+                    "@expr/handlebars": "{{Body}}"
+                  },
+                  "size": "lg",
+                  "@block/column": [
+                    {
+                      "@block/code": {
+                        "language": "text",
+                        "code": {
+                          "@expr/get": "Body"
+                        }
+                      }
+                    },
+                    {
+                      "@block/kv": {
+                        "from": "row",
+                        "empty": "This record carries no attributes.",
+                        "columns": [
+                          {
+                            "title": "Time",
+                            "value": "Timestamp"
+                          },
+                          {
+                            "title": "Component",
+                            "value": "LogComponent"
+                          },
+                          {
+                            "title": "Error",
+                            "value": "LogError"
+                          },
+                          {
+                            "title": "Endpoint",
+                            "value": "LogEndpoint"
+                          },
+                          {
+                            "title": "Path",
+                            "value": "LogPath"
+                          },
+                          {
+                            "title": "Source",
+                            "value": "LogFunction"
+                          },
+                          {
+                            "title": "Line",
+                            "value": "LogLine"
+                          }
+                        ],
+                        "title": "Attributes"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "title": "Collector logs"
+          }
+        }
+      },
+      "stream": {
+        "reference": {
+          "@block/table": {
+            "id": "collector_log_stream",
+            "from": {
+              "query": {
+                "from": "logs",
+                "select": [
+                  "Timestamp",
+                  "ServiceName",
+                  "ServiceInstanceId",
+                  "SeverityRank",
+                  "SeverityText",
+                  "Body",
+                  "ScopeName",
+                  "LogComponent",
+                  {
+                    "as": {
+                      "LogError": "LogAttributes['error']",
+                      "LogEndpoint": "LogAttributes['endpoint']",
+                      "LogPath": "LogAttributes['path']",
+                      "LogFunction": "LogAttributes['code.function.name']",
+                      "LogLine": "LogAttributes['code.line.number']"
+                    }
+                  }
+                ],
+                "order_by": {
+                  "by": {
+                    "Timestamp": "desc"
+                  }
+                },
+                "limit": 500
+              }
+            },
+            "as": {
+              "selected": "row"
+            },
+            "empty": "The collector logged nothing in this window.",
+            "columns": [
+              {
+                "title": "Time",
+                "value": "Timestamp",
+                "format": "relative"
+              },
+              {
+                "title": "Severity",
+                "@block/use": "@frames/@opentelemetry/badges.templates.json#/block/severity_badge"
+              },
+              {
+                "title": "Component",
+                "value": "LogComponent"
+              },
+              {
+                "title": "Message",
+                "value": "Body"
+              }
+            ],
+            "row_trigger": {
+              "click": {
+                "@block/drawer": {
+                  "title": {
+                    "@expr/handlebars": "{{SeverityText}} · {{LogComponent}}"
+                  },
+                  "description": {
+                    "@expr/handlebars": "{{Body}}"
+                  },
+                  "size": "xl",
+                  "@block/use": "@frames/@otel_collector/tabs/logs.templates.json#/block/log_detail"
+                }
+              }
+            },
+            "title": "Log stream",
+            "description": "Newest first. Click a row for the full message, its attributes, everything the same component logged, and the surrounding two minutes."
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": "@frames/@otel_collector/tabs/logs.templates.json#/block/filters"
+              },
+              {
+                "@block/use": "@frames/@otel_collector/tabs/logs.templates.json#/block/volume"
+              },
+              {
+                "@block/use": "@frames/@otel_collector/tabs/logs.templates.json#/block/stream"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

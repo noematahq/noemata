@@ -1,0 +1,119 @@
+{
+  "$schema": "../../../.data/schemas/templates.json",
+  "templates": {
+    "blocks": {
+      "service_flags": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "service": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "empty": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              }
+            },
+            "required": ["service", "title", "empty", "description"]
+          },
+          "template": {
+            "@block/table": {
+              "id": "service_flags",
+              "from": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": "traces",
+                      "select": [
+                        "TraceId",
+                        "IsError",
+                        {
+                          "as": {
+                            "EventIndex": "arrayJoin(arrayFilter(i -> Events.Name[i] = 'feature_flag', arrayEnumerate(Events.Name)))"
+                          }
+                        },
+                        {
+                          "as": {
+                            "EventTime": "Events.Timestamp[EventIndex]"
+                          }
+                        },
+                        {
+                          "as": {
+                            "FlagKey": "Events.Attributes[EventIndex]['feature_flag.key']"
+                          }
+                        },
+                        {
+                          "as": {
+                            "FlagVariant": "Events.Attributes[EventIndex]['feature_flag.variant']"
+                          }
+                        }
+                      ],
+                      "where": "ServiceName = {service:String} AND has(Events.Name, 'feature_flag')"
+                    }
+                  },
+                  "select": [
+                    "FlagKey",
+                    "FlagVariant",
+                    {
+                      "as": {
+                        "Evaluations": "toUInt32(count())",
+                        "ErroredEvaluations": "toUInt32(countIf(IsError))",
+                        "LastSeen": "maxOrNull(EventTime)"
+                      }
+                    }
+                  ],
+                  "group_by": ["FlagKey", "FlagVariant"],
+                  "order_by": {
+                    "by": {
+                      "Evaluations": "desc"
+                    }
+                  },
+                  "limit": 10
+                }
+              },
+              "columns": [
+                {
+                  "title": "Flag",
+                  "value": "FlagKey"
+                },
+                {
+                  "title": "Variant",
+                  "value": "FlagVariant"
+                },
+                {
+                  "title": "Evaluations",
+                  "value": "Evaluations"
+                },
+                {
+                  "title": "On failed spans",
+                  "value": "ErroredEvaluations"
+                },
+                {
+                  "title": "Last seen",
+                  "value": "LastSeen",
+                  "format": "relative"
+                }
+              ],
+              "compact": true,
+              "empty": {
+                "@expr/get_context": "empty"
+              },
+              "title": {
+                "@expr/get_context": "title"
+              },
+              "description": {
+                "@expr/get_context": "description"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

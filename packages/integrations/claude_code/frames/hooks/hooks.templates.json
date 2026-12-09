@@ -1,0 +1,206 @@
+{
+  "templates": {
+    "blocks": {
+      "hook_runs_over_time": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "hooks_by": {
+                "@expr/url_state": {
+                  "key": "hooks_by",
+                  "schema": {
+                    "type": "string"
+                  },
+                  "defaults": "By event"
+                }
+              }
+            },
+            "block": {
+              "@block/plot": {
+                "bar_y": {
+                  "id": "hook_runs_over_time",
+                  "from": {
+                    "@expr/timeseries_query": {
+                      "from": "hook_executions",
+                      "select": {
+                        "@expr/case": {
+                          "lookup": {
+                            "from": { "@expr/get": "hooks_by" },
+                            "cases": {
+                              "By hook": [
+                                { "as": { "RunCount": "HookRunCount" } },
+                                { "as": { "Key": "HookLabel" } }
+                              ],
+                              "By source": [
+                                { "as": { "RunCount": "HookRunCount" } },
+                                { "as": { "Key": "coalesce(nullif(HookSource, ''), 'unknown')" } }
+                              ],
+                              "None": [
+                                { "as": { "RunCount": "HookRunCount" } },
+                                { "as": { "Key": "'all runs'" } }
+                              ]
+                            },
+                            "default": [
+                              { "as": { "RunCount": "HookRunCount" } },
+                              { "as": { "Key": "coalesce(nullif(HookEvent, ''), 'unknown')" } }
+                            ]
+                          }
+                        }
+                      },
+                      "group_by": {
+                        "@expr/case": {
+                          "lookup": {
+                            "from": { "@expr/get": "hooks_by" },
+                            "cases": { "None": "" },
+                            "default": "Key"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "y": "RunCount",
+                  "color": "Key",
+                  "scales": {
+                    "y": {
+                      "label": "Runs"
+                    }
+                  },
+                  "title": "Hook executions",
+                  "description": "Completed hook runs stacked by the selected breakdown.",
+                  "aside": {
+                    "@block/option": {
+                      "single": {
+                        "placeholder": "Breakdown",
+                        "options": [
+                          {
+                            "value": "By event"
+                          },
+                          {
+                            "value": "By hook"
+                          },
+                          {
+                            "value": "By source"
+                          },
+                          {
+                            "value": "None"
+                          }
+                        ],
+                        "selected": {
+                          "@expr/context_state": "hooks_by"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "hooks_table": {
+        "reference": {
+          "@block/table": {
+            "id": "hooks_table",
+            "from": {
+              "query": {
+                "from": "hook_executions",
+                "select": [
+                  "HookLabel",
+                  {
+                    "as": {
+                      "Event": "anyIf(HookEvent, HookEvent != '')",
+                      "Command": "anyIf(HookCommands, HookCommands != '')"
+                    }
+                  },
+                  "HookRunCount",
+                  "BlockedHookCount",
+                  "HookErrorCount",
+                  "HookDurationP95",
+                  {
+                    "as": {
+                      "TotalSeconds": "HookDurationTotal / 1000.0"
+                    }
+                  }
+                ],
+                "group_by": "HookLabel",
+                "order_by": {
+                  "by": {
+                    "TotalSeconds": "desc"
+                  }
+                },
+                "limit": 25
+              }
+            },
+            "columns": [
+              {
+                "title": "Hook",
+                "value": "HookLabel",
+                "column": "HookName",
+                "subtitle": "concat(Event, ' · ', Command)"
+              },
+              {
+                "title": "Runs",
+                "value": "HookRunCount",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
+                "title": "Blocked",
+                "value": "BlockedHookCount",
+                "format": {
+                  "number": {}
+                }
+              },
+              {
+                "title": "Errors",
+                "value": "HookErrorCount",
+                "format": {
+                  "number": {}
+                }
+              },
+              {
+                "title": "p95",
+                "value": "HookDurationP95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              },
+              {
+                "title": "Total time",
+                "value": "TotalSeconds",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            ],
+            "row_trigger": {
+              "link": {
+                "route": {
+                  "route": "@claude_code/hooks/{HookName}",
+                  "params": {
+                    "HookName": {
+                      "@expr/get": "HookLabel"
+                    }
+                  },
+                  "label": {
+                    "@expr/handlebars": "Open {{HookLabel}}"
+                  }
+                }
+              }
+            },
+            "compact": true,
+            "title": "Hooks by latency",
+            "description": "Every hook run blocks the agent loop — slow hooks tax every turn. “Blocked” counts hooks that vetoed the tool call; the command needs detailed tracing (`ENABLE_BETA_TRACING_DETAILED`)."
+          }
+        }
+      }
+    }
+  }
+}

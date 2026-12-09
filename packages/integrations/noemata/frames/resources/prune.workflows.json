@@ -1,0 +1,14 @@
+{
+  "workflows": {
+    "resource_prune": {
+      "title": "Prune retired resources",
+      "description": "Every hour, retires rollups and stored columns that the served revision no longer declares. Drops retired objects after seven days.",
+      "guide": "Runs `noemata resource prune` against the served revision as the instance identity. A rollup or recorded `__nm_*` accelerator that the revision no longer declares is retired. Its materialized view keeps running, and the object remains available for seven days so a rollback can reinstate it. After seven days, the run drops the materialized view, waits up to 60 seconds for active inserts to finish, then drops the rollup table.\n\n**Grants.** The instance identity needs `DROP VIEW` and `DROP TABLE` on the deployment database and `SELECT` on `system.processes`. Dropping retired accelerators also requires `ALTER DROP COLUMN`, `ALTER DROP INDEX`, and `ALTER DROP PROJECTION` on their tables. The run checks all required grants before making changes. A missing grant fails the run and names the missing privilege.\n\n**Failures.** The run fails while a publication holds the installation lock. It also fails if an insert is still running after the 60-second wait. The next hourly run retries the prune. Disable the workflow with `noemata workflow disable @frames/@noemata/resources/prune.workflows.json#resource_prune` to prune by hand with `noemata resource prune`.",
+      "enabled": true,
+      "schedule": { "every": "1h" },
+      "execute": {
+        "steps": [{ "@expr/command": { "resource/prune": {} } }]
+      }
+    }
+  }
+}

@@ -1,0 +1,189 @@
+{
+  "templates": {
+    "expressions": {
+      "span_events": {
+        "reference": {
+          "@expr/query": {
+            "from": "traces",
+            "select": [
+              "ServiceName",
+              "SpanName",
+              "TraceId",
+              "SpanId",
+              "IsError",
+              {
+                "as": {
+                  "EventIndex": "arrayJoin(arrayFilter(index -> Events.Name[index] = 'exception', arrayEnumerate(Events.Name)))",
+                  "EventName": "Events.Name[EventIndex]",
+                  "EventTime": "Events.Timestamp[EventIndex]",
+                  "_ts": "Events.Timestamp[EventIndex]",
+                  "ExceptionType": "Events.Attributes[EventIndex]['exception.type']",
+                  "ExceptionMessage": "Events.Attributes[EventIndex]['exception.message']",
+                  "ExceptionPattern": "replaceRegexpAll(Events.Attributes[EventIndex]['exception.message'], '[0-9]+', 'N')"
+                }
+              }
+            ],
+            "where": "ServiceName != '' AND has(Events.Name, 'exception')"
+          }
+        }
+      },
+      "exceptions": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "order_by": {
+                "type": "object"
+              },
+              "limit": {
+                "type": "number"
+              }
+            },
+            "required": ["order_by", "limit"]
+          },
+          "template": {
+            "@expr/query": {
+              "from": {
+                "query": {
+                  "from": "traces",
+                  "select": [
+                    "ServiceName",
+                    "SpanName",
+                    "TraceId",
+                    "SpanId",
+                    "IsError",
+                    {
+                      "as": {
+                        "EventIndex": "arrayJoin(arrayFilter(i -> Events.Name[i] = 'exception', arrayEnumerate(Events.Name)))",
+                        "EventTime": "Events.Timestamp[EventIndex]",
+                        "ExceptionType": "Events.Attributes[EventIndex]['exception.type']",
+                        "ExceptionMessage": "Events.Attributes[EventIndex]['exception.message']",
+                        "ExceptionStacktrace": "coalesce(nullif(Events.Attributes[EventIndex]['exception.stacktrace'], ''), Events.Attributes[EventIndex]['exception.parsed_stacktrace'])",
+                        "ExceptionPattern": "replaceRegexpAll(Events.Attributes[EventIndex]['exception.message'], '[0-9]+', 'N')"
+                      }
+                    }
+                  ],
+                  "where": "has(Events.Name, 'exception')"
+                }
+              },
+              "select": [
+                "ServiceName",
+                "ExceptionType",
+                "ExceptionPattern",
+                {
+                  "as": {
+                    "ExceptionCount": "toUInt32(count())",
+                    "AffectedTraceCount": "toUInt32(uniq(TraceId))",
+                    "ErroredSpanCount": "toUInt32(countIf(IsError))",
+                    "LastSeen": "maxOrNull(EventTime)",
+                    "ExampleMessage": "argMax(ExceptionMessage, EventTime)",
+                    "ExampleStacktrace": "argMax(ExceptionStacktrace, EventTime)",
+                    "ExampleOperation": "argMax(SpanName, EventTime)",
+                    "ExampleTraceId": "argMax(TraceId, EventTime)",
+                    "ExampleSpanId": "argMax(SpanId, EventTime)"
+                  }
+                }
+              ],
+              "group_by": ["ServiceName", "ExceptionType", "ExceptionPattern"],
+              "order_by": {
+                "@expr/get_context": "order_by"
+              },
+              "limit": {
+                "@expr/get_context": "limit"
+              }
+            }
+          }
+        }
+      },
+      "service_call_sample": {
+        "reference": {
+          "@expr/query": {
+            "from": "traces",
+            "select": {
+              "as": {
+                "SpanVolume": "toUInt64(count())",
+                "SampleMod": "toUInt64(greatest(1, pow(2, ceil(log2(count() / 1000000.0)))))",
+                "SampleNote": "if(count() <= 1000000, 'Every span in the window is considered — the map is complete.', concat('Volume-adaptive: sampling 1 in ', toString(toUInt64(greatest(1, pow(2, ceil(log2(count() / 1000000.0)))))), ' traces (trace-coherent, so edges stay intact); call counts are scaled back up.'))"
+              }
+            }
+          }
+        }
+      },
+      "service_call_edges": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "sample_mod": {
+                "type": "number"
+              },
+              "order_by": {
+                "type": "object"
+              },
+              "limit": {
+                "type": "number"
+              }
+            },
+            "required": ["sample_mod", "order_by", "limit"]
+          },
+          "template": {
+            "@expr/query": {
+              "from": "traces",
+              "as": "child",
+              "inner_join": {
+                "from": "traces",
+                "as": "parent",
+                "on": "child.TraceId = parent.TraceId AND child.ParentSpanId = parent.SpanId"
+              },
+              "select": {
+                "as": {
+                  "Source": "parent.ServiceName",
+                  "Target": "child.ServiceName",
+                  "CallCount": "toUInt64(count() * {sample_mod:UInt64})"
+                }
+              },
+              "where": "child.ParentSpanId != '' AND child.ServiceName != parent.ServiceName AND child.ServiceName != '' AND parent.ServiceName != '' AND cityHash64(child.TraceId) % {sample_mod:UInt64} = 0 AND cityHash64(parent.TraceId) % {sample_mod:UInt64} = 0 AND ({sample_mod:UInt64} = 1 OR (child.SpanKind IN ('Server', 'Consumer', 'SPAN_KIND_SERVER', 'SPAN_KIND_CONSUMER') AND parent.SpanKind IN ('Client', 'Producer', 'SPAN_KIND_CLIENT', 'SPAN_KIND_PRODUCER')))",
+              "group_by": ["Source", "Target"],
+              "order_by": {
+                "@expr/get_context": "order_by"
+              },
+              "limit": {
+                "@expr/get_context": "limit"
+              }
+            }
+          }
+        }
+      },
+      "service_hosts": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "order_by": {
+                "type": "object"
+              },
+              "limit": {
+                "type": "number"
+              }
+            },
+            "required": ["order_by", "limit"]
+          },
+          "template": {
+            "@expr/query": {
+              "from": "traces",
+              "select": ["ServiceName", "HostName", "RequestCount", "LastSeen"],
+              "where": "ServiceName != '' AND HostName != ''",
+              "group_by": ["ServiceName", "HostName"],
+              "order_by": {
+                "@expr/get_context": "order_by"
+              },
+              "limit": {
+                "@expr/get_context": "limit"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

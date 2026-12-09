@@ -1,0 +1,239 @@
+/*
+ * Theme for the Starlight-powered `/docs` section, mapped to the marketing
+ * brand (ink background, pink accent, Google Sans Code everywhere). The
+ * `@astrojs/starlight-tailwind` layer wires Starlight's `--sl-*` variables to
+ * the Tailwind `--color-accent-*` / `--color-gray-*` scales and fonts below;
+ * we only override those scales.
+ *
+ * Note: Tailwind is imported as split `theme.css` + `utilities.css` (no
+ * Preflight) so it does not clobber Starlight's own reset.
+ */
+@layer base, starlight, theme, components, utilities;
+@import '@astrojs/starlight-tailwind';
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+@import './brand.css';
+
+@theme {
+  /* Brand `--color-*` tokens and `--font-mono` come from brand.css. Starlight's
+     body font (`--sl-font`) maps from `--font-sans`, so set that to the mono
+     too, and define the accent/gray ramps Starlight maps its `--sl-color-*`
+     from. */
+  --font-sans: 'Google Sans Code', ui-monospace, 'SFMono-Regular', monospace;
+
+  /* Pink accent — brand `--color-pink` (#ff45a3) is `accent-600` (links). */
+  --color-accent-50: #fff1f8;
+  --color-accent-100: #ffe3f0;
+  --color-accent-200: #ffc1de;
+  --color-accent-300: #ff97c8;
+  --color-accent-400: #ff6aae;
+  --color-accent-500: #ff45a3;
+  --color-accent-600: #ff45a3;
+  --color-accent-700: #e02d86;
+  --color-accent-800: #b51f6a;
+  --color-accent-900: #7c1547;
+  --color-accent-950: #4a0c2b;
+
+  /* Neutral scale tinted toward ink/teal; `gray-900` is the page background. */
+  --color-gray-50: #f3f7f6;
+  --color-gray-100: #e6efee;
+  --color-gray-200: #dbe6e4;
+  --color-gray-300: #c0d0ce;
+  --color-gray-400: #93a5a3;
+  --color-gray-500: #5f706e;
+  --color-gray-600: #34534f;
+  --color-gray-700: #1f3a37;
+  --color-gray-800: #0c2625;
+  --color-gray-900: #021b1b;
+  --color-gray-950: #010f0f;
+}
+
+/*
+ * Cosmetic overrides to match the marketing brand. Declared unlayered so they
+ * win over Starlight's own (layered) rules without `!important`. The
+ * render-critical layout/centering overrides live inline in the <head> (see
+ * components/starlight/Head.astro) so Vite's dev CSS handling can't flash them.
+ */
+
+/*
+ * The reused marketing buttons (the run-command pill) rely on Tailwind
+ * Preflight's `button { background: transparent }`. The docs CSS imports
+ * Tailwind without Preflight (to preserve Starlight's reset), so the pill would
+ * otherwise show the browser's default grey button background. Restore just that
+ * reset, in the `base` layer so the `hover:bg-white/[0.04]` utility still wins
+ * and Starlight's own buttons (styled in higher layers) keep their backgrounds.
+ */
+@layer base {
+  button {
+    background-color: transparent;
+    background-image: none;
+  }
+}
+
+/*
+ * Scale the docs type down ~12% WITHOUT shrinking the shared top bar. The header
+ * is the marketing component, sized with Tailwind rem utilities, so reducing the
+ * root font-size would pull it out of sync with the marketing site. Instead step
+ * down Starlight's own `--sl-text-*` ramp — which sizes the sidebar, TOC, code,
+ * headings, and (via the rule below) the body — leaving the header untouched.
+ * Unlayered so it wins over Starlight's layered, per-breakpoint defaults.
+ */
+:root {
+  --sl-text-2xs: 0.625rem;
+  --sl-text-xs: 0.75rem;
+  --sl-text-sm: 0.75rem;
+  --sl-text-base: 0.875rem;
+  --sl-text-lg: 0.9375rem;
+  --sl-text-xl: 1.0625rem;
+  --sl-text-2xl: 1.3125rem;
+  --sl-text-3xl: 1.5625rem;
+  --sl-text-4xl: 1.875rem;
+  --sl-text-5xl: 2.625rem;
+  --sl-text-6xl: 3.5rem;
+
+  /* Body headings in 2px steps (h1–h5: 20·18·16·14·12px). Set directly so they
+     beat Starlight's per-breakpoint `--sl-text-h*` remaps. */
+  --sl-text-h1: 1.25rem;
+  --sl-text-h2: 1.125rem;
+  --sl-text-h3: 1rem;
+  --sl-text-h4: 0.875rem;
+  --sl-text-h5: 0.75rem;
+}
+
+/* Markdown body copy isn't sized by Starlight by default; set it to 14px. */
+.sl-markdown-content {
+  font-size: var(--sl-text-base);
+}
+/* Inline code matches its surrounding text (stays on the 2px grid); Starlight's
+   default 0.9375em lands on odd half-pixels. */
+.sl-markdown-content :not(pre) > code {
+  font-size: 1em;
+}
+
+/* Lucide icons use the marketing stroke width (global.css isn't loaded here). */
+.lucide {
+  stroke-width: 1.75;
+}
+
+/*
+ * Sidebar entries: medium weight like the marketing nav, not bold, with taller
+ * hit targets for a bit more breathing room. The horizontal gutter is left to
+ * Head.astro's `--sl-sidebar-pad-x` so it tracks the header's padding and the
+ * links stay left-aligned with the top bar.
+ */
+.sidebar a,
+.sidebar summary {
+  padding-block: 0.5em;
+}
+.sidebar a {
+  font-weight: 400;
+}
+/* Sidebar type is 13px. Section group labels inherit the unscaled root size
+   otherwise. */
+.sidebar-content {
+  font-size: 0.8125rem;
+}
+
+/*
+ * Keep the sidebar's scrollbar out of sight until the user hovers or scrolls it,
+ * rather than letting it sit permanently in the gutter (macOS overlay scrollbars
+ * already behave this way; this brings Firefox and other platforms in line).
+ * `.sidebar-pane` is the sidebar's scroll container (see Head.astro).
+ */
+.sidebar-pane {
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+.sidebar-pane:hover,
+.sidebar-pane:focus-within {
+  scrollbar-color: var(--sl-color-gray-5) transparent;
+}
+.sidebar-pane::-webkit-scrollbar {
+  width: 6px;
+}
+.sidebar-pane::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 9999px;
+}
+.sidebar-pane:hover::-webkit-scrollbar-thumb,
+.sidebar-pane:focus-within::-webkit-scrollbar-thumb {
+  background: var(--sl-color-gray-5);
+}
+/* Every sidebar entry is 13px with a 1.2 line height; weight alone separates
+   section labels and top-level links from nested links. */
+.sidebar a,
+.sidebar .large {
+  font-size: inherit;
+}
+.sidebar a,
+.sidebar summary {
+  line-height: 1.2;
+}
+/*
+ * Selected entry: swap Starlight's solid pink fill (accent background + inverted
+ * text) for a quiet surface lift with the pink kept as the label colour — a
+ * subtler active state that still reads clearly. Docs are dark-only, so the
+ * `gray-6` surface token needs no light-mode variant.
+ */
+.sidebar a[aria-current='page'] {
+  font-weight: 500;
+  color: var(--sl-color-text-accent);
+  background-color: var(--sl-color-gray-6);
+}
+
+/* Drop the vertical guide line Starlight draws down nested sidebar groups
+   (e.g. Concepts → Frames). The `.top-level` class outweighs Starlight's scoped
+   `ul ul li` rule, so the border goes without touching the indentation. */
+.sidebar-content .top-level ul li {
+  border-inline-start: none;
+}
+
+/*
+ * Bottom pager: smaller than the body and clearly separated from the content
+ * above. The link `<a>` carries the small "Previous"/"Next" label; the title and
+ * arrow sit a step above it. (The `<a>` would otherwise inherit the unscaled root
+ * size, making the label larger than the title.)
+ */
+.pagination-links a {
+  font-size: var(--sl-text-xs);
+  padding: 0.75rem;
+}
+.pagination-links .link-title {
+  font-size: var(--sl-text-sm);
+}
+.pagination-links a svg {
+  font-size: var(--sl-text-sm);
+}
+footer:has(.pagination-links) {
+  margin-block-start: 3rem;
+}
+
+/* Sharp corners throughout (the marketing pills and cards have none). */
+site-search button,
+site-search dialog,
+.sidebar a,
+.right-sidebar a,
+.sl-markdown-content :is(pre, img, video, table),
+.expressive-code .frame,
+.expressive-code .frame pre,
+.starlight-aside,
+.sl-badge,
+.card {
+  border-radius: 0;
+}
+
+/* One divider only: the line under the header. Unlayered so it wins over
+   Starlight's panel borders. */
+.sidebar-pane,
+.right-sidebar {
+  border-inline: none;
+}
+.content-panel + .content-panel {
+  border-top: none;
+}
+
+/* Only the content panel's 24px top padding separates the page title from the
+   content. */
+main > .content-panel:first-child {
+  padding-bottom: 0;
+}

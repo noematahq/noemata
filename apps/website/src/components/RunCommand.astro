@@ -1,0 +1,116 @@
+---
+import { Check, Copy } from '@lucide/astro';
+
+interface Props {
+  /** `gradient` is the neon-bordered hero/CTA pill; `subtle` is the header chip. */
+  variant?: 'gradient' | 'subtle';
+  size?: 'sm' | 'lg';
+}
+
+const { variant = 'gradient', size = 'lg' } = Astro.props;
+const command = 'npx noemata';
+
+const sizeClass =
+  size === 'sm'
+    ? 'gap-2.5 px-3 py-2 text-xs'
+    : 'gap-4 px-5 py-3 text-sm sm:gap-5 sm:px-6 sm:py-3.5 sm:text-base';
+const borderClass = variant === 'gradient' ? 'gradient-border' : 'border border-white/25';
+const iconClass = size === 'sm' ? 'size-3' : 'size-4 sm:size-5';
+// The header chip sits at the top of the viewport, so its bubble opens below it.
+const bubblePlacement = size === 'sm' ? 'top-full mt-2' : 'bottom-full mb-2';
+---
+
+<button
+  type="button"
+  data-copy={command}
+  aria-label={`Copy ${command} to clipboard`}
+  title="Copy to clipboard"
+  class:list={[
+    'group relative inline-flex w-fit cursor-pointer items-center justify-center font-medium text-white transition-colors hover:bg-white/[0.04] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pink active:bg-white/[0.08]',
+    sizeClass,
+    borderClass,
+  ]}
+>
+  <span data-copy-text>{command}</span>
+  <span class:list={['relative inline-grid shrink-0 place-items-center', iconClass]}>
+    <Copy
+      class:list={[
+        iconClass,
+        'col-start-1 row-start-1 text-white/70 transition duration-200 group-hover:text-white group-data-[copied]:scale-50 group-data-[copied]:opacity-0',
+      ]}
+    />
+    <Check
+      class:list={[
+        iconClass,
+        'col-start-1 row-start-1 scale-50 text-pink opacity-0 transition duration-200 group-data-[copied=done]:scale-100 group-data-[copied=done]:opacity-100',
+      ]}
+    />
+  </span>
+  <span
+    role="status"
+    data-copy-status
+    class:list={[
+      'pointer-events-none absolute left-1/2 -translate-x-1/2 border border-white/15 bg-ink px-2 py-1 text-xs font-normal whitespace-nowrap text-white opacity-0 transition duration-200 group-data-[copied]:opacity-100 motion-safe:translate-y-1 motion-safe:group-data-[copied]:translate-y-0',
+      bubblePlacement,
+    ]}></span>
+</button>
+
+<script>
+  const RESET_MS = 1800;
+  const resetTimers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
+  const copyShortcut = /Mac|iPhone|iPad/.test(navigator.userAgent) ? '⌘C' : 'Ctrl+C';
+
+  /** Selects the command text so the user can copy it by hand. */
+  function selectCommand(trigger: HTMLElement): void {
+    const text = trigger.querySelector('[data-copy-text]');
+    const selection = window.getSelection();
+    if (!text || !selection) {
+      return;
+    }
+    const range = document.createRange();
+    range.selectNodeContents(text);
+    selection.removeAllRanges();
+    selection.addRange(range);
+  }
+
+  function showResult(trigger: HTMLElement, result: 'done' | 'failed'): void {
+    const status = trigger.querySelector<HTMLElement>('[data-copy-status]');
+    if (status) {
+      status.textContent =
+        result === 'done' ? 'Copied to clipboard' : `Press ${copyShortcut} to copy`;
+    }
+    trigger.dataset.copied = result;
+    clearTimeout(resetTimers.get(trigger));
+    resetTimers.set(
+      trigger,
+      setTimeout(() => {
+        delete trigger.dataset.copied;
+        if (status) {
+          status.textContent = '';
+        }
+      }, RESET_MS),
+    );
+  }
+
+  // Delegated on the document so it covers every pill, including ones swapped in
+  // by the docs' ClientRouter navigation.
+  document.addEventListener('click', (event) => {
+    const trigger = (event.target as HTMLElement).closest<HTMLElement>('[data-copy]');
+    const text = trigger?.dataset.copy;
+    if (!trigger || !text) {
+      return;
+    }
+    if (!navigator.clipboard) {
+      selectCommand(trigger);
+      showResult(trigger, 'failed');
+      return;
+    }
+    navigator.clipboard.writeText(text).then(
+      () => showResult(trigger, 'done'),
+      () => {
+        selectCommand(trigger);
+        showResult(trigger, 'failed');
+      },
+    );
+  });
+</script>

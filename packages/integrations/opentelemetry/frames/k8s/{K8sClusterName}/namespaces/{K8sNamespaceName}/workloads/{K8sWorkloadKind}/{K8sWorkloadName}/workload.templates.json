@@ -1,0 +1,730 @@
+{
+  "templates": {
+    "blocks": {
+      "workload_replicas": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "workload_series": {
+                "@expr/timeseries_query": {
+                  "from": "k8s_workloads",
+                  "select": ["K8sWorkloadKind", "WorkloadDesired", "WorkloadAvailable"],
+                  "where": "ServiceName = '' AND K8sWorkloadKind != 'ReplicaSet' AND MetricName IN ('k8s.deployment.desired', 'k8s.statefulset.desired_pods', 'k8s.daemonset.desired_scheduled_nodes', 'k8s.deployment.available', 'k8s.statefulset.ready_pods', 'k8s.daemonset.ready_nodes')",
+                  "group_by": "K8sWorkloadKind"
+                }
+              }
+            },
+            "@block/plot": {
+              "multi": {
+                "id": "workload_replicas",
+                "from": "workload_series",
+                "empty": "No replica counts from the cluster receiver for this workload in the window.",
+                "scales": {
+                  "y": {
+                    "label": "Replicas",
+                    "zero": true,
+                    "nice": true
+                  }
+                },
+                "marks": [
+                  {
+                    "line_y": {
+                      "y": "WorkloadAvailable",
+                      "label": "available",
+                      "curve": "step"
+                    }
+                  },
+                  {
+                    "line_y": {
+                      "y": "WorkloadDesired",
+                      "label": "desired",
+                      "curve": "step",
+                      "color": {
+                        "literal": "#9ca3af"
+                      },
+                      "stroke_dasharray": "6,3"
+                    }
+                  }
+                ],
+                "title": "Replicas",
+                "description": "Desired against available replicas from the cluster receiver, held between samples. Available below desired is a rollout, a crash loop or a node loss; which one, the restarts beside it and the pods below say."
+              }
+            }
+          }
+        }
+      },
+      "workload_restarts": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "restart_buckets": {
+                "@expr/timeseries_query": {
+                  "from": "k8s_container_restarts",
+                  "select": ["K8sPodName", "WindowRestarts"],
+                  "where": "ServiceName = ''",
+                  "group_by": "K8sPodName"
+                }
+              },
+              "restart_series": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "restart_buckets"
+                  },
+                  "where": "WindowRestarts > 0"
+                }
+              }
+            },
+            "@block/plot": {
+              "bar_y": {
+                "id": "workload_restarts",
+                "from": "restart_series",
+                "y": "WindowRestarts",
+                "color": "K8sPodName",
+                "empty": "No container of this workload restarted in the window.",
+                "scales": {
+                  "y": {
+                    "label": "Restarts"
+                  }
+                },
+                "title": "Container restarts",
+                "description": "Restarts per bucket, stacked by pod, read as the increase of each container's restart counter between samples. A bar every few minutes on one pod is a crash loop."
+              }
+            }
+          }
+        }
+      },
+      "workload_cpu_by_pod": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "workload_pod_series": {
+                "@expr/timeseries_query": {
+                  "from": "k8s_pod_usage",
+                  "select": ["K8sPodName", "PodCpuUsage"],
+                  "where": "ServiceName = '' AND K8sPodName != '' AND MetricName = 'k8s.pod.cpu.usage'",
+                  "group_by": "K8sPodName"
+                }
+              },
+              "workload_pods": {
+                "@expr/query": {
+                  "from": "k8s_pod_usage",
+                  "select": {
+                    "as": {
+                      "PodCount": "toUInt32(uniq(K8sPodName))",
+                      "AppName": "anyIf(K8sPodAppName, K8sPodAppName != '')",
+                      "Layout": "if(uniq(K8sPodName) <= 5, 'color', 'facet')"
+                    }
+                  },
+                  "where": "ServiceName = '' AND K8sPodName != '' AND MetricName = 'k8s.pod.cpu.usage'"
+                }
+              }
+            },
+            "@block/case": {
+              "lookup": {
+                "from": { "@expr/get": "workload_pods.Layout" },
+                "cases": {
+                  "facet": {
+                    "@block/plot": {
+                      "line_y": {
+                        "id": "workload_cpu_by_pod_facets",
+                        "from": "workload_pod_series",
+                        "y": "PodCpuUsage",
+                        "fy": "K8sPodName",
+                        "curve": "step",
+                        "empty": "No kubelet CPU samples for this workload in the window.",
+                        "scales": { "y": { "label": "Cores", "zero": true, "nice": true } },
+                        "title": "CPU by pod",
+                        "description": "Kubelet CPU in cores, one row per pod on a shared scale. One row far above the others is an uneven load balance or a hot replica."
+                      }
+                    }
+                  }
+                },
+                "default": {
+                  "@block/plot": {
+                    "line_y": {
+                      "id": "workload_cpu_by_pod",
+                      "from": "workload_pod_series",
+                      "y": "PodCpuUsage",
+                      "color": "K8sPodName",
+                      "curve": "step",
+                      "empty": "No kubelet CPU samples for this workload in the window.",
+                      "scales": { "y": { "label": "Cores", "zero": true, "nice": true } },
+                      "title": "CPU by pod",
+                      "description": "Kubelet CPU in cores, one line per pod. Lines that move together share the load; one far above the others is an uneven load balance or a hot replica."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "workload_memory_by_pod": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "workload_pod_series": {
+                "@expr/timeseries_query": {
+                  "from": "k8s_pod_usage",
+                  "select": ["K8sPodName", "PodMemoryWorkingSet"],
+                  "where": "ServiceName = '' AND K8sPodName != '' AND MetricName = 'k8s.pod.memory.working_set'",
+                  "group_by": "K8sPodName"
+                }
+              },
+              "workload_pods": {
+                "@expr/query": {
+                  "from": "k8s_pod_usage",
+                  "select": {
+                    "as": {
+                      "PodCount": "toUInt32(uniq(K8sPodName))",
+                      "AppName": "anyIf(K8sPodAppName, K8sPodAppName != '')",
+                      "Layout": "if(uniq(K8sPodName) <= 5, 'color', 'facet')"
+                    }
+                  },
+                  "where": "ServiceName = '' AND K8sPodName != '' AND MetricName = 'k8s.pod.cpu.usage'"
+                }
+              }
+            },
+            "@block/case": {
+              "lookup": {
+                "from": { "@expr/get": "workload_pods.Layout" },
+                "cases": {
+                  "facet": {
+                    "@block/plot": {
+                      "line_y": {
+                        "id": "workload_memory_by_pod_facets",
+                        "from": "workload_pod_series",
+                        "y": "PodMemoryWorkingSet",
+                        "fy": "K8sPodName",
+                        "curve": "step",
+                        "empty": "No kubelet memory samples for this workload in the window.",
+                        "scales": {
+                          "y": { "label": "Memory", "format": "bytes", "zero": true, "nice": true }
+                        },
+                        "title": "Memory by pod",
+                        "description": "Kubelet working set, one row per pod on a shared scale. A row that only rises is a leak; a drop to zero with a restart beside it is an OOM kill."
+                      }
+                    }
+                  }
+                },
+                "default": {
+                  "@block/plot": {
+                    "line_y": {
+                      "id": "workload_memory_by_pod",
+                      "from": "workload_pod_series",
+                      "y": "PodMemoryWorkingSet",
+                      "color": "K8sPodName",
+                      "curve": "step",
+                      "empty": "No kubelet memory samples for this workload in the window.",
+                      "scales": {
+                        "y": { "label": "Memory", "format": "bytes", "zero": true, "nice": true }
+                      },
+                      "title": "Memory by pod",
+                      "description": "Kubelet working set, one line per pod. A line that only rises is a leak; a drop to zero with a restart beside it is an OOM kill."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "workload_pods": {
+        "reference": {
+          "@block/table": {
+            "id": "workload_pod_table",
+            "empty": "No kubelet samples for this workload in the window.",
+            "content_height": "auto",
+            "from": {
+              "@expr/query": {
+                "from": "k8s_pod_usage",
+                "select": [
+                  "K8sPodName",
+                  "K8sNodeName",
+                  "K8sPodStartTime",
+                  "PodCpuUsage",
+                  "PodMemoryWorkingSet",
+                  "PodMemoryLimitUtilization",
+                  {
+                    "as": {
+                      "MemoryTone": "multiIf(PodMemoryLimitUtilization >= 1, 'error', PodMemoryLimitUtilization >= 0.8, 'warning', 'default')"
+                    }
+                  }
+                ],
+                "where": "ServiceName = '' AND K8sPodName != '' AND MetricName IN ('k8s.pod.cpu.usage', 'k8s.pod.memory.working_set', 'k8s.pod.memory_limit_utilization')",
+                "group_by": ["K8sPodName", "K8sNodeName", "K8sPodStartTime"],
+                "order_by": {
+                  "by": {
+                    "PodCpuUsage": "desc"
+                  }
+                },
+                "limit": 100
+              }
+            },
+            "defer": {
+              "phase": {
+                "from": {
+                  "@expr/query": {
+                    "from": "k8s_workload_pod_phase",
+                    "select": [
+                      "K8sPodName",
+                      {
+                        "as": {
+                          "K8sPodPhase": "multiIf(PodPhaseCode = 1, 'Pending', PodPhaseCode = 2, 'Running', PodPhaseCode = 3, 'Succeeded', PodPhaseCode = 4, 'Failed', 'Unknown')"
+                        }
+                      }
+                    ],
+                    "where": "ServiceName = '' AND K8sPodName != ''",
+                    "group_by": "K8sPodName"
+                  }
+                },
+                "on": "K8sPodName"
+              },
+              "restarts": {
+                "from": {
+                  "@expr/query": {
+                    "from": "k8s_container_restarts",
+                    "select": [
+                      "K8sPodName",
+                      "WindowRestarts",
+                      {
+                        "as": {
+                          "LastTerminatedReason": "argMaxIf(K8sContainerLastTerminatedReason, TimeUnix, K8sContainerLastTerminatedReason != '')"
+                        }
+                      }
+                    ],
+                    "where": "ServiceName = '' AND K8sPodName != ''",
+                    "group_by": "K8sPodName"
+                  }
+                },
+                "on": "K8sPodName"
+              }
+            },
+            "columns": [
+              {
+                "title": "Pod",
+                "column": "K8sPodName",
+                "@block/link": {
+                  "route": {
+                    "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/pods/{K8sPodName}",
+                    "params": {
+                      "K8sClusterName": {
+                        "@expr/get": "K8sClusterName"
+                      },
+                      "K8sNamespaceName": {
+                        "@expr/get": "K8sNamespaceName"
+                      },
+                      "K8sPodName": {
+                        "@expr/get": "K8sPodName"
+                      }
+                    },
+                    "text": {
+                      "@expr/get": "K8sPodName"
+                    }
+                  }
+                }
+              },
+              {
+                "title": "Phase",
+                "column": "K8sPodPhase",
+                "@block/use": "@frames/@opentelemetry/badges.templates.json#/block/k8s_pod_phase_badge"
+              },
+              {
+                "title": "Node",
+                "column": "K8sNodeName",
+                "@block/link": {
+                  "route": {
+                    "route": "@opentelemetry/k8s/{K8sClusterName}/nodes/{K8sNodeName}",
+                    "params": {
+                      "K8sClusterName": {
+                        "@expr/get": "K8sClusterName"
+                      },
+                      "K8sNodeName": {
+                        "@expr/get": "K8sNodeName"
+                      }
+                    },
+                    "text": {
+                      "@expr/get": "K8sNodeName"
+                    }
+                  }
+                }
+              },
+              {
+                "title": "CPU",
+                "value": "PodCpuUsage",
+                "format": {
+                  "number": {
+                    "decimals": 2
+                  }
+                }
+              },
+              {
+                "title": "Memory",
+                "value": "PodMemoryWorkingSet",
+                "format": "bytes"
+              },
+              {
+                "title": "Memory vs limit",
+                "value": "PodMemoryLimitUtilization",
+                "format": "percent",
+                "background_color": {
+                  "@expr/case": {
+                    "lookup": {
+                      "from": { "@expr/get": "MemoryTone" },
+                      "cases": { "error": "error", "warning": "warning" },
+                      "default": "default"
+                    }
+                  }
+                }
+              },
+              {
+                "title": "Restarts",
+                "value": "WindowRestarts"
+              },
+              {
+                "title": "Last exit",
+                "column": "LastTerminatedReason",
+                "@block/use": "@frames/@opentelemetry/badges.templates.json#/block/k8s_last_terminated_badge"
+              },
+              {
+                "title": "Started",
+                "value": "K8sPodStartTime",
+                "format": "relative"
+              }
+            ],
+            "compact": true,
+            "overflow": {
+              "pagination": {
+                "page_size": 10
+              }
+            },
+            "title": "Pods",
+            "description": "Latest kubelet usage per pod of this workload, busiest first. Memory vs limit is the working set over the pod's memory limit, tinted amber from 80 % and red from 100 %; blank when no container sets a limit. Phase and restarts load after the rows, from the cluster receiver. Pod and node each open their own page. Last exit is the reason a container in the pod last ended, OOMKilled, Error, or Completed, from the cluster receiver; a dash means no container has been terminated since the pod started."
+          }
+        }
+      },
+      "job_pods": {
+        "reference": {
+          "@block/table": {
+            "id": "job_pod_table",
+            "title": "Pods",
+            "description": "Lists pods reported by the cluster receiver during the window, newest first, with phase, node, start time, last sample time, and restarts. Pod and node names open their pages. Last exit is the reason a container in the pod last ended, OOMKilled, Error, or Completed, from the cluster receiver; a dash means no container has been terminated since the pod started.",
+            "empty": "No cluster-receiver pod samples for this workload in the window.",
+            "content_height": "auto",
+            "compact": true,
+            "overflow": {
+              "pagination": {
+                "page_size": 10
+              }
+            },
+            "from": {
+              "@expr/query": {
+                "from": "owned_pod_phase",
+                "select": [
+                  "K8sPodName",
+                  "K8sNodeName",
+                  "K8sPodStartTime",
+                  {
+                    "as": {
+                      "K8sPodPhase": "multiIf(PodPhaseCode = 1, 'Pending', PodPhaseCode = 2, 'Running', PodPhaseCode = 3, 'Succeeded', PodPhaseCode = 4, 'Failed', 'Unknown')",
+                      "LastSeen": "toDateTime64(maxOrNull(TimeUnix), 9)"
+                    }
+                  }
+                ],
+                "where": "ServiceName = '' AND K8sPodName != ''",
+                "group_by": ["K8sPodName", "K8sNodeName", "K8sPodStartTime"],
+                "order_by": {
+                  "by": {
+                    "K8sPodStartTime": "desc"
+                  }
+                },
+                "limit": 100
+              }
+            },
+            "defer": {
+              "restarts": {
+                "from": {
+                  "@expr/query": {
+                    "from": "owned_container_restarts",
+                    "select": [
+                      "K8sPodName",
+                      "WindowRestarts",
+                      {
+                        "as": {
+                          "LastTerminatedReason": "argMaxIf(K8sContainerLastTerminatedReason, TimeUnix, K8sContainerLastTerminatedReason != '')"
+                        }
+                      }
+                    ],
+                    "where": "ServiceName = '' AND K8sPodName != ''",
+                    "group_by": "K8sPodName"
+                  }
+                },
+                "on": "K8sPodName"
+              }
+            },
+            "columns": [
+              {
+                "title": "Pod",
+                "column": "K8sPodName",
+                "@block/link": {
+                  "route": {
+                    "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/pods/{K8sPodName}",
+                    "params": {
+                      "K8sClusterName": {
+                        "@expr/get": "K8sClusterName"
+                      },
+                      "K8sNamespaceName": {
+                        "@expr/get": "K8sNamespaceName"
+                      },
+                      "K8sPodName": {
+                        "@expr/get": "K8sPodName"
+                      }
+                    },
+                    "text": {
+                      "@expr/get": "K8sPodName"
+                    }
+                  }
+                }
+              },
+              {
+                "title": "Phase",
+                "column": "K8sPodPhase",
+                "@block/use": "@frames/@opentelemetry/badges.templates.json#/block/k8s_pod_phase_badge"
+              },
+              {
+                "title": "Node",
+                "column": "K8sNodeName",
+                "@block/link": {
+                  "route": {
+                    "route": "@opentelemetry/k8s/{K8sClusterName}/nodes/{K8sNodeName}",
+                    "params": {
+                      "K8sClusterName": {
+                        "@expr/get": "K8sClusterName"
+                      },
+                      "K8sNodeName": {
+                        "@expr/get": "K8sNodeName"
+                      }
+                    },
+                    "text": {
+                      "@expr/get": "K8sNodeName"
+                    }
+                  }
+                }
+              },
+              {
+                "title": "Started",
+                "value": "K8sPodStartTime",
+                "format": "relative"
+              },
+              {
+                "title": "Last seen",
+                "value": "LastSeen",
+                "format": "relative"
+              },
+              {
+                "title": "Restarts",
+                "value": "WindowRestarts"
+              },
+              {
+                "title": "Last exit",
+                "column": "LastTerminatedReason",
+                "@block/use": "@frames/@opentelemetry/badges.templates.json#/block/k8s_last_terminated_badge"
+              }
+            ]
+          }
+        }
+      },
+      "cronjob_runs": {
+        "reference": {
+          "@block/table": {
+            "id": "cronjob_run_table",
+            "title": "Runs",
+            "description": "Lists Jobs identified from this CronJob's pod samples, newest first. Each row shows the highest pod phase, pod count, node, first pod start time, and last sample time. Select a row to open the Job.",
+            "empty": "No Job pods of this CronJob in the window.",
+            "content_height": "auto",
+            "compact": true,
+            "overflow": {
+              "pagination": {
+                "page_size": 10
+              }
+            },
+            "from": {
+              "@expr/query": {
+                "from": "cronjob_runs"
+              }
+            },
+            "row_trigger": {
+              "link": {
+                "route": {
+                  "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/workloads/{K8sWorkloadKind}/{K8sWorkloadName}",
+                  "params": {
+                    "K8sClusterName": {
+                      "@expr/get": "K8sClusterName"
+                    },
+                    "K8sNamespaceName": {
+                      "@expr/get": "K8sNamespaceName"
+                    },
+                    "K8sWorkloadKind": {
+                      "@expr/get": "JobKind"
+                    },
+                    "K8sWorkloadName": {
+                      "@expr/get": "K8sJobName"
+                    }
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Job",
+                "value": "K8sJobName"
+              },
+              {
+                "title": "Phase",
+                "column": "K8sPodPhase",
+                "@block/use": "@frames/@opentelemetry/badges.templates.json#/block/k8s_pod_phase_badge"
+              },
+              {
+                "title": "Pods",
+                "value": "PodCount"
+              },
+              {
+                "title": "Node",
+                "column": "K8sNodeName",
+                "@block/link": {
+                  "route": {
+                    "route": "@opentelemetry/k8s/{K8sClusterName}/nodes/{K8sNodeName}",
+                    "params": {
+                      "K8sClusterName": {
+                        "@expr/get": "K8sClusterName"
+                      },
+                      "K8sNodeName": {
+                        "@expr/get": "K8sNodeName"
+                      }
+                    },
+                    "text": {
+                      "@expr/get": "K8sNodeName"
+                    }
+                  }
+                }
+              },
+              {
+                "title": "Started",
+                "value": "StartedAt",
+                "format": "relative"
+              },
+              {
+                "title": "Last seen",
+                "value": "LastSeen",
+                "format": "relative"
+              }
+            ]
+          }
+        }
+      },
+      "workload_services": {
+        "reference": {
+          "@block/table": {
+            "id": "workload_services",
+            "title": "Services running here",
+            "description": "Services whose spans in the window came from this workload's pods, ranked by spans. Error rate and p95 count handled requests (entry spans). A span belongs to the workload through the k8s.* resource attributes the collector stamps on it, so a service whose spans carry no pod identity is not listed. A row opens the service.",
+            "empty": "No span from this workload’s pods in the window.",
+            "content_height": "auto",
+            "compact": true,
+            "from": {
+              "@expr/query": {
+                "from": "traces",
+                "select": [
+                  "ServiceName",
+                  "RequestCount",
+                  "EntryRequestCount",
+                  "EntryErrorRate",
+                  "EntryDurationP95",
+                  {
+                    "as": {
+                      "PodCount": "toUInt32(uniqIf(K8sPodName, K8sPodName != ''))",
+                      "LastSeen": "max(Timestamp)"
+                    }
+                  }
+                ],
+                "where": "ServiceName != ''",
+                "group_by": "ServiceName",
+                "order_by": {
+                  "by": {
+                    "RequestCount": "desc"
+                  }
+                },
+                "limit": 50
+              }
+            },
+            "columns": [
+              {
+                "title": "Service",
+                "column": "ServiceName",
+                "@block/link": {
+                  "route": {
+                    "route": "@opentelemetry/services/{ServiceName}",
+                    "params": {
+                      "ServiceName": {
+                        "@expr/get": "ServiceName"
+                      }
+                    },
+                    "text": {
+                      "@expr/get": "ServiceName"
+                    }
+                  }
+                }
+              },
+              {
+                "title": "Pods",
+                "value": "PodCount"
+              },
+              {
+                "title": "Spans",
+                "value": "RequestCount"
+              },
+              {
+                "title": "Requests",
+                "value": "EntryRequestCount"
+              },
+              {
+                "title": "Error rate",
+                "value": "EntryErrorRate",
+                "format": "percent"
+              },
+              {
+                "title": "p95",
+                "value": "EntryDurationP95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              },
+              {
+                "title": "Last seen",
+                "value": "LastSeen",
+                "format": "relative"
+              }
+            ],
+            "row_trigger": {
+              "link": {
+                "route": {
+                  "route": "@opentelemetry/services/{ServiceName}",
+                  "params": {
+                    "ServiceName": {
+                      "@expr/get": "ServiceName"
+                    }
+                  },
+                  "label": {
+                    "@expr/handlebars": "Open {{ServiceName}}"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

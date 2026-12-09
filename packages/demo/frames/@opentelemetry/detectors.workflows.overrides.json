@@ -1,0 +1,95 @@
+{
+  "$schema": "../../.data/schemas/workflows.overrides.json",
+  "workflows": {
+    "service_error_rate_change": {
+      "execute": {
+        "changes": {
+          "from": "traces",
+          "where": "ServiceName != ''",
+          "group_by": "ServiceName",
+          "value": "EntryErrorRate",
+          "interval": "5m",
+          "window": "24h",
+          "kinds": ["step"],
+          "min_magnitude": 0.02,
+          "alert": {
+            "levels": {
+              "critical": "change_direction = 'up'"
+            }
+          },
+          "resource_attributes": {
+            "service.id": {
+              "sql": "ServiceName"
+            }
+          },
+          "emit": {
+            "log": {}
+          }
+        }
+      },
+      "version": 2
+    },
+    "service_version_latency_step": {
+      "execute": {
+        "changes": {
+          "from": "traces",
+          "where": "IsEntrySpan AND ServiceName != '' AND ServiceVersion != ''",
+          "group_by": ["ServiceName", "ServiceVersion"],
+          "value": "quantile(0.95)(DurationMs)",
+          "window": "24h",
+          "kinds": ["step"],
+          "min_magnitude": 2,
+          "alert": {
+            "levels": {
+              "critical": "change_direction = 'up' AND change_magnitude >= 3 AND change_value_after >= 2 * change_value_before",
+              "warning": "change_direction = 'up' AND change_magnitude >= 2 AND change_value_after >= 1.5 * change_value_before"
+            }
+          },
+          "resource_attributes": {
+            "service.id": {
+              "sql": "ServiceName"
+            }
+          },
+          "attributes": {
+            "subject.service.version": {
+              "sql": "ServiceVersion"
+            }
+          },
+          "emit": {
+            "log": {}
+          }
+        }
+      },
+      "version": 2
+    },
+    "db_latency_change": {
+      "execute": {
+        "changes": {
+          "from": "db_calls",
+          "where": "ServiceName != ''",
+          "group_by": ["ServiceName", "DbSystem"],
+          "value": "DurationP95",
+          "interval": "5m",
+          "window": "24h",
+          "kinds": ["step"],
+          "min_magnitude": 2,
+          "alert": {
+            "levels": {
+              "critical": "change_direction = 'up' AND change_value_after >= 2 * change_value_before AND change_value_after >= 50",
+              "warning": "change_direction = 'up' AND change_value_after >= 1.5 * change_value_before"
+            }
+          },
+          "resource_attributes": {
+            "service.id": {
+              "sql": "ServiceName"
+            }
+          },
+          "emit": {
+            "log": {}
+          }
+        }
+      },
+      "version": 2
+    }
+  }
+}

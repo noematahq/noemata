@@ -1,0 +1,118 @@
+{
+  "$schema": "../../../../../.data/schemas/frame.json",
+  "view": {
+    "imports": {
+      "@opentelemetry/views/traces": {
+        "tables": [
+          "traces",
+          "entry_requests",
+          "outbound_calls",
+          "db_calls",
+          "web_vitals",
+          "browser_errors"
+        ]
+      }
+    },
+    "tables": {
+      "place_orders": {
+        "table": {
+          "from": "entry_requests",
+          "where": "ServiceName = 'checkout' AND Operation = 'oteldemo.CheckoutService/PlaceOrder'",
+          "with": {
+            "OrderId": {
+              "value": {
+                "expression": "SpanAttributes['demo.order.id']",
+                "title": "Order"
+              }
+            },
+            "OrderAmount": {
+              "value": {
+                "expression": "toFloat64OrNull(SpanAttributes['demo.order.amount']) / 100",
+                "title": "Order value",
+                "format": {
+                  "currency": "USD"
+                }
+              }
+            },
+            "ShippingAmount": {
+              "value": {
+                "expression": "toFloat64OrNull(SpanAttributes['demo.shipping.amount']) / 100",
+                "title": "Shipping",
+                "format": {
+                  "currency": "USD"
+                }
+              }
+            },
+            "CartSize": {
+              "value": {
+                "expression": "toInt32OrNull(SpanAttributes['demo.cart.items.count'])",
+                "title": "Cart size"
+              }
+            },
+            "OrderItemCount": {
+              "value": {
+                "expression": "toInt32OrNull(SpanAttributes['demo.order.items.count'])",
+                "title": "Line items"
+              }
+            },
+            "UserCurrency": {
+              "value": {
+                "expression": "SpanAttributes['demo.user_context.selected_currency']",
+                "title": "Currency"
+              }
+            },
+            "TrackingId": {
+              "value": {
+                "expression": "SpanAttributes['demo.shipping.tracking.id']",
+                "title": "Tracking id"
+              }
+            },
+            "FailurePattern": {
+              "value": {
+                "expression": "replaceRegexpAll(StatusMessage, '[0-9]+', 'N')",
+                "title": "Failure"
+              }
+            },
+            "OrdersCompleted": {
+              "value": {
+                "expression": "toUInt32(countIf(OrderId != ''))",
+                "title": "Orders"
+              }
+            },
+            "OrdersFailed": {
+              "value": {
+                "expression": "toUInt32(countIf(IsError))",
+                "title": "Failed checkouts"
+              }
+            },
+            "CheckoutFailureRate": {
+              "value": {
+                "expression": "countIf(IsError) / nullif(count(), 0)",
+                "title": "Checkout failure rate",
+                "format": "percent"
+              }
+            },
+            "Revenue": {
+              "value": {
+                "expression": "sumOrNull(OrderAmount)",
+                "title": "Revenue",
+                "format": {
+                  "currency": "USD"
+                }
+              }
+            },
+            "AvgOrderValue": {
+              "value": {
+                "expression": "avgOrNull(OrderAmount)",
+                "title": "Avg order value",
+                "format": {
+                  "currency": "USD"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

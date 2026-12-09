@@ -1,0 +1,1807 @@
+{
+  "templates": {
+    "blocks": {
+      "query_list": {
+        "reference": {
+          "@block/context": {
+            "id": "ql_context",
+            "extend": {
+              "ql_kind": {
+                "@expr/state": {
+                  "defaults": "all"
+                }
+              },
+              "ql_plans": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "executions"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "Plan": "plan",
+                        "Statement": "any(statement)",
+                        "Consumers": "count(DISTINCT CASE WHEN workflow != '' THEN workflow ELSE frame_id END)",
+                        "Consumer": "any(CASE WHEN workflow != '' THEN workflow ELSE frame_id END)",
+                        "Workflows": "sum(CASE WHEN workflow != '' THEN 1 ELSE 0 END)",
+                        "Runs": "sum(query_count)",
+                        "Read": "sum(read_bytes)",
+                        "ServerTime": "sum(server_ms)"
+                      }
+                    }
+                  ],
+                  "group_by": ["plan"]
+                }
+              },
+              "ql_suggested": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "answers"
+                  },
+                  "where": "NOT Enabled",
+                  "select": [
+                    {
+                      "as": {
+                        "SuggestedPlan": "Plan",
+                        "Suggestions": "count(DISTINCT ResourceRef)"
+                      }
+                    }
+                  ],
+                  "group_by": ["Plan"]
+                }
+              },
+              "ql_rows": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "ql_plans"
+                  },
+                  "as": "p",
+                  "left_join": {
+                    "from": {
+                      "@expr/get": "ql_suggested"
+                    },
+                    "as": "s",
+                    "on": "p.Plan = s.SuggestedPlan"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "Plan": "p.Plan",
+                        "Query": "CASE WHEN coalesce(p.Statement, '') = '' THEN p.Plan ELSE p.Statement END",
+                        "Consumer": "CASE WHEN p.Consumers = 1 THEN p.Consumer ELSE concat(toString(p.Consumers), ' consumers') END",
+                        "ConsumerKind": "CASE WHEN p.Workflows = 0 THEN 'page' WHEN p.Consumers = 1 THEN 'workflow' ELSE 'mixed' END",
+                        "Runs": "p.Runs",
+                        "Read": "p.Read",
+                        "ServerTime": "p.ServerTime",
+                        "Suggestions": "coalesce(s.Suggestions, 0)"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "Read": "desc"
+                    }
+                  }
+                }
+              },
+              "ql_totals": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "ql_rows"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "Plans": "count()",
+                        "TotalRuns": "sum(Runs)",
+                        "TotalRead": "sum(Read)",
+                        "TotalServerTime": "sum(ServerTime)",
+                        "WithSuggestions": "sum(CASE WHEN Suggestions > 0 THEN 1 ELSE 0 END)",
+                        "SuggestedRead": "sum(CASE WHEN Suggestions > 0 THEN Read ELSE 0 END)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "ql_summary": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "ql_totals"
+                  },
+                  "select": [
+                    "*",
+                    {
+                      "as": {
+                        "ReadPerRun": "TotalRead / greatest(TotalRuns, 1)",
+                        "ServerTimePerRun": "TotalServerTime / greatest(TotalRuns, 1)",
+                        "SuggestedShare": "SuggestedRead / greatest(TotalRead, 1)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "ql_kinds": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "ql_rows"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "All": "count()",
+                        "Pages": "sum(CASE WHEN ConsumerKind != 'workflow' THEN 1 ELSE 0 END)",
+                        "Workflows": "sum(CASE WHEN ConsumerKind != 'page' THEN 1 ELSE 0 END)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "ql_shown": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "ql_rows"
+                  },
+                  "where": "{ql_kind:String} = 'all' OR ConsumerKind = {ql_kind:String} OR ConsumerKind = 'mixed'"
+                }
+              },
+              "ql_load_cpu": {
+                "@expr/local_state": {
+                  "id": "manage_load_cpu",
+                  "schema": {
+                    "type": "boolean"
+                  },
+                  "defaults": true
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/row": {
+                    "gap": "md",
+                    "align_items": "center",
+                    "justify_content": "space-between",
+                    "items": [
+                      {
+                        "@block/row": {
+                          "gap": "sm",
+                          "align_items": "center",
+                          "items": [
+                            {
+                              "@block/switch": {
+                                "ql_kind": {
+                                  "all": {
+                                    "@expr/handlebars": "All ({{ql_kinds.All}})"
+                                  },
+                                  "page": {
+                                    "@expr/handlebars": "Pages ({{ql_kinds.Pages}})"
+                                  },
+                                  "workflow": {
+                                    "@expr/handlebars": "Workflows ({{ql_kinds.Workflows}})"
+                                  }
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "@block/row": {
+                          "gap": "md",
+                          "align_items": "center",
+                          "items": [
+                            {
+                              "@block/checkbox": {
+                                "title": "Load CPU time",
+                                "checked": {
+                                  "@expr/context_state": "ql_load_cpu"
+                                }
+                              }
+                            },
+                            {
+                              "@block/timerange": {}
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/row": {
+                    "gap": "md",
+                    "items": [
+                      {
+                        "@block/stat": {
+                          "title": "Plans",
+                          "compact": true,
+                          "height": "auto",
+                          "from": {
+                            "@expr/get": "ql_summary"
+                          },
+                          "value": "Plans",
+                          "format": "number",
+                          "series": false,
+                          "label": {
+                            "@expr/handlebars": "{{format ql_summary.TotalRuns 'number'}} runs"
+                          },
+                          "description": "Plans that ran queries in the selected range and their run counts."
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "title": "Read",
+                          "compact": true,
+                          "height": "auto",
+                          "from": {
+                            "@expr/get": "ql_summary"
+                          },
+                          "value": "TotalRead",
+                          "format": "bytes",
+                          "series": false,
+                          "label": {
+                            "@expr/handlebars": "{{format ql_summary.ReadPerRun 'bytes'}} per run"
+                          },
+                          "description": "Bytes these queries read from ClickHouse in the selected range."
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "title": "Server time",
+                          "compact": true,
+                          "height": "auto",
+                          "from": {
+                            "@expr/get": "ql_summary"
+                          },
+                          "value": "TotalServerTime",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          },
+                          "series": false,
+                          "label": {
+                            "@expr/handlebars": "{{format ql_summary.ServerTimePerRun 'duration'}} per run"
+                          },
+                          "description": "Server time that ClickHouse reported for these queries in the selected range."
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "title": "Read by plans with suggestions",
+                          "compact": true,
+                          "height": "auto",
+                          "from": {
+                            "@expr/get": "ql_summary"
+                          },
+                          "value": "SuggestedRead",
+                          "format": "bytes",
+                          "series": false,
+                          "label": {
+                            "@expr/handlebars": "{{ql_summary.WithSuggestions}} plans · {{format ql_summary.SuggestedShare 'percent'}} of all reads"
+                          },
+                          "description": "Bytes read by plans that a disabled stored column or rollup would answer if enabled, according to resource analyze."
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/panel": {
+                    "title": "Query plans",
+                    "height": "auto",
+                    "description": "Shows runs, bytes read, server time, CPU time, and disabled stored columns and rollups that would answer each plan if enabled. Query shows the latest statement recorded in the 6 hours before the range ends, or the plan ID when no statement was recorded. CPU time comes from ClickHouse's system.query_log for the rows on the displayed page and loads after the table; uncheck Load CPU time to skip that lookup.",
+                    "@block/table": {
+                      "from": {
+                        "@expr/get": "ql_shown"
+                      },
+                      "row_trigger": {
+                        "link": {
+                          "route": {
+                            "route": "+/manage/queries/{PlanId}",
+                            "params": {
+                              "PlanId": {
+                                "@expr/get_context": "Plan"
+                              }
+                            },
+                            "label": {
+                              "@expr/get_context": "Plan"
+                            }
+                          }
+                        }
+                      },
+                      "content_height": "auto",
+                      "columns": [
+                        {
+                          "title": "Query",
+                          "value": "Query"
+                        },
+                        {
+                          "title": "Consumer",
+                          "value": "Consumer"
+                        },
+                        {
+                          "title": "Kind",
+                          "value": "ConsumerKind"
+                        },
+                        {
+                          "title": "Runs",
+                          "value": "Runs",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Read",
+                          "value": "Read",
+                          "format": "bytes"
+                        },
+                        {
+                          "title": "Server time",
+                          "value": "ServerTime",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        },
+                        {
+                          "title": "CPU time",
+                          "value": "CpuTime",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        },
+                        {
+                          "title": "Suggestions",
+                          "value": "Suggestions",
+                          "format": "number"
+                        }
+                      ],
+                      "overflow": {
+                        "pagination": {
+                          "page_size": 10
+                        }
+                      },
+                      "defer": {
+                        "cpu": {
+                          "from": {
+                            "@expr/case": {
+                              "lookup": {
+                                "from": {
+                                  "@expr/get": "ql_load_cpu"
+                                },
+                                "cases": {
+                                  "true": {
+                                    "@expr/query": {
+                                      "from": "noemata_queries",
+                                      "where": "IsFinished AND DeploymentName = _deployment_name AND Plan IN (SELECT Plan FROM visible) AND ((FrameId != '' AND (_host_frame_id = '' OR FrameId = _host_frame_id OR startsWith(FrameId, concat(_host_frame_id, '/')))) OR (QueryFrameId != '' AND (_host_frame_id = '' OR QueryFrameId = _host_frame_id OR startsWith(QueryFrameId, concat(_host_frame_id, '/')))))",
+                                      "select": [
+                                        "Plan",
+                                        {
+                                          "as": {
+                                            "CpuTime": "sum(CpuMs)"
+                                          }
+                                        }
+                                      ],
+                                      "group_by": "Plan"
+                                    }
+                                  }
+                                },
+                                "default": {
+                                  "@expr/query": {
+                                    "from": "visible",
+                                    "select": [
+                                      "Plan",
+                                      {
+                                        "as": {
+                                          "CpuTime": "NULL"
+                                        }
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "on": "Plan"
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "query_detail": {
+        "reference": {
+          "@block/context": {
+            "id": "qd_context",
+            "extend": {
+              "qd_plan": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "executions"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "Plan": "plan",
+                        "Statement": "coalesce(any(statement), '')",
+                        "Consumers": "count(DISTINCT CASE WHEN workflow != '' THEN workflow ELSE frame_id END)",
+                        "Consumer": "any(CASE WHEN workflow != '' THEN workflow ELSE frame_id END)",
+                        "Workflows": "sum(CASE WHEN workflow != '' THEN 1 ELSE 0 END)",
+                        "Runs": "sum(query_count)",
+                        "Read": "sum(read_bytes)",
+                        "ServerTime": "sum(server_ms)"
+                      }
+                    }
+                  ],
+                  "group_by": ["plan"],
+                  "limit": 1
+                }
+              },
+              "qd_consumers": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "executions"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "Consumer": "CASE WHEN workflow != '' THEN workflow ELSE frame_id END",
+                        "ConsumerKind": "CASE WHEN workflow != '' THEN 'workflow' ELSE 'page' END",
+                        "Runs": "sum(query_count)",
+                        "Read": "sum(read_bytes)",
+                        "ServerTime": "sum(server_ms)"
+                      }
+                    }
+                  ],
+                  "group_by": ["Consumer", "ConsumerKind"],
+                  "order_by": {
+                    "by": {
+                      "Read": "desc"
+                    }
+                  }
+                }
+              },
+              "qd_found": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "executions"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "State": "CASE WHEN count() = 0 THEN 'missing' ELSE 'found' END"
+                      }
+                    }
+                  ]
+                }
+              },
+              "ov_cost": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "cost"
+                  },
+                  "as": "c",
+                  "cross_join": {
+                    "from": {
+                      "@expr/get": "cost_totals"
+                    },
+                    "as": "t"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "Runs": "c.Runs",
+                        "Read": "c.Read",
+                        "ServerTime": "c.ServerTime",
+                        "P50": "c.P50",
+                        "P95": "c.P95",
+                        "PeakMemory": "c.PeakMemory",
+                        "Who": "concat(toString(c.Consumers), CASE WHEN c.Consumers = 1 THEN ' consumer' ELSE ' consumers' END)",
+                        "ReadPerRun": "c.Read / greatest(c.Runs, 1)",
+                        "ServerTimePerRun": "c.ServerTime / greatest(c.Runs, 1)",
+                        "ReadShare": "c.Read / greatest(t.TotalRead, 1)",
+                        "ServerTimeShare": "c.ServerTime / greatest(t.TotalServerTime, 1)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "ov_resources": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": {
+                        "@expr/get": "answers"
+                      },
+                      "select": [
+                        "ResourceRef",
+                        "Name",
+                        "Kind",
+                        "KindLabel",
+                        "OwnerFrameId",
+                        "Enabled",
+                        {
+                          "as": {
+                            "Runs": "sum(Executions)",
+                            "ServerTime": "sum(ServerMs)"
+                          }
+                        }
+                      ],
+                      "group_by": [
+                        "ResourceRef",
+                        "Name",
+                        "Kind",
+                        "KindLabel",
+                        "OwnerFrameId",
+                        "Enabled"
+                      ]
+                    }
+                  },
+                  "as": "r",
+                  "cross_join": {
+                    "from": {
+                      "@expr/get": "cost"
+                    },
+                    "as": "c"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "ResourceRef": "r.ResourceRef",
+                        "Name": "r.Name",
+                        "OwnerFrameId": "r.OwnerFrameId",
+                        "Kind": "r.Kind",
+                        "KindLabel": "r.KindLabel",
+                        "Status": "CASE WHEN r.Enabled THEN 'enabled' ELSE 'disabled' END",
+                        "Runs": "r.Runs",
+                        "ServerTime": "r.ServerTime",
+                        "Share": "r.ServerTime / greatest(c.ServerTime, 1)",
+                        "Rank": "CASE WHEN r.Enabled THEN 1 ELSE 0 END"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "Rank": "asc",
+                      "ServerTime": "desc"
+                    }
+                  }
+                }
+              },
+              "ov_counts": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "ov_resources"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "State": "CASE WHEN count() = 0 THEN 'none' ELSE 'some' END"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "@block/case": {
+              "lookup": {
+                "from": { "@expr/get": "qd_found.State" },
+                "cases": {
+                  "missing": {
+                    "@block/text": {
+                      "text": "No execution of this plan was logged in the selected range.",
+                      "size": "sm",
+                      "color": "muted"
+                    }
+                  }
+                },
+                "default": {
+                  "@block/column": {
+                    "gap": "md",
+                    "items": [
+                      {
+                        "@block/row": {
+                          "gap": "md",
+                          "align_items": "center",
+                          "justify_content": "space-between",
+                          "items": [
+                            {
+                              "@block/row": {
+                                "gap": "sm",
+                                "align_items": "center",
+                                "items": [
+                                  {
+                                    "@block/text": {
+                                      "text": "Runs, cost, and answering resources of one query plan in the selected range.",
+                                      "size": "sm",
+                                      "color": "muted"
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            { "@block/timerange": {} }
+                          ]
+                        }
+                      },
+                      { "@block/use": "#/block/overview" },
+                      {
+                        "@block/panel": {
+                          "title": "Cost over time",
+                          "height": "auto",
+                          "description": "Bytes this plan's executions read per bucket.",
+                          "@block/plot": {
+                            "bar_y": {
+                              "chrome": false,
+                              "height": "30r",
+                              "from": { "@expr/get": "qd_series" },
+                              "x": "_time_bucket",
+                              "y": "ReadBytes",
+                              "label": "Read",
+                              "scales": { "y": { "label": "Bytes read" } }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "@block/panel": {
+                          "title": "Consumers",
+                          "height": "auto",
+                          "description": "Pages and workflows that ran this plan.",
+                          "@block/table": {
+                            "from": { "@expr/get": "qd_consumers" },
+                            "content_height": "auto",
+                            "columns": [
+                              { "title": "Consumer", "value": "Consumer" },
+                              { "title": "Kind", "value": "ConsumerKind" },
+                              { "title": "Runs", "value": "Runs", "format": "number" },
+                              { "title": "Read", "value": "Read", "format": "bytes" },
+                              {
+                                "title": "Server time",
+                                "value": "ServerTime",
+                                "format": { "duration": { "input": "milliseconds" } }
+                              }
+                            ],
+                            "overflow": { "scroll": {} }
+                          }
+                        }
+                      },
+                      {
+                        "@block/panel": {
+                          "title": "Statement",
+                          "height": "auto",
+                          "description": "The latest semantic statement recorded for this plan, with parameters unbound.",
+                          "@block/case": {
+                            "lookup": {
+                              "from": { "@expr/get": "qd_plan.Statement" },
+                              "cases": {
+                                "": {
+                                  "@block/text": {
+                                    "text": "No statement span was recorded for this plan in the 6 hours before the range ends.",
+                                    "size": "sm",
+                                    "color": "muted"
+                                  }
+                                }
+                              },
+                              "default": {
+                                "@block/code": {
+                                  "code": { "@expr/get": "qd_plan.Statement" },
+                                  "language": "sql",
+                                  "wrap": true,
+                                  "line_numbers": true,
+                                  "copy": true
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "page_list": {
+        "reference": {
+          "@block/context": {
+            "id": "pl_context",
+            "extend": {
+              "pl_instances": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "page_plans"
+                  },
+                  "select": ["Route", "FrameId"],
+                  "group_by": ["Route", "FrameId"]
+                }
+              },
+              "pl_suggested": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "answers"
+                  },
+                  "as": "r",
+                  "inner_join": {
+                    "from": {
+                      "@expr/get": "pl_instances"
+                    },
+                    "as": "i",
+                    "on": "r.FrameId = i.FrameId"
+                  },
+                  "where": "NOT r.Enabled AND r.ConsumerKind = 'page'",
+                  "select": [
+                    {
+                      "as": {
+                        "SuggestedRoute": "i.Route",
+                        "Suggestions": "count(DISTINCT r.ResourceRef)"
+                      }
+                    }
+                  ],
+                  "group_by": ["i.Route"]
+                }
+              },
+              "pl_pages": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "page_plans"
+                  },
+                  "select": [
+                    "Route",
+                    {
+                      "as": {
+                        "Page": "any(PageId)",
+                        "Instances": "count(DISTINCT FrameId)",
+                        "Plans": "count(DISTINCT Plan)",
+                        "Runs": "sum(QueryCount)",
+                        "Read": "sum(ReadBytes)",
+                        "ServerTime": "sum(ServerMs)"
+                      }
+                    }
+                  ],
+                  "group_by": ["Route"]
+                }
+              },
+              "pl_rows": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "pl_pages"
+                  },
+                  "as": "p",
+                  "left_join": {
+                    "from": {
+                      "@expr/get": "pl_suggested"
+                    },
+                    "as": "s",
+                    "on": "p.Route = s.SuggestedRoute"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "Route": "p.Route",
+                        "Page": "p.Page",
+                        "Instances": "p.Instances",
+                        "Plans": "p.Plans",
+                        "Runs": "p.Runs",
+                        "Read": "p.Read",
+                        "ServerTime": "p.ServerTime",
+                        "Suggestions": "coalesce(s.Suggestions, 0)"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "Read": "desc"
+                    }
+                  }
+                }
+              },
+              "pl_totals": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "pl_rows"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "Pages": "count()",
+                        "TotalRuns": "sum(Runs)",
+                        "TotalRead": "sum(Read)",
+                        "TotalServerTime": "sum(ServerTime)",
+                        "WithSuggestions": "sum(CASE WHEN Suggestions > 0 THEN 1 ELSE 0 END)",
+                        "SuggestedRead": "sum(CASE WHEN Suggestions > 0 THEN Read ELSE 0 END)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "pl_summary": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "pl_totals"
+                  },
+                  "select": [
+                    "*",
+                    {
+                      "as": {
+                        "ReadPerRun": "TotalRead / greatest(TotalRuns, 1)",
+                        "ServerTimePerRun": "TotalServerTime / greatest(TotalRuns, 1)",
+                        "SuggestedShare": "SuggestedRead / greatest(TotalRead, 1)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "pl_load_cpu": {
+                "@expr/local_state": {
+                  "id": "manage_load_cpu",
+                  "schema": {
+                    "type": "boolean"
+                  },
+                  "defaults": true
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/row": {
+                    "gap": "md",
+                    "align_items": "center",
+                    "justify_content": "space-between",
+                    "items": [
+                      {
+                        "@block/row": {
+                          "gap": "sm",
+                          "align_items": "center",
+                          "items": [
+                            {
+                              "@block/text": {
+                                "text": "Pages that ran queries in the selected range, grouped by route.",
+                                "size": "sm",
+                                "color": "muted"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "@block/row": {
+                          "gap": "md",
+                          "align_items": "center",
+                          "items": [
+                            {
+                              "@block/checkbox": {
+                                "title": "Load CPU time",
+                                "checked": {
+                                  "@expr/context_state": "pl_load_cpu"
+                                }
+                              }
+                            },
+                            {
+                              "@block/timerange": {}
+                            }
+                          ]
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/row": {
+                    "gap": "md",
+                    "items": [
+                      {
+                        "@block/stat": {
+                          "title": "Pages",
+                          "compact": true,
+                          "height": "auto",
+                          "from": {
+                            "@expr/get": "pl_summary"
+                          },
+                          "value": "Pages",
+                          "format": "number",
+                          "series": false,
+                          "label": {
+                            "@expr/handlebars": "{{format pl_summary.TotalRuns 'number'}} runs"
+                          },
+                          "description": "Pages that ran queries in the selected range and their run counts."
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "title": "Read",
+                          "compact": true,
+                          "height": "auto",
+                          "from": {
+                            "@expr/get": "pl_summary"
+                          },
+                          "value": "TotalRead",
+                          "format": "bytes",
+                          "series": false,
+                          "label": {
+                            "@expr/handlebars": "{{format pl_summary.ReadPerRun 'bytes'}} per run"
+                          },
+                          "description": "Bytes these queries read from ClickHouse in the selected range."
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "title": "Server time",
+                          "compact": true,
+                          "height": "auto",
+                          "from": {
+                            "@expr/get": "pl_summary"
+                          },
+                          "value": "TotalServerTime",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          },
+                          "series": false,
+                          "label": {
+                            "@expr/handlebars": "{{format pl_summary.ServerTimePerRun 'duration'}} per run"
+                          },
+                          "description": "Server time that ClickHouse reported for these queries in the selected range."
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "title": "Read by pages with suggestions",
+                          "compact": true,
+                          "height": "auto",
+                          "from": {
+                            "@expr/get": "pl_summary"
+                          },
+                          "value": "SuggestedRead",
+                          "format": "bytes",
+                          "series": false,
+                          "label": {
+                            "@expr/handlebars": "{{pl_summary.WithSuggestions}} pages · {{format pl_summary.SuggestedShare 'percent'}} of all reads"
+                          },
+                          "description": "Bytes read by pages with plans that a disabled stored column or rollup would answer if enabled, according to resource analyze."
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/panel": {
+                    "title": "Pages",
+                    "height": "auto",
+                    "description": "Shows runs, bytes read, server time, CPU time, and disabled stored columns and rollups that would answer each page's plans if enabled. Each page is identified by its route. Instances lists the frame IDs served by the route. CPU time comes from ClickHouse's system.query_log for the rows on the displayed page and loads after the table; uncheck Load CPU time to skip that lookup.",
+                    "@block/table": {
+                      "from": {
+                        "@expr/get": "pl_rows"
+                      },
+                      "row_trigger": {
+                        "link": {
+                          "route": {
+                            "route": "+/manage/pages/{PageRoute}",
+                            "params": {
+                              "PageRoute": {
+                                "@expr/get_context": "Route"
+                              }
+                            },
+                            "label": {
+                              "@expr/get_context": "Route"
+                            }
+                          }
+                        }
+                      },
+                      "content_height": "auto",
+                      "columns": [
+                        {
+                          "title": "Page",
+                          "value": "Route"
+                        },
+                        {
+                          "title": "Instances",
+                          "value": "Instances",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Plans",
+                          "value": "Plans",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Runs",
+                          "value": "Runs",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Read",
+                          "value": "Read",
+                          "format": "bytes"
+                        },
+                        {
+                          "title": "Server time",
+                          "value": "ServerTime",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        },
+                        {
+                          "title": "CPU time",
+                          "value": "CpuTime",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        },
+                        {
+                          "title": "Suggestions",
+                          "value": "Suggestions",
+                          "format": "number"
+                        }
+                      ],
+                      "overflow": {
+                        "pagination": {
+                          "page_size": 10
+                        }
+                      },
+                      "defer": {
+                        "cpu": {
+                          "from": {
+                            "@expr/case": {
+                              "lookup": {
+                                "from": {
+                                  "@expr/get": "pl_load_cpu"
+                                },
+                                "cases": {
+                                  "true": {
+                                    "@expr/query": {
+                                      "from": "noemata_queries",
+                                      "where": "IsFinished AND DeploymentName = _deployment_name AND Route IN (SELECT Route FROM visible) AND Plan != '' AND WorkflowRef = '' AND FrameId != '' AND (_host_frame_id = '' OR FrameId = _host_frame_id OR startsWith(FrameId, concat(_host_frame_id, '/')))",
+                                      "select": [
+                                        "Route",
+                                        {
+                                          "as": {
+                                            "CpuTime": "sum(CpuMs)"
+                                          }
+                                        }
+                                      ],
+                                      "group_by": "Route"
+                                    }
+                                  }
+                                },
+                                "default": {
+                                  "@expr/query": {
+                                    "from": "visible",
+                                    "select": [
+                                      "Route",
+                                      {
+                                        "as": {
+                                          "CpuTime": "NULL"
+                                        }
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "on": "Route"
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "page_detail": {
+        "reference": {
+          "@block/context": {
+            "id": "pd_context",
+            "extend": {
+              "pd_page": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "page_plans"
+                  },
+                  "select": [
+                    "Route",
+                    {
+                      "as": {
+                        "Page": "any(PageId)",
+                        "Instances": "count(DISTINCT FrameId)",
+                        "Plans": "count(DISTINCT Plan)",
+                        "Runs": "sum(QueryCount)",
+                        "Read": "sum(ReadBytes)",
+                        "ServerTime": "sum(ServerMs)",
+                        "Memory": "sum(MemoryBytes)"
+                      }
+                    }
+                  ],
+                  "group_by": ["Route"],
+                  "limit": 1
+                }
+              },
+              "pd_found": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "page_plans"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "State": "CASE WHEN count() = 0 THEN 'missing' ELSE 'found' END"
+                      }
+                    }
+                  ]
+                }
+              },
+              "pd_instances": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "page_plans"
+                  },
+                  "select": [
+                    "FrameId",
+                    {
+                      "as": {
+                        "Plans": "count(DISTINCT Plan)",
+                        "Runs": "sum(QueryCount)",
+                        "Read": "sum(ReadBytes)",
+                        "ServerTime": "sum(ServerMs)"
+                      }
+                    }
+                  ],
+                  "group_by": ["FrameId"],
+                  "order_by": {
+                    "by": {
+                      "Read": "desc"
+                    }
+                  }
+                }
+              },
+              "pd_plans": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "executions"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "Plan": "plan",
+                        "Statement": "any(statement)",
+                        "Consumers": "count(DISTINCT CASE WHEN workflow != '' THEN workflow ELSE frame_id END)",
+                        "Consumer": "any(CASE WHEN workflow != '' THEN workflow ELSE frame_id END)",
+                        "Workflows": "sum(CASE WHEN workflow != '' THEN 1 ELSE 0 END)",
+                        "Runs": "sum(query_count)",
+                        "Read": "sum(read_bytes)",
+                        "ServerTime": "sum(server_ms)"
+                      }
+                    }
+                  ],
+                  "group_by": ["plan"]
+                }
+              },
+              "pd_suggested": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "answers"
+                  },
+                  "where": "NOT Enabled AND ConsumerKind = 'page'",
+                  "select": [
+                    {
+                      "as": {
+                        "SuggestedPlan": "Plan",
+                        "Suggestions": "count(DISTINCT ResourceRef)"
+                      }
+                    }
+                  ],
+                  "group_by": ["Plan"]
+                }
+              },
+              "pd_memory": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "page_plans"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "MemoryPlan": "Plan",
+                        "Memory": "sum(MemoryBytes)",
+                        "PlanPeakMemory": "max(PeakMemory)"
+                      }
+                    }
+                  ],
+                  "group_by": ["Plan"]
+                }
+              },
+              "pd_plan_memory": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "pd_plans"
+                  },
+                  "as": "p",
+                  "left_join": {
+                    "from": {
+                      "@expr/get": "pd_memory"
+                    },
+                    "as": "m",
+                    "on": "p.Plan = m.MemoryPlan"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "Plan": "p.Plan",
+                        "Statement": "p.Statement",
+                        "Runs": "p.Runs",
+                        "Read": "p.Read",
+                        "ServerTime": "p.ServerTime",
+                        "Memory": "coalesce(m.Memory, 0)",
+                        "PeakMemory": "coalesce(m.PlanPeakMemory, 0)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "pd_plan_shares": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "pd_plan_memory"
+                  },
+                  "as": "p",
+                  "cross_join": {
+                    "from": {
+                      "@expr/get": "pd_page"
+                    },
+                    "as": "t"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "Plan": "p.Plan",
+                        "Statement": "p.Statement",
+                        "Runs": "p.Runs",
+                        "Read": "p.Read",
+                        "ServerTime": "p.ServerTime",
+                        "PeakMemory": "p.PeakMemory",
+                        "ServerTimeShare": "p.ServerTime / greatest(t.ServerTime, 1)",
+                        "MemoryShare": "p.Memory / greatest(t.Memory, 1)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "pd_rows": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "pd_plan_shares"
+                  },
+                  "as": "p",
+                  "left_join": {
+                    "from": {
+                      "@expr/get": "pd_suggested"
+                    },
+                    "as": "s",
+                    "on": "p.Plan = s.SuggestedPlan"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "Plan": "p.Plan",
+                        "Query": "CASE WHEN coalesce(p.Statement, '') = '' THEN p.Plan ELSE p.Statement END",
+                        "Runs": "p.Runs",
+                        "Read": "p.Read",
+                        "ServerTime": "p.ServerTime",
+                        "Suggestions": "coalesce(s.Suggestions, 0)",
+                        "PeakMemory": "p.PeakMemory",
+                        "ServerTimeShare": "p.ServerTimeShare",
+                        "MemoryShare": "p.MemoryShare"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "Read": "desc"
+                    }
+                  }
+                }
+              },
+              "ov_cost": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "cost"
+                  },
+                  "as": "c",
+                  "cross_join": {
+                    "from": {
+                      "@expr/get": "cost_totals"
+                    },
+                    "as": "t"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "Runs": "c.Runs",
+                        "Read": "c.Read",
+                        "ServerTime": "c.ServerTime",
+                        "P50": "c.P50",
+                        "P95": "c.P95",
+                        "PeakMemory": "c.PeakMemory",
+                        "Who": "concat(concat(toString(c.Instances), CASE WHEN c.Instances = 1 THEN ' instance' ELSE ' instances' END), ' · ', concat(toString(c.Plans), CASE WHEN c.Plans = 1 THEN ' plan' ELSE ' plans' END))",
+                        "ReadPerRun": "c.Read / greatest(c.Runs, 1)",
+                        "ServerTimePerRun": "c.ServerTime / greatest(c.Runs, 1)",
+                        "ReadShare": "c.Read / greatest(t.TotalRead, 1)",
+                        "ServerTimeShare": "c.ServerTime / greatest(t.TotalServerTime, 1)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "ov_resources": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": {
+                        "@expr/get": "answers"
+                      },
+                      "where": "ConsumerKind = 'page'",
+                      "select": [
+                        "ResourceRef",
+                        "Name",
+                        "Kind",
+                        "KindLabel",
+                        "OwnerFrameId",
+                        "Enabled",
+                        {
+                          "as": {
+                            "Runs": "sum(Executions)",
+                            "ServerTime": "sum(ServerMs)"
+                          }
+                        }
+                      ],
+                      "group_by": [
+                        "ResourceRef",
+                        "Name",
+                        "Kind",
+                        "KindLabel",
+                        "OwnerFrameId",
+                        "Enabled"
+                      ]
+                    }
+                  },
+                  "as": "r",
+                  "cross_join": {
+                    "from": {
+                      "@expr/get": "cost"
+                    },
+                    "as": "c"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "ResourceRef": "r.ResourceRef",
+                        "Name": "r.Name",
+                        "OwnerFrameId": "r.OwnerFrameId",
+                        "Kind": "r.Kind",
+                        "KindLabel": "r.KindLabel",
+                        "Status": "CASE WHEN r.Enabled THEN 'enabled' ELSE 'disabled' END",
+                        "Runs": "r.Runs",
+                        "ServerTime": "r.ServerTime",
+                        "Share": "r.ServerTime / greatest(c.ServerTime, 1)",
+                        "Rank": "CASE WHEN r.Enabled THEN 1 ELSE 0 END"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "Rank": "asc",
+                      "ServerTime": "desc"
+                    }
+                  }
+                }
+              },
+              "ov_counts": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "ov_resources"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "State": "CASE WHEN count() = 0 THEN 'none' ELSE 'some' END"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "@block/case": {
+              "lookup": {
+                "from": { "@expr/get": "pd_found.State" },
+                "cases": {
+                  "missing": {
+                    "@block/text": {
+                      "text": "This page ran no logged query in the selected range.",
+                      "size": "sm",
+                      "color": "muted"
+                    }
+                  }
+                },
+                "default": {
+                  "@block/column": {
+                    "gap": "md",
+                    "items": [
+                      {
+                        "@block/row": {
+                          "gap": "md",
+                          "align_items": "center",
+                          "justify_content": "space-between",
+                          "items": [
+                            {
+                              "@block/row": {
+                                "gap": "sm",
+                                "align_items": "center",
+                                "items": [
+                                  {
+                                    "@block/text": {
+                                      "text": { "@expr/handlebars": "Page {{pd_page.Page}}" },
+                                      "size": "sm",
+                                      "color": "muted"
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            { "@block/timerange": {} }
+                          ]
+                        }
+                      },
+                      { "@block/use": "#/block/overview" },
+                      {
+                        "@block/panel": {
+                          "title": { "@expr/handlebars": "Query plans ({{pd_page.Plans}})" },
+                          "height": "auto",
+                          "description": "Plans run by this page's instances in the selected range. Server time shows each plan's share of page server time. Memory shows the sum of peak memory across each plan's queries.",
+                          "@block/table": {
+                            "from": { "@expr/get": "pd_rows" },
+                            "row_trigger": {
+                              "link": {
+                                "route": {
+                                  "route": "+/manage/queries/{PlanId}",
+                                  "params": { "PlanId": { "@expr/get_context": "Plan" } },
+                                  "label": { "@expr/get_context": "Plan" }
+                                }
+                              }
+                            },
+                            "content_height": "auto",
+                            "columns": [
+                              { "title": "Query", "value": "Query" },
+                              { "title": "Runs", "value": "Runs", "format": "number" },
+                              { "title": "Read", "value": "Read", "format": "bytes" },
+                              {
+                                "title": "Server time",
+                                "@block/row": {
+                                  "gap": "sm",
+                                  "align_items": "center",
+                                  "items": [
+                                    {
+                                      "@block/box": {
+                                        "width": "24c",
+                                        "@block/progress": {
+                                          "value": { "@expr/get": "ServerTimeShare" },
+                                          "size": "sm",
+                                          "color": "muted"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "@block/text": {
+                                        "text": {
+                                          "@expr/handlebars": "{{format ServerTime 'duration'}} ({{format ServerTimeShare 'percent'}})"
+                                        },
+                                        "size": "sm"
+                                      }
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "title": "Memory",
+                                "@block/row": {
+                                  "gap": "sm",
+                                  "align_items": "center",
+                                  "items": [
+                                    {
+                                      "@block/box": {
+                                        "width": "24c",
+                                        "@block/progress": {
+                                          "value": { "@expr/get": "MemoryShare" },
+                                          "size": "sm",
+                                          "color": "muted"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "@block/text": {
+                                        "text": {
+                                          "@expr/handlebars": "peak {{format PeakMemory 'bytes'}} ({{format MemoryShare 'percent'}})"
+                                        },
+                                        "size": "sm"
+                                      }
+                                    }
+                                  ]
+                                }
+                              },
+                              { "title": "Suggestions", "value": "Suggestions", "format": "number" }
+                            ],
+                            "overflow": { "pagination": { "page_size": 10 } }
+                          }
+                        }
+                      },
+                      {
+                        "@block/panel": {
+                          "title": { "@expr/handlebars": "Instances ({{pd_page.Instances}})" },
+                          "height": "auto",
+                          "description": "URLs for this page that ran queries in the selected range.",
+                          "@block/table": {
+                            "from": { "@expr/get": "pd_instances" },
+                            "content_height": "auto",
+                            "row_trigger": {
+                              "link": {
+                                "frame_id": { "frame_id": { "@expr/get_context": "FrameId" } }
+                              }
+                            },
+                            "columns": [
+                              { "title": "Instance", "value": "FrameId" },
+                              { "title": "Plans", "value": "Plans", "format": "number" },
+                              { "title": "Runs", "value": "Runs", "format": "number" },
+                              { "title": "Read", "value": "Read", "format": "bytes" },
+                              {
+                                "title": "Server time",
+                                "value": "ServerTime",
+                                "format": { "duration": { "input": "milliseconds" } }
+                              }
+                            ],
+                            "overflow": { "pagination": { "page_size": 10 } }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "overview": {
+        "reference": {
+          "@block/row": {
+            "gap": "md",
+            "items": [
+              {
+                "@block/panel": {
+                  "title": "Cost",
+                  "height": "auto",
+                  "width": "fill",
+                  "description": "Runs, bytes read, server time, duration, and peak memory for these queries in the selected range.",
+                  "@block/kv": {
+                    "from": {
+                      "@expr/get": "ov_cost"
+                    },
+                    "chrome": false,
+                    "columns": [
+                      {
+                        "title": "Runs",
+                        "@block/text": {
+                          "text": {
+                            "@expr/handlebars": "{{format Runs 'number'}} runs · {{Who}}"
+                          },
+                          "size": "sm"
+                        }
+                      },
+                      {
+                        "title": "Read",
+                        "@block/tooltip": {
+                          "content": "Bytes these queries read in the selected range, as a share of the bytes all Noemata queries read.",
+                          "@block/row": {
+                            "gap": "sm",
+                            "align_items": "center",
+                            "items": [
+                              {
+                                "@block/box": {
+                                  "width": "32c",
+                                  "@block/progress": {
+                                    "value": {
+                                      "@expr/get": "ov_cost.ReadShare"
+                                    },
+                                    "size": "sm",
+                                    "color": "muted"
+                                  }
+                                }
+                              },
+                              {
+                                "@block/text": {
+                                  "text": {
+                                    "@expr/handlebars": "{{format Read 'bytes'}} ({{format ReadShare 'percent'}})"
+                                  },
+                                  "size": "sm",
+                                  "width": "32c"
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "title": "Server time",
+                        "@block/tooltip": {
+                          "content": "Server time that ClickHouse reported for these queries in the selected range, as a share of the server time of all Noemata queries.",
+                          "@block/row": {
+                            "gap": "sm",
+                            "align_items": "center",
+                            "items": [
+                              {
+                                "@block/box": {
+                                  "width": "32c",
+                                  "@block/progress": {
+                                    "value": {
+                                      "@expr/get": "ov_cost.ServerTimeShare"
+                                    },
+                                    "size": "sm",
+                                    "color": "muted"
+                                  }
+                                }
+                              },
+                              {
+                                "@block/text": {
+                                  "text": {
+                                    "@expr/handlebars": "{{format ServerTime 'duration'}} ({{format ServerTimeShare 'percent'}})"
+                                  },
+                                  "size": "sm",
+                                  "width": "32c"
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "title": "Per run",
+                        "@block/text": {
+                          "text": {
+                            "@expr/handlebars": "{{format ReadPerRun 'bytes'}} read · {{format ServerTimePerRun 'duration'}} server time"
+                          },
+                          "size": "sm"
+                        }
+                      },
+                      {
+                        "title": "Duration",
+                        "@block/text": {
+                          "text": {
+                            "@expr/handlebars": "p50 {{format P50 'duration'}} · p95 {{format P95 'duration'}}"
+                          },
+                          "size": "sm"
+                        }
+                      },
+                      {
+                        "title": "Peak memory",
+                        "@block/text": {
+                          "text": {
+                            "@expr/handlebars": "{{format PeakMemory 'bytes'}}"
+                          },
+                          "size": "sm"
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "@block/panel": {
+                  "title": "Resources",
+                  "height": "auto",
+                  "width": "fill",
+                  "description": "Stored columns and rollups that answer these queries, or would answer them if enabled, based on demand records and executions in the selected range. Answered server time is whole-statement server time for answered executions and bounds possible savings. The bar shows answered server time as a share of these queries' server time. Open a resource page to enable a resource.",
+                  "@block/case": {
+                    "lookup": {
+                      "from": { "@expr/get": "ov_counts.State" },
+                      "cases": {
+                        "none": {
+                          "@block/text": {
+                            "text": "No declared stored column or rollup answers these queries.",
+                            "size": "sm",
+                            "color": "muted"
+                          }
+                        }
+                      },
+                      "default": {
+                        "@block/table": {
+                          "from": { "@expr/get": "ov_resources" },
+                          "row_trigger": {
+                            "link": {
+                              "route": {
+                                "route": {
+                                  "@expr/handlebars": "{{#if OwnerFrameId}}{{OwnerFrameId}}/{{/if}}+/manage/resources/{ResourceName}"
+                                },
+                                "params": { "ResourceName": { "@expr/get_context": "Name" } },
+                                "label": { "@expr/get_context": "Name" }
+                              }
+                            }
+                          },
+                          "content_height": "auto",
+                          "columns": [
+                            { "title": "Resource", "value": "Name" },
+                            { "title": "Kind", "value": "KindLabel" },
+                            {
+                              "title": "Status",
+                              "@block/badge": {
+                                "variant": "status",
+                                "title": { "@expr/get": "Status" },
+                                "color": {
+                                  "@expr/case": {
+                                    "lookup": {
+                                      "from": { "@expr/get": "Status" },
+                                      "cases": { "enabled": "success" },
+                                      "default": "muted"
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            {
+                              "title": "Answered server time",
+                              "@block/row": {
+                                "gap": "sm",
+                                "align_items": "center",
+                                "items": [
+                                  {
+                                    "@block/box": {
+                                      "width": "24c",
+                                      "@block/progress": {
+                                        "value": { "@expr/get": "Share" },
+                                        "size": "sm",
+                                        "color": "success"
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "@block/text": {
+                                      "text": {
+                                        "@expr/handlebars": "{{format ServerTime 'duration'}} · {{format Runs 'number'}} runs"
+                                      },
+                                      "size": "sm"
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          ],
+                          "overflow": { "pagination": { "page_size": 10 } }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

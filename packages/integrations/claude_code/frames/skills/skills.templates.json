@@ -1,0 +1,106 @@
+{
+  "templates": {
+    "blocks": {
+      "skill_spend_over_time": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "id": "skill_spend_over_time",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "cost_usage",
+                  "select": ["Cost", "SkillName"],
+                  "where": "SkillName != ''",
+                  "group_by": "SkillName"
+                }
+              },
+              "y": "Cost",
+              "color": "SkillName",
+              "scales": {
+                "y": {
+                  "label": "Cost",
+                  "format": {
+                    "currency": "USD"
+                  }
+                }
+              },
+              "title": "Attributed spend by skill",
+              "description": "Cost on requests made inside a skill. Attribution is sparse by design — roughly a quarter to a third of requests carry it — so this is the floor of what skills cost, not the total."
+            }
+          }
+        }
+      },
+      "skills_table": {
+        "reference": {
+          "@block/table": {
+            "id": "skills_table",
+            "from": {
+              "@expr/query": {
+                "from": "tool_spans",
+                "select": [
+                  "SkillName",
+                  {
+                    "as": {
+                      "CallCount": "toUInt32(count())"
+                    }
+                  },
+                  "SpanSessionCount",
+                  "LastActive"
+                ],
+                "where": "SkillName != ''",
+                "group_by": "SkillName",
+                "order_by": {
+                  "by": {
+                    "CallCount": "desc"
+                  }
+                },
+                "limit": 200
+              }
+            },
+            "sort": {},
+            "overflow": {
+              "pagination": {
+                "page_size": 10
+              }
+            },
+            "empty": "No skill invocations in the window.",
+            "columns": [
+              {
+                "title": "Skill",
+                "column": "SkillName",
+                "@block/link": {
+                  "route": {
+                    "route": "@claude_code/skills/{SkillName}",
+                    "params": {
+                      "SkillName": {
+                        "@expr/get": "SkillName"
+                      }
+                    },
+                    "text": {
+                      "@expr/get": "SkillName"
+                    }
+                  }
+                }
+              },
+              {
+                "title": "Invocations",
+                "value": "CallCount"
+              },
+              {
+                "title": "Sessions",
+                "value": "SpanSessionCount"
+              },
+              {
+                "title": "Last used",
+                "value": "LastActive",
+                "format": "relative"
+              }
+            ],
+            "title": "Skills",
+            "description": "Skills invoked in the window, counted by calls of the `Skill` tool. Tool calls made while a skill was active don't carry the skill name, so the table doesn't count them."
+          }
+        }
+      }
+    }
+  }
+}

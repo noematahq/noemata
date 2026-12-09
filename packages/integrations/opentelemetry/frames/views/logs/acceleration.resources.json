@@ -1,0 +1,301 @@
+{
+  "resources": {
+    "app_logs": {
+      "enabled": false,
+      "rollup": {
+        "from": "app_logs",
+        "dimensions": ["ServiceName", "SeverityRank", "SeverityLevel"],
+        "measures": [
+          "LogCount",
+          "LogErrorCount",
+          "WarnCount",
+          "LogRate",
+          "LogErrorRate",
+          {
+            "as": {
+              "FirstAt": "min(Timestamp)",
+              "LastAt": "max(Timestamp)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "log_errors": {
+      "enabled": false,
+      "rollup": {
+        "from": "app_logs",
+        "dimensions": [
+          "ServiceName",
+          {
+            "as": {
+              "LogPattern": "substring(replaceRegexpAll(replaceRegexpAll(Body, '[0-9a-fA-F]{8,}', 'HEX'), '[0-9]+', 'N'), 1, 160)"
+            }
+          }
+        ],
+        "measures": [
+          "LogErrorCount",
+          {
+            "as": {
+              "LastLogSeen": "maxOrNull(Timestamp)",
+              "LatestBody": "argMax(Body, Timestamp)",
+              "LatestTraceId": "argMax(TraceId, Timestamp)"
+            }
+          }
+        ],
+        "where": "IsError",
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "log_volume": {
+      "enabled": false,
+      "rollup": {
+        "from": "logs",
+        "dimensions": ["ServiceName"],
+        "measures": [
+          "LogRecordCount",
+          "LogRecordRate",
+          {
+            "as": {
+              "FirstAt": "min(Timestamp)",
+              "LastAt": "max(Timestamp)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "logs_alert_transition": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['noemata.alert.transition']"
+      }
+    },
+    "logs_by_service_time": {
+      "enabled": false,
+      "projection": {
+        "table": "logs",
+        "order_by": ["ServiceName", "Timestamp"],
+        "columns": [
+          "ScopeName",
+          "EventName",
+          "SeverityNumber",
+          "SeverityText",
+          "ResourceAttributes['service.instance.id']",
+          "ResourceAttributes['host.name']",
+          "ResourceAttributes['telemetry.sdk.language']",
+          "ResourceAttributes['telemetry.sdk.version']",
+          "ResourceAttributes['service.namespace']",
+          "ScopeAttributes['noemata.workflow.ref']",
+          "LogAttributes['noemata.alert.transition']",
+          "LogAttributes['noemata.detection.kind']",
+          "LogAttributes['noemata.event.id']"
+        ]
+      }
+    },
+    "logs_deployment_environment_name": {
+      "enabled": true,
+      "column": {
+        "table": "logs",
+        "expression": "ResourceAttributes['deployment.environment.name']"
+      }
+    },
+    "logs_detection_kind": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['noemata.detection.kind']"
+      }
+    },
+    "logs_event_id": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['noemata.event.id']"
+      }
+    },
+    "logs_host_name": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "ResourceAttributes['host.name']"
+      }
+    },
+    "logs_k8s_cluster_name": {
+      "enabled": true,
+      "column": {
+        "table": "logs",
+        "expression": "ResourceAttributes['k8s.cluster.name']"
+      }
+    },
+    "logs_k8s_container_name": {
+      "enabled": true,
+      "column": {
+        "table": "logs",
+        "expression": "ResourceAttributes['k8s.container.name']"
+      }
+    },
+    "logs_k8s_deployment_name": {
+      "enabled": true,
+      "column": {
+        "table": "logs",
+        "expression": "ResourceAttributes['k8s.deployment.name']"
+      }
+    },
+    "logs_k8s_namespace_name": {
+      "enabled": true,
+      "column": {
+        "table": "logs",
+        "expression": "ResourceAttributes['k8s.namespace.name']",
+        "index": {
+          "@expr/use": "@frames/@opentelemetry/collector_tables.templates.json#/expr/index"
+        }
+      }
+    },
+    "logs_k8s_node_name": {
+      "enabled": true,
+      "column": {
+        "table": "logs",
+        "expression": "ResourceAttributes['k8s.node.name']"
+      }
+    },
+    "logs_k8s_pod_name": {
+      "enabled": true,
+      "column": {
+        "table": "logs",
+        "expression": "ResourceAttributes['k8s.pod.name']",
+        "index": {
+          "@expr/use": "@frames/@opentelemetry/collector_tables.templates.json#/expr/index"
+        }
+      }
+    },
+    "logs_k8s_pod_uid": {
+      "enabled": true,
+      "column": {
+        "table": "logs",
+        "expression": "ResourceAttributes['k8s.pod.uid']"
+      }
+    },
+    "logs_service_instance_id": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "ResourceAttributes['service.instance.id']"
+      }
+    },
+    "logs_service_namespace": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "ResourceAttributes['service.namespace']"
+      }
+    },
+    "logs_telemetry_sdk_language": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "ResourceAttributes['telemetry.sdk.language']"
+      }
+    },
+    "logs_telemetry_sdk_version": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "ResourceAttributes['telemetry.sdk.version']"
+      }
+    },
+    "logs_workflow_ref": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "ScopeAttributes['noemata.workflow.ref']"
+      }
+    },
+    "sdk_versions": {
+      "enabled": false,
+      "rollup": {
+        "from": "logs",
+        "dimensions": ["ServiceName", "TelemetrySdkLanguage", "TelemetrySdkVersion"],
+        "measures": [
+          {
+            "as": {
+              "FirstAt": "min(Timestamp)",
+              "LastAt": "max(Timestamp)",
+              "LatestSdkVersion": "argMax(TelemetrySdkVersion, Timestamp)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    }
+  }
+}

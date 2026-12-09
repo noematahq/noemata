@@ -1,0 +1,57 @@
+{
+  "resources": {
+    "metrics_histogram_service_instance_id": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_histogram",
+        "expression": "ResourceAttributes['service.instance.id']"
+      }
+    },
+    "metrics_histogram_host_name": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_histogram",
+        "expression": "ResourceAttributes['host.name']"
+      }
+    },
+    "metrics_histogram_k8s_node_name": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_histogram",
+        "expression": "ResourceAttributes['k8s.node.name']"
+      }
+    },
+    "histogram_samples": {
+      "enabled": false,
+      "rollup": {
+        "from": "metrics_histogram",
+        "dimensions": [],
+        "measures": [
+          {
+            "as": {
+              "SampleCount": "count()"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    }
+  }
+}

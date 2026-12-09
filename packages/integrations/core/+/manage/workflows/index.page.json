@@ -1,0 +1,49 @@
+{
+  "title": "Workflows",
+  "icon": "workflow",
+  "page": {
+    "@block/page": {
+      "title": "Workflows",
+      "@block/column": {
+        "gap": "md",
+        "items": [
+          {
+            "@block/use": "@frames/@core/manage.templates.json#/block/workflows"
+          },
+          {
+            "@block/context": {
+              "extend": {
+                "query_costs": {
+                  "@expr/use": "@frames/@core/manage.templates.json#/expr/query_costs"
+                },
+                "analysis": {
+                  "@expr/command": {
+                    "resource/analyze": {
+                      "demands": {
+                        "@expr/use": "@frames/@core/manage.templates.json#/expr/analysis_demands"
+                      },
+                      "executions": {
+                        "@expr/use": "@frames/@core/manage.templates.json#/expr/workflow_analysis_executions"
+                      }
+                    }
+                  }
+                },
+                "all_resources": {
+                  "@expr/from_resources": {
+                    "filter": {
+                      "paths": ["@frames/**"]
+                    }
+                  }
+                },
+                "answers": {
+                  "@expr/use": "@frames/@core/manage.templates.json#/expr/analysis_answers"
+                }
+              },
+              "@block/use": "@frames/@core/manage.templates.json#/block/workflow_resources"
+            }
+          }
+        ]
+      }
+    }
+  }
+}

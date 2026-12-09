@@ -1,0 +1,210 @@
+# Runs OpenTelemetry eBPF Instrumentation (OBI) on every node. OBI reads network
+# flow and TCP connection metrics from the kernel. The central collector writes
+# the metrics to `otel_metrics_sum` and `otel_metrics_histogram`.
+#
+# The configuration enables metric features only. OBI does not attach probes to
+# application processes or emit spans or application metrics.
+#
+# `network` emits `obi.network.flow.bytes`, the bytes transferred between two
+# endpoints. `network_flow_packets` adds `obi.network.flow.packets`. The enabled
+# `stats_tcp_*` features emit `obi.stat.tcp.rtt`,
+# `obi.stat.tcp.failed.connections`, `obi.stat.tcp.successful.connections`,
+# and `obi.stat.tcp.retransmits`. `stats_tcp_io` is disabled because it records
+# every send and receive; the flow metric already counts bytes.
+#
+# OBI uses Kubernetes informers to resolve flow endpoints to pods, namespaces,
+# and top-level owners. It writes endpoint metadata as data-point attributes,
+# such as `k8s.src.owner.name`. OBI's resource contains `host.id` and its
+# version; the central collector's `k8s_attributes` processor does not enrich
+# these records.
+#
+# OBI is configured in this GKE overlay. Attribute names and defaults are
+# specific to v0.15.2.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: obi
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: obi-network
+rules:
+  # Read pods, services, nodes, and ReplicaSets to resolve flow endpoint IPs
+  # and pod owners.
+  - apiGroups: ['apps']
+    resources: ['replicasets']
+    verbs: ['list', 'watch']
+  - apiGroups: ['']
+    resources: ['pods', 'services', 'nodes']
+    verbs: ['list', 'watch']
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: obi-network
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: obi-network
+subjects:
+  # Explicit so `kubectl apply -n otel-demo -f obi.yaml` works without kustomize.
+  - kind: ServiceAccount
+    name: obi
+    namespace: otel-demo
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: obi-config
+data:
+  obi-config.yml: |
+    metrics:
+      features:
+        - network
+        # Adds `obi.network.flow.packets` beside the byte counter, with the same
+        # attributes, for packet-based ratios such as retransmits per packet.
+        - network_flow_packets
+        - stats_tcp_rtt
+        - stats_tcp_failed_connections
+        - stats_tcp_successful_connections
+        - stats_tcp_retransmits
+    # OBI identifies a flow's initiator when it observes the connection's SYN.
+    # For connections already open at startup, `ordinal` treats the higher
+    # port as the client's ephemeral port to infer the direction.
+    network:
+      guess_ports: ordinal
+    # Send metrics through the central collector, the only ClickHouse writer.
+    # OBI exports cumulative counters every 60 s by default.
+    otel_metrics_export:
+      endpoint: http://collector:4317
+      protocol: grpc
+    attributes:
+      kubernetes:
+        enable: 'true'
+        # Keep equal to K8S_CLUSTER_NAME in patches/cluster-identity.yaml.
+        # OBI writes this value on each data point.
+        cluster_name: noemata-otel-demo
+      # A non-empty `include` replaces the default attribute set. Each metric
+      # keeps both endpoints' workload identity and includes `obi.ip`, the node
+      # IP because OBI uses hostNetwork. OBI's resource has no other reliable
+      # reporting-node attribute because `host.id` can be empty. The TCP stats
+      # omit the default `src.address` and `dst.address`, which contain changing
+      # pod IPs, and include the handshake role to identify the connection opener.
+      #
+      # `src.zone` and `dst.zone` contain the `topology.kubernetes.io/zone` label
+      # of each endpoint's node. The pack sums bytes between different zones,
+      # which cloud providers bill. Flow metrics include both node names, so a
+      # workload pair has a separate series for each node pair. OBI on both
+      # nodes reports a flow between two nodes, and the pack counts each report
+      # at half when the node names differ. `k8s.src.node.ip` and
+      # `k8s.dst.node.ip` are not selected: OBI leaves them empty on `Node`
+      # endpoints, so they cannot pick one reporter. TCP stats omit node names,
+      # keeping their series at the workload-pair level; each node records only
+      # its own sockets, so a connection is counted once per handshake role.
+      #
+      # List the same attributes under each flow metric's name. On k3d with OBI
+      # v0.15.2, the glob `obi.network.flow.*` applied only to the packet counter
+      # and left the byte counter with its identity defaults.
+      select:
+        obi.network.flow.bytes:
+          include:
+            - direction
+            - k8s.cluster.name
+            - k8s.src.namespace
+            - k8s.src.owner.name
+            - k8s.src.owner.type
+            - k8s.src.node.name
+            - k8s.dst.namespace
+            - k8s.dst.owner.name
+            - k8s.dst.owner.type
+            - k8s.dst.node.name
+            - src.zone
+            - dst.zone
+            - obi.ip
+        obi.network.flow.packets:
+          include:
+            - direction
+            - k8s.cluster.name
+            - k8s.src.namespace
+            - k8s.src.owner.name
+            - k8s.src.owner.type
+            - k8s.src.node.name
+            - k8s.dst.namespace
+            - k8s.dst.owner.name
+            - k8s.dst.owner.type
+            - k8s.dst.node.name
+            - src.zone
+            - dst.zone
+            - obi.ip
+        obi.stat.tcp.*:
+          include:
+            - k8s.cluster.name
+            - k8s.src.namespace
+            - k8s.src.owner.name
+            - k8s.src.owner.type
+            - k8s.dst.namespace
+            - k8s.dst.owner.name
+            - k8s.dst.owner.type
+            - src.zone
+            - dst.zone
+            - obi.ip
+            - network.tcp.handshake.role
+        obi.stat.tcp.failed.connections:
+          include:
+            - reason
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: obi
+  labels:
+    app: obi
+spec:
+  selector:
+    matchLabels:
+      app: obi
+  template:
+    metadata:
+      labels:
+        app: obi
+    spec:
+      serviceAccountName: obi
+      # Use the node network namespace to observe pod traffic. This DNS policy
+      # keeps the `collector` service name resolvable with host networking.
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      tolerations:
+        - key: noemata.io/workload
+          operator: Equal
+          value: clickhouse
+          effect: NoSchedule
+      containers:
+        - name: obi
+          image: otel/ebpf-instrument:v0.15.2
+          securityContext:
+            privileged: true
+          env:
+            - name: OTEL_EBPF_CONFIG_PATH
+              value: /config/obi-config.yml
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+          volumeMounts:
+            - name: config
+              mountPath: /config
+            # The TCP stats use tracefs to attach to kernel tracepoints.
+            - name: tracefs
+              mountPath: /sys/kernel/tracing
+      volumes:
+        - name: config
+          configMap:
+            name: obi-config
+        - name: tracefs
+          hostPath:
+            path: /sys/kernel/tracing
+            type: Directory

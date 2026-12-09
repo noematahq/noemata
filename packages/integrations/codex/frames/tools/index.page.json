@@ -1,0 +1,293 @@
+{
+  "title": "Tools",
+  "page": {
+    "@block/page": {
+      "title": "Tools",
+      "@block/column": {
+        "items": [
+          {
+            "@block/query_bar": { "comparison": true }
+          },
+          {
+            "@block/context": {
+              "extend": {
+                "tool_totals": {
+                  "@expr/paired_query": {
+                    "from": "tool_metrics",
+                    "select": [
+                      "MetricToolCallCount",
+                      "MetricToolFailureCount",
+                      "MetricToolFailureRate"
+                    ],
+                    "where": "MetricName = 'codex.tool.call'",
+                    "resolution": "none",
+                    "background": {
+                      "@expr/use": "@frames/@codex/codex.templates.json#/expr/previous_period"
+                    }
+                  }
+                },
+                "latency_totals": {
+                  "@expr/paired_query": {
+                    "from": "tool_performance",
+                    "select": ["ToolDurationP50", "ToolDurationP95"],
+                    "resolution": "none",
+                    "background": {
+                      "@expr/use": "@frames/@codex/codex.templates.json#/expr/previous_period"
+                    }
+                  }
+                }
+              },
+              "@block/grid": {
+                "cols": 4,
+                "default_rows": 1,
+                "items": [
+                  {
+                    "@block/stat": {
+                      "id": "tools_calls",
+                      "title": "Tool calls",
+                      "from": "tool_totals",
+                      "value": "MetricToolCallCount"
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "tools_failure_rate",
+                      "title": "Failure rate",
+                      "from": "tool_totals",
+                      "value": "MetricToolFailureRate",
+                      "format": "percent",
+                      "polarity": "negative"
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "tools_duration_p50",
+                      "title": "Duration p50",
+                      "from": "latency_totals",
+                      "value": "ToolDurationP50",
+                      "format": {
+                        "duration": {
+                          "input": "milliseconds"
+                        }
+                      },
+                      "polarity": "negative"
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "tools_duration_p95",
+                      "title": "Duration p95",
+                      "from": "latency_totals",
+                      "value": "ToolDurationP95",
+                      "format": {
+                        "duration": {
+                          "input": "milliseconds"
+                        }
+                      },
+                      "polarity": "negative"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "@block/grid": {
+              "cols": 2,
+              "default_rows": 3,
+              "items": [
+                {
+                  "@block/plot": {
+                    "bar_y": {
+                      "id": "tools_calls_over_time",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "tool_metrics",
+                          "select": [
+                            "MetricToolCallCount",
+                            {
+                              "as": {
+                                "Tool": "coalesce(nullif(ToolName, ''), 'unknown')"
+                              }
+                            }
+                          ],
+                          "where": "MetricName = 'codex.tool.call'",
+                          "group_by": "Tool"
+                        }
+                      },
+                      "y": "MetricToolCallCount",
+                      "color": "Tool",
+                      "scales": {
+                        "y": {
+                          "label": "Calls"
+                        }
+                      },
+                      "title": "Tool calls",
+                      "description": "Tool invocations grouped by the Codex tool name."
+                    }
+                  }
+                },
+                {
+                  "@block/plot": {
+                    "line_y": {
+                      "id": "tools_latency_over_time",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "tool_performance",
+                          "select": [
+                            "ToolDurationP95",
+                            {
+                              "as": {
+                                "Tool": "coalesce(nullif(ToolName, ''), 'unknown')"
+                              }
+                            }
+                          ],
+                          "group_by": "Tool"
+                        }
+                      },
+                      "y": "ToolDurationP95",
+                      "color": "Tool",
+                      "scales": {
+                        "y": {
+                          "label": "Duration p95",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        }
+                      },
+                      "title": "Tool latency",
+                      "description": "95th-percentile tool duration grouped by tool."
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "@block/grid": {
+              "cols": 1,
+              "items": [
+                {
+                  "rows": 9,
+                  "@block/table": {
+                    "id": "tools_table",
+                    "from": {
+                      "@expr/query": {
+                        "from": "tool_metrics",
+                        "select": [
+                          "ToolName",
+                          "MetricToolCallCount",
+                          "MetricToolFailureCount",
+                          "MetricToolFailureRate"
+                        ],
+                        "where": "MetricName = 'codex.tool.call' AND ToolName != ''",
+                        "group_by": "ToolName",
+                        "order_by": {
+                          "by": {
+                            "MetricToolCallCount": "desc"
+                          }
+                        }
+                      }
+                    },
+                    "defer": {
+                      "latency": {
+                        "from": {
+                          "@expr/query": {
+                            "from": "tool_performance",
+                            "select": ["ToolName", "ToolDurationP50", "ToolDurationP95"],
+                            "where": "ToolName IN (SELECT ToolName FROM visible)",
+                            "group_by": "ToolName"
+                          }
+                        },
+                        "on": "ToolName"
+                      }
+                    },
+                    "row_trigger": {
+                      "click": {
+                        "@block/drawer": {
+                          "title": {
+                            "@expr/handlebars": "{{ToolName}}"
+                          },
+                          "size": "sm",
+                          "@block/column": {
+                            "items": [
+                              {
+                                "@block/text": "Open the detail page for call volume, failures, latency, surfaces, and native events."
+                              },
+                              {
+                                "@block/link": {
+                                  "route": {
+                                    "route": "@codex/tools/{ToolName}",
+                                    "params": {
+                                      "ToolName": {
+                                        "@expr/get_context": "ToolName"
+                                      }
+                                    },
+                                    "display": "button",
+                                    "text": "Open tool"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    },
+                    "overflow": {
+                      "pagination": {
+                        "page_size": {
+                          "@expr/state": 15
+                        }
+                      }
+                    },
+                    "columns": [
+                      {
+                        "title": "Tool",
+                        "value": "ToolName"
+                      },
+                      {
+                        "title": "Calls",
+                        "value": "MetricToolCallCount"
+                      },
+                      {
+                        "title": "Failures",
+                        "value": "MetricToolFailureCount"
+                      },
+                      {
+                        "title": "Failure rate",
+                        "value": "MetricToolFailureRate",
+                        "format": "percent"
+                      },
+                      {
+                        "title": "Duration p50",
+                        "value": "ToolDurationP50",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "Duration p95",
+                        "value": "ToolDurationP95",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      }
+                    ],
+                    "title": "Tools",
+                    "description": "Call volume, outcomes, and duration by Codex tool. Click a row for its detail page."
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

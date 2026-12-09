@@ -1,0 +1,136 @@
+{
+  "view": {
+    "imports": {
+      "@opentelemetry/views/metrics_gauge": {
+        "tables": [
+          "metrics_gauge",
+          "k8s_pod_usage",
+          "k8s_node_usage",
+          "k8s_node_status",
+          "k8s_pod_phase",
+          "k8s_workloads",
+          "k8s_service_endpoints",
+          "k8s_hpa",
+          "k8s_volumes",
+          "k8s_resource_quota",
+          "k8s_cronjobs"
+        ],
+        "where": "ServiceName IN ('otelcol-contrib', 'otelcol', 'otelcol-k8s')",
+        "with": {
+          "CollectorVersion": "ResourceAttributes['service.version']",
+          "CollectorInstance": {
+            "value": {
+              "expression": "multiIf(ResourceAttributes['noemata.collector.instance'] != '', ResourceAttributes['noemata.collector.instance'], ResourceAttributes['k8s.deployment.name'] != '', concat(ResourceAttributes['k8s.namespace.name'], '/Deployment/', ResourceAttributes['k8s.deployment.name']), ResourceAttributes['k8s.statefulset.name'] != '', concat(ResourceAttributes['k8s.namespace.name'], '/StatefulSet/', ResourceAttributes['k8s.statefulset.name']), ResourceAttributes['k8s.daemonset.name'] != '', concat(ResourceAttributes['k8s.namespace.name'], '/DaemonSet/', ResourceAttributes['k8s.daemonset.name']), ServiceName)",
+              "title": "Collector"
+            }
+          },
+          "Exporter": "Attributes['exporter']",
+          "QueueSignal": {
+            "value": {
+              "expression": "Attributes['data_type']",
+              "title": "Signal"
+            }
+          },
+          "QueueSizeLatest": {
+            "level": {
+              "value": "Value",
+              "where": "MetricName = 'otelcol_exporter_queue_size'",
+              "reduce": "latest",
+              "combine": "sum",
+              "title": "Queue size"
+            }
+          },
+          "QueueCapacity": {
+            "level": {
+              "value": "Value",
+              "where": "MetricName = 'otelcol_exporter_queue_capacity'",
+              "reduce": "latest",
+              "combine": "sum",
+              "title": "Queue capacity"
+            }
+          },
+          "QueueUtilization": {
+            "value": {
+              "expression": "QueueSizeLatest / nullif(QueueCapacity, 0)",
+              "title": "Queue utilization",
+              "format": "percent"
+            }
+          },
+          "MemoryRssBytes": {
+            "level": {
+              "value": "Value",
+              "where": "MetricName = 'otelcol_process_memory_rss'",
+              "reduce": "avg",
+              "combine": "avg",
+              "title": "Memory (RSS)",
+              "format": "bytes"
+            }
+          },
+          "HeapAllocBytes": {
+            "level": {
+              "value": "Value",
+              "where": "MetricName = 'otelcol_process_runtime_heap_alloc_bytes'",
+              "reduce": "avg",
+              "combine": "avg",
+              "title": "Heap in use",
+              "format": "bytes"
+            }
+          },
+          "SysMemoryBytes": {
+            "level": {
+              "value": "Value",
+              "where": "MetricName = 'otelcol_process_runtime_total_sys_memory_bytes'",
+              "reduce": "avg",
+              "combine": "avg",
+              "title": "Memory from OS",
+              "format": "bytes"
+            }
+          },
+          "QueueSizePeak": {
+            "level": {
+              "value": "Value",
+              "where": "MetricName = 'otelcol_exporter_queue_size'",
+              "reduce": "max",
+              "combine": "max",
+              "title": "Peak queue size"
+            }
+          },
+          "QueueCapacityPeak": {
+            "level": {
+              "value": "Value",
+              "where": "MetricName = 'otelcol_exporter_queue_capacity'",
+              "reduce": "max",
+              "combine": "max",
+              "title": "Peak queue capacity"
+            }
+          },
+          "QueueUtilizationPeak": {
+            "value": {
+              "expression": "QueueSizePeak / nullif(QueueCapacityPeak, 0)",
+              "title": "Peak queue utilization",
+              "format": "percent"
+            }
+          },
+          "MemoryRssPeakSum": {
+            "level": {
+              "value": "Value",
+              "where": "MetricName = 'otelcol_process_memory_rss'",
+              "reduce": "max",
+              "combine": "sum",
+              "title": "Memory (RSS)",
+              "format": "bytes"
+            }
+          },
+          "MemoryRssFleetPeak": {
+            "value": {
+              "expression": "nullif(MemoryRssPeakSum, 0.)",
+              "title": "Memory (RSS)",
+              "format": "bytes"
+            }
+          }
+        }
+      }
+    },
+    "tables": {}
+  }
+}

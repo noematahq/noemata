@@ -1,0 +1,152 @@
+{
+  "templates": {
+    "connectors": {
+      "slack_post_message": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "credential": {
+                "type": "string",
+                "format": "secret",
+                "description": "Slack bot token, bound with @expr/secret."
+              }
+            },
+            "required": ["credential"],
+            "additionalProperties": false
+          },
+          "template": {
+            "description": "Posts a message to a Slack channel with chat.postMessage and requires its `ok` response field.",
+            "input": {
+              "type": "object",
+              "properties": {
+                "message": {
+                  "type": "object",
+                  "properties": {
+                    "channel": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": ["channel", "text"],
+                  "additionalProperties": false
+                }
+              },
+              "required": ["message"],
+              "additionalProperties": false
+            },
+            "execute": {
+              "@expr/pipeline": [
+                {
+                  "@expr/from_rows": [{}]
+                },
+                {
+                  "@expr/http": {
+                    "method": "POST",
+                    "url": "https://slack.com/api/chat.postMessage",
+                    "authentication": {
+                      "bearer": {
+                        "@expr/get": "credential"
+                      }
+                    },
+                    "body": {
+                      "json": {
+                        "@expr/get": "message"
+                      }
+                    }
+                  }
+                },
+                {
+                  "@expr/assert": {
+                    "error": "if(JSONExtractRaw(body, 'ok') = 'true', NULL, 'Slack rejected the message.')"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "github_create_issue": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "credential": {
+                "type": "string",
+                "format": "secret",
+                "description": "GitHub token, bound with @expr/secret."
+              },
+              "owner": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]+$(?![\\s\\S])"
+              },
+              "repo": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_.-]+$(?![\\s\\S])"
+              }
+            },
+            "required": ["credential", "owner", "repo"],
+            "additionalProperties": false
+          },
+          "template": {
+            "description": "Creates an issue in a GitHub repository.",
+            "input": {
+              "type": "object",
+              "properties": {
+                "issue": {
+                  "type": "object",
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "body": {
+                      "type": "string"
+                    },
+                    "labels": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": ["title"],
+                  "additionalProperties": false
+                }
+              },
+              "required": ["issue"],
+              "additionalProperties": false
+            },
+            "execute": {
+              "@expr/http": {
+                "method": "POST",
+                "url": {
+                  "@expr/handlebars": "https://api.github.com/repos/{{owner}}/{{repo}}/issues"
+                },
+                "authentication": {
+                  "bearer": {
+                    "@expr/get": "credential"
+                  }
+                },
+                "headers": {
+                  "Accept": "application/vnd.github+json",
+                  "User-Agent": "Noemata",
+                  "X-GitHub-Api-Version": "2026-03-10"
+                },
+                "body": {
+                  "json": {
+                    "@expr/get": "issue"
+                  }
+                },
+                "from": {
+                  "@expr/from_rows": [{}]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

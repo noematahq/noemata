@@ -1,0 +1,370 @@
+{
+  "view": {
+    "imports": {
+      "@opentelemetry/views/metrics_sum": {
+        "tables": ["metrics_sum"],
+        "where": "ServiceName = 'claude-code'",
+        "with": {
+          "SessionId": "Attributes['session.id']",
+          "InstallationId": "Attributes['user.id']",
+          "UserEmail": "Attributes['user.email']",
+          "UserAccountId": "Attributes['user.account_id']",
+          "OrganizationId": "Attributes['organization.id']",
+          "Model": "Attributes['model']",
+          "ModelFamily": {
+            "value": {
+              "expression": "replaceRegexpOne(replaceRegexpOne(replaceAll(Model, '[1m]', ''), '^claude-', ''), '-[0-9]{8}$', '')",
+              "title": "Model family"
+            }
+          },
+          "ModelLabel": {
+            "value": {
+              "expression": "replaceRegexpOne(coalesce(nullif(Model, ''), 'unknown'), '^claude-', '')",
+              "title": "Model"
+            }
+          },
+          "Effort": "Attributes['effort']",
+          "EffortLabel": {
+            "value": {
+              "expression": "coalesce(nullif(Effort, ''), 'unset')",
+              "title": "Effort"
+            }
+          },
+          "QuerySource": "Attributes['query_source']",
+          "RequestClass": {
+            "value": {
+              "expression": "multiIf(QuerySource IN ('main', 'sdk'), 'main', QuerySource LIKE 'agent:%' OR QuerySource = 'subagent' OR AgentName != '', 'agent', QuerySource != '', 'auxiliary', '')",
+              "title": "Request class"
+            }
+          },
+          "RequestClassLabel": {
+            "value": {
+              "expression": "coalesce(nullif(RequestClass, ''), 'unattributed')",
+              "title": "Request class"
+            }
+          },
+          "SkillName": "Attributes['skill.name']",
+          "SkillLabel": {
+            "value": {
+              "expression": "coalesce(nullif(SkillName, ''), 'direct')",
+              "title": "Skill"
+            }
+          },
+          "McpServerName": "Attributes['mcp_server.name']",
+          "McpServerLabel": {
+            "value": {
+              "expression": "coalesce(nullif(McpServerName, ''), 'none')",
+              "title": "MCP server"
+            }
+          },
+          "McpToolName": "Attributes['mcp_tool.name']",
+          "AgentName": "Attributes['agent.name']",
+          "AgentLabel": {
+            "value": {
+              "expression": "coalesce(nullif(AgentName, ''), 'main loop')",
+              "title": "Agent"
+            }
+          },
+          "AppVersion": "Attributes['app.version']",
+          "Entrypoint": "Attributes['app.entrypoint']",
+          "EntrypointLabel": {
+            "value": {
+              "expression": "coalesce(nullif(Entrypoint, ''), 'unknown')",
+              "title": "Entrypoint"
+            }
+          },
+          "TerminalType": "Attributes['terminal.type']",
+          "Surface": "coalesce(nullif(ResourceAttributes['claude.surface'], ''), 'cli')",
+          "SurfaceVersion": {
+            "value": {
+              "expression": "ResourceAttributes['claude.app.version']",
+              "title": "Surface version"
+            }
+          },
+          "DeploymentMode": {
+            "value": {
+              "expression": "ResourceAttributes['claude.deployment_mode']",
+              "title": "Deployment mode"
+            }
+          },
+          "SessionCount": "toUInt32(uniqIf(SessionId, SessionId != ''))",
+          "UserCount": "toUInt32(uniqIf(coalesce(nullif(UserAccountId, ''), nullif(UserEmail, ''), InstallationId), InstallationId != '' OR UserAccountId != '' OR UserEmail != ''))",
+          "UserLabel": {
+            "value": {
+              "expression": "coalesce(nullif(UserEmail, ''), 'unknown')",
+              "title": "User"
+            }
+          },
+          "LastActive": {
+            "value": {
+              "expression": "toDateTime64(maxOrNull(TimeUnix), 3)",
+              "title": "Last active",
+              "format": "relative"
+            }
+          },
+          "Cost": {
+            "counter": {
+              "value": "Value",
+              "temporality": "delta",
+              "nullable": false,
+              "where": "MetricName = 'claude_code.cost.usage'",
+              "title": "Cost",
+              "format": {
+                "currency": "USD"
+              }
+            }
+          },
+          "CostOrNull": {
+            "value": {
+              "expression": "sumOrNullIf(Value, MetricName = 'claude_code.cost.usage')",
+              "title": "Cost",
+              "format": {
+                "currency": "USD"
+              }
+            }
+          },
+          "Tokens": {
+            "counter": {
+              "value": "Value",
+              "temporality": "delta",
+              "nullable": false,
+              "where": "MetricName = 'claude_code.token.usage'"
+            }
+          },
+          "TokensOrNull": "sumOrNullIf(Value, MetricName = 'claude_code.token.usage')",
+          "InputTokens": {
+            "counter": {
+              "value": "Value",
+              "temporality": "delta",
+              "nullable": false,
+              "where": "MetricName = 'claude_code.token.usage' AND Attributes['type'] = 'input'"
+            }
+          },
+          "OutputTokens": {
+            "counter": {
+              "value": "Value",
+              "temporality": "delta",
+              "nullable": false,
+              "where": "MetricName = 'claude_code.token.usage' AND Attributes['type'] = 'output'"
+            }
+          },
+          "CacheReadTokens": {
+            "counter": {
+              "value": "Value",
+              "temporality": "delta",
+              "nullable": false,
+              "where": "MetricName = 'claude_code.token.usage' AND Attributes['type'] = 'cacheRead'"
+            }
+          },
+          "CacheCreationTokens": {
+            "counter": {
+              "value": "Value",
+              "temporality": "delta",
+              "nullable": false,
+              "where": "MetricName = 'claude_code.token.usage' AND Attributes['type'] = 'cacheCreation'"
+            }
+          },
+          "CacheWriteShare": {
+            "value": {
+              "expression": "CacheCreationTokens / nullif(InputTokens + CacheReadTokens + CacheCreationTokens, 0)",
+              "title": "Cache-write share",
+              "format": "percent"
+            }
+          },
+          "CostPerMTok": {
+            "value": {
+              "expression": "Cost / nullif(Tokens / 1e6, 0)",
+              "title": "Cost per 1M tokens",
+              "format": {
+                "currency": "USD"
+              }
+            }
+          },
+          "ActiveSessionCount": {
+            "value": {
+              "expression": "toUInt32(uniqIf(Attributes['session.id'], MetricName = 'claude_code.token.usage' AND Attributes['session.id'] != ''))",
+              "title": "Active sessions"
+            }
+          },
+          "SessionStartCount": {
+            "counter": {
+              "value": "Value",
+              "temporality": "delta",
+              "nullable": false,
+              "where": "MetricName = 'claude_code.session.count'"
+            }
+          },
+          "FreshSessionCount": {
+            "counter": {
+              "value": "Value",
+              "temporality": "delta",
+              "nullable": false,
+              "where": "MetricName = 'claude_code.session.count' AND Attributes['start_type'] = 'fresh'"
+            }
+          },
+          "ResumedSessionCount": {
+            "counter": {
+              "value": "Value",
+              "temporality": "delta",
+              "nullable": false,
+              "where": "MetricName = 'claude_code.session.count' AND Attributes['start_type'] = 'resume'"
+            }
+          },
+          "LinesAdded": {
+            "counter": {
+              "value": "Value",
+              "temporality": "delta",
+              "nullable": false,
+              "where": "MetricName = 'claude_code.lines_of_code.count' AND Attributes['type'] = 'added'"
+            }
+          },
+          "LinesRemoved": {
+            "counter": {
+              "value": "Value",
+              "temporality": "delta",
+              "nullable": false,
+              "where": "MetricName = 'claude_code.lines_of_code.count' AND Attributes['type'] = 'removed'"
+            }
+          },
+          "LinesChanged": {
+            "counter": {
+              "value": "Value",
+              "temporality": "delta",
+              "nullable": false,
+              "where": "MetricName = 'claude_code.lines_of_code.count'"
+            }
+          },
+          "CommitCount": {
+            "counter": {
+              "value": "Value",
+              "temporality": "delta",
+              "nullable": false,
+              "where": "MetricName = 'claude_code.commit.count'"
+            }
+          },
+          "PullRequestCount": {
+            "counter": {
+              "value": "Value",
+              "temporality": "delta",
+              "nullable": false,
+              "where": "MetricName = 'claude_code.pull_request.count'"
+            }
+          },
+          "EditDecisionCount": {
+            "counter": {
+              "value": "Value",
+              "temporality": "delta",
+              "nullable": false,
+              "where": "MetricName = 'claude_code.code_edit_tool.decision'"
+            }
+          },
+          "AcceptedEditCount": {
+            "counter": {
+              "value": "Value",
+              "temporality": "delta",
+              "nullable": false,
+              "where": "MetricName = 'claude_code.code_edit_tool.decision' AND Attributes['decision'] = 'accept'"
+            }
+          },
+          "RejectedEditCount": {
+            "counter": {
+              "value": "Value",
+              "temporality": "delta",
+              "nullable": false,
+              "where": "MetricName = 'claude_code.code_edit_tool.decision' AND Attributes['decision'] = 'reject'"
+            }
+          },
+          "EditAcceptRate": {
+            "value": {
+              "expression": "AcceptedEditCount / nullif(EditDecisionCount, 0)",
+              "title": "Edit accept rate",
+              "format": "percent"
+            }
+          },
+          "CliActiveSeconds": {
+            "counter": {
+              "value": "Value",
+              "temporality": "delta",
+              "nullable": false,
+              "where": "MetricName = 'claude_code.active_time.total' AND Attributes['type'] = 'cli'"
+            }
+          },
+          "ModelList": {
+            "value": {
+              "expression": "arrayStringConcat(arraySort(groupUniqArrayIf(ModelFamily, Model != '')), ', ')",
+              "title": "Models"
+            }
+          }
+        }
+      }
+    },
+    "tables": {
+      "token_usage": {
+        "table": {
+          "from": "metrics_sum",
+          "where": "MetricName = 'claude_code.token.usage'",
+          "with": {
+            "TokenType": "Attributes['type']"
+          }
+        }
+      },
+      "cost_usage": {
+        "table": {
+          "from": "metrics_sum",
+          "where": "MetricName = 'claude_code.cost.usage'"
+        }
+      },
+      "session_starts": {
+        "table": {
+          "from": "metrics_sum",
+          "where": "MetricName = 'claude_code.session.count'",
+          "with": {
+            "StartType": "Attributes['start_type']"
+          }
+        }
+      },
+      "line_changes": {
+        "table": {
+          "from": "metrics_sum",
+          "where": "MetricName = 'claude_code.lines_of_code.count'",
+          "with": {
+            "ChangeType": "Attributes['type']"
+          }
+        }
+      },
+      "code_edits": {
+        "table": {
+          "from": "metrics_sum",
+          "where": "MetricName = 'claude_code.code_edit_tool.decision'",
+          "with": {
+            "EditDecision": "Attributes['decision']",
+            "EditLanguage": "Attributes['language']",
+            "EditTool": "Attributes['tool_name']",
+            "EditSource": "Attributes['source']"
+          }
+        }
+      },
+      "commits": {
+        "table": {
+          "from": "metrics_sum",
+          "where": "MetricName = 'claude_code.commit.count'"
+        }
+      },
+      "pull_requests": {
+        "table": {
+          "from": "metrics_sum",
+          "where": "MetricName = 'claude_code.pull_request.count'"
+        }
+      },
+      "active_time": {
+        "table": {
+          "from": "metrics_sum",
+          "where": "MetricName = 'claude_code.active_time.total'",
+          "with": {
+            "ActiveType": "Attributes['type']"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,932 @@
+{
+  "templates": {
+    "blocks": {
+      "filters": {
+        "reference": {
+          "@block/row": [
+            {
+              "@block/field_filter": {
+                "placeholder": "Collector instance",
+                "field": "ServiceInstanceId",
+                "table": "metrics_sum"
+              }
+            }
+          ]
+        }
+      },
+      "receivers": {
+        "reference": {
+          "@block/table": {
+            "id": "pipeline_receivers",
+            "from": {
+              "query": {
+                "from": "metrics_sum",
+                "select": [
+                  "Receiver",
+                  "Transport",
+                  "Signal",
+                  "AcceptedRate",
+                  "AcceptedDelta",
+                  "RefusedDelta",
+                  "ReceiverFailedDelta",
+                  "LastSeen"
+                ],
+                "where": "MetricName LIKE 'otelcol_receiver_%'",
+                "group_by": ["Receiver", "Transport", "Signal"],
+                "order_by": {
+                  "by": {
+                    "AcceptedDelta": "desc"
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Receiver",
+                "value": "Receiver",
+                "column": "Receiver"
+              },
+              {
+                "title": "Transport",
+                "value": "Transport",
+                "column": "Transport"
+              },
+              {
+                "title": "Signal",
+                "value": "Signal",
+                "column": "Signal"
+              },
+              {
+                "title": "Accepted / s",
+                "value": "AcceptedRate",
+                "format": {
+                  "number": {
+                    "decimals": 1
+                  }
+                }
+              },
+              {
+                "title": "Accepted",
+                "value": "AcceptedDelta",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
+                "title": "Refused",
+                "value": "RefusedDelta",
+                "format": {
+                  "number": {}
+                }
+              },
+              {
+                "title": "Failed",
+                "value": "ReceiverFailedDelta",
+                "format": {
+                  "number": {}
+                }
+              },
+              {
+                "title": "Last seen",
+                "value": "LastSeen"
+              }
+            ],
+            "compact": true,
+            "content_height": "auto",
+            "sort": {},
+            "as": {
+              "selected": "row"
+            },
+            "empty": "No receiver reported in this window.",
+            "row_trigger": {
+              "click": {
+                "@block/drawer": {
+                  "title": {
+                    "@expr/handlebars": "{{Receiver}} · {{Signal}}"
+                  },
+                  "description": "This receiver over the selected window.",
+                  "size": "xl",
+                  "@block/column": [
+                    {
+                      "@block/kv": {
+                        "from": "row",
+                        "direction": "row",
+                        "columns": [
+                          {
+                            "title": "Receiver",
+                            "value": "Receiver"
+                          },
+                          {
+                            "title": "Transport",
+                            "value": "Transport"
+                          },
+                          {
+                            "title": "Signal",
+                            "value": "Signal"
+                          },
+                          {
+                            "title": "Accepted",
+                            "value": "AcceptedDelta"
+                          },
+                          {
+                            "title": "Refused",
+                            "value": "RefusedDelta"
+                          },
+                          {
+                            "title": "Failed",
+                            "value": "ReceiverFailedDelta"
+                          },
+                          {
+                            "title": "Last seen",
+                            "value": "LastSeen"
+                          }
+                        ],
+                        "chrome": false
+                      }
+                    },
+                    {
+                      "@block/plot": {
+                        "multi": {
+                          "from": {
+                            "@expr/timeseries_query": {
+                              "from": "metrics_sum",
+                              "select": ["AcceptedRate", "RefusedRate", "ReceiverFailedRate"],
+                              "where": "MetricName LIKE 'otelcol_receiver_%' AND Receiver = {Receiver:String} AND Transport = {Transport:String} AND Signal = {Signal:String}",
+                              "resolution": "low"
+                            }
+                          },
+                          "scales": {
+                            "y": {
+                              "label": "Items / s"
+                            }
+                          },
+                          "marks": [
+                            {
+                              "line_y": {
+                                "y": "AcceptedRate",
+                                "label": "accepted"
+                              }
+                            },
+                            {
+                              "line_y": {
+                                "y": "RefusedRate",
+                                "label": "refused"
+                              }
+                            },
+                            {
+                              "line_y": {
+                                "y": "ReceiverFailedRate",
+                                "label": "failed"
+                              }
+                            }
+                          ],
+                          "title": "Throughput"
+                        }
+                      }
+                    },
+                    {
+                      "@block/context": {
+                        "extend": {
+                          "ComponentMatch": {
+                            "@expr/handlebars": "{{Receiver}}"
+                          },
+                          "ComponentHelper": {
+                            "@expr/handlebars": "receiverhelper"
+                          }
+                        },
+                        "@block/use": "@frames/@otel_collector/tabs/logs.templates.json#/block/component_logs"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "title": "Receivers",
+            "description": "What each receiver accepted per signal. Refused items were pushed back to the sender (backpressure); failed items were accepted but errored further down the pipeline."
+          }
+        }
+      },
+      "scrapers": {
+        "reference": {
+          "@block/table": {
+            "id": "pipeline_scrapers",
+            "from": {
+              "query": {
+                "from": "metrics_sum",
+                "select": [
+                  "Receiver",
+                  "Scraper",
+                  "ScrapedRate",
+                  "ScrapedDelta",
+                  "ScrapeErroredDelta",
+                  "LastSeen"
+                ],
+                "where": "MetricName LIKE 'otelcol_scraper_%'",
+                "group_by": ["Receiver", "Scraper"],
+                "order_by": {
+                  "by": {
+                    "ScrapedDelta": "desc"
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Receiver",
+                "value": "Receiver",
+                "column": "Receiver"
+              },
+              {
+                "title": "Scraper",
+                "value": "Scraper",
+                "column": "Scraper"
+              },
+              {
+                "title": "Scraped / s",
+                "value": "ScrapedRate",
+                "format": {
+                  "number": {
+                    "decimals": 1
+                  }
+                }
+              },
+              {
+                "title": "Scraped",
+                "value": "ScrapedDelta",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
+                "title": "Errored",
+                "value": "ScrapeErroredDelta",
+                "format": {
+                  "number": {}
+                }
+              },
+              {
+                "title": "Last seen",
+                "value": "LastSeen"
+              }
+            ],
+            "compact": true,
+            "content_height": "auto",
+            "sort": {},
+            "as": {
+              "selected": "row"
+            },
+            "empty": "No pull-based receiver reported in this window.",
+            "row_trigger": {
+              "click": {
+                "@block/drawer": {
+                  "title": {
+                    "@expr/handlebars": "{{Receiver}} · {{Scraper}}"
+                  },
+                  "description": "This scraper over the selected window.",
+                  "size": "xl",
+                  "@block/column": [
+                    {
+                      "@block/kv": {
+                        "from": "row",
+                        "direction": "row",
+                        "columns": [
+                          {
+                            "title": "Receiver",
+                            "value": "Receiver"
+                          },
+                          {
+                            "title": "Scraper",
+                            "value": "Scraper"
+                          },
+                          {
+                            "title": "Scraped",
+                            "value": "ScrapedDelta"
+                          },
+                          {
+                            "title": "Errored",
+                            "value": "ScrapeErroredDelta"
+                          },
+                          {
+                            "title": "Last seen",
+                            "value": "LastSeen"
+                          }
+                        ],
+                        "chrome": false
+                      }
+                    },
+                    {
+                      "@block/plot": {
+                        "line_y": {
+                          "from": {
+                            "@expr/timeseries_query": {
+                              "from": "metrics_sum",
+                              "select": ["ScrapedRate"],
+                              "where": "MetricName LIKE 'otelcol_scraper_%' AND Receiver = {Receiver:String} AND Scraper = {Scraper:String}",
+                              "resolution": "low"
+                            }
+                          },
+                          "y": "ScrapedRate",
+                          "scales": {
+                            "y": {
+                              "label": "Points / s"
+                            }
+                          },
+                          "title": "Scrape rate"
+                        }
+                      }
+                    },
+                    {
+                      "@block/context": {
+                        "extend": {
+                          "ComponentMatch": {
+                            "@expr/handlebars": "{{Receiver}}"
+                          },
+                          "ComponentHelper": {
+                            "@expr/handlebars": "scraperhelper"
+                          }
+                        },
+                        "@block/use": "@frames/@otel_collector/tabs/logs.templates.json#/block/component_logs"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "title": "Scrapers",
+            "description": "Pull-based receivers (host metrics, Docker stats) by scraper. Errored points could not be read from the source."
+          }
+        }
+      },
+      "processors": {
+        "reference": {
+          "@block/table": {
+            "id": "pipeline_processors",
+            "from": {
+              "query": {
+                "from": "metrics_sum",
+                "select": [
+                  "Processor",
+                  "Signal",
+                  "ProcInRate",
+                  "ProcOutRate",
+                  "ProcDroppedDelta",
+                  "LastSeen"
+                ],
+                "where": "MetricName IN ('otelcol_processor_incoming_items', 'otelcol_processor_outgoing_items')",
+                "group_by": ["Processor", "Signal"],
+                "order_by": {
+                  "by": {
+                    "ProcInRate": "desc"
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Processor",
+                "value": "Processor",
+                "column": "Processor"
+              },
+              {
+                "title": "Signal",
+                "value": "Signal",
+                "column": "Signal"
+              },
+              {
+                "title": "In / s",
+                "value": "ProcInRate",
+                "format": {
+                  "number": {
+                    "decimals": 1
+                  }
+                }
+              },
+              {
+                "title": "Out / s",
+                "value": "ProcOutRate",
+                "format": {
+                  "number": {
+                    "decimals": 1
+                  }
+                }
+              },
+              {
+                "title": "In minus out",
+                "description": "Items the processor received minus items it passed on. Includes items a filter processor removes on purpose and items an aggregating processor combines, so a nonzero value isn't necessarily data loss.",
+                "value": "ProcDroppedDelta",
+                "format": {
+                  "number": {}
+                }
+              },
+              {
+                "title": "Last seen",
+                "value": "LastSeen"
+              }
+            ],
+            "compact": true,
+            "content_height": "auto",
+            "sort": {},
+            "as": {
+              "selected": "row"
+            },
+            "empty": "No processor reported in this window.",
+            "row_trigger": {
+              "click": {
+                "@block/drawer": {
+                  "title": {
+                    "@expr/handlebars": "{{Processor}} · {{Signal}}"
+                  },
+                  "description": "This processor over the selected window.",
+                  "size": "xl",
+                  "@block/column": [
+                    {
+                      "@block/kv": {
+                        "from": "row",
+                        "direction": "row",
+                        "columns": [
+                          {
+                            "title": "Processor",
+                            "value": "Processor"
+                          },
+                          {
+                            "title": "Signal",
+                            "value": "Signal"
+                          },
+                          {
+                            "title": "In minus out",
+                            "value": "ProcDroppedDelta"
+                          },
+                          {
+                            "title": "Last seen",
+                            "value": "LastSeen"
+                          }
+                        ],
+                        "chrome": false
+                      }
+                    },
+                    {
+                      "@block/plot": {
+                        "multi": {
+                          "from": {
+                            "@expr/timeseries_query": {
+                              "from": "metrics_sum",
+                              "select": ["ProcInRate", "ProcOutRate"],
+                              "where": "MetricName IN ('otelcol_processor_incoming_items', 'otelcol_processor_outgoing_items') AND Processor = {Processor:String} AND Signal = {Signal:String}",
+                              "resolution": "low"
+                            }
+                          },
+                          "scales": {
+                            "y": {
+                              "label": "Items / s"
+                            }
+                          },
+                          "marks": [
+                            {
+                              "line_y": {
+                                "y": "ProcInRate",
+                                "label": "in"
+                              }
+                            },
+                            {
+                              "line_y": {
+                                "y": "ProcOutRate",
+                                "label": "out"
+                              }
+                            }
+                          ],
+                          "title": "In vs out"
+                        }
+                      }
+                    },
+                    {
+                      "@block/context": {
+                        "extend": {
+                          "ComponentMatch": {
+                            "@expr/handlebars": "{{Processor}}"
+                          },
+                          "ComponentHelper": {
+                            "@expr/handlebars": "processorhelper"
+                          }
+                        },
+                        "@block/use": "@frames/@otel_collector/tabs/logs.templates.json#/block/component_logs"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "title": "Processors",
+            "description": "Items flowing through each processor per signal. A persistent gap between in and out means the processor is dropping data — deliberately (memory_limiter, filters) or not."
+          }
+        }
+      },
+      "batching": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "batch_size": {
+                "@expr/paired_query": {
+                  "from": "metrics_histogram",
+                  "select": ["BatchSendSizeAvg"],
+                  "where": "MetricName IN ('otelcol_exporter_queue_batch_send_size', 'otelcol_processor_batch_batch_send_size')",
+                  "resolution": "low",
+                  "background": {
+                    "timerange": {
+                      "transform": {
+                        "shift": "previous_period"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 1,
+              "default_rows": 1,
+              "items": [
+                {
+                  "@block/stat": {
+                    "id": "batch_avg_size",
+                    "title": "Avg export batch size",
+                    "format": {
+                      "number": {
+                        "decimals": 0
+                      }
+                    },
+                    "from": "batch_size",
+                    "value": "BatchSendSizeAvg"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "exporters": {
+        "reference": {
+          "@block/table": {
+            "id": "pipeline_exporters",
+            "from": {
+              "query": {
+                "from": "metrics_sum",
+                "select": [
+                  "Exporter",
+                  "Signal",
+                  "SentRate",
+                  "SentDelta",
+                  "SendFailedDelta",
+                  "EnqueueFailedDelta",
+                  "LastSeen"
+                ],
+                "where": "MetricName LIKE 'otelcol_exporter_%'",
+                "group_by": ["Exporter", "Signal"],
+                "order_by": {
+                  "by": {
+                    "SentDelta": "desc"
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Exporter",
+                "value": "Exporter",
+                "column": "Exporter"
+              },
+              {
+                "title": "Signal",
+                "value": "Signal",
+                "column": "Signal"
+              },
+              {
+                "title": "Sent / s",
+                "value": "SentRate",
+                "format": {
+                  "number": {
+                    "decimals": 1
+                  }
+                }
+              },
+              {
+                "title": "Sent",
+                "value": "SentDelta",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
+                "title": "Send failed",
+                "value": "SendFailedDelta",
+                "format": {
+                  "number": {}
+                }
+              },
+              {
+                "title": "Enqueue failed",
+                "value": "EnqueueFailedDelta",
+                "format": {
+                  "number": {}
+                }
+              },
+              {
+                "title": "Last seen",
+                "value": "LastSeen"
+              }
+            ],
+            "compact": true,
+            "content_height": "auto",
+            "sort": {},
+            "as": {
+              "selected": "row"
+            },
+            "empty": "No exporter reported in this window.",
+            "row_trigger": {
+              "click": {
+                "@block/drawer": {
+                  "title": {
+                    "@expr/handlebars": "{{Exporter}} · {{Signal}}"
+                  },
+                  "description": "This exporter over the selected window.",
+                  "size": "xl",
+                  "@block/column": [
+                    {
+                      "@block/kv": {
+                        "from": "row",
+                        "direction": "row",
+                        "columns": [
+                          {
+                            "title": "Exporter",
+                            "value": "Exporter"
+                          },
+                          {
+                            "title": "Signal",
+                            "value": "Signal"
+                          },
+                          {
+                            "title": "Sent",
+                            "value": "SentDelta"
+                          },
+                          {
+                            "title": "Send failed",
+                            "value": "SendFailedDelta"
+                          },
+                          {
+                            "title": "Enqueue failed",
+                            "value": "EnqueueFailedDelta"
+                          },
+                          {
+                            "title": "Last seen",
+                            "value": "LastSeen"
+                          }
+                        ],
+                        "chrome": false
+                      }
+                    },
+                    {
+                      "@block/plot": {
+                        "multi": {
+                          "from": {
+                            "@expr/timeseries_query": {
+                              "from": "metrics_sum",
+                              "select": ["SentRate", "SendFailedRate", "EnqueueFailedRate"],
+                              "where": "MetricName LIKE 'otelcol_exporter_%' AND Exporter = {Exporter:String} AND Signal = {Signal:String}",
+                              "resolution": "low"
+                            }
+                          },
+                          "scales": {
+                            "y": {
+                              "label": "Items / s"
+                            }
+                          },
+                          "marks": [
+                            {
+                              "line_y": {
+                                "y": "SentRate",
+                                "label": "sent"
+                              }
+                            },
+                            {
+                              "line_y": {
+                                "y": "SendFailedRate",
+                                "label": "send failed"
+                              }
+                            },
+                            {
+                              "line_y": {
+                                "y": "EnqueueFailedRate",
+                                "label": "enqueue failed"
+                              }
+                            }
+                          ],
+                          "title": "Delivery"
+                        }
+                      }
+                    },
+                    {
+                      "@block/context": {
+                        "extend": {
+                          "ComponentMatch": {
+                            "@expr/handlebars": "{{Exporter}}"
+                          },
+                          "ComponentHelper": {
+                            "@expr/handlebars": "exporterhelper"
+                          }
+                        },
+                        "@block/use": "@frames/@otel_collector/tabs/logs.templates.json#/block/component_logs"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "title": "Exporters",
+            "description": "Delivery per exporter and signal. Failed exports exhausted their retries; enqueue failures mean the sending queue was full and the batch was dropped."
+          }
+        }
+      },
+      "queues": {
+        "reference": {
+          "@block/table": {
+            "id": "pipeline_queues",
+            "from": {
+              "query": {
+                "from": "metrics_gauge",
+                "select": [
+                  "Exporter",
+                  "QueueSignal",
+                  "QueueSizeLatest",
+                  "QueueCapacity",
+                  "QueueUtilization"
+                ],
+                "where": "MetricName LIKE 'otelcol_exporter_queue_%'",
+                "group_by": ["Exporter", "QueueSignal"],
+                "order_by": {
+                  "by": {
+                    "QueueUtilization": "desc"
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Exporter",
+                "value": "Exporter",
+                "column": "Exporter"
+              },
+              {
+                "title": "Signal",
+                "value": "QueueSignal",
+                "column": "QueueSignal"
+              },
+              {
+                "title": "In queue",
+                "value": "QueueSizeLatest",
+                "format": {
+                  "number": {}
+                }
+              },
+              {
+                "title": "Capacity",
+                "value": "QueueCapacity",
+                "format": {
+                  "number": {}
+                }
+              },
+              {
+                "title": "Utilization",
+                "column": "QueueUtilization",
+                "@block/progress": {
+                  "value": {
+                    "@expr/get": "QueueUtilization"
+                  }
+                }
+              }
+            ],
+            "compact": true,
+            "content_height": "auto",
+            "sort": {},
+            "as": {
+              "selected": "row"
+            },
+            "empty": "No exporter reported a sending queue in this window.",
+            "row_trigger": {
+              "click": {
+                "@block/drawer": {
+                  "title": {
+                    "@expr/handlebars": "{{Exporter}} · {{QueueSignal}} queue"
+                  },
+                  "description": "This sending queue over the selected window.",
+                  "size": "xl",
+                  "@block/column": [
+                    {
+                      "@block/kv": {
+                        "from": "row",
+                        "direction": "row",
+                        "columns": [
+                          {
+                            "title": "Exporter",
+                            "value": "Exporter"
+                          },
+                          {
+                            "title": "Signal",
+                            "value": "QueueSignal"
+                          },
+                          {
+                            "title": "In queue",
+                            "value": "QueueSizeLatest"
+                          },
+                          {
+                            "title": "Capacity",
+                            "value": "QueueCapacity"
+                          },
+                          {
+                            "title": "Utilization",
+                            "value": "QueueUtilization"
+                          }
+                        ],
+                        "chrome": false
+                      }
+                    },
+                    {
+                      "@block/plot": {
+                        "line_y": {
+                          "from": {
+                            "@expr/timeseries_query": {
+                              "from": "metrics_gauge",
+                              "select": ["QueueUtilization"],
+                              "where": "MetricName LIKE 'otelcol_exporter_queue_%' AND Exporter = {Exporter:String} AND QueueSignal = {QueueSignal:String}",
+                              "resolution": "low"
+                            }
+                          },
+                          "y": "QueueUtilization",
+                          "scales": {
+                            "y": {
+                              "label": "Utilization",
+                              "format": "percent",
+                              "domain": [0, 1]
+                            }
+                          },
+                          "title": "Queue utilization"
+                        }
+                      }
+                    },
+                    {
+                      "@block/context": {
+                        "extend": {
+                          "ComponentMatch": {
+                            "@expr/handlebars": "{{Exporter}}"
+                          },
+                          "ComponentHelper": {
+                            "@expr/handlebars": "exporterhelper"
+                          }
+                        },
+                        "@block/use": "@frames/@otel_collector/tabs/logs.templates.json#/block/component_logs"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "title": "Sending queues",
+            "description": "Per-signal queue in front of each exporter. The queue absorbs backend hiccups; a full queue drops new batches."
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": "@frames/@otel_collector/tabs/pipeline.templates.json#/block/filters"
+              },
+              {
+                "@block/use": "@frames/@otel_collector/tabs/pipeline.templates.json#/block/receivers"
+              },
+              {
+                "@block/use": "@frames/@otel_collector/tabs/pipeline.templates.json#/block/scrapers"
+              },
+              {
+                "@block/use": "@frames/@otel_collector/tabs/pipeline.templates.json#/block/processors"
+              },
+              {
+                "@block/use": "@frames/@otel_collector/tabs/pipeline.templates.json#/block/batching"
+              },
+              {
+                "@block/use": "@frames/@otel_collector/tabs/pipeline.templates.json#/block/exporters"
+              },
+              {
+                "@block/use": "@frames/@otel_collector/tabs/pipeline.templates.json#/block/queues"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

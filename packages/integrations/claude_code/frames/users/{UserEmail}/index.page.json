@@ -1,0 +1,76 @@
+{
+  "title": "{{UserEmail}}",
+  "page": {
+    "@block/page": {
+      "title": {
+        "@expr/handlebars": "{{UserEmail}}"
+      },
+      "@block/context": {
+        "extend": {
+          "facts": {
+            "@expr/query": {
+              "from": "metrics_sum",
+              "select": [
+                "Cost",
+                "Tokens",
+                "ActiveSessionCount",
+                "LinesChanged",
+                "PullRequestCount",
+                "CliActiveSeconds"
+              ]
+            }
+          }
+        },
+        "@block/column": {
+          "items": [
+            {
+              "@block/query_bar": { "comparison": true }
+            },
+            {
+              "@block/use": {
+                "ref": "@frames/@claude_code/users/user.templates.json#/block/kpis",
+                "id": "user_kpis"
+              }
+            },
+            {
+              "@block/grid": {
+                "cols": 2,
+                "default_rows": 3,
+                "items": [
+                  {
+                    "@block/use": "@frames/@claude_code/users/user.templates.json#/block/user_spend_ts"
+                  },
+                  {
+                    "@block/use": "@frames/@claude_code/users/user.templates.json#/block/user_surfaces"
+                  }
+                ]
+              }
+            },
+            {
+              "@block/grid": {
+                "cols": 1,
+                "default_rows": 5,
+                "items": [
+                  {
+                    "@block/use": "@frames/@claude_code/users/user.templates.json#/block/user_sessions"
+                  }
+                ]
+              }
+            },
+            {
+              "@block/grid": {
+                "cols": 1,
+                "default_rows": 3,
+                "items": [
+                  {
+                    "@block/use": "@frames/@claude_code/users/user.templates.json#/block/user_tools"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

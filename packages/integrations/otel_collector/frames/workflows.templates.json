@@ -1,0 +1,66 @@
+{
+  "templates": {
+    "workflows": {
+      "collector_restart_churn": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "threshold": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Maximum tolerated process restarts in one hour.",
+                "default": 1
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "execute": {
+              "threshold": {
+                "from": {
+                  "@expr/query": {
+                    "sql": "SELECT HostName, CollectorInstance, ServiceName, toFloat64(InProcessResets + length(arrayFilter(n -> tupleElement(n, 1) >= fromUnixTimestamp64Milli(_time_end) - INTERVAL 1 HOUR AND tupleElement(arrayLast(p -> tupleElement(p, 3) < tupleElement(n, 1), Processes), 4) > tupleElement(n, 2), Processes))) AS RestartCount FROM (SELECT HostName, CollectorInstance, ServiceName, sum(ProcessResets) AS InProcessResets, arraySort(p -> tupleElement(p, 3), groupArray(tuple(FirstSeen, FirstUptime, LastSeen, LastUptime))) AS Processes FROM (SELECT HostName, CollectorInstance, ServiceName, ServiceInstanceId, min(TimeUnix) AS FirstSeen, argMin(Value, TimeUnix) AS FirstUptime, max(TimeUnix) AS LastSeen, argMax(Value, TimeUnix) AS LastUptime, countIf(TimeUnix >= fromUnixTimestamp64Milli(_time_end) - INTERVAL 1 HOUR AND Value < PreviousUptime) AS ProcessResets FROM (SELECT HostName, CollectorInstance, ServiceName, ServiceInstanceId, TimeUnix, Value, lagInFrame(Value, 1, Value) OVER (PARTITION BY HostName, CollectorInstance, ServiceName, ServiceInstanceId ORDER BY TimeUnix ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS PreviousUptime FROM metrics_sum WHERE MetricName = 'otelcol_process_uptime' AND HostName != '') GROUP BY HostName, CollectorInstance, ServiceName, ServiceInstanceId) GROUP BY HostName, CollectorInstance, ServiceName)",
+                    "timerange": {
+                      "transform": {
+                        "window": {
+                          "value": 2,
+                          "unit": "hours"
+                        }
+                      }
+                    }
+                  }
+                },
+                "group_by": ["HostName", "CollectorInstance", "ServiceName"],
+                "observed_route": "@opentelemetry/services/{ServiceName}",
+                "value": "any(RestartCount)",
+                "alert": {
+                  "levels": {
+                    "warning": {
+                      "above": {
+                        "@expr/get_context": "threshold"
+                      }
+                    }
+                  }
+                },
+                "attributes": {
+                  "subject.type": {
+                    "literal": "collector"
+                  },
+                  "subject.name": {
+                    "sql": "concat(HostName, '/', CollectorInstance)"
+                  }
+                },
+                "resource_attributes": {
+                  "host.name": {
+                    "sql": "HostName"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

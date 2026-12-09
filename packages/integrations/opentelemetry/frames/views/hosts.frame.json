@@ -1,0 +1,782 @@
+{
+  "view": {
+    "imports": {
+      "@opentelemetry/views/metrics_sum": {
+        "tables": ["metrics_sum"]
+      },
+      "@opentelemetry/views/metrics_gauge": {
+        "tables": ["metrics_gauge"]
+      }
+    },
+    "tables": {
+      "hostmetrics": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_sum"
+          },
+          "where": "ServiceName = '' AND MetricName LIKE 'system.%'",
+          "identity": ["HostName", "MetricName", "Attributes"],
+          "with": {
+            "OsVersion": "ResourceAttributes['os.version']",
+            "Cpu": {
+              "value": {
+                "expression": "Attributes['cpu']",
+                "title": "Core"
+              }
+            },
+            "CpuState": {
+              "value": {
+                "expression": "Attributes['state']",
+                "title": "CPU state"
+              }
+            },
+            "MemoryState": {
+              "value": {
+                "expression": "Attributes['state']",
+                "title": "Memory state"
+              }
+            },
+            "Device": {
+              "value": {
+                "expression": "Attributes['device']",
+                "title": "Device"
+              }
+            },
+            "IsWholeDisk": {
+              "value": {
+                "expression": "NOT match(Device, '^((sd|vd|xvd|hd)[a-z]+[0-9]+|nvme[0-9]+n[0-9]+p[0-9]+|mmcblk[0-9]+p[0-9]+|disk[0-9]+s[0-9]+|dm-[0-9]+|loop[0-9]+|z?ram[0-9]+)$')",
+                "title": "Whole disk"
+              }
+            },
+            "Direction": {
+              "value": {
+                "expression": "Attributes['direction']",
+                "title": "Direction"
+              }
+            },
+            "Mountpoint": {
+              "value": {
+                "expression": "Attributes['mountpoint']",
+                "title": "Mount"
+              }
+            },
+            "FsType": {
+              "value": {
+                "expression": "Attributes['type']",
+                "title": "Filesystem"
+              }
+            },
+            "FsMode": {
+              "value": {
+                "expression": "Attributes['mode']",
+                "title": "Mode"
+              }
+            },
+            "FsState": {
+              "value": {
+                "expression": "Attributes['state']",
+                "title": "Filesystem state"
+              }
+            },
+            "PagingState": {
+              "value": {
+                "expression": "Attributes['state']",
+                "title": "Swap state"
+              }
+            },
+            "PagingDirection": {
+              "value": {
+                "expression": "Attributes['direction']",
+                "title": "Paging direction"
+              }
+            },
+            "PagingType": {
+              "value": {
+                "expression": "Attributes['type']",
+                "title": "Fault type"
+              }
+            },
+            "ConnectionFamily": {
+              "value": {
+                "expression": "Attributes['family']",
+                "title": "Address family"
+              }
+            },
+            "ConnectionProtocol": {
+              "value": {
+                "expression": "Attributes['protocol']",
+                "title": "Protocol"
+              }
+            },
+            "ConnectionState": {
+              "value": {
+                "expression": "Attributes['state']",
+                "title": "Connection state"
+              }
+            },
+            "ProcessStatus": {
+              "value": {
+                "expression": "Attributes['status']",
+                "title": "Process status"
+              }
+            },
+            "CpuBusySecsDelta": {
+              "counter": {
+                "value": "Value",
+                "where": "MetricName = 'system.cpu.time' AND CpuState != 'idle'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "CPU busy (s)"
+              }
+            },
+            "CpuIdleSecsDelta": {
+              "counter": {
+                "value": "Value",
+                "where": "MetricName = 'system.cpu.time' AND CpuState = 'idle'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "CPU idle (s)"
+              }
+            },
+            "CpuCoresUsed": {
+              "rate": {
+                "of": "CpuBusySecsDelta",
+                "title": "Cores in use",
+                "format": {
+                  "number": {
+                    "decimals": 2
+                  }
+                }
+              }
+            },
+            "CpuIdleCores": {
+              "rate": {
+                "of": "CpuIdleSecsDelta",
+                "title": "Idle cores",
+                "format": {
+                  "number": {
+                    "decimals": 2
+                  }
+                }
+              }
+            },
+            "CoresLogical": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'system.cpu.logical.count'",
+                "combine": "sum",
+                "title": "Logical cores"
+              }
+            },
+            "CoresPhysical": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'system.cpu.physical.count'",
+                "combine": "max",
+                "title": "Physical cores"
+              }
+            },
+            "CpuBusyShare": {
+              "value": {
+                "expression": "CpuCoresUsed / nullif(CoresLogical, 0)",
+                "title": "CPU utilization",
+                "format": "percent"
+              }
+            },
+            "MemBytes": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'system.memory.usage' AND MemoryState NOT IN ('slab_reclaimable', 'slab_unreclaimable')",
+                "combine": "sum",
+                "title": "Memory",
+                "format": "bytes"
+              }
+            },
+            "MemTotalBytes": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'system.memory.usage' AND MemoryState NOT IN ('slab_reclaimable', 'slab_unreclaimable')",
+                "combine": "sum",
+                "title": "Total memory",
+                "format": "bytes"
+              }
+            },
+            "MemUsedBytes": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'system.memory.usage' AND MemoryState = 'used'",
+                "combine": "sum",
+                "title": "Memory used",
+                "format": "bytes"
+              }
+            },
+            "MemUsedShare": {
+              "value": {
+                "expression": "MemUsedBytes / nullif(MemBytes, 0)",
+                "title": "Memory utilization",
+                "format": "percent"
+              }
+            },
+            "SwapBytes": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'system.paging.usage'",
+                "combine": "sum",
+                "title": "Swap",
+                "format": "bytes"
+              }
+            },
+            "SwapUsedBytes": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'system.paging.usage' AND PagingState = 'used'",
+                "combine": "sum",
+                "title": "Swap used",
+                "format": "bytes"
+              }
+            },
+            "SwapUsedShare": {
+              "value": {
+                "expression": "SwapUsedBytes / nullif(SwapBytes, 0)",
+                "title": "Swap utilization",
+                "format": "percent"
+              }
+            },
+            "FsBytes": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'system.filesystem.usage'",
+                "combine": "sum",
+                "title": "Capacity",
+                "format": "bytes"
+              }
+            },
+            "FsUsedBytes": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'system.filesystem.usage' AND FsState = 'used'",
+                "combine": "sum",
+                "title": "Used",
+                "format": "bytes"
+              }
+            },
+            "FsFreeBytes": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'system.filesystem.usage' AND FsState = 'free'",
+                "combine": "sum",
+                "title": "Free",
+                "format": "bytes"
+              }
+            },
+            "FsUsedShare": {
+              "value": {
+                "expression": "FsUsedBytes / nullif(FsBytes, 0)",
+                "title": "Used share",
+                "format": "percent"
+              }
+            },
+            "FsInodes": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'system.filesystem.inodes.usage'",
+                "combine": "sum",
+                "title": "Inodes"
+              }
+            },
+            "FsInodesUsed": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'system.filesystem.inodes.usage' AND FsState = 'used'",
+                "combine": "sum",
+                "title": "Inodes used"
+              }
+            },
+            "FsInodesUsedShare": {
+              "value": {
+                "expression": "FsInodesUsed / nullif(FsInodes, 0)",
+                "title": "Inodes used share",
+                "format": "percent"
+              }
+            },
+            "DiskReadBytesDelta": {
+              "counter": {
+                "value": "Value",
+                "where": "MetricName = 'system.disk.io' AND Direction = 'read' AND IsWholeDisk",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Disk read"
+              }
+            },
+            "DiskReadRate": {
+              "rate": {
+                "of": "DiskReadBytesDelta",
+                "title": "Disk read / s",
+                "format": "bytes"
+              }
+            },
+            "DiskWriteBytesDelta": {
+              "counter": {
+                "value": "Value",
+                "where": "MetricName = 'system.disk.io' AND Direction = 'write' AND IsWholeDisk",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Disk written"
+              }
+            },
+            "DiskWriteRate": {
+              "rate": {
+                "of": "DiskWriteBytesDelta",
+                "title": "Disk write / s",
+                "format": "bytes"
+              }
+            },
+            "DiskTotalRate": {
+              "value": {
+                "expression": "DiskReadRate + DiskWriteRate",
+                "title": "Disk throughput / s",
+                "format": "bytes"
+              }
+            },
+            "DiskOpsCountDelta": {
+              "counter": {
+                "value": "Value",
+                "where": "MetricName = 'system.disk.operations' AND IsWholeDisk",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Disk operations"
+              }
+            },
+            "DiskOpsTotalRate": {
+              "rate": {
+                "of": "DiskOpsCountDelta",
+                "title": "Operations / s"
+              }
+            },
+            "DiskOperationTimeDelta": {
+              "counter": {
+                "value": "Value",
+                "where": "MetricName = 'system.disk.operation_time' AND IsWholeDisk",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Disk operation time"
+              }
+            },
+            "DiskOperationTimeRate": {
+              "rate": {
+                "of": "DiskOperationTimeDelta",
+                "title": "Disk operation time / s"
+              }
+            },
+            "DiskLatencySeconds": {
+              "value": {
+                "expression": "DiskOperationTimeRate / nullif(DiskOpsTotalRate, 0)",
+                "title": "Mean disk operation latency",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "DiskPendingOps": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'system.disk.pending_operations'",
+                "reduce": "max",
+                "combine": "sum",
+                "title": "Queue depth"
+              }
+            },
+            "NetRxBytesDelta": {
+              "counter": {
+                "value": "Value",
+                "where": "MetricName = 'system.network.io' AND Direction = 'receive' AND Device NOT IN ('lo', 'lo0')",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Received"
+              }
+            },
+            "NetRxRate": {
+              "rate": {
+                "of": "NetRxBytesDelta",
+                "title": "Received / s",
+                "format": "bytes"
+              }
+            },
+            "NetTxBytesDelta": {
+              "counter": {
+                "value": "Value",
+                "where": "MetricName = 'system.network.io' AND Direction = 'transmit' AND Device NOT IN ('lo', 'lo0')",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Transmitted"
+              }
+            },
+            "NetTxRate": {
+              "rate": {
+                "of": "NetTxBytesDelta",
+                "title": "Transmitted / s",
+                "format": "bytes"
+              }
+            },
+            "NetTotalRate": {
+              "value": {
+                "expression": "NetRxRate + NetTxRate",
+                "title": "Throughput / s",
+                "format": "bytes"
+              }
+            },
+            "NetPacketsCountDelta": {
+              "counter": {
+                "value": "Value",
+                "where": "MetricName = 'system.network.packets' AND Device NOT IN ('lo', 'lo0')",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Packets"
+              }
+            },
+            "NetPacketsTotalRate": {
+              "rate": {
+                "of": "NetPacketsCountDelta",
+                "title": "Packets / s"
+              }
+            },
+            "NetErrorsCountDelta": {
+              "counter": {
+                "value": "Value",
+                "where": "MetricName = 'system.network.errors' AND Device NOT IN ('lo', 'lo0')",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Network errors"
+              }
+            },
+            "NetErrorsTotalRate": {
+              "rate": {
+                "of": "NetErrorsCountDelta",
+                "title": "Errors / s"
+              }
+            },
+            "NetDroppedCountDelta": {
+              "counter": {
+                "value": "Value",
+                "where": "MetricName = 'system.network.dropped' AND Device NOT IN ('lo', 'lo0')",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Dropped packets"
+              }
+            },
+            "NetDroppedTotalRate": {
+              "rate": {
+                "of": "NetDroppedCountDelta",
+                "title": "Dropped / s"
+              }
+            },
+            "TcpConnections": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'system.network.connections'",
+                "combine": "sum",
+                "title": "TCP sockets (all states)"
+              }
+            },
+            "TcpListening": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'system.network.connections' AND ConnectionState = 'LISTEN'",
+                "combine": "sum",
+                "title": "Listening sockets"
+              }
+            },
+            "PagingOpsDelta": {
+              "counter": {
+                "value": "Value",
+                "where": "MetricName = 'system.paging.operations'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Paging operations"
+              }
+            },
+            "PagingOpsRate": {
+              "rate": {
+                "of": "PagingOpsDelta",
+                "title": "Paging operations / s"
+              }
+            },
+            "PagingFaultsDelta": {
+              "counter": {
+                "value": "Value",
+                "where": "MetricName = 'system.paging.faults'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Page faults"
+              }
+            },
+            "PagingFaultsRate": {
+              "rate": {
+                "of": "PagingFaultsDelta",
+                "title": "Page faults / s"
+              }
+            },
+            "ProcessesTotal": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'system.processes.count'",
+                "combine": "sum",
+                "title": "Processes"
+              }
+            }
+          }
+        }
+      },
+      "host_capacity": {
+        "timeseries": {
+          "from": {
+            "extend": "hostmetrics"
+          },
+          "where": "HostName = {HostName:String}",
+          "disable_auto_scope": true
+        }
+      },
+      "host_utilization": {
+        "timeseries": {
+          "from": {
+            "extend": "hostmetrics"
+          },
+          "where": "MetricName IN ('system.cpu.time', 'system.cpu.logical.count', 'system.memory.usage') AND HostName != ''",
+          "identity": ["HostName", "MetricName", "Cpu", "MemoryState"]
+        }
+      },
+      "host_cpu_utilization": {
+        "timeseries": {
+          "from": {
+            "extend": "hostmetrics"
+          },
+          "where": "MetricName IN ('system.cpu.time', 'system.cpu.logical.count') AND HostName != ''",
+          "identity": ["HostName", "MetricName", "Cpu", "CpuState"]
+        }
+      },
+      "hostmetrics_gauges": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_gauge"
+          },
+          "where": "ServiceName = '' AND MetricName LIKE 'system.%'",
+          "identity": ["HostName", "MetricName", "Attributes"],
+          "with": {
+            "Cpu": {
+              "value": {
+                "expression": "Attributes['cpu']",
+                "title": "Core"
+              }
+            },
+            "Load1": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'system.cpu.load_average.1m'",
+                "reduce": "avg",
+                "combine": "avg",
+                "title": "Load (1m)",
+                "format": {
+                  "number": {
+                    "decimals": 2
+                  }
+                }
+              }
+            },
+            "Load5": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'system.cpu.load_average.5m'",
+                "reduce": "avg",
+                "combine": "avg",
+                "title": "Load (5m)",
+                "format": {
+                  "number": {
+                    "decimals": 2
+                  }
+                }
+              }
+            },
+            "Load15": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'system.cpu.load_average.15m'",
+                "reduce": "avg",
+                "combine": "avg",
+                "title": "Load (15m)",
+                "format": {
+                  "number": {
+                    "decimals": 2
+                  }
+                }
+              }
+            },
+            "Uptime": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'system.uptime'",
+                "combine": "max",
+                "title": "Uptime",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "CpuFrequency": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'system.cpu.frequency'",
+                "reduce": "avg",
+                "combine": "avg",
+                "title": "Clock speed"
+              }
+            },
+            "MemoryPageSize": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'system.memory.page_size'",
+                "combine": "max",
+                "title": "Page size",
+                "format": "bytes"
+              }
+            }
+          }
+        }
+      },
+      "host_processes": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_sum"
+          },
+          "where": "ServiceName = '' AND MetricName LIKE 'process.%' AND MetricName NOT LIKE 'process.runtime.%'",
+          "identity": ["HostName", "ProcessPid", "MetricName", "Attributes"],
+          "descriptive": ["ProcessName"],
+          "with": {
+            "ProcessPid": {
+              "value": {
+                "expression": "ResourceAttributes['process.pid']",
+                "title": "PID"
+              }
+            },
+            "ProcessParentPid": {
+              "value": {
+                "expression": "ResourceAttributes['process.parent_pid']",
+                "title": "Parent PID"
+              }
+            },
+            "ProcessName": {
+              "value": {
+                "expression": "ResourceAttributes['process.executable.name']",
+                "title": "Process"
+              }
+            },
+            "ProcessPath": {
+              "value": {
+                "expression": "ResourceAttributes['process.executable.path']",
+                "title": "Executable"
+              }
+            },
+            "ProcessCommand": {
+              "value": {
+                "expression": "ResourceAttributes['process.command_line']",
+                "title": "Command"
+              }
+            },
+            "ProcessOwner": {
+              "value": {
+                "expression": "ResourceAttributes['process.owner']",
+                "title": "Owner"
+              }
+            },
+            "ProcessCpuState": {
+              "value": {
+                "expression": "coalesce(nullif(Attributes['state'], ''), Attributes['cpu.mode'])",
+                "title": "CPU state"
+              }
+            },
+            "ProcessDiskDirection": {
+              "value": {
+                "expression": "Attributes['direction']",
+                "title": "Direction"
+              }
+            },
+            "ProcCpuSecsDelta": {
+              "counter": {
+                "value": "Value",
+                "where": "MetricName = 'process.cpu.time'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Process CPU (s)"
+              }
+            },
+            "ProcCpuCores": {
+              "rate": {
+                "of": "ProcCpuSecsDelta",
+                "title": "CPU (cores)",
+                "format": {
+                  "number": {
+                    "decimals": 2
+                  }
+                }
+              }
+            },
+            "ProcRssBytes": {
+              "value": {
+                "expression": "arrayReduce('maxOrNull', (sumMapIf([toDateTime(TimeUnix, 'UTC')], [Value], MetricName = 'process.memory.usage')).2)",
+                "title": "Memory",
+                "format": "bytes"
+              }
+            },
+            "ProcVirtualBytes": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'process.memory.virtual'",
+                "reduce": "max",
+                "combine": "sum",
+                "title": "Virtual memory",
+                "format": "bytes"
+              }
+            },
+            "ProcThreads": {
+              "value": {
+                "expression": "arrayReduce('maxOrNull', (sumMapIf([toDateTime(TimeUnix, 'UTC')], [Value], MetricName = 'process.threads')).2)",
+                "title": "Threads"
+              }
+            },
+            "ProcOpenFds": {
+              "value": {
+                "expression": "arrayReduce('maxOrNull', (sumMapIf([toDateTime(TimeUnix, 'UTC')], [Value], MetricName = 'process.open_file_descriptors')).2)",
+                "title": "Open files"
+              }
+            },
+            "ProcDiskBytesDelta": {
+              "counter": {
+                "value": "Value",
+                "where": "MetricName = 'process.disk.io'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Disk I/O"
+              }
+            },
+            "ProcDiskRate": {
+              "rate": {
+                "of": "ProcDiskBytesDelta",
+                "title": "Disk I/O / s",
+                "format": "bytes"
+              }
+            },
+            "ProcessInstanceCount": {
+              "value": {
+                "expression": "toUInt32(uniqIf(ProcessPid, MetricName = 'process.memory.usage' AND ProcessPid != ''))",
+                "title": "Instances"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

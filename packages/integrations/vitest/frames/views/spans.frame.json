@@ -1,0 +1,552 @@
+{
+  "view": {
+    "imports": {
+      "@opentelemetry/views/traces": {
+        "tables": ["traces"],
+        "where": "ServiceName = 'vitest'",
+        "with": {
+          "Branch": {
+            "value": {
+              "expression": "ResourceAttributes['vcs.ref.head.name']",
+              "title": "Branch"
+            }
+          },
+          "BranchLabel": {
+            "value": {
+              "expression": "multiIf(Branch != '', Branch, Revision != '', '(detached)', '(no git)')",
+              "title": "Branch"
+            }
+          },
+          "Revision": "ResourceAttributes['vcs.ref.head.revision']",
+          "ShortRevision": {
+            "value": {
+              "expression": "substring(Revision, 1, 10)",
+              "title": "Commit"
+            }
+          },
+          "Repository": {
+            "value": {
+              "expression": "ResourceAttributes['vcs.repository.name']",
+              "title": "Repository"
+            }
+          },
+          "RepositoryUrl": "ResourceAttributes['vcs.repository.url.full']",
+          "DefaultBranch": {
+            "value": {
+              "expression": "coalesce(nullif(ResourceAttributes['vitest.vcs.default_branch'], ''), if(Branch = 'master', 'master', 'main'))",
+              "title": "Default branch"
+            }
+          },
+          "IsDefaultBranch": "Branch != '' AND Branch = DefaultBranch",
+          "VitestRoot": {
+            "value": {
+              "expression": "ResourceAttributes['vitest.root']",
+              "title": "Root"
+            }
+          },
+          "Checkout": {
+            "value": {
+              "expression": "coalesce(nullif(arrayElement(splitByChar('/', trimRight(VitestRoot, '/')), -1), ''), VitestRoot)",
+              "title": "Checkout"
+            }
+          },
+          "IsWatchMode": "ResourceAttributes['vitest.watch'] = 'true'",
+          "VitestVersion": {
+            "value": {
+              "expression": "ServiceVersion",
+              "title": "Vitest"
+            }
+          },
+          "ProjectName": {
+            "value": {
+              "expression": "SpanAttributes['vitest.project.name']",
+              "title": "Project"
+            }
+          },
+          "ProjectLabel": {
+            "value": {
+              "expression": "coalesce(nullif(ProjectName, ''), '(unnamed)')",
+              "title": "Project"
+            }
+          },
+          "ModulePath": {
+            "value": {
+              "expression": "SpanAttributes['test.suite.name']",
+              "title": "Module"
+            }
+          },
+          "ErrorType": {
+            "value": {
+              "expression": "SpanAttributes['error.type']",
+              "title": "Error type"
+            }
+          },
+          "ErrorMessage": {
+            "value": {
+              "expression": "substring(splitByChar('\\n', StatusMessage)[1], 1, 300)",
+              "title": "Error"
+            }
+          }
+        }
+      }
+    },
+    "tables": {
+      "runs": {
+        "table": {
+          "from": "traces",
+          "where": "SpanName = 'vitest run'",
+          "with": {
+            "RunId": {
+              "value": {
+                "expression": "SpanId",
+                "title": "Run"
+              }
+            },
+            "RunResult": {
+              "value": {
+                "expression": "SpanAttributes['vitest.run.result']",
+                "title": "Result"
+              }
+            },
+            "LinkedTraceId": {
+              "value": {
+                "expression": "Links.TraceId[1]",
+                "title": "Linked trace"
+              }
+            },
+            "LinkedSpanId": {
+              "value": {
+                "expression": "Links.SpanId[1]",
+                "title": "Linked span"
+              }
+            },
+            "IsFailedRun": "RunResult = 'failed'",
+            "IsInterruptedRun": "RunResult = 'interrupted'",
+            "RunModuleCount": {
+              "value": {
+                "expression": "toUInt32OrZero(SpanAttributes['vitest.run.module_count'])",
+                "title": "Modules"
+              }
+            },
+            "RunPassedTestCount": {
+              "value": {
+                "expression": "toUInt32OrZero(SpanAttributes['vitest.run.passed_test_count'])",
+                "title": "Passed"
+              }
+            },
+            "RunFailedTestCount": {
+              "value": {
+                "expression": "toUInt32OrZero(SpanAttributes['vitest.run.failed_test_count'])",
+                "title": "Failed"
+              }
+            },
+            "RunSkippedTestCount": {
+              "value": {
+                "expression": "toUInt32OrZero(SpanAttributes['vitest.run.skipped_test_count'])",
+                "title": "Skipped"
+              }
+            },
+            "RunCount": {
+              "value": {
+                "expression": "toUInt32(count())",
+                "title": "Runs"
+              }
+            },
+            "FailedRunCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsFailedRun))",
+                "title": "Failed runs"
+              }
+            },
+            "InterruptedRunCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsInterruptedRun))",
+                "title": "Interrupted runs"
+              }
+            },
+            "RunFailureRate": {
+              "value": {
+                "expression": "countIf(IsFailedRun) / nullif(count(), 0)",
+                "title": "Failed run share",
+                "format": "percent"
+              }
+            },
+            "ExecutedTestCount": {
+              "value": {
+                "expression": "toUInt64(sum(RunPassedTestCount + RunFailedTestCount))",
+                "title": "Tests run"
+              }
+            },
+            "RunFailedTestTotal": {
+              "value": {
+                "expression": "toUInt64(sum(RunFailedTestCount))",
+                "title": "Failed tests"
+              }
+            }
+          }
+        }
+      },
+      "modules": {
+        "table": {
+          "from": "traces",
+          "where": "mapContains(SpanAttributes, 'test.suite.run.status')",
+          "with": {
+            "RunId": {
+              "value": {
+                "expression": "ParentSpanId",
+                "title": "Run"
+              }
+            },
+            "ModuleStatus": {
+              "value": {
+                "expression": "SpanAttributes['test.suite.run.status']",
+                "title": "Status"
+              }
+            },
+            "IsFailedModule": "ModuleStatus = 'failure'",
+            "IsModuleError": "IsFailedModule AND ErrorType != 'test_failure'",
+            "ModuleImportMs": {
+              "value": {
+                "expression": "toFloat64OrZero(SpanAttributes['vitest.module.collect_duration']) * 1000",
+                "title": "Import",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ModuleSetupMs": {
+              "value": {
+                "expression": "toFloat64OrZero(SpanAttributes['vitest.module.setup_duration']) * 1000",
+                "title": "Setup files",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ModuleEnvironmentMs": {
+              "value": {
+                "expression": "toFloat64OrZero(SpanAttributes['vitest.module.environment_setup_duration']) * 1000",
+                "title": "Environment",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ModulePrepareMs": {
+              "value": {
+                "expression": "toFloat64OrZero(SpanAttributes['vitest.module.prepare_duration']) * 1000",
+                "title": "Prepare",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ModuleTotalMs": {
+              "value": {
+                "expression": "DurationMs",
+                "title": "Total",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ModuleTestsMs": {
+              "value": {
+                "expression": "toFloat64OrZero(SpanAttributes['vitest.module.execution_duration']) * 1000",
+                "title": "Tests and hooks",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ModulePassedTestCount": {
+              "value": {
+                "expression": "toUInt32OrZero(SpanAttributes['vitest.module.passed_test_count'])",
+                "title": "Passed"
+              }
+            },
+            "ModuleFailedTestCount": {
+              "value": {
+                "expression": "toUInt32OrZero(SpanAttributes['vitest.module.failed_test_count'])",
+                "title": "Failed"
+              }
+            },
+            "ModuleSkippedTestCount": {
+              "value": {
+                "expression": "toUInt32OrZero(SpanAttributes['vitest.module.skipped_test_count'])",
+                "title": "Skipped"
+              }
+            },
+            "ModuleExecutionCount": {
+              "value": {
+                "expression": "toUInt32(count())",
+                "title": "Runs"
+              }
+            },
+            "FailedModuleCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsFailedModule))",
+                "title": "Failed"
+              }
+            },
+            "ModuleErrorCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsModuleError))",
+                "title": "Module errors"
+              }
+            },
+            "ImportP50": {
+              "value": {
+                "expression": "quantileOrNull(0.5)(ModuleImportMs)",
+                "title": "Import p50",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ImportMax": {
+              "value": {
+                "expression": "maxOrNull(ModuleImportMs)",
+                "title": "Import max",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ImportTotal": {
+              "value": {
+                "expression": "sum(ModuleImportMs)",
+                "title": "Import time",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "SetupP50": {
+              "value": {
+                "expression": "quantileOrNull(0.5)(ModuleSetupMs + ModuleEnvironmentMs + ModulePrepareMs)",
+                "title": "Setup p50",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ModuleTestsP50": {
+              "value": {
+                "expression": "quantileOrNull(0.5)(ModuleTestsMs)",
+                "title": "Tests and hooks p50",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ModuleTotalP50": {
+              "value": {
+                "expression": "quantileOrNull(0.5)(ModuleTotalMs)",
+                "title": "Total p50",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ModuleTimeTotal": {
+              "value": {
+                "expression": "sum(ModuleTotalMs)",
+                "title": "Module time",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "LastModuleError": {
+              "value": {
+                "expression": "argMaxIf(ErrorMessage, Timestamp, IsModuleError)",
+                "title": "Last error"
+              }
+            },
+            "LastModuleErrorType": {
+              "value": {
+                "expression": "argMaxIf(ErrorType, Timestamp, IsModuleError)",
+                "title": "Error type"
+              }
+            }
+          }
+        }
+      },
+      "tests": {
+        "table": {
+          "from": "traces",
+          "where": "mapContains(SpanAttributes, 'test.case.result.status')",
+          "with": {
+            "ModuleSpanId": "ParentSpanId",
+            "TestName": {
+              "value": {
+                "expression": "SpanAttributes['test.case.name']",
+                "title": "Test"
+              }
+            },
+            "TestTitle": {
+              "value": {
+                "expression": "SpanName",
+                "title": "Test"
+              }
+            },
+            "TestStatus": {
+              "value": {
+                "expression": "SpanAttributes['test.case.result.status']",
+                "title": "Result"
+              }
+            },
+            "IsFailedTest": "TestStatus = 'fail'",
+            "IsFlakyTest": "SpanAttributes['vitest.test.flaky'] = 'true'",
+            "IsSlowTest": "SpanAttributes['vitest.test.slow'] = 'true'",
+            "TestRetryCount": {
+              "value": {
+                "expression": "toUInt32OrZero(SpanAttributes['vitest.test.retry_count'])",
+                "title": "Retries"
+              }
+            },
+            "IsRetriedTest": "TestRetryCount > 0",
+            "TestCount": {
+              "value": {
+                "expression": "toUInt32(uniqExact(TestName, ProjectLabel))",
+                "title": "Tests"
+              }
+            },
+            "TestExecutionCount": {
+              "value": {
+                "expression": "toUInt32(count())",
+                "title": "Runs"
+              }
+            },
+            "FailingTestCount": {
+              "value": {
+                "expression": "toUInt32(uniqExactIf(TestName, ProjectLabel, IsFailedTest))",
+                "title": "Failing tests"
+              }
+            },
+            "FlakyTestCount": {
+              "value": {
+                "expression": "toUInt32(uniqExactIf(TestName, ProjectLabel, IsFlakyTest))",
+                "title": "Flaky tests"
+              }
+            },
+            "FailureCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsFailedTest))",
+                "title": "Failures"
+              }
+            },
+            "TestFailureRate": {
+              "value": {
+                "expression": "countIf(IsFailedTest) / nullif(count(), 0)",
+                "title": "Failure rate",
+                "format": "percent"
+              }
+            },
+            "FlakyPassCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsFlakyTest))",
+                "title": "Flaky passes"
+              }
+            },
+            "RetriedExecutionCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsRetriedTest))",
+                "title": "Retried runs"
+              }
+            },
+            "RetryTotal": {
+              "value": {
+                "expression": "toUInt64(sum(TestRetryCount))",
+                "title": "Retries"
+              }
+            },
+            "FailedAfterRetryCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsRetriedTest AND IsFailedTest))",
+                "title": "Failed after retries"
+              }
+            },
+            "SlowExecutionCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsSlowTest))",
+                "title": "Slow runs"
+              }
+            },
+            "LatestResult": {
+              "value": {
+                "expression": "argMax(TestStatus, Timestamp)",
+                "title": "Latest result"
+              }
+            },
+            "LastFailedAt": {
+              "value": {
+                "expression": "maxOrNullIf(Timestamp, IsFailedTest)",
+                "title": "Last failed",
+                "format": "relative"
+              }
+            },
+            "LastErrorType": {
+              "value": {
+                "expression": "argMaxIf(ErrorType, Timestamp, IsFailedTest)",
+                "title": "Error type"
+              }
+            },
+            "LastErrorMessage": {
+              "value": {
+                "expression": "argMaxIf(ErrorMessage, Timestamp, IsFailedTest)",
+                "title": "Last error"
+              }
+            },
+            "FailedBranchCount": {
+              "value": {
+                "expression": "toUInt32(uniqExactIf(BranchLabel, IsFailedTest))",
+                "title": "Branches"
+              }
+            },
+            "FailedCheckoutCount": {
+              "value": {
+                "expression": "toUInt32(uniqExactIf(Checkout, IsFailedTest))",
+                "title": "Checkouts"
+              }
+            },
+            "LastFlakyAt": {
+              "value": {
+                "expression": "maxOrNullIf(Timestamp, IsFlakyTest)",
+                "title": "Last flaky",
+                "format": "relative"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

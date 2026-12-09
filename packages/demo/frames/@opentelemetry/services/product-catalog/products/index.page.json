@@ -1,0 +1,245 @@
+{
+  "$schema": "../../../../../.data/schemas/page.json",
+  "title": "Products",
+  "page": {
+    "@block/column": {
+      "items": [
+        {
+          "@block/grid": {
+            "cols": 12,
+            "default_rows": 5,
+            "items": [
+              {
+                "cols": 7,
+                "@block/table": {
+                  "id": "catalog_top_products",
+                  "from": {
+                    "@expr/query": {
+                      "from": "product_lookups",
+                      "select": [
+                        "ProductName",
+                        "ProductId",
+                        "Lookups",
+                        "ErrorCount",
+                        "DurationP95",
+                        {
+                          "as": {
+                            "LastViewed": "maxOrNull(Timestamp)"
+                          }
+                        }
+                      ],
+                      "where": "ProductId != ''",
+                      "group_by": ["ProductId", "ProductName"],
+                      "order_by": {
+                        "by": {
+                          "Lookups": "desc"
+                        }
+                      },
+                      "limit": 25
+                    }
+                  },
+                  "columns": [
+                    {
+                      "title": "Product",
+                      "column": "ProductName",
+                      "@block/link": {
+                        "route": {
+                          "route": "@opentelemetry/services/product-catalog/products/{ProductId}",
+                          "params": {
+                            "ProductId": {
+                              "@expr/get": "ProductId"
+                            }
+                          },
+                          "text": {
+                            "@expr/get": "ProductName"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "title": "Lookups",
+                      "value": "Lookups"
+                    },
+                    {
+                      "title": "Errors",
+                      "value": "ErrorCount"
+                    },
+                    {
+                      "title": "p95",
+                      "value": "DurationP95"
+                    },
+                    {
+                      "title": "Last viewed",
+                      "value": "LastViewed",
+                      "format": "relative"
+                    }
+                  ],
+                  "compact": true,
+                  "empty": "No product lookups in the window.",
+                  "overflow": {
+                    "pagination": {
+                      "page_size": 10
+                    }
+                  },
+                  "title": "Products by lookups",
+                  "description": "Every product read, with its own error count and latency. The product name opens the product’s own page — lookups, failures and latency for just that item."
+                }
+              },
+              {
+                "cols": 5,
+                "@block/plot": {
+                  "bar_x": {
+                    "id": "catalog_top_products_chart",
+                    "from": {
+                      "@expr/query": {
+                        "from": "product_lookups",
+                        "select": ["ProductName", "Lookups"],
+                        "where": "ProductName != ''",
+                        "group_by": "ProductName",
+                        "order_by": {
+                          "by": {
+                            "Lookups": "desc"
+                          }
+                        },
+                        "limit": 10
+                      }
+                    },
+                    "x": "Lookups",
+                    "y": "ProductName",
+                    "empty": "No product lookups in the window.",
+                    "scales": {
+                      "x": {
+                        "label": "Lookups",
+                        "zero": true
+                      },
+                      "y": {
+                        "label": "",
+                        "axis": {
+                          "bars": "prefer_inside"
+                        }
+                      }
+                    },
+                    "title": "Top 10 products",
+                    "description": "The demo's load generator browses uniformly, so these bars staying level is expected — real storefronts skew hard."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "@block/table": {
+            "id": "catalog_failing_products",
+            "from": {
+              "@expr/query": {
+                "from": {
+                  "query": {
+                    "from": "product_lookups",
+                    "select": [
+                      "ProductName",
+                      "ProductId",
+                      {
+                        "as": {
+                          "FailedLookups": "toUInt32(countIf(IsError))"
+                        }
+                      },
+                      {
+                        "as": {
+                          "ProductErrorRate": "countIf(IsError) / nullif(count(), 0)"
+                        }
+                      },
+                      {
+                        "as": {
+                          "LastFailure": "maxOrNullIf(Timestamp, IsError)"
+                        }
+                      },
+                      {
+                        "as": {
+                          "ExampleTraceId": "argMaxIf(TraceId, Timestamp, IsError)"
+                        }
+                      }
+                    ],
+                    "where": "ProductId != ''",
+                    "group_by": ["ProductId", "ProductName"]
+                  }
+                },
+                "select": [
+                  "ProductName",
+                  "ProductId",
+                  "FailedLookups",
+                  "ProductErrorRate",
+                  "LastFailure",
+                  "ExampleTraceId"
+                ],
+                "where": "FailedLookups > 0",
+                "order_by": {
+                  "by": {
+                    "FailedLookups": "desc"
+                  }
+                },
+                "limit": 10
+              }
+            },
+            "columns": [
+              {
+                "title": "Product",
+                "column": "ProductName",
+                "@block/link": {
+                  "route": {
+                    "route": "@opentelemetry/services/product-catalog/products/{ProductId}",
+                    "params": {
+                      "ProductId": {
+                        "@expr/get": "ProductId"
+                      }
+                    },
+                    "text": {
+                      "@expr/get": "ProductName"
+                    }
+                  }
+                }
+              },
+              {
+                "title": "Failed lookups",
+                "value": "FailedLookups"
+              },
+              {
+                "title": "Error rate",
+                "value": "ProductErrorRate",
+                "format": "percent"
+              },
+              {
+                "title": "Last failure",
+                "value": "LastFailure",
+                "format": "relative"
+              },
+              {
+                "title": "",
+                "@block/use": {
+                  "ref": "@frames/@opentelemetry/opentelemetry.templates.json#/block/trace_waterfall_hop",
+                  "params": {
+                    "trace_id": {
+                      "@expr/get": "ExampleTraceId"
+                    }
+                  }
+                }
+              }
+            ],
+            "compact": true,
+            "empty": "No product lookup failed in the window — the `productCatalogFailure` scenario is off.",
+            "title": "Products failing to load",
+            "description": "Per-product failures. The demo's failure flag targets the National Park Foundation Explorascope (OLJCESPC7Z); every caller that renders it — home page, cart, checkout — inherits the error, so the waterfall is the fastest way to see the blast radius."
+          }
+        },
+        {
+          "@block/link": {
+            "route": {
+              "route": "@opentelemetry/services/product-catalog",
+              "text": "← product-catalog service",
+              "display": "button"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

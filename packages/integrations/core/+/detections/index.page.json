@@ -1,0 +1,523 @@
+{
+  "title": "Detections",
+  "icon": "siren",
+  "routes": {
+    "default": "overview",
+    "children": {
+      "overview": {
+        "title": "Overview",
+        "@block/use": "@frames/@core/detections.templates.json#/block/overview"
+      },
+      "alerts": {
+        "title": "Alerts",
+        "@block/use": "@frames/@core/detections.templates.json#/block/alerts"
+      },
+      "workflows": {
+        "title": "Workflows",
+        "@block/use": "@frames/@core/detections.templates.json#/block/workflows"
+      }
+    }
+  },
+  "page": {
+    "@block/page": {
+      "title": "Detections",
+      "@block/context": {
+        "id": "detections_context",
+        "extend": {
+          "state_filter": {
+            "@expr/url_state": {
+              "key": "state",
+              "schema": {
+                "type": "string"
+              },
+              "defaults": "All states"
+            }
+          },
+          "route": {
+            "@expr/query": {
+              "from": {
+                "@expr/data_table": {
+                  "Row": [1]
+                }
+              },
+              "select": [
+                {
+                  "as": {
+                    "Frame": "_host_frame_id",
+                    "DetectionsId": "if(_host_frame_id = '', '+/detections', concat(_host_frame_id, '/+/detections'))"
+                  }
+                }
+              ]
+            }
+          },
+          "all_states": {
+            "@expr/use": {
+              "ref": "@frames/@core/workflows.templates.json#/expr/workflow_states",
+              "params": {
+                "workflows": {
+                  "@expr/from_workflows": {
+                    "filter": {
+                      "owner": "subtree"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "states": {
+            "@expr/query": {
+              "from": {
+                "@expr/get": "all_states"
+              },
+              "select": [
+                "*",
+                {
+                  "as": {
+                    "FrameLabel": "if(FrameId = '', 'No frame', FrameId)"
+                  }
+                }
+              ]
+            }
+          },
+          "ledger": {
+            "@expr/query": {
+              "from": {
+                "@expr/get": "states"
+              },
+              "select": [
+                {
+                  "as": {
+                    "Total": "toUInt32(count())",
+                    "FailingShare": "countIf(State = 'failing') / nullif(countIf(State != 'off'), 0)",
+                    "SilentShare": "countIf(State = 'silent') / nullif(countIf(State != 'off'), 0)",
+                    "SlowShare": "countIf(State = 'slow') / nullif(countIf(State != 'off'), 0)",
+                    "NoisyShare": "countIf(State = 'noisy') / nullif(countIf(State != 'off'), 0)",
+                    "NotInRangeShare": "countIf(State = 'not in range') / nullif(countIf(State != 'off'), 0)",
+                    "OkShare": "countIf(State = 'ok') / nullif(countIf(State != 'off'), 0)",
+                    "FailingLabel": "toString(countIf(State = 'failing'))",
+                    "SilentLabel": "toString(countIf(State = 'silent'))",
+                    "SlowLabel": "toString(countIf(State = 'slow'))",
+                    "NoisyLabel": "toString(countIf(State = 'noisy'))",
+                    "NotInRangeLabel": "toString(countIf(State = 'not in range'))",
+                    "OkLabel": "toString(countIf(State = 'ok'))",
+                    "FailingCount": "toUInt32(countIf(State = 'failing'))",
+                    "Summary": "concat(toString(countIf(State = 'not in range')), ' not in range · ', toString(countIf(State = 'ok')), ' ok · ', toString(countIf(State = 'off')), ' off · ', toString(countIf(Lagging)), ' lagging')",
+                    "InvalidShare": "countIf(State = 'invalid') / nullif(countIf(State != 'off'), 0)",
+                    "InvalidLabel": "toString(countIf(State = 'invalid'))"
+                  }
+                }
+              ]
+            }
+          },
+          "run_outcomes": {
+            "@expr/timeseries_query": {
+              "from": "workflow_runs",
+              "select": ["RunCount", "Outcome"],
+              "group_by": "Outcome"
+            }
+          },
+          "run_totals": {
+            "@expr/query": {
+              "from": {
+                "@expr/get": "run_outcomes"
+              },
+              "select": [
+                {
+                  "as": {
+                    "TotalRuns": "toUInt32(sum(RunCount))",
+                    "FailedShareLabel": "concat(toString(sumIf(RunCount, Outcome = 'failed')), ' failed · ', toString(round(100 * sumIf(RunCount, Outcome = 'failed') / nullif(sum(RunCount), 0), 1)), '%')"
+                  }
+                }
+              ]
+            }
+          },
+          "cpu_all": {
+            "@expr/query": {
+              "from": "workflow_queries",
+              "select": [
+                {
+                  "as": {
+                    "Ref": "WorkflowRef",
+                    "CpuMs": "sum(CpuMs)",
+                    "ReadBytes": "sum(ReadBytes)",
+                    "Grain": "_time_grain"
+                  }
+                }
+              ],
+              "group_by": "WorkflowRef"
+            }
+          },
+          "cpu_by_ref": {
+            "@expr/query": {
+              "from": {
+                "@expr/get": "cpu_all"
+              },
+              "as": "c",
+              "inner_join": {
+                "from": {
+                  "@expr/get": "states"
+                },
+                "as": "s",
+                "on": "c.Ref = s.Ref"
+              },
+              "select": [
+                {
+                  "as": {
+                    "Ref": "c.Ref",
+                    "CpuMs": "c.CpuMs",
+                    "ReadBytes": "c.ReadBytes",
+                    "CpuMsDay": "c.CpuMs * 86400000 / c.Grain",
+                    "Grain": "c.Grain"
+                  }
+                }
+              ]
+            }
+          },
+          "cost": {
+            "@expr/query": {
+              "from": {
+                "@expr/get": "cpu_by_ref"
+              },
+              "select": [
+                {
+                  "as": {
+                    "CpuMsDay": "sum(CpuMsDay)",
+                    "CostLabel": "concat(toString(round(sum(CpuMs) / any(Grain), 3)), ' cores · ', formatReadableSize(sum(ReadBytes)), ' read')"
+                  }
+                }
+              ]
+            }
+          },
+          "open_instances": {
+            "@expr/query": {
+              "from": "workflow_readings",
+              "where": "MetricName = 'noemata.alert.level'",
+              "select": [
+                "WorkflowRef",
+                "Instance",
+                {
+                  "as": {
+                    "Cell": "concat(WorkflowRef, ' ', Instance)",
+                    "Workflow": "any(if(WorkflowTitle != '', WorkflowTitle, arrayElement(splitByChar('#', WorkflowRef), -1)))",
+                    "Title": "if(any(DetectionKey) = '', Workflow, concat(Workflow, ' · ', any(InstanceLabel)))",
+                    "Frame": "argMax(if(_host_frame_id != '' AND startsWith(SubjectFrameId, concat(_host_frame_id, '/')), substring(SubjectFrameId, length(_host_frame_id) + 2), if(SubjectFrameId = '', 'No frame', SubjectFrameId)), TimeUnix)",
+                    "OwnerFrameId": "argMax(OwnerFrameId, TimeUnix)",
+                    "LastSubjectFrameId": "argMax(SubjectFrameId, TimeUnix)",
+                    "WorkflowId": "concat(arrayElement(splitByChar('/', WorkflowRef), 2), '.', arrayElement(splitByChar('#', WorkflowRef), -1))",
+                    "WorkflowName": "arrayElement(splitByChar('#', WorkflowRef), -1)",
+                    "InstanceKey": "any(if(DetectionKey != '', DetectionKey, '~'))",
+                    "OpenLevel": "arrayElement(['info', 'warning', 'critical'], toUInt8(argMax(Value, TimeUnix)))",
+                    "Open": "argMax(Value, TimeUnix) > 0",
+                    "Since": "argMax(FiredAt, TimeUnix)"
+                  }
+                }
+              ],
+              "group_by": ["WorkflowRef", "Instance"],
+              "limit": 2000
+            }
+          },
+          "firing_by_ref": {
+            "@expr/query": {
+              "from": {
+                "@expr/get": "open_instances"
+              },
+              "select": [
+                {
+                  "as": {
+                    "Ref": "WorkflowRef",
+                    "FiringInstances": "toUInt32(countIf(Open))"
+                  }
+                }
+              ],
+              "group_by": "WorkflowRef"
+            }
+          },
+          "firing": {
+            "@expr/query": {
+              "from": {
+                "@expr/get": "firing_by_ref"
+              },
+              "select": [
+                {
+                  "as": {
+                    "Firing": "toUInt32(sum(ifNull(FiringInstances, 0)))",
+                    "FiringLabel": "concat('in ', toString(countIf(FiringInstances > 0)), ' workflows')"
+                  }
+                }
+              ]
+            }
+          },
+          "causes": {
+            "@expr/query": {
+              "from": "workflow_runs",
+              "where": "IsFailed",
+              "select": [
+                "ErrorCause",
+                {
+                  "as": {
+                    "FailedRunCount": "toUInt32(count())",
+                    "WorkflowCount": "toUInt32(uniqExact(WorkflowRef))",
+                    "LastAt": "max(Timestamp)",
+                    "Step": "concat('step ', toString(any(FailedStep)))",
+                    "LastError": "argMax(Error, Timestamp)",
+                    "LastWorkflow": "splitByChar('#', argMax(WorkflowRef, Timestamp))[-1]",
+                    "CauseShort": "if(length(ErrorCause) > 80, concat(substring(ErrorCause, 1, 80), '…'), ErrorCause)",
+                    "CauseTitle": "if(length(ErrorCause) > 60, concat(substring(ErrorCause, 1, 60), '…'), ErrorCause)"
+                  }
+                }
+              ],
+              "group_by": "ErrorCause",
+              "order_by": {
+                "by": {
+                  "FailedRunCount": "desc"
+                }
+              },
+              "limit": 50
+            }
+          },
+          "map_group": {
+            "@expr/url_state": {
+              "key": "group",
+              "schema": {
+                "type": "string"
+              },
+              "defaults": "Frame"
+            }
+          },
+          "open_alerts": {
+            "@expr/query": {
+              "from": {
+                "@expr/get": "open_instances"
+              },
+              "where": "Open",
+              "select": [
+                "*",
+                {
+                  "as": {
+                    "Level": "if(OpenLevel = '', 'info', OpenLevel)",
+                    "GroupKey": {
+                      "@expr/case": {
+                        "lookup": {
+                          "from": { "@expr/get": "map_group" },
+                          "cases": { "Workflow": "Workflow" },
+                          "default": "Frame"
+                        }
+                      }
+                    },
+                    "GroupLabel": "if(count() OVER (PARTITION BY GroupKey) = 1, 'Other', GroupKey)",
+                    "GroupLinkParent": {
+                      "@expr/case": {
+                        "lookup": {
+                          "from": { "@expr/get": "map_group" },
+                          "cases": {
+                            "Workflow": "concat(if(OwnerFrameId != '', concat(OwnerFrameId, '/'), ''), '+/detections/workflows')"
+                          },
+                          "default": "arrayStringConcat(arrayPopBack(splitByChar('/', LastSubjectFrameId)), '/')"
+                        }
+                      }
+                    },
+                    "GroupLinkLeaf": {
+                      "@expr/case": {
+                        "lookup": {
+                          "from": { "@expr/get": "map_group" },
+                          "cases": {
+                            "Workflow": "if(count() OVER (PARTITION BY GroupKey) > 1 AND uniqExact(WorkflowRef) OVER (PARTITION BY GroupKey) = 1, WorkflowName, NULL)"
+                          },
+                          "default": "if(count() OVER (PARTITION BY GroupKey) > 1 AND LastSubjectFrameId != '', arrayElement(splitByChar('/', LastSubjectFrameId), -1), NULL)"
+                        }
+                      }
+                    },
+                    "GroupLinkSuffix": {
+                      "@expr/case": {
+                        "lookup": {
+                          "from": { "@expr/get": "map_group" },
+                          "cases": { "Workflow": "''" },
+                          "default": "'/+/detections'"
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "open_advice": {
+            "@expr/query": {
+              "from": "detection_recommendations",
+              "select": [
+                "WorkflowRef",
+                "Instance",
+                {
+                  "as": {
+                    "RecName": "any(RecommendationName)",
+                    "Workflow": "any(WorkflowTitle)",
+                    "Frame": "argMax(if(_host_frame_id != '' AND startsWith(SubjectFrameId, concat(_host_frame_id, '/')), substring(SubjectFrameId, length(_host_frame_id) + 2), if(SubjectFrameId = '', 'No frame', SubjectFrameId)), Timestamp)",
+                    "OwnerFrameId": "argMax(OwnerFrameId, Timestamp)",
+                    "WorkflowName": "any(WorkflowName)",
+                    "InstanceKey": "any(InstanceKey)",
+                    "AdviceTitle": "argMax(RecommendationTitle, Timestamp)",
+                    "Advice": "argMax(Recommendation, Timestamp)",
+                    "Since": "max(Timestamp)"
+                  }
+                }
+              ],
+              "group_by": ["WorkflowRef", "Instance"],
+              "order_by": {
+                "by": {
+                  "Since": "desc"
+                }
+              },
+              "limit": 2000
+            }
+          },
+          "open_totals": {
+            "@expr/query": {
+              "from": {
+                "@expr/get": "open_instances"
+              },
+              "select": [
+                {
+                  "as": {
+                    "OpenAlerts": "toUInt32(countIf(Open))"
+                  }
+                }
+              ]
+            }
+          },
+          "advice_groups": {
+            "@expr/query": {
+              "from": {
+                "@expr/get": "open_advice"
+              },
+              "select": [
+                "RecName",
+                {
+                  "as": {
+                    "AdviceTitle": "argMax(AdviceTitle, Since)",
+                    "OpenCount": "toUInt32(count())",
+                    "AdviceBody": "any(Advice)",
+                    "SpreadLabel": "concat(toString(count()), ' in ', toString(uniqExact(Frame)), ' frames')"
+                  }
+                }
+              ],
+              "group_by": "RecName",
+              "order_by": {
+                "by": {
+                  "OpenCount": "desc"
+                }
+              }
+            }
+          },
+          "range_totals": {
+            "@expr/query": {
+              "from": "detections",
+              "select": [
+                {
+                  "as": {
+                    "ChangeTotal": "toUInt32(countIf(IsChange))",
+                    "AdviceTotal": "toUInt32(uniqExactIf((WorkflowRef, Instance), IsRecommendation))"
+                  }
+                }
+              ]
+            }
+          },
+          "alert_instances": {
+            "@expr/query": {
+              "from": "detection_alerts",
+              "select": [
+                "WorkflowRef",
+                "Instance",
+                {
+                  "as": {
+                    "FiredCount": "toUInt32(countIf(Transition IN ('fired', 'escalated')))",
+                    "ResolvedCount": "toUInt32(countIf(Transition = 'resolved'))",
+                    "LastAt": "max(Timestamp)"
+                  }
+                }
+              ],
+              "group_by": ["WorkflowRef", "Instance"],
+              "limit": 2000
+            }
+          },
+          "alert_filter": {
+            "@expr/url_state": {
+              "key": "alerts",
+              "schema": {
+                "type": "string"
+              },
+              "defaults": "Firing at range end"
+            }
+          },
+          "alert_rows": {
+            "@expr/query": {
+              "from": {
+                "@expr/get": "open_instances"
+              },
+              "as": "o",
+              "left_join": {
+                "from": {
+                  "@expr/get": "alert_instances"
+                },
+                "as": "r",
+                "on": "r.WorkflowRef = o.WorkflowRef AND r.Instance = o.Instance"
+              },
+              "where": "o.Open OR ifNull(r.FiredCount, 0) > 0 OR ifNull(r.ResolvedCount, 0) > 0",
+              "select": [
+                {
+                  "as": {
+                    "WorkflowRef": "o.WorkflowRef",
+                    "Instance": "o.Instance",
+                    "Workflow": "o.Workflow",
+                    "Frame": "o.Frame",
+                    "FrameLeaf": "arrayElement(splitByChar('/', o.Frame), -1)",
+                    "OwnerFrameId": "o.OwnerFrameId",
+                    "WorkflowName": "o.WorkflowName",
+                    "InstanceKey": "o.InstanceKey",
+                    "Open": "o.Open",
+                    "Since": "if(o.Open, o.Since, NULL)",
+                    "Tone": "if(o.OpenLevel = '', 'info', o.OpenLevel)",
+                    "LevelOrder": "multiIf(o.OpenLevel = 'critical', 0, o.OpenLevel = 'warning', 1, 2)",
+                    "FiredCount": "ifNull(r.FiredCount, 0)",
+                    "ResolvedCount": "ifNull(r.ResolvedCount, 0)",
+                    "LastAt": "r.LastAt",
+                    "Flapping": "ifNull(r.FiredCount, 0) >= 3",
+                    "Status": "multiIf(ifNull(r.FiredCount, 0) >= 3, 'flapping', o.Open, 'firing', 'resolved')",
+                    "StatusOrder": "if(o.Open, 0, 1)",
+                    "SubjectFrameId": "o.LastSubjectFrameId"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "@block/column": {
+          "gap": "md",
+          "items": [
+            {
+              "@block/row": {
+                "align_items": "center",
+                "items": [
+                  {
+                    "@block/field_filter": {
+                      "placeholder": "Environment",
+                      "field": "DeploymentEnvironment",
+                      "table": "detections"
+                    }
+                  },
+                  {
+                    "@block/query_bar": {}
+                  }
+                ]
+              }
+            },
+            {
+              "@block/tabs": {
+                "children": ["overview", "alerts", "workflows"]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

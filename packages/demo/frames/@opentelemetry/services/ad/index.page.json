@@ -1,0 +1,531 @@
+{
+  "$schema": "../../../../.data/schemas/page.json",
+  "title": "ad",
+  "page": {
+    "@block/context": {
+      "extend": {
+        "facts": {
+          "@expr/query": {
+            "from": "traces",
+            "select": [
+              {
+                "as": {
+                  "Environment": "anyIf(DeploymentEnvironment, DeploymentEnvironment != '')"
+                }
+              },
+              {
+                "as": {
+                  "Versions": "arrayStringConcat(arraySort(groupUniqArrayIf(ServiceVersion, ServiceVersion != '')), ', ')"
+                }
+              },
+              {
+                "as": {
+                  "Language": "anyIf(TelemetrySdkLanguage, TelemetrySdkLanguage != '')"
+                }
+              },
+              {
+                "as": {
+                  "LastSeen": "maxOrNull(Timestamp)"
+                }
+              }
+            ]
+          }
+        },
+        "tab": {
+          "@expr/url_state": {
+            "key": "tab",
+            "schema": {
+              "type": "string"
+            },
+            "defaults": "overview"
+          }
+        }
+      },
+      "@block/column": {
+        "items": [
+          {
+            "@block/row": [
+              {
+                "@block/field_filter": {
+                  "placeholder": "Environment",
+                  "field": "DeploymentEnvironment"
+                }
+              },
+              {
+                "@block/field_filter": {
+                  "placeholder": "Version",
+                  "field": "ServiceVersion"
+                }
+              },
+              {
+                "@block/field_filter": {
+                  "placeholder": "Instance",
+                  "field": "ServiceInstanceId"
+                }
+              },
+              {
+                "@block/query_bar": { "comparison": true }
+              }
+            ]
+          },
+          {
+            "@block/kv": {
+              "id": "service_facts",
+              "from": "facts",
+              "direction": "row",
+              "empty": "Nothing reported for this service in the window.",
+              "columns": [
+                {
+                  "title": "Environment",
+                  "value": "Environment",
+                  "column": "DeploymentEnvironment"
+                },
+                {
+                  "title": "Version",
+                  "value": "Versions",
+                  "column": "ServiceVersion"
+                },
+                {
+                  "title": "Language",
+                  "value": "Language",
+                  "column": "TelemetrySdkLanguage"
+                },
+                {
+                  "title": "Last seen",
+                  "value": "LastSeen",
+                  "format": "relative"
+                }
+              ],
+              "chrome": false
+            }
+          },
+          {
+            "@block/tabs": {
+              "tabs": {
+                "selected": {
+                  "@expr/context_state": "tab"
+                },
+                "items": {
+                  "overview": {
+                    "title": "Overview",
+                    "@block/context": {
+                      "extend": {
+                        "ad_kpis": {
+                          "@expr/paired_query": {
+                            "from": "ad_serves",
+                            "select": ["AdRequests", "AdsServed", "TargetedShare", "DurationP95"],
+                            "resolution": "low",
+                            "background": {
+                              "timerange": {
+                                "transform": {
+                                  "shift": "previous_period"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "@block/column": {
+                        "items": [
+                          {
+                            "@block/grid": {
+                              "cols": 12,
+                              "default_cols": 3,
+                              "default_rows": 1,
+                              "items": [
+                                {
+                                  "@block/stat": {
+                                    "id": "ad_requests_stat",
+                                    "title": "Ad requests",
+                                    "from": "ad_kpis",
+                                    "value": "AdRequests",
+                                    "series": {
+                                      "mark": "line"
+                                    }
+                                  }
+                                },
+                                {
+                                  "@block/stat": {
+                                    "id": "ad_served_stat",
+                                    "title": "Ads served",
+                                    "from": "ad_kpis",
+                                    "value": "AdsServed",
+                                    "series": {
+                                      "mark": "line"
+                                    }
+                                  }
+                                },
+                                {
+                                  "@block/stat": {
+                                    "id": "ad_targeted_share",
+                                    "title": "Targeted share",
+                                    "format": "percent",
+                                    "from": "ad_kpis",
+                                    "value": "TargetedShare",
+                                    "series": {
+                                      "mark": "line"
+                                    }
+                                  }
+                                },
+                                {
+                                  "@block/stat": {
+                                    "id": "ad_p95",
+                                    "title": "p95 latency",
+                                    "format": {
+                                      "duration": {
+                                        "input": "milliseconds"
+                                      }
+                                    },
+                                    "from": "ad_kpis",
+                                    "value": "DurationP95",
+                                    "polarity": "negative",
+                                    "series": {
+                                      "mark": "line"
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "@block/grid": {
+                              "cols": 12,
+                              "default_rows": 4,
+                              "items": [
+                                {
+                                  "cols": 7,
+                                  "@block/plot": {
+                                    "area_y": {
+                                      "id": "ad_response_mix",
+                                      "from": {
+                                        "@expr/timeseries_query": {
+                                          "from": "ad_serves",
+                                          "select": ["AdRequests", "AdResponseType"],
+                                          "group_by": "AdResponseType"
+                                        }
+                                      },
+                                      "y": "AdRequests",
+                                      "color": "AdResponseType",
+                                      "empty": "No ad requests in the window.",
+                                      "scales": {
+                                        "y": {
+                                          "label": "Ad requests"
+                                        }
+                                      },
+                                      "title": "Ad responses: targeted vs random",
+                                      "description": "What the ad service actually answered with. A request with page context gets a TARGETED ad when a category matches; anything else falls back to RANDOM. The random band growing at stable traffic means targeting quality is slipping."
+                                    }
+                                  }
+                                },
+                                {
+                                  "cols": 5,
+                                  "@block/plot": {
+                                    "line_y": {
+                                      "id": "ad_targeting_misses",
+                                      "from": {
+                                        "@expr/timeseries_query": {
+                                          "from": "ad_serves",
+                                          "select": ["TargetingMisses"]
+                                        }
+                                      },
+                                      "y": "TargetingMisses",
+                                      "empty": "No ad requests in the window.",
+                                      "scales": {
+                                        "y": {
+                                          "label": "Misses",
+                                          "zero": true
+                                        }
+                                      },
+                                      "title": "Targeting misses",
+                                      "description": "Requests that *asked* for a targeted ad (context keys present) but got a random one — the category didn't match any ad. This is the revenue-relevant miss, invisible in error rates: the request succeeds."
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "@block/grid": {
+                              "cols": 12,
+                              "default_rows": 4,
+                              "items": [
+                                {
+                                  "cols": 6,
+                                  "@block/plot": {
+                                    "bar_x": {
+                                      "id": "ad_categories",
+                                      "from": {
+                                        "@expr/query": {
+                                          "from": "ad_lookups",
+                                          "select": [
+                                            "AdCategory",
+                                            {
+                                              "as": {
+                                                "CategoryLookups": "toUInt32(count())"
+                                              }
+                                            }
+                                          ],
+                                          "where": "AdCategory != ''",
+                                          "group_by": "AdCategory",
+                                          "order_by": {
+                                            "by": {
+                                              "CategoryLookups": "desc"
+                                            }
+                                          },
+                                          "limit": 15
+                                        }
+                                      },
+                                      "x": "CategoryLookups",
+                                      "y": "AdCategory",
+                                      "empty": "No category lookups in the window.",
+                                      "scales": {
+                                        "x": {
+                                          "label": "Lookups",
+                                          "zero": true
+                                        },
+                                        "y": {
+                                          "label": "",
+                                          "axis": {
+                                            "bars": "prefer_inside"
+                                          }
+                                        }
+                                      },
+                                      "title": "Ad lookups by category",
+                                      "description": "Which product categories drive ad inventory lookups (`getAdsByCategory` spans). The mix follows what shoppers browse — telescopes and accessories dominate the demo's catalog."
+                                    }
+                                  }
+                                },
+                                {
+                                  "cols": 6,
+                                  "@block/plot": {
+                                    "multi": {
+                                      "id": "ad_latency",
+                                      "scales": {
+                                        "y": {
+                                          "label": "Latency",
+                                          "format": {
+                                            "duration": {
+                                              "input": "milliseconds"
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "marks": [
+                                        {
+                                          "line_y": {
+                                            "from": {
+                                              "@expr/timeseries_query": {
+                                                "from": "ad_serves",
+                                                "select": [
+                                                  "DurationP50",
+                                                  "DurationP95",
+                                                  "DurationP99"
+                                                ]
+                                              }
+                                            },
+                                            "y": "DurationP50",
+                                            "label": "p50"
+                                          }
+                                        },
+                                        {
+                                          "line_y": {
+                                            "from": {
+                                              "@expr/timeseries_query": {
+                                                "from": "ad_serves",
+                                                "select": [
+                                                  "DurationP50",
+                                                  "DurationP95",
+                                                  "DurationP99"
+                                                ]
+                                              }
+                                            },
+                                            "y": "DurationP95",
+                                            "label": "p95"
+                                          }
+                                        },
+                                        {
+                                          "line_y": {
+                                            "from": {
+                                              "@expr/timeseries_query": {
+                                                "from": "ad_serves",
+                                                "select": [
+                                                  "DurationP50",
+                                                  "DurationP95",
+                                                  "DurationP99"
+                                                ]
+                                              }
+                                            },
+                                            "y": "DurationP99",
+                                            "label": "p99"
+                                          }
+                                        }
+                                      ],
+                                      "title": "GetAds latency",
+                                      "description": "Ad serving sits on the home and product pages. Two of the demo's failure scenarios show up here first: `adHighCpu` lifts every percentile; `adManualGc` spikes the tail while p50 stays flat — check the GC panel below to tell them apart."
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "operations": {
+                    "title": "Operations",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_operations"
+                  },
+                  "runtime": {
+                    "title": "Runtime",
+                    "@block/column": {
+                      "items": [
+                        {
+                          "@block/grid": {
+                            "cols": 12,
+                            "default_rows": 4,
+                            "items": [
+                              {
+                                "cols": 6,
+                                "@block/plot": {
+                                  "line_y": {
+                                    "id": "ad_jvm_cpu",
+                                    "from": {
+                                      "@expr/timeseries_query": {
+                                        "from": "jvm_gauges",
+                                        "select": [
+                                          {
+                                            "as": {
+                                              "CpuUtilization": "avgOrNull(Value)"
+                                            }
+                                          }
+                                        ],
+                                        "where": "ServiceName = 'ad' AND MetricName = 'jvm.cpu.recent_utilization'"
+                                      }
+                                    },
+                                    "y": "CpuUtilization",
+                                    "empty": "The ad service reported no JVM CPU samples in the window.",
+                                    "scales": {
+                                      "y": {
+                                        "label": "JVM CPU",
+                                        "format": "percent",
+                                        "zero": true
+                                      }
+                                    },
+                                    "title": "JVM CPU utilization",
+                                    "description": "The `adHighCpu` scenario burns CPU inside the ad service itself — this line pinning high while other services stay calm confirms the problem is local, not upstream."
+                                  }
+                                }
+                              },
+                              {
+                                "cols": 6,
+                                "@block/context": {
+                                  "extend": {
+                                    "ad_gc": {
+                                      "@expr/query": {
+                                        "from": {
+                                          "query": {
+                                            "from": "jvm_histograms",
+                                            "select": [
+                                              {
+                                                "as": {
+                                                  "GcSeries": "Attributes"
+                                                }
+                                              },
+                                              {
+                                                "as": {
+                                                  "Pod": "K8sPodName"
+                                                }
+                                              },
+                                              {
+                                                "as": {
+                                                  "CollectionsDelta": "greatest(0., toFloat64(max(Count)) - toFloat64(min(Count)))"
+                                                }
+                                              },
+                                              {
+                                                "as": {
+                                                  "PauseDeltaSec": "greatest(0., toFloat64(max(Sum)) - toFloat64(min(Sum)))"
+                                                }
+                                              }
+                                            ],
+                                            "where": "ServiceName = 'ad' AND MetricName = 'jvm.gc.duration'",
+                                            "group_by": ["GcSeries", "Pod"]
+                                          }
+                                        },
+                                        "select": [
+                                          {
+                                            "as": {
+                                              "GcCollections": "toUInt32(sum(CollectionsDelta))"
+                                            }
+                                          },
+                                          {
+                                            "as": {
+                                              "GcPauseAvgMs": "sum(PauseDeltaSec) / nullif(sum(CollectionsDelta), 0) * 1000.0"
+                                            }
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  "@block/grid": {
+                                    "cols": 2,
+                                    "default_rows": 4,
+                                    "items": [
+                                      {
+                                        "@block/stat": {
+                                          "id": "ad_gc_collections",
+                                          "title": "GC collections in window",
+                                          "from": "ad_gc",
+                                          "value": "GcCollections",
+                                          "description": "Windowed increase of the cumulative jvm.gc.duration count, summed per collector series. `adManualGc` calls System.gc() in a loop — this number exploding is that flag."
+                                        }
+                                      },
+                                      {
+                                        "@block/stat": {
+                                          "id": "ad_gc_pause",
+                                          "title": "Avg GC pause",
+                                          "format": {
+                                            "duration": {
+                                              "input": "milliseconds"
+                                            }
+                                          },
+                                          "from": "ad_gc",
+                                          "value": "GcPauseAvgMs",
+                                          "polarity": "negative",
+                                          "description": "Windowed GC pause time over windowed collections — the mean stop-the-world cost per collection in this window, not the process lifetime average."
+                                        }
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_runtime"
+                        }
+                      ]
+                    }
+                  },
+                  "traces": {
+                    "title": "Traces",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_traces"
+                  },
+                  "logs": {
+                    "title": "Logs",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_logs"
+                  },
+                  "infrastructure": {
+                    "title": "Infrastructure",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_infrastructure"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

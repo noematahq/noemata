@@ -1,0 +1,610 @@
+{
+  "templates": {
+    "blocks": {
+      "conversation": {
+        "reference": {
+          "@block/panel": {
+            "title": "Conversation",
+            "description": "Messages, reasoning summaries, tool calls, and tool outputs reconstructed from the Codex rollout transcript.",
+            "height": "auto",
+            "@block/session": {
+              "from": {
+                "@expr/unnest": {
+                  "column": "Content",
+                  "from": {
+                    "@expr/map": {
+                      "from": {
+                        "@expr/unbound_query": {
+                          "from": {
+                            "unbound_query": {
+                              "from": "response_items",
+                              "where": "SessionId = {SessionId:String} AND (IsConversationMessage OR EventName IN ('codex.transcript.response_item.reasoning', 'codex.transcript.response_item.custom_tool_call', 'codex.transcript.response_item.custom_tool_call_output', 'codex.transcript.response_item.function_call', 'codex.transcript.response_item.function_call_output'))",
+                              "select": [
+                                "Timestamp",
+                                "Ordinal",
+                                "SessionId",
+                                {
+                                  "as": {
+                                    "MessageUuid": "concat(toString(Ordinal), '-', coalesce(nullif(ResponseItemId, ''), nullif(ResponseCallId, ''), PayloadType))",
+                                    "SessionRole": "multiIf(PayloadType = 'message', ResponseRole, PayloadType IN ('custom_tool_call_output', 'function_call_output'), 'user', 'assistant')",
+                                    "Content": "multiIf(PayloadType = 'message', concat('[', arrayStringConcat(arrayMap(x -> concat('{\"type\":\"text\",\"text\":', toJSONString(JSONExtractString(x, 'text')), '}'), arrayFilter(x -> JSONExtractString(x, 'type') IN ('input_text', 'output_text', 'text') AND JSONExtractString(x, 'text') != '', JSONExtractArrayRaw(Payload, 'content'))), ','), ']'), PayloadType = 'reasoning', concat('[', arrayStringConcat(arrayMap(x -> concat('{\"type\":\"thinking\",\"thinking\":', toJSONString(JSONExtractString(x, 'text')), '}'), arrayFilter(x -> JSONExtractString(x, 'text') != '', JSONExtractArrayRaw(Payload, 'summary'))), ','), ']'), PayloadType IN ('custom_tool_call', 'function_call'), concat('[{\"type\":\"tool_use\",\"id\":', toJSONString(ResponseCallId), ',\"name\":', toJSONString(ResponseToolName), ',\"input\":', if(startsWith(trim(BOTH ' ' FROM coalesce(nullif(JSONExtractString(Payload, 'input'), ''), JSONExtractString(Payload, 'arguments'))), '{'), coalesce(nullif(JSONExtractString(Payload, 'input'), ''), JSONExtractString(Payload, 'arguments')), toJSONString(coalesce(nullif(JSONExtractString(Payload, 'input'), ''), JSONExtractString(Payload, 'arguments')))), '}]'), concat('[{\"type\":\"tool_result\",\"tool_use_id\":', toJSONString(ResponseCallId), ',\"content\":', toJSONString(coalesce(nullif(JSONExtractString(Payload, 'output', 'content'), ''), JSONExtractString(Payload, 'output'))), '}]'))"
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          "select": [
+                            "Timestamp",
+                            "Ordinal",
+                            "SessionId",
+                            "MessageUuid",
+                            "SessionRole",
+                            "Content"
+                          ],
+                          "where": "Content != '[]'",
+                          "order_by": {
+                            "by": {
+                              "Timestamp": "asc",
+                              "Ordinal": "asc"
+                            }
+                          },
+                          "limit": 10000
+                        }
+                      },
+                      "as": {
+                        "Content": {
+                          "@expr/json_parse": {}
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "activity": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/context": {
+                  "extend": {
+                    "thread_activity_totals": {
+                      "@expr/unbound_query": {
+                        "from": "item_events",
+                        "select": ["CommandExecutionCount", "McpItemCallCount", "ChangedFiles"],
+                        "where": "SessionId = {SessionId:String}"
+                      }
+                    },
+                    "thread_compaction_totals": {
+                      "@expr/unbound_query": {
+                        "from": "compactions",
+                        "select": ["CompactionCount"],
+                        "where": "SessionId = {SessionId:String}"
+                      }
+                    }
+                  },
+                  "@block/grid": {
+                    "cols": 4,
+                    "default_rows": 1,
+                    "items": [
+                      {
+                        "@block/stat": {
+                          "id": "thread_commands",
+                          "title": "Commands",
+                          "from": "thread_activity_totals",
+                          "value": "CommandExecutionCount"
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "id": "thread_mcp_calls",
+                          "title": "MCP calls",
+                          "from": "thread_activity_totals",
+                          "value": "McpItemCallCount"
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "id": "thread_files_changed",
+                          "title": "Files changed",
+                          "from": "thread_activity_totals",
+                          "value": "ChangedFiles"
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "id": "thread_compactions",
+                          "title": "Compactions",
+                          "from": "thread_compaction_totals",
+                          "value": "CompactionCount"
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "@block/grid": {
+                  "cols": 2,
+                  "default_rows": 3,
+                  "items": [
+                    {
+                      "@block/plot": {
+                        "bar_y": {
+                          "id": "thread_items_timeline",
+                          "from": {
+                            "@expr/timeseries_query": {
+                              "from": "item_events",
+                              "select": ["CompletedItemCount", "ItemType"],
+                              "where": "SessionId = {SessionId:String}",
+                              "group_by": "ItemType"
+                            }
+                          },
+                          "y": "CompletedItemCount",
+                          "color": "ItemType",
+                          "scales": {
+                            "y": {
+                              "label": "Items"
+                            }
+                          },
+                          "title": "Work item timeline",
+                          "description": "Completed items grouped by Codex item type."
+                        }
+                      }
+                    },
+                    {
+                      "@block/plot": {
+                        "bar_y": {
+                          "id": "thread_task_timeline",
+                          "from": {
+                            "@expr/timeseries_query": {
+                              "from": "task_events",
+                              "select": ["CompletedTurnCount", "AbortedTurnCount"],
+                              "where": "SessionId = {SessionId:String}"
+                            }
+                          },
+                          "y": ["CompletedTurnCount", "AbortedTurnCount"],
+                          "scales": {
+                            "y": {
+                              "label": "Turns"
+                            }
+                          },
+                          "title": "Turn outcomes",
+                          "description": "Completed and aborted turns over the life of the thread."
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "@block/table": {
+                  "id": "thread_commands_table",
+                  "from": {
+                    "unbound_query": {
+                      "from": "command_executions",
+                      "select": [
+                        "Timestamp",
+                        "Command",
+                        "CommandCwd",
+                        "CommandSource",
+                        "ExitCode",
+                        "ItemStatus",
+                        "ItemDurationMs"
+                      ],
+                      "where": "SessionId = {SessionId:String}",
+                      "order_by": {
+                        "by": {
+                          "Timestamp": "desc"
+                        }
+                      },
+                      "limit": 500
+                    }
+                  },
+                  "overflow": {
+                    "pagination": {
+                      "page_size": {
+                        "@expr/state": 15
+                      }
+                    }
+                  },
+                  "columns": [
+                    {
+                      "title": "Time",
+                      "value": "Timestamp",
+                      "format": "relative"
+                    },
+                    {
+                      "title": "Command",
+                      "value": "Command",
+                      "subtitle": "concat(CommandSource, ' · exit ', coalesce(toString(ExitCode), ''))"
+                    },
+                    {
+                      "title": "Duration",
+                      "value": "ItemDurationMs",
+                      "format": {
+                        "duration": {
+                          "input": "milliseconds"
+                        }
+                      }
+                    }
+                  ],
+                  "title": "Commands",
+                  "description": "Command text, source, result, and duration from completed transcript items."
+                }
+              }
+            ]
+          }
+        }
+      },
+      "usage": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/grid": {
+                  "cols": 4,
+                  "default_rows": 1,
+                  "items": [
+                    {
+                      "@block/stat": {
+                        "id": "thread_total_tokens",
+                        "title": "Tokens",
+                        "from": "thread_usage",
+                        "value": "ThreadTotalTokens",
+                        "format": {
+                          "number": {
+                            "compact": true
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "@block/stat": {
+                        "id": "thread_peak_context",
+                        "title": "Peak context used",
+                        "from": "thread_usage",
+                        "value": "PeakContextUsed",
+                        "format": "percent",
+                        "polarity": "negative"
+                      }
+                    },
+                    {
+                      "@block/stat": {
+                        "id": "thread_rate_limit",
+                        "title": "Latest rate limit used",
+                        "from": "thread_usage",
+                        "value": "LatestRateLimitUsed",
+                        "format": "percent",
+                        "polarity": "negative"
+                      }
+                    },
+                    {
+                      "@block/stat": {
+                        "id": "thread_open_time",
+                        "title": "Open time",
+                        "from": "thread_basics",
+                        "value": "OpenSeconds",
+                        "format": {
+                          "duration": {
+                            "input": "seconds"
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "@block/context": {
+                  "extend": {
+                    "thread_token_trajectory": {
+                      "@expr/unbound_query": {
+                        "from": "token_updates",
+                        "select": [
+                          "Timestamp",
+                          "CumulativeInputTokens",
+                          "CumulativeOutputTokens",
+                          "CumulativeReasoningTokens",
+                          "ContextUsed",
+                          "PrimaryRateLimitUsed"
+                        ],
+                        "where": "SessionId = {SessionId:String}",
+                        "order_by": {
+                          "by": {
+                            "Timestamp": "asc"
+                          }
+                        },
+                        "limit": 10000
+                      }
+                    }
+                  },
+                  "@block/grid": {
+                    "cols": 2,
+                    "default_rows": 3,
+                    "items": [
+                      {
+                        "@block/plot": {
+                          "line_y": {
+                            "id": "thread_token_trajectory",
+                            "from": "thread_token_trajectory",
+                            "x": "Timestamp",
+                            "y": [
+                              "CumulativeInputTokens",
+                              "CumulativeOutputTokens",
+                              "CumulativeReasoningTokens"
+                            ],
+                            "curve": "step-after",
+                            "scales": {
+                              "y": {
+                                "label": "Cumulative tokens",
+                                "format": {
+                                  "number": {
+                                    "compact": true
+                                  }
+                                }
+                              }
+                            },
+                            "title": "Token trajectory",
+                            "description": "Cumulative input, output, and reasoning token counters reported in the transcript."
+                          }
+                        }
+                      },
+                      {
+                        "@block/plot": {
+                          "line_y": {
+                            "id": "thread_context_trajectory",
+                            "from": "thread_token_trajectory",
+                            "x": "Timestamp",
+                            "y": ["ContextUsed", "PrimaryRateLimitUsed"],
+                            "scales": {
+                              "y": {
+                                "label": "Utilization",
+                                "format": "percent"
+                              }
+                            },
+                            "title": "Context and rate-limit pressure",
+                            "description": "Context-window utilization and primary rate-limit utilization as the thread progresses."
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "configuration": {
+        "reference": {
+          "@block/grid": {
+            "cols": 1,
+            "default_rows": 8,
+            "items": [
+              {
+                "@block/table": {
+                  "id": "thread_context_table",
+                  "from": {
+                    "unbound_query": {
+                      "from": "turn_contexts",
+                      "select": [
+                        "Timestamp",
+                        "TurnId",
+                        "TurnModel",
+                        "ReasoningEffort",
+                        "ApprovalPolicy",
+                        "ApprovalsReviewer",
+                        "SandboxMode",
+                        "NetworkAccess",
+                        "CollaborationMode",
+                        "Personality"
+                      ],
+                      "where": "SessionId = {SessionId:String}",
+                      "order_by": {
+                        "by": {
+                          "Timestamp": "desc"
+                        }
+                      },
+                      "limit": 500
+                    }
+                  },
+                  "overflow": {
+                    "pagination": {
+                      "page_size": {
+                        "@expr/state": 15
+                      }
+                    }
+                  },
+                  "columns": [
+                    {
+                      "title": "Time",
+                      "value": "Timestamp",
+                      "format": "relative"
+                    },
+                    {
+                      "title": "Model",
+                      "value": "TurnModel"
+                    },
+                    {
+                      "title": "Effort",
+                      "value": "ReasoningEffort"
+                    },
+                    {
+                      "title": "Approval policy",
+                      "value": "ApprovalPolicy"
+                    },
+                    {
+                      "title": "Reviewer",
+                      "value": "ApprovalsReviewer"
+                    },
+                    {
+                      "title": "Sandbox",
+                      "value": "SandboxMode"
+                    },
+                    {
+                      "title": "Network",
+                      "value": "NetworkAccess"
+                    },
+                    {
+                      "title": "Collaboration",
+                      "value": "CollaborationMode"
+                    },
+                    {
+                      "title": "Personality",
+                      "value": "Personality"
+                    }
+                  ],
+                  "title": "Turn configuration",
+                  "description": "Model, effort, approval, sandbox, network, collaboration, and personality settings recorded for each turn."
+                }
+              }
+            ]
+          }
+        }
+      },
+      "reliability": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/context": {
+                  "extend": {
+                    "thread_reliability_totals": {
+                      "@expr/unbound_query": {
+                        "from": "task_events",
+                        "select": ["TaskDurationP50", "TaskDurationP95", "AbortRate"],
+                        "where": "SessionId = {SessionId:String}"
+                      }
+                    },
+                    "thread_command_totals": {
+                      "@expr/unbound_query": {
+                        "from": "command_executions",
+                        "select": ["CommandFailureRate"],
+                        "where": "SessionId = {SessionId:String}"
+                      }
+                    }
+                  },
+                  "@block/grid": {
+                    "cols": 4,
+                    "default_rows": 1,
+                    "items": [
+                      {
+                        "@block/stat": {
+                          "id": "thread_turn_duration_p50",
+                          "title": "Turn duration p50",
+                          "from": "thread_reliability_totals",
+                          "value": "TaskDurationP50",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "id": "thread_turn_duration_p95",
+                          "title": "Turn duration p95",
+                          "from": "thread_reliability_totals",
+                          "value": "TaskDurationP95",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "id": "thread_abort_rate",
+                          "title": "Abort rate",
+                          "from": "thread_reliability_totals",
+                          "value": "AbortRate",
+                          "format": "percent",
+                          "polarity": "negative"
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "id": "thread_command_failure_rate",
+                          "title": "Command failure rate",
+                          "from": "thread_command_totals",
+                          "value": "CommandFailureRate",
+                          "format": "percent",
+                          "polarity": "negative"
+                        }
+                      }
+                    ]
+                  }
+                }
+              },
+              {
+                "@block/table": {
+                  "id": "thread_failures_table",
+                  "from": {
+                    "unbound_query": {
+                      "from": "command_executions",
+                      "select": [
+                        "Timestamp",
+                        "Command",
+                        "CommandSource",
+                        "ExitCode",
+                        "ItemStatus",
+                        "ItemDurationMs"
+                      ],
+                      "where": "SessionId = {SessionId:String} AND NOT CommandSuccess",
+                      "order_by": {
+                        "by": {
+                          "Timestamp": "desc"
+                        }
+                      },
+                      "limit": 500
+                    }
+                  },
+                  "overflow": {
+                    "pagination": {
+                      "page_size": {
+                        "@expr/state": 15
+                      }
+                    }
+                  },
+                  "columns": [
+                    {
+                      "title": "Time",
+                      "value": "Timestamp",
+                      "format": "relative"
+                    },
+                    {
+                      "title": "Command",
+                      "value": "Command",
+                      "subtitle": "CommandSource"
+                    },
+                    {
+                      "title": "Exit",
+                      "value": "ExitCode"
+                    },
+                    {
+                      "title": "Duration",
+                      "value": "ItemDurationMs",
+                      "format": {
+                        "duration": {
+                          "input": "milliseconds"
+                        }
+                      }
+                    }
+                  ],
+                  "title": "Command failures",
+                  "description": "Commands with a nonzero exit code or an incomplete status."
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

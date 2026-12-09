@@ -1,0 +1,270 @@
+{
+  "resources": {
+    "approval_waits": {
+      "enabled": false,
+      "rollup": {
+        "from": "approval_waits",
+        "dimensions": [
+          "InstallationId",
+          "UserEmail",
+          {
+            "as": {
+              "LongWait": "DurationMs >= 2000"
+            }
+          }
+        ],
+        "measures": ["BlockedCount", "BlockedSeconds"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "llm_request_installations": {
+      "enabled": false,
+      "rollup": {
+        "from": "llm_request_spans",
+        "dimensions": [
+          "InstallationId",
+          "UserEmail",
+          {
+            "as": {
+              "HasToolsCount": "ToolsCount IS NOT NULL",
+              "HasSystemPromptLength": "SystemPromptLength IS NOT NULL"
+            }
+          }
+        ],
+        "measures": ["ToolsCountP50", "SystemPromptLengthP50"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "llm_request_spans": {
+      "enabled": false,
+      "rollup": {
+        "from": "llm_request_spans",
+        "dimensions": ["GenAiRequestModel"],
+        "measures": [
+          "LlmRequestCount",
+          "LlmFailureCount",
+          "LlmFailureRate",
+          "RetryRate",
+          "TtftP50",
+          "TtftP95"
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "session_approval_waits": {
+      "enabled": false,
+      "rollup": {
+        "from": "approval_waits",
+        "dimensions": ["SessionId"],
+        "measures": ["BlockedSeconds"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "session_llm_request_spans": {
+      "enabled": false,
+      "rollup": {
+        "from": "llm_request_spans",
+        "dimensions": ["SessionId"],
+        "measures": ["LlmRequestCount", "RetryRate"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "tool_spans": {
+      "enabled": false,
+      "rollup": {
+        "from": "tool_spans",
+        "dimensions": ["ToolName", "SkillName", "Entrypoint", "UserEmail", "StatusCode"],
+        "measures": [
+          "ToolCallCount",
+          "DurationP50",
+          "DurationP95",
+          "LastActive",
+          "SpanSessionCount",
+          {
+            "as": {
+              "McpToolCount": "uniq(McpToolName)"
+            }
+          },
+          {
+            "as": {
+              "SkillToolCount": "uniq(ToolName)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "traces_app_entrypoint": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['app.entrypoint']"
+      }
+    },
+    "traces_gen_ai_request_model": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['gen_ai.request.model']"
+      }
+    },
+    "traces_skill_name": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['skill_name']"
+      }
+    },
+    "traces_success": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['success']"
+      }
+    },
+    "traces_system_prompt_length": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['system_prompt_length']"
+      }
+    },
+    "traces_tool_name": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['tool_name']"
+      }
+    },
+    "traces_tools_count": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['tools_count']"
+      }
+    },
+    "traces_ttft_ms": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['ttft_ms']"
+      }
+    },
+    "traces_user_email": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['user.email']"
+      }
+    },
+    "traces_user_id": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['user.id']"
+      }
+    }
+  }
+}

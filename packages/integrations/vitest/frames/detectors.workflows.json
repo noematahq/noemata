@@ -1,0 +1,236 @@
+{
+  "workflows": {
+    "failing_on_default_branch": {
+      "version": 2,
+      "title": "Failing on the default branch",
+      "description": "A test whose latest result on the default branch in the last 24 hours is a failure, checked every 15 minutes.",
+      "guide": {
+        "text": "Every 15 minutes, this rule reads test spans from default-branch runs in the last 24 hours and selects each test's latest result. A test is identified by its Vitest project, module path, and full name. The same test in two projects has a separate alert for each project. Failures on other branches don't alert because tests can fail while someone changes the code.\n\nThe default branch is the `origin` remote's default branch, which the reporter reads from `origin/HEAD` and records as `vitest.vcs.default_branch`. Runs without that attribute count `main` and `master` as the default branch. Runs on a detached HEAD, such as most CI checkouts, have no branch and don't count.\n\n**Levels.** A warning starts when a test's latest result on the default branch is a failure. It ends when the test's latest result is a pass, or when the test has no result on the default branch for 24 hours.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@vitest/failures\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@vitest/tabs/failures.templates.json#/block/failing_tests\"}}}}}}}\n```\n\nOpen the [Failures tab](frame:@vitest/failures).\n\n**Next steps.** The Failing tests table shows each failure's error, branches, and checkouts. Run the test on the default branch to reproduce it, for example `vitest run <module path> -t '<test name>'`.",
+        "extend": {
+          "TestName_row": {
+            "@expr/use_lazy": {
+              "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+              "params": {
+                "name": "TestName"
+              }
+            }
+          },
+          "TestName": {
+            "@expr/get": "TestName_row.Value"
+          },
+          "ProjectLabel_row": {
+            "@expr/use_lazy": {
+              "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+              "params": {
+                "name": "ProjectLabel"
+              }
+            }
+          },
+          "ProjectLabel": {
+            "@expr/get": "ProjectLabel_row.Value"
+          }
+        }
+      },
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "window": "24h",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "tests",
+          "where": "IsDefaultBranch",
+          "group_by": ["TestName", "ProjectLabel"],
+          "value": "argMax(toUInt8(IsFailedTest), Timestamp)",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 0
+              }
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "test"
+            }
+          }
+        }
+      }
+    },
+    "flaky_test": {
+      "version": 2,
+      "title": "Flaky test",
+      "description": "A test that passed after a retry in the last 24 hours, on any branch, checked hourly.",
+      "guide": {
+        "text": "Every hour, this rule counts runs in the last 24 hours where a test failed and then passed on a retry (`vitest.test.flaky`). A test is identified by its Vitest project, module path, and full name. The same test in two projects has a separate alert for each project. Vitest retries only tests configured with `retry`, so projects without `retry` record no flaky tests.\n\n**Levels.** A warning starts when a test passed after a retry at least once in the last 24 hours, on any branch. It ends after 24 hours without a flaky pass.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@vitest/flaky\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@vitest/tabs/flaky.templates.json#/block/flaky_tests\"}}}}}}}\n```\n\nOpen the [Flaky tab](frame:@vitest/flaky).\n\n**Next steps.** The Flaky tests table shows retry counts and branches. Common causes include timing assumptions, shared state, and order dependence. Run the module repeatedly, for example with `vitest run <module path> --repeats 20`, to reproduce the failure.",
+        "extend": {
+          "TestName_row": {
+            "@expr/use_lazy": {
+              "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+              "params": {
+                "name": "TestName"
+              }
+            }
+          },
+          "TestName": {
+            "@expr/get": "TestName_row.Value"
+          },
+          "ProjectLabel_row": {
+            "@expr/use_lazy": {
+              "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+              "params": {
+                "name": "ProjectLabel"
+              }
+            }
+          },
+          "ProjectLabel": {
+            "@expr/get": "ProjectLabel_row.Value"
+          }
+        }
+      },
+      "enabled": true,
+      "schedule": {
+        "every": "1h",
+        "window": "24h",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "tests",
+          "group_by": ["TestName", "ProjectLabel"],
+          "value": "FlakyPassCount",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 0
+              }
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "test"
+            }
+          }
+        }
+      }
+    },
+    "module_load_errors": {
+      "version": 2,
+      "title": "Module load errors",
+      "description": "A test module whose latest run on the default branch in the last 24 hours failed outside its tests, while importing or in a beforeAll or afterAll hook, checked every 15 minutes.",
+      "guide": {
+        "text": "Every 15 minutes, this rule reads module spans from default-branch runs in the last 24 hours and selects each module's latest result. Import errors and failing `beforeAll` or `afterAll` hooks at module or `describe` level fail the module outside its tests. Those tests don't appear in failure counts. Each module in each Vitest project has a separate alert.\n\nThe default branch is the `origin` remote's default branch, which the reporter reads from `origin/HEAD` and records as `vitest.vcs.default_branch`. Runs without that attribute count `main` and `master` as the default branch. Runs on a detached HEAD, such as most CI checkouts, have no branch and don't count.\n\n**Levels.** A warning starts when a module's latest run on the default branch failed outside its tests. It ends when the module’s latest run has no import or hook error, or after 24 hours without a run on the default branch.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@vitest/failures\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@vitest/tabs/failures.templates.json#/block/module_errors\"}}}}}}}\n```\n\nOpen the [Failures tab](frame:@vitest/failures).\n\n**Next steps.** The Module errors table shows the error type and message. Common causes include syntax errors, missing exports, import-time code that throws, and failing setup or teardown hooks.",
+        "extend": {
+          "ModulePath_row": {
+            "@expr/use_lazy": {
+              "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+              "params": {
+                "name": "ModulePath"
+              }
+            }
+          },
+          "ModulePath": {
+            "@expr/get": "ModulePath_row.Value"
+          },
+          "ProjectLabel_row": {
+            "@expr/use_lazy": {
+              "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+              "params": {
+                "name": "ProjectLabel"
+              }
+            }
+          },
+          "ProjectLabel": {
+            "@expr/get": "ProjectLabel_row.Value"
+          }
+        }
+      },
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "window": "24h",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "modules",
+          "where": "IsDefaultBranch",
+          "group_by": ["ModulePath", "ProjectLabel"],
+          "value": "argMax(toUInt8(IsModuleError), Timestamp)",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 0
+              }
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "test_module"
+            }
+          }
+        }
+      }
+    },
+    "import_time_step": {
+      "version": 2,
+      "title": "Import time step",
+      "description": "The median import time per test module on the default branch in hourly buckets over three days, on an upward step to at least 1.5 times the previous median and at least 200 ms more.",
+      "guide": {
+        "text": "This rule computes `ImportP50`, the median time Vitest spends importing a test module and running its suite callbacks (`vitest.module.collect_duration`). It calculates a separate hourly series for each module and Vitest project on the default branch over three days. Hours without a default-branch run are omitted. The `changes` detector confirms a step after five subsequent buckets contain runs.\n\nThe default branch is the `origin` remote's default branch, which the reporter reads from `origin/HEAD` and records as `vitest.vcs.default_branch`. Runs without that attribute count `main` and `master` as the default branch. Runs on a detached HEAD, such as most CI checkouts, have no branch and don't count.\n\n**Levels.** An upward step records a warning when the new median is at least 1.5 times the previous one and at least 200 ms higher. Smaller steps and downward steps record change events without an alert level.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@vitest/slow\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@vitest/tabs/slow.templates.json#/block/slowest_modules\"}}}}}}}\n```\n\nOpen the [Slow tests tab](frame:@vitest/slow).\n\n**Next steps.** A step can follow a new or heavier import in the module or one of its dependencies. Compare `vitest run <module path> --reporter=verbose` before and after the change, or profile a Node import with `--cpu-prof`, to find the import taking longer.\n\n**Limits.** The median combines runs from all hosts and from full and single-module runs, which can have different import speeds.",
+        "extend": {
+          "ModulePath_row": {
+            "@expr/use_lazy": {
+              "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+              "params": {
+                "name": "ModulePath"
+              }
+            }
+          },
+          "ModulePath": {
+            "@expr/get": "ModulePath_row.Value"
+          },
+          "ProjectLabel_row": {
+            "@expr/use_lazy": {
+              "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+              "params": {
+                "name": "ProjectLabel"
+              }
+            }
+          },
+          "ProjectLabel": {
+            "@expr/get": "ProjectLabel_row.Value"
+          }
+        }
+      },
+      "enabled": true,
+      "schedule": {
+        "every": "1h",
+        "delay": "1m"
+      },
+      "execute": {
+        "changes": {
+          "from": "modules",
+          "where": "IsDefaultBranch AND NOT IsModuleError",
+          "group_by": ["ModulePath", "ProjectLabel"],
+          "value": "ImportP50",
+          "interval": "1h",
+          "window": "72h",
+          "kinds": ["step"],
+          "min_magnitude": 2,
+          "alert": {
+            "levels": {
+              "warning": "change_direction = 'up' AND change_value_after >= 1.5 * change_value_before AND change_value_after - change_value_before >= 200"
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "test_module"
+            }
+          }
+        }
+      }
+    }
+  }
+}

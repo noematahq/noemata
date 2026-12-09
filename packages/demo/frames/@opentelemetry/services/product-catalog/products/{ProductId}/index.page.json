@@ -1,0 +1,267 @@
+{
+  "$schema": "../../../../../../.data/schemas/page.json",
+  "title": "{{ProductId}}",
+  "page": {
+    "@block/context": {
+      "extend": {
+        "product_facts": {
+          "@expr/unbound_query": {
+            "from": "product_lookups",
+            "select": [
+              {
+                "as": {
+                  "Name": "anyIf(ProductName, ProductName != '')"
+                }
+              },
+              {
+                "as": {
+                  "FirstSeen": "minOrNull(Timestamp)"
+                }
+              },
+              {
+                "as": {
+                  "LastViewed": "maxOrNull(Timestamp)"
+                }
+              },
+              {
+                "as": {
+                  "WeekLookups": "toUInt32(count())"
+                }
+              }
+            ],
+            "timerange": {
+              "start": "now-7d"
+            }
+          }
+        },
+        "product_kpis": {
+          "@expr/paired_query": {
+            "from": "product_lookups",
+            "select": ["Lookups", "ErrorCount", "ErrorRate", "DurationP95"],
+            "resolution": "none",
+            "background": {
+              "timerange": {
+                "transform": {
+                  "shift": "previous_period"
+                }
+              }
+            }
+          }
+        }
+      },
+      "@block/column": {
+        "items": [
+          {
+            "@block/kv": {
+              "id": "product_facts_kv",
+              "from": "product_facts",
+              "direction": "row",
+              "empty": "No lookups for this product id in the last 7 days.",
+              "columns": [
+                {
+                  "title": "Product",
+                  "value": "Name"
+                },
+                {
+                  "title": "Last viewed",
+                  "value": "LastViewed",
+                  "format": "relative"
+                },
+                {
+                  "title": "Lookups (7d)",
+                  "value": "WeekLookups"
+                }
+              ],
+              "chrome": false
+            }
+          },
+          {
+            "@block/grid": {
+              "cols": 12,
+              "default_cols": 3,
+              "default_rows": 1,
+              "items": [
+                {
+                  "@block/stat": {
+                    "id": "product_lookups_stat",
+                    "title": "Lookups",
+                    "from": "product_kpis",
+                    "value": "Lookups"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "product_errors_stat",
+                    "title": "Failed lookups",
+                    "from": "product_kpis",
+                    "value": "ErrorCount",
+                    "polarity": "negative"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "product_error_rate_stat",
+                    "title": "Error rate",
+                    "format": "percent",
+                    "from": "product_kpis",
+                    "value": "ErrorRate",
+                    "polarity": "negative"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "product_p95_stat",
+                    "title": "p95 lookup latency",
+                    "format": {
+                      "duration": {
+                        "input": "milliseconds"
+                      }
+                    },
+                    "from": "product_kpis",
+                    "value": "DurationP95",
+                    "polarity": "negative"
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "@block/grid": {
+              "cols": 12,
+              "default_rows": 4,
+              "items": [
+                {
+                  "cols": 7,
+                  "@block/plot": {
+                    "area_y": {
+                      "id": "product_views_over_time",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "product_lookups",
+                          "select": [
+                            "Lookups",
+                            {
+                              "as": {
+                                "Outcome": "if(ifNull(IsError, false), 'Error', 'Ok')"
+                              }
+                            }
+                          ],
+                          "group_by": "Outcome"
+                        }
+                      },
+                      "y": "Lookups",
+                      "color": "Outcome",
+                      "empty": "No lookups for this product in the window.",
+                      "scales": {
+                        "y": {
+                          "label": "Lookups"
+                        },
+                        "color": {
+                          "domain": ["Ok", "Error"],
+                          "range": {
+                            "palette": "outcome"
+                          }
+                        }
+                      },
+                      "title": "Lookups by outcome",
+                      "description": "Reads of this product over time. The `productCatalogFailure` flag targets one specific product — if this one is it, the error band takes over while sibling products stay green."
+                    }
+                  }
+                },
+                {
+                  "cols": 5,
+                  "@block/plot": {
+                    "line_y": {
+                      "id": "product_p95_over_time",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "product_lookups",
+                          "select": ["DurationP95"]
+                        }
+                      },
+                      "y": "DurationP95",
+                      "empty": "No lookups for this product in the window.",
+                      "scales": {
+                        "y": {
+                          "label": "p95",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        }
+                      },
+                      "title": "Lookup p95",
+                      "description": "Per-product latency is usually flat — this moving with the outcome chart implicates the catalog service, not this product."
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "@block/table": {
+              "id": "product_recent_failures",
+              "from": {
+                "@expr/query": {
+                  "from": "product_lookups",
+                  "select": ["Timestamp", "StatusCode", "StatusMessage", "DurationMs", "TraceId"],
+                  "where": "IsError",
+                  "order_by": {
+                    "by": {
+                      "Timestamp": "desc"
+                    }
+                  },
+                  "limit": 25
+                }
+              },
+              "columns": [
+                {
+                  "title": "Time",
+                  "value": "Timestamp",
+                  "format": "relative"
+                },
+                {
+                  "title": "Status",
+                  "value": "StatusCode"
+                },
+                {
+                  "title": "Message",
+                  "value": "StatusMessage"
+                },
+                {
+                  "title": "Took",
+                  "value": "DurationMs"
+                },
+                {
+                  "title": "",
+                  "@block/use": {
+                    "ref": "@frames/@opentelemetry/opentelemetry.templates.json#/block/trace_waterfall_hop",
+                    "params": {
+                      "trace_id": {
+                        "@expr/get": "TraceId"
+                      }
+                    }
+                  }
+                }
+              ],
+              "compact": true,
+              "empty": "No failed lookups for this product in the window.",
+              "title": "Recent failed lookups",
+              "description": "Each failure with the caller's whole trace one click away — the waterfall shows which page or service tried to render this product and inherited the error."
+            }
+          },
+          {
+            "@block/link": {
+              "route": {
+                "route": "@opentelemetry/services/product-catalog",
+                "text": "← All products (product-catalog service)",
+                "display": "button"
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,102 @@
+{
+  "scope": {
+    "params": ["K8sContainerName"],
+    "where": "ResourceAttributes['k8s.container.name'] = {K8sContainerName:String}"
+  },
+  "view": {
+    "imports": {
+      "@opentelemetry/views/combined": {
+        "tables": [
+          "traces",
+          "entry_requests",
+          "outbound_calls",
+          "db_calls",
+          "web_vitals",
+          "browser_errors",
+          "logs",
+          "app_logs",
+          "container_logs",
+          "k8s_events",
+          "metrics_sum",
+          "k8s_container_state",
+          "metrics_gauge",
+          "k8s_pod_usage",
+          "k8s_node_usage",
+          "k8s_node_status",
+          "k8s_pod_phase",
+          "k8s_container_status",
+          "k8s_workloads",
+          "k8s_service_endpoints",
+          "k8s_hpa",
+          "k8s_volumes",
+          "k8s_resource_quota",
+          "k8s_cronjobs",
+          "alerts",
+          "detections",
+          "alert_readings",
+          "workflow_readings"
+        ]
+      }
+    },
+    "tables": {
+      "k8s_container_restarts": {
+        "timeseries": {
+          "from": {
+            "extend": "k8s_container_status"
+          },
+          "with": {
+            "WindowRestarts": {
+              "counter": {
+                "value": "Value",
+                "temporality": "cumulative",
+                "nullable": false,
+                "where": "MetricName = 'k8s.container.restarts'",
+                "title": "Restarts"
+              }
+            }
+          }
+        }
+      },
+      "container_usage": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_gauge"
+          },
+          "identity": ["ServiceName", "K8sPodUid", "K8sContainerName", "MetricName"],
+          "where": "MetricName IN ('container.cpu.usage', 'container.memory.working_set')",
+          "with": {
+            "ContainerCpuUsage": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'container.cpu.usage'",
+                "combine": "sum",
+                "title": "CPU",
+                "format": {
+                  "number": {
+                    "decimals": 2
+                  }
+                }
+              }
+            },
+            "ContainerMemoryWorkingSet": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'container.memory.working_set'",
+                "combine": "sum",
+                "title": "Working set",
+                "format": "bytes"
+              }
+            }
+          }
+        }
+      },
+      "k8s_object_events": {
+        "table": {
+          "from": "k8s_events",
+          "disable_auto_scope": true,
+          "where": "K8sClusterName = {K8sClusterName:String} AND ObjectNamespace = {K8sNamespaceName:String} AND ObjectKind = 'Pod' AND ObjectName = {K8sPodName:String} AND ObjectFieldPath = concat('spec.containers{', {K8sContainerName:String}, '}')"
+        }
+      }
+    }
+  }
+}

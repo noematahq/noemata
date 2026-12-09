@@ -1,0 +1,92 @@
+{
+  "workflows": {
+    "weekly_rightsizing_report": {
+      "title": "Weekly rightsizing report",
+      "description": "A weekly log record per cluster, namespace, and resource with total container requests, summed container p95 usage over the last seven days, reclaimable CPU and memory, and the daily on-demand cost of reclaimable CPU.",
+      "guide": "Reads `metrics_gauge` over the seven days before each run. Usage is the 95th percentile of `container.cpu.usage` (CPU cores) or `container.memory.working_set` (bytes) per container. Requests are the latest `k8s.container.cpu_request` and `k8s.container.memory_request` values from the last hour. Usage and requests are matched by cluster, namespace, workload, container name, and pod UID; containers without both are excluded. Each record has `report.kind` set to `weekly_rightsizing_report`.\n\n**Pricing.** CPU records carry `report.price_usd_per_vcpu_hour` and `report.reclaimable_usd_per_day`. The daily cost is the reclaimable cores multiplied by the on-demand price and 24. The price comes from `@frames/@opentelemetry/cloud_pricing.arrow`, valid on the run date, for the cloud provider, region, and machine type family of the most common node type among nodes that reported `k8s.node.allocatable_cpu` in the last hour of the window. The family is the AWS instance family (`c7i`), the Azure series (`Esv5`), or the GCP series and class (`e2-highmem`) of `host.type`. Memory records and clusters whose node type has no price in the table have no price attributes.\n\n**Reading the report.** Reclaimable CPU is the sum of each container's request minus its p95 usage, with negative values clamped to zero. Summed container p95 values are not a simultaneous namespace peak, so the real namespace peak can be higher.\n\n**Next steps.** Review the CPU by pod and Memory by pod charts on each workload's page before lowering requests. Keep memory headroom because requests below real peaks can cause the scheduler to overcommit nodes and evict pods under load.",
+      "enabled": true,
+      "schedule": {
+        "every": {
+          "week": {
+            "on": "monday",
+            "at": "07:00"
+          }
+        }
+      },
+      "execute": {
+        "steps": [
+          {
+            "@expr/query": {
+              "sql": "SELECT report.Cluster AS Cluster, report.Ns AS Ns, report.Resource AS Resource, report.RequestedTotal AS RequestedTotal, report.UsedTotal AS UsedTotal, report.Reclaimable AS Reclaimable, report.PodCount AS PodCount, report.ContainerCount AS ContainerCount, nullif(tupleElement(nodes.Dominant, 1), '') AS Family, nullif(tupleElement(nodes.Dominant, 2), '') AS Region, nullif(tupleElement(nodes.Dominant, 3), '') AS Provider FROM (SELECT Cluster, Ns, Resource, sum(Requested) AS RequestedTotal, sum(P95Used) AS UsedTotal, sum(greatest(Requested - P95Used, 0)) AS Reclaimable, uniqExact(Workload, PodUid) AS PodCount, count() AS ContainerCount FROM (SELECT usage.Cluster AS Cluster, usage.Ns AS Ns, usage.Workload AS Workload, usage.Container AS Container, usage.PodUid AS PodUid, usage.Resource AS Resource, usage.P95Used AS P95Used, requests.Requested AS Requested FROM (SELECT K8sClusterName AS Cluster, K8sNamespaceName AS Ns, coalesce(nullif(ResourceAttributes['k8s.deployment.name'], ''), nullif(ResourceAttributes['k8s.statefulset.name'], ''), nullif(ResourceAttributes['k8s.daemonset.name'], ''), nullif(ResourceAttributes['k8s.replicaset.name'], ''), ResourceAttributes['k8s.pod.name']) AS Workload, K8sContainerName AS Container, K8sPodUid AS PodUid, if(MetricName = 'container.cpu.usage', 'CPU cores', 'memory bytes') AS Resource, quantile(0.95)(Value) AS P95Used FROM metrics_gauge WHERE MetricName IN ('container.cpu.usage', 'container.memory.working_set') AND K8sPodName != '' AND K8sContainerName != '' GROUP BY Cluster, Ns, Workload, Container, PodUid, Resource) AS usage INNER JOIN (SELECT K8sClusterName AS Cluster, K8sNamespaceName AS Ns, coalesce(nullif(ResourceAttributes['k8s.deployment.name'], ''), nullif(ResourceAttributes['k8s.statefulset.name'], ''), nullif(ResourceAttributes['k8s.daemonset.name'], ''), nullif(ResourceAttributes['k8s.replicaset.name'], ''), ResourceAttributes['k8s.pod.name']) AS Workload, K8sContainerName AS Container, K8sPodUid AS PodUid, if(MetricName = 'k8s.container.cpu_request', 'CPU cores', 'memory bytes') AS Resource, argMax(Value, TimeUnix) AS Requested FROM metrics_gauge WHERE MetricName IN ('k8s.container.cpu_request', 'k8s.container.memory_request') AND K8sPodName != '' AND K8sContainerName != '' AND TimeUnix >= fromUnixTimestamp64Milli(_time_end) - INTERVAL 1 HOUR GROUP BY Cluster, Ns, Workload, Container, PodUid, Resource) AS requests USING (Cluster, Ns, Workload, Container, PodUid, Resource)) GROUP BY Cluster, Ns, Resource) AS report LEFT JOIN (SELECT Cluster, argMax(tuple(Family, Region, Provider), Nodes) AS Dominant FROM (SELECT K8sClusterName AS Cluster, multiIf(startsWith(HostType, 'Standard_'), concat(extract(HostType, '^Standard_([A-Z]+)'), extract(HostType, '^Standard_[A-Z]+[0-9]+([a-z]*)_'), extract(HostType, '_(v[0-9]+)$')), CloudProvider = 'gcp', arrayStringConcat(arraySlice(splitByChar('-', HostType), 1, 2), '-'), splitByRegexp('[-.]', HostType)[1]) AS Family, CloudRegion AS Region, CloudProvider AS Provider, uniqExact(K8sNodeName) AS Nodes FROM metrics_gauge WHERE MetricName = 'k8s.node.allocatable_cpu' AND TimeUnix >= fromUnixTimestamp64Milli(_time_end) - INTERVAL 1 HOUR GROUP BY Cluster, Family, Region, Provider) GROUP BY Cluster) AS nodes ON nodes.Cluster = report.Cluster",
+              "timerange": {
+                "transform": {
+                  "window": {
+                    "value": 7,
+                    "unit": "days"
+                  }
+                }
+              },
+              "settings": {
+                "clickhouse": {
+                  "join_use_nulls": 1
+                }
+              }
+            }
+          },
+          {
+            "@expr/query": {
+              "as": "r",
+              "left_join": {
+                "from": {
+                  "@expr/from_arrow": {
+                    "file": "@frames/@opentelemetry/cloud_pricing.arrow"
+                  }
+                },
+                "as": "price",
+                "on": "price.provider = r.Provider AND price.region = r.Region AND price.family = r.Family AND price.category = 'compute' AND (price.valid_from IS NULL OR price.valid_from <= toDate(fromUnixTimestamp64Milli(_time_end))) AND (price.valid_until IS NULL OR price.valid_until > toDate(fromUnixTimestamp64Milli(_time_end)))"
+              },
+              "select": {
+                "as": {
+                  "Cluster": "r.Cluster",
+                  "Ns": "r.Ns",
+                  "Resource": "r.Resource",
+                  "RequestedTotal": "r.RequestedTotal",
+                  "UsedTotal": "r.UsedTotal",
+                  "Reclaimable": "r.Reclaimable",
+                  "PodCount": "r.PodCount",
+                  "ContainerCount": "r.ContainerCount",
+                  "Family": "r.Family",
+                  "Region": "r.Region",
+                  "PriceUsdPerVcpuHour": "if(r.Resource = 'CPU cores', price.price_usd, NULL)",
+                  "ReclaimableUsdPerDay": "if(r.Resource = 'CPU cores', round(r.Reclaimable * price.price_usd * 24, 2), NULL)"
+                }
+              }
+            }
+          },
+          {
+            "@expr/emit": {
+              "log": {
+                "event_name": "noemata.report",
+                "severity": "info",
+                "body": {
+                  "handlebars": "Weekly rightsizing for {{#if Cluster}}{{Cluster}}{{else}}unreported cluster{{/if}} / {{Ns}} / {{Resource}}: {{ContainerCount}} containers across {{PodCount}} pods with request and usage coverage. Current requests: {{RequestedTotal}}. Sum of container p95 usage: {{UsedTotal}}. Request minus p95, clamped per container: {{Reclaimable}}. {{#if PriceUsdPerVcpuHour}}At {{PriceUsdPerVcpuHour}} USD per vCPU-hour for {{Family}} in {{Region}}, the reclaimable CPU costs {{ReclaimableUsdPerDay}} USD per day. {{/if}}Review headroom and workload changes before resizing."
+                },
+                "attributes": {
+                  "report.kind": {
+                    "literal": "weekly_rightsizing_report"
+                  },
+                  "report.reclaimable_usd_per_day": {
+                    "sql": "ReclaimableUsdPerDay"
+                  },
+                  "report.price_usd_per_vcpu_hour": {
+                    "sql": "PriceUsdPerVcpuHour"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,356 @@
+{
+  "templates": {
+    "blocks": {
+      "kpis": {
+        "reference": {
+          "@block/grid": {
+            "cols": 6,
+            "default_rows": 1,
+            "items": [
+              {
+                "@block/stat": {
+                  "id": "user_stat_cost",
+                  "title": "Cost",
+                  "from": "facts",
+                  "value": "Cost",
+                  "format": {
+                    "currency": "USD"
+                  }
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "user_stat_tokens",
+                  "title": "Tokens",
+                  "from": "facts",
+                  "value": "Tokens",
+                  "format": {
+                    "number": {
+                      "compact": true
+                    }
+                  }
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "user_stat_sessions",
+                  "title": "Active sessions",
+                  "from": "facts",
+                  "value": "ActiveSessionCount",
+                  "description": "Sessions that spent tokens — the conversation count, not the ~12× larger process-spawn count."
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "user_stat_lines",
+                  "title": "Lines changed",
+                  "from": "facts",
+                  "value": "LinesChanged",
+                  "format": {
+                    "number": {
+                      "compact": true
+                    }
+                  }
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "user_stat_prs",
+                  "title": "PRs opened",
+                  "from": "facts",
+                  "value": "PullRequestCount"
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "user_stat_agent_time",
+                  "title": "Agent time",
+                  "from": "facts",
+                  "value": "CliActiveSeconds",
+                  "format": {
+                    "duration": {
+                      "input": "seconds"
+                    }
+                  },
+                  "description": "Wall-clock time the CLI reported itself active, summed across concurrent processes — a workload total that can exceed the clock, not a timesheet."
+                }
+              }
+            ]
+          }
+        }
+      },
+      "user_spend_ts": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "user_spend_by": {
+                "@expr/url_state": {
+                  "key": "user_spend_by",
+                  "schema": {
+                    "type": "string"
+                  },
+                  "defaults": "By model"
+                }
+              }
+            },
+            "block": {
+              "@block/plot": {
+                "bar_y": {
+                  "id": "user_spend_ts",
+                  "from": {
+                    "@expr/timeseries_query": {
+                      "from": "cost_usage",
+                      "select": {
+                        "@expr/case": {
+                          "lookup": {
+                            "from": { "@expr/get": "user_spend_by" },
+                            "cases": {
+                              "By request class": [
+                                "Cost",
+                                { "as": { "Key": "RequestClassLabel" } }
+                              ],
+                              "By skill": ["Cost", { "as": { "Key": "SkillLabel" } }]
+                            },
+                            "default": ["Cost", { "as": { "Key": "ModelLabel" } }]
+                          }
+                        }
+                      },
+                      "group_by": "Key"
+                    }
+                  },
+                  "y": "Cost",
+                  "color": "Key",
+                  "scales": {
+                    "y": {
+                      "label": "Cost",
+                      "format": {
+                        "currency": "USD"
+                      }
+                    },
+                    "color": {}
+                  },
+                  "title": "Spend over time",
+                  "description": "This person's cost, stacked by the selected breakdown. Attribution to a skill or a sub-agent covers only the requests made inside that context — `direct` and `main loop` are the main conversation, not missing data.",
+                  "aside": {
+                    "@block/option": {
+                      "single": {
+                        "placeholder": "Breakdown",
+                        "options": [
+                          {
+                            "value": "By model"
+                          },
+                          {
+                            "value": "By request class"
+                          },
+                          {
+                            "value": "By skill"
+                          }
+                        ],
+                        "selected": {
+                          "@expr/context_state": "user_spend_by"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "user_surfaces": {
+        "reference": {
+          "@block/plot": {
+            "bar_x": {
+              "id": "user_surfaces",
+              "from": {
+                "@expr/query": {
+                  "from": "metrics_sum",
+                  "select": [
+                    {
+                      "as": {
+                        "Key": "concat(Surface, ' · ', EntrypointLabel)"
+                      }
+                    },
+                    "ActiveSessionCount"
+                  ],
+                  "group_by": "Key",
+                  "order_by": {
+                    "by": {
+                      "ActiveSessionCount": "desc"
+                    }
+                  },
+                  "limit": 10
+                }
+              },
+              "x": "ActiveSessionCount",
+              "y": "Key",
+              "color": "Key",
+              "scales": {
+                "x": {
+                  "label": "Active sessions"
+                },
+                "y": {
+                  "axis": "bars"
+                },
+                "color": {
+                  "legend": false
+                }
+              },
+              "title": "Where they work",
+              "description": "Host app and entrypoint together — `desktop · claude-desktop` and `cli · sdk-ts` are different working styles, and the split is the clearest signal of how one person has adopted the tool."
+            }
+          }
+        }
+      },
+      "user_sessions": {
+        "reference": {
+          "@block/table": {
+            "id": "user_sessions",
+            "overflow": {
+              "pagination": {
+                "page_size": 15
+              }
+            },
+            "from": {
+              "@expr/query": {
+                "from": "events",
+                "select": ["SessionId", "LastActive"],
+                "group_by": "SessionId",
+                "order_by": {
+                  "by": {
+                    "LastActive": "desc"
+                  }
+                },
+                "limit": 200
+              }
+            },
+            "defer": {
+              "details": {
+                "from": {
+                  "@expr/query": {
+                    "from": "transcripts",
+                    "select": ["SessionId", "SessionLabel", "SessionWorkspace", "SessionBranch"],
+                    "where": "SessionId IN (SELECT SessionId FROM visible)",
+                    "group_by": "SessionId"
+                  }
+                },
+                "on": "SessionId"
+              },
+              "usage": {
+                "from": {
+                  "@expr/query": {
+                    "from": "metrics_sum",
+                    "select": ["SessionId", "CostOrNull", "TokensOrNull"],
+                    "where": "SessionId IN (SELECT SessionId FROM visible)",
+                    "group_by": "SessionId"
+                  }
+                },
+                "on": "SessionId"
+              }
+            },
+            "row_trigger": {
+              "click": {
+                "@block/drawer": {
+                  "title": {
+                    "@expr/handlebars": "{{SessionLabel}}"
+                  },
+                  "size": "md",
+                  "@block/use": {
+                    "ref": "@frames/@claude_code/claude_code.templates.json#/block/session_peek",
+                    "id": "user_sessions_peek"
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Last active",
+                "value": "LastActive",
+                "format": {
+                  "date": {
+                    "relative": {
+                      "suffix": false
+                    }
+                  }
+                }
+              },
+              {
+                "title": "Title",
+                "value": "SessionLabel"
+              },
+              {
+                "title": "Workspace",
+                "value": "SessionWorkspace"
+              },
+              {
+                "title": "Branch",
+                "value": "SessionBranch"
+              },
+              {
+                "title": "Tokens",
+                "value": "TokensOrNull",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
+                "title": "Cost",
+                "value": "CostOrNull",
+                "format": {
+                  "currency": "USD"
+                }
+              }
+            ],
+            "title": "Sessions",
+            "description": "Led by the event stream, which carries a user on every row. Titles, workspace and branch join back from transcripts through the session id, scoped to this person like every other stream — sessions whose transcripts were ingested before the collector began stamping identity show no title.",
+            "link": { "route": "@claude_code/sessions" }
+          }
+        }
+      },
+      "user_tools": {
+        "reference": {
+          "@block/plot": {
+            "bar_x": {
+              "id": "user_tools",
+              "empty": "No tool spans in the window — the per-tool split is span-derived, so it needs the traces beta (CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1 with OTEL_TRACES_EXPORTER=otlp).",
+              "from": {
+                "@expr/query": {
+                  "from": "tool_spans",
+                  "select": ["ToolName", "ToolCallCount"],
+                  "where": "ToolName != ''",
+                  "group_by": "ToolName",
+                  "order_by": {
+                    "by": {
+                      "ToolCallCount": "desc"
+                    }
+                  },
+                  "limit": 15
+                }
+              },
+              "x": "ToolCallCount",
+              "y": "ToolName",
+              "color": "ToolName",
+              "scales": {
+                "x": {
+                  "label": "Calls"
+                },
+                "y": {
+                  "axis": "bars"
+                },
+                "color": {
+                  "legend": false
+                }
+              },
+              "title": "Tools they dispatch",
+              "description": "Tool spans made in this person's sessions. MCP calls keep their real `mcp__<server>__<tool>` name here, which is the only place they do.",
+              "link": { "route": "@claude_code/tools" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

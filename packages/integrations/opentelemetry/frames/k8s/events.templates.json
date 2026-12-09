@@ -1,0 +1,117 @@
+{
+  "templates": {
+    "blocks": {
+      "object_events": {
+        "reference": {
+          "@block/table": {
+            "id": "k8s_object_events",
+            "title": "Events",
+            "description": "Kubernetes events the control plane reported about this object in the selected range, latest first, from the events receiver. Type is Warning or Normal. Count is how many times the event recurred. Click a row for what the reason means and what to do; the object column opens the object's page when it has one. Events raised while the receiving collector was down are lost, so a quiet range does not show that nothing happened.",
+            "empty": "No Kubernetes event about this object in the selected range. The table stays empty on a cluster without an events receiver.",
+            "content_height": "auto",
+            "from": {
+              "@expr/query": {
+                "from": "k8s_object_events",
+                "select": [
+                  "Timestamp",
+                  "EventReason",
+                  "ObjectKind",
+                  "ObjectName",
+                  "ObjectNamespace",
+                  {
+                    "as": {
+                      "EventType": "if(IsWarn, 'Warning', 'Normal')",
+                      "Count": "toUInt32(ifNull(EventOccurrences, 1))",
+                      "Message": "substring(Body, 1, 300)",
+                      "ObjectRoute": "multiIf(ObjectKind = 'Pod', concat('@opentelemetry/k8s/', K8sClusterName, '/namespaces/', ObjectNamespace, '/pods/', ObjectName), ObjectKind IN ('Deployment', 'StatefulSet', 'DaemonSet', 'CronJob', 'Job'), concat('@opentelemetry/k8s/', K8sClusterName, '/namespaces/', ObjectNamespace, '/workloads/', ObjectKind, '/', ObjectName), ObjectKind = 'Service', concat('@opentelemetry/k8s/', K8sClusterName, '/namespaces/', ObjectNamespace, '/services/', ObjectName), ObjectKind = 'HorizontalPodAutoscaler', concat('@opentelemetry/k8s/', K8sClusterName, '/namespaces/', ObjectNamespace, '/hpas/', ObjectName), ObjectKind = 'PersistentVolumeClaim', concat('@opentelemetry/k8s/', K8sClusterName, '/namespaces/', ObjectNamespace, '/pvcs/', ObjectName), ObjectKind = 'PersistentVolume', concat('@opentelemetry/k8s/', K8sClusterName, '/pvs/', ObjectName), ObjectKind = 'Node', concat('@opentelemetry/k8s/', K8sClusterName, '/nodes/', ObjectName), ObjectKind = 'Namespace', concat('@opentelemetry/k8s/', K8sClusterName, '/namespaces/', ObjectName), '')"
+                    }
+                  }
+                ],
+                "order_by": {
+                  "by": {
+                    "Timestamp": "desc"
+                  }
+                },
+                "limit": 200
+              }
+            },
+            "columns": [
+              {
+                "title": "Time",
+                "value": "Timestamp",
+                "format": "relative"
+              },
+              {
+                "title": "Type",
+                "column": "EventType",
+                "@block/case": {
+                  "lookup": {
+                    "from": { "@expr/get": "EventType" },
+                    "cases": {
+                      "Warning": {
+                        "@block/badge": {
+                          "color": "warning",
+                          "title": "Warning",
+                          "variant": "status"
+                        }
+                      }
+                    },
+                    "default": {
+                      "@block/badge": { "color": "muted", "title": "Normal", "variant": "status" }
+                    }
+                  }
+                }
+              },
+              {
+                "title": "Reason",
+                "value": "EventReason"
+              },
+              {
+                "title": "Kind",
+                "value": "ObjectKind"
+              },
+              {
+                "title": "Object",
+                "column": "ObjectName",
+                "@block/case": {
+                  "lookup": {
+                    "from": { "@expr/get": "ObjectRoute" },
+                    "cases": { "": { "@block/text": { "@expr/get": "ObjectName" } } },
+                    "default": {
+                      "@block/link": {
+                        "route": {
+                          "route": { "@expr/get": "ObjectRoute" },
+                          "text": { "@expr/get": "ObjectName" }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "title": "Count",
+                "value": "Count"
+              },
+              {
+                "title": "Message",
+                "value": "Message"
+              }
+            ],
+            "row_trigger": {
+              "click": {
+                "@block/drawer": {
+                  "title": {
+                    "@expr/handlebars": "{{EventReason}} · {{ObjectKind}} {{ObjectName}}"
+                  },
+                  "description": "What the event reason means and what to do about it.",
+                  "size": "lg",
+                  "@block/use": "@frames/@opentelemetry/k8s/event_guides.templates.json#/block/event_drawer"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

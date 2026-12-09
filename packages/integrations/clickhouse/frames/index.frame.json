@@ -1,0 +1,96 @@
+{
+  "settings": {
+    "default_timerange": {
+      "from": "now-4h",
+      "comparison": {
+        "value": -1,
+        "unit": "days"
+      }
+    }
+  },
+  "view": {
+    "imports": {
+      "@clickhouse/views/queries": {
+        "tables": [
+          "queries",
+          "selects",
+          "inserts",
+          "insert_executions",
+          "running_queries",
+          "query_spans",
+          "view_executions",
+          "async_inserts"
+        ]
+      },
+      "@clickhouse/views/metrics": {
+        "tables": ["server_metrics", "host_metrics"]
+      },
+      "@clickhouse/views/parts": {
+        "tables": [
+          "parts",
+          "part_events",
+          "running_merges",
+          "mutations",
+          "detached_parts",
+          "host_parts",
+          "host_tables",
+          "host_merge_tree_settings"
+        ]
+      },
+      "@clickhouse/views/catalog": {
+        "tables": [
+          "tables",
+          "columns",
+          "disks",
+          "settings",
+          "server_settings",
+          "host_server_settings",
+          "replicas"
+        ]
+      },
+      "@clickhouse/views/errors": {
+        "tables": ["error_events", "error_totals", "warnings", "crash_events"]
+      },
+      "@core/views/detections": {
+        "tables": {
+          "detections": {
+            "from": "all_frame_detections",
+            "params": {
+              "frames": {
+                "array": [
+                  {
+                    "literal": "@clickhouse"
+                  },
+                  {
+                    "literal": "@opentelemetry/services/clickhouse"
+                  }
+                ]
+              }
+            },
+            "disable_auto_scope": true
+          },
+          "alert_readings": {
+            "from": "all_frame_alert_readings",
+            "params": {
+              "frames": {
+                "array": [
+                  {
+                    "literal": "@clickhouse"
+                  },
+                  {
+                    "literal": "@opentelemetry/services/clickhouse"
+                  }
+                ]
+              }
+            },
+            "disable_auto_scope": true
+          }
+        }
+      },
+      "@core/views/workflows": {
+        "tables": ["workflow_readings"]
+      }
+    },
+    "tables": {}
+  }
+}

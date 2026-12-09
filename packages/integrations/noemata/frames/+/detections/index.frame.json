@@ -1,0 +1,40 @@
+{
+  "scope": {
+    "inherit": false,
+    "where": "_host_frame_id = '' OR WorkflowFrameId = _host_frame_id OR startsWith(WorkflowFrameId, concat(_host_frame_id, '/'))"
+  },
+  "view": {
+    "imports": {
+      "@core/views/detections": {
+        "tables": [
+          "detections",
+          "detection_alerts",
+          "detection_changes",
+          "detection_recommendations",
+          "alert_readings"
+        ]
+      },
+      "@core/views/workflows": {
+        "tables": {
+          "workflow_runs": {},
+          "workflow_health_alerts": {},
+          "workflow_health_readings": {},
+          "workflow_queries": {},
+          "workflow_readings": {
+            "from": "all_frame_workflow_readings",
+            "params": {
+              "frames": {
+                "array": [
+                  {
+                    "identifier": "_host_frame_id"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "tables": {}
+  }
+}

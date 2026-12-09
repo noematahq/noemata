@@ -1,0 +1,82 @@
+{
+  "title": "{{ResourceName}}",
+  "icon": "database",
+  "page": {
+    "@block/page": {
+      "title": {
+        "@expr/handlebars": "{{ResourceName}}"
+      },
+      "@block/context": {
+        "id": "resource_context",
+        "extend": {
+          "declared": {
+            "@expr/from_resources": {
+              "filter": {
+                "owner": "self"
+              },
+              "where": "Name = {ResourceName:String}",
+              "plan": true
+            }
+          },
+          "found": {
+            "@expr/query": {
+              "from": {
+                "@expr/get": "declared"
+              },
+              "select": [
+                {
+                  "as": {
+                    "State": "if(count() = 0, 'missing', 'found')"
+                  }
+                }
+              ]
+            }
+          },
+          "stored": {
+            "@expr/use": "@frames/@core/manage.templates.json#/expr/stored_resources"
+          },
+          "query_costs": {
+            "@expr/use": "@frames/@core/manage.templates.json#/expr/query_costs"
+          },
+          "plan_reads": {
+            "@expr/use": "@frames/@core/manage.templates.json#/expr/resource_plan_reads"
+          },
+          "reads": {
+            "@expr/use": "@frames/@core/manage.templates.json#/expr/resource_reads"
+          },
+          "analysis": {
+            "@expr/command": {
+              "resource/analyze": {
+                "demands": {
+                  "@expr/use": "@frames/@core/manage.templates.json#/expr/analysis_demands"
+                },
+                "executions": {
+                  "@expr/use": "@frames/@core/manage.templates.json#/expr/analysis_executions"
+                }
+              }
+            }
+          }
+        },
+        "@block/case": {
+          "lookup": {
+            "from": {
+              "@expr/get": "found.State"
+            },
+            "cases": {
+              "missing": {
+                "@block/text": {
+                  "text": "No resource with this name is hosted by this route.",
+                  "color": "muted",
+                  "size": "sm"
+                }
+              }
+            },
+            "default": {
+              "@block/use": "@frames/@noemata/resources/resource.templates.json#/block/detail"
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,812 @@
+{
+  "templates": {
+    "blocks": {
+      "kpis": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "totals": {
+                "@expr/unbound_query": {
+                  "from": "parts",
+                  "select": [
+                    "BytesOnDiskTotal",
+                    "PartRowsTotal",
+                    "ActivePartCount",
+                    "TableCount",
+                    "CompressionRatio"
+                  ],
+                  "where": "({scope:String} = 'All tables' OR NOT IsSystemTable)"
+                }
+              },
+              "disk": {
+                "@expr/unbound_query": {
+                  "from": "disks",
+                  "select": ["DiskMinFreeRatio"]
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 6,
+              "default_rows": 1,
+              "items": [
+                {
+                  "@block/stat": {
+                    "id": "stat_total_bytes",
+                    "title": "On disk",
+                    "format": "bytes",
+                    "from": "totals",
+                    "value": "BytesOnDiskTotal"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_total_rows",
+                    "title": "Rows",
+                    "format": {
+                      "number": {
+                        "compact": true
+                      }
+                    },
+                    "from": "totals",
+                    "value": "PartRowsTotal"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_tables",
+                    "title": "Tables",
+                    "format": {
+                      "number": {}
+                    },
+                    "from": "totals",
+                    "value": "TableCount"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_active_parts",
+                    "title": "Active parts",
+                    "format": {
+                      "number": {}
+                    },
+                    "from": "totals",
+                    "value": "ActivePartCount"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_compression",
+                    "title": "Compression ratio",
+                    "format": {
+                      "number": {
+                        "decimals": 1
+                      }
+                    },
+                    "from": "totals",
+                    "value": "CompressionRatio"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_storage_disk_free",
+                    "title": "Disk free",
+                    "format": "percent",
+                    "from": "disk",
+                    "value": "DiskMinFreeRatio"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "treemap": {
+        "reference": {
+          "@block/treemap": {
+            "id": "storage_treemap",
+            "from": {
+              "@expr/unbound_query": {
+                "from": "parts",
+                "select": ["BytesOnDiskTotal"],
+                "where": "IsActive AND ({scope:String} = 'All tables' OR NOT IsSystemTable)",
+                "group_by": ["Database", "Table"],
+                "order_by": {
+                  "by": {
+                    "BytesOnDiskTotal": "desc"
+                  }
+                }
+              }
+            },
+            "group": ["Database", "Table"],
+            "value": "BytesOnDiskTotal",
+            "scales": {
+              "value": {
+                "format": "bytes"
+              }
+            },
+            "title": "On-disk footprint",
+            "description": "Active parts by database and table."
+          }
+        }
+      },
+      "largest_tables": {
+        "reference": {
+          "@block/table": {
+            "id": "largest_tables",
+            "from": {
+              "unbound_query": {
+                "from": "parts",
+                "select": [
+                  "Database",
+                  "Table",
+                  "BytesOnDiskTotal",
+                  "PartRowsTotal",
+                  "ActivePartCount",
+                  "CompressionRatio",
+                  "PartBytesAvg"
+                ],
+                "where": "({scope:String} = 'All tables' OR NOT IsSystemTable)",
+                "group_by": ["Database", "Table"],
+                "order_by": {
+                  "by": {
+                    "BytesOnDiskTotal": "desc"
+                  }
+                },
+                "limit": 25
+              }
+            },
+            "row_trigger": {
+              "click": {
+                "@block/drawer": {
+                  "title": {
+                    "@expr/handlebars": "{{Database}}.{{Table}}"
+                  },
+                  "size": "lg",
+                  "@block/fragment": {
+                    "id": "largest_tables_peek",
+                    "@block/use": "@frames/@clickhouse/clickhouse.templates.json#/block/table_detail_frame"
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Table",
+                "value": "Table",
+                "subtitle": "Database"
+              },
+              {
+                "title": "On disk",
+                "value": "BytesOnDiskTotal",
+                "format": "bytes"
+              },
+              {
+                "title": "Rows",
+                "value": "PartRowsTotal",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
+                "title": "Parts",
+                "value": "ActivePartCount"
+              },
+              {
+                "title": "Compression",
+                "value": "CompressionRatio",
+                "format": {
+                  "number": {
+                    "decimals": 1
+                  }
+                }
+              },
+              {
+                "title": "Avg part",
+                "value": "PartBytesAvg",
+                "format": "bytes"
+              }
+            ],
+            "title": "Largest tables",
+            "description": "Current on-disk state by table.",
+            "overflow": {
+              "scroll": {}
+            }
+          }
+        }
+      },
+      "hottest_partitions": {
+        "reference": {
+          "@block/table": {
+            "id": "parts_per_partition",
+            "from": {
+              "unbound_query": {
+                "from": "parts",
+                "select": [
+                  "Database",
+                  "Table",
+                  "Partition",
+                  "ActivePartCount",
+                  "PartRowsTotal",
+                  "BytesOnDiskTotal",
+                  {
+                    "as": {
+                      "DelayShare": "least(ActivePartCount / 1000, 1.0)"
+                    }
+                  }
+                ],
+                "where": "IsActive AND ({scope:String} = 'All tables' OR NOT IsSystemTable)",
+                "group_by": ["Database", "Table", "Partition"],
+                "order_by": {
+                  "by": {
+                    "ActivePartCount": "desc"
+                  }
+                },
+                "limit": 12
+              }
+            },
+            "row_trigger": {
+              "click": {
+                "@block/drawer": {
+                  "title": {
+                    "@expr/handlebars": "{{Database}}.{{Table}}"
+                  },
+                  "size": "lg",
+                  "@block/fragment": {
+                    "id": "hottest_partitions_peek",
+                    "@block/use": "@frames/@clickhouse/clickhouse.templates.json#/block/table_detail_frame"
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Partition",
+                "value": "Partition"
+              },
+              {
+                "title": "Table",
+                "value": "concat(Database, '.', Table)"
+              },
+              {
+                "title": "Active parts",
+                "value": "ActivePartCount"
+              },
+              {
+                "title": "Of delay threshold",
+                "@block/progress": {
+                  "value": {
+                    "@expr/get": "DelayShare"
+                  },
+                  "size": "sm"
+                }
+              },
+              {
+                "title": "Rows",
+                "value": "PartRowsTotal",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
+                "title": "On disk",
+                "value": "BytesOnDiskTotal",
+                "format": "bytes"
+              }
+            ],
+            "title": "Hottest partitions by part count",
+            "description": "Active parts per partition compared with the insert delay threshold (default 1000) and rejection threshold (default 3000).",
+            "overflow": {
+              "pagination": {
+                "page_size": 5
+              }
+            }
+          }
+        }
+      },
+      "merge_throughput": {
+        "reference": {
+          "@block/plot": {
+            "area_y": {
+              "id": "merge_throughput",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "part_events",
+                  "select": [
+                    {
+                      "as": {
+                        "MergedBytesPerSec": "MergedBytesTotal / nullif(_time_grain / 1000, 0)"
+                      }
+                    }
+                  ],
+                  "where": "IsMerge"
+                }
+              },
+              "y": "MergedBytesPerSec",
+              "label": "Bytes merged / s",
+              "scales": {
+                "y": {
+                  "label": "Bytes / s",
+                  "format": "bytes"
+                }
+              },
+              "title": "Merge throughput",
+              "description": "Bytes merged per second from `system.part_log`."
+            }
+          }
+        }
+      },
+      "merges_by_reason": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "merge_breakdown": {
+                "@expr/url_state": {
+                  "key": "merges_by",
+                  "schema": {
+                    "type": "string"
+                  },
+                  "defaults": "By reason"
+                }
+              }
+            },
+            "@block/plot": {
+              "bar_y": {
+                "id": "merges_by_breakdown",
+                "from": {
+                  "@expr/timeseries_query": {
+                    "from": "part_events",
+                    "select": {
+                      "@expr/case": {
+                        "lookup": {
+                          "from": { "@expr/get": "merge_breakdown" },
+                          "cases": {
+                            "By table": [
+                              "MergeCount",
+                              { "as": { "Key": "concat(Database, '.', Table)" } }
+                            ],
+                            "By database": ["MergeCount", { "as": { "Key": "Database" } }],
+                            "None": ["MergeCount", { "as": { "Key": "'All merges'" } }]
+                          },
+                          "default": ["MergeCount", { "as": { "Key": "MergeReason" } }]
+                        }
+                      }
+                    },
+                    "where": "IsMerge",
+                    "group_by": {
+                      "@expr/case": {
+                        "lookup": {
+                          "from": { "@expr/get": "merge_breakdown" },
+                          "cases": { "None": "" },
+                          "default": "Key"
+                        }
+                      }
+                    }
+                  }
+                },
+                "y": "MergeCount",
+                "color": "Key",
+                "scales": {
+                  "y": {
+                    "label": "Merges / bucket"
+                  }
+                },
+                "title": "Merges",
+                "description": "Merge counts grouped by reason, table, or database.",
+                "aside": {
+                  "@block/option": {
+                    "single": {
+                      "placeholder": "Breakdown",
+                      "options": [
+                        {
+                          "value": "By reason"
+                        },
+                        {
+                          "value": "By table"
+                        },
+                        {
+                          "value": "By database"
+                        },
+                        {
+                          "value": "None"
+                        }
+                      ],
+                      "selected": {
+                        "@expr/context_state": "merge_breakdown"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "merge_latency": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "id": "merge_latency",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "part_events",
+                  "select": ["MergeDurationP95"],
+                  "where": "IsMerge"
+                }
+              },
+              "y": "MergeDurationP95",
+              "scales": {
+                "y": {
+                  "label": "Duration",
+                  "format": {
+                    "duration": {
+                      "input": "milliseconds"
+                    }
+                  }
+                }
+              },
+              "title": "Merge duration p95",
+              "description": "Duration of completed merges from `system.part_log`."
+            }
+          }
+        }
+      },
+      "merge_backlog": {
+        "reference": {
+          "@block/plot": {
+            "area_y": {
+              "id": "merge_backlog",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "server_metrics",
+                  "select": ["MergePoolTasks"]
+                }
+              },
+              "y": "MergePoolTasks",
+              "fill": null,
+              "label": "Pool tasks",
+              "scales": {
+                "y": {
+                  "label": "Pending tasks"
+                }
+              },
+              "title": "Merge pool backlog",
+              "description": "Pending tasks in the background merge and mutation pools, from `system.metric_log`."
+            }
+          }
+        }
+      },
+      "running_merges": {
+        "reference": {
+          "@block/table": {
+            "id": "running_merges",
+            "from": {
+              "unbound_query": {
+                "from": "running_merges",
+                "select": [
+                  "Host",
+                  "Database",
+                  "Table",
+                  "Progress",
+                  "ProgressLabel",
+                  "ElapsedSec",
+                  "NumParts",
+                  "TotalSizeBytes",
+                  "MemoryBytes",
+                  "IsMutation"
+                ],
+                "order_by": {
+                  "by": {
+                    "ElapsedSec": "desc"
+                  }
+                },
+                "limit": 20
+              }
+            },
+            "columns": [
+              {
+                "title": "Database",
+                "value": "Database"
+              },
+              {
+                "title": "Table",
+                "value": "Table"
+              },
+              {
+                "title": "Host",
+                "value": "Host"
+              },
+              {
+                "title": "Progress",
+                "@block/progress": {
+                  "value": {
+                    "@expr/get": "Progress"
+                  },
+                  "size": "sm",
+                  "append": {
+                    "@expr/get": "ProgressLabel"
+                  }
+                }
+              },
+              {
+                "title": "Elapsed",
+                "value": "ElapsedSec",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              },
+              {
+                "title": "Parts",
+                "value": "NumParts"
+              },
+              {
+                "title": "Size",
+                "value": "TotalSizeBytes",
+                "format": "bytes"
+              },
+              {
+                "title": "Memory",
+                "value": "MemoryBytes",
+                "format": "bytes"
+              }
+            ],
+            "title": "Running merges & mutations",
+            "description": "Currently running merges from `system.merges`.",
+            "content_height": "auto"
+          }
+        }
+      },
+      "pending_mutations": {
+        "reference": {
+          "@block/table": {
+            "id": "pending_mutations",
+            "from": {
+              "unbound_query": {
+                "from": "mutations",
+                "select": [
+                  "Database",
+                  "Table",
+                  "MutationId",
+                  "Command",
+                  "CreateTime",
+                  "PartsToDo",
+                  "MutationStatus",
+                  "FailReason"
+                ],
+                "where": "NOT IsDone",
+                "order_by": {
+                  "by": {
+                    "CreateTime": "asc"
+                  }
+                },
+                "limit": 20
+              }
+            },
+            "columns": [
+              {
+                "title": "Database",
+                "value": "Database"
+              },
+              {
+                "title": "Table",
+                "value": "Table"
+              },
+              {
+                "title": "Status",
+                "@block/use": "@frames/@clickhouse/clickhouse.templates.json#/block/mutation_status_badge"
+              },
+              {
+                "title": "Command",
+                "value": "Command"
+              },
+              {
+                "title": "Created",
+                "value": "CreateTime",
+                "format": "relative"
+              },
+              {
+                "title": "Parts left",
+                "value": "PartsToDo"
+              },
+              {
+                "title": "Fail reason",
+                "value": "FailReason"
+              }
+            ],
+            "title": "Pending mutations",
+            "description": "Pending `ALTER UPDATE` and `ALTER DELETE` mutations, with failure and stuck status.",
+            "content_height": "auto"
+          }
+        }
+      },
+      "disks": {
+        "reference": {
+          "@block/table": {
+            "id": "disks",
+            "from": {
+              "unbound_query": {
+                "from": "disks",
+                "select": [
+                  "Host",
+                  "DiskName",
+                  "DiskType",
+                  "FreeBytes",
+                  "UsedBytes",
+                  "TotalSpaceBytes",
+                  "FreeRatio"
+                ],
+                "order_by": {
+                  "by": {
+                    "FreeRatio": "asc"
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Host",
+                "value": "Host"
+              },
+              {
+                "title": "Disk",
+                "value": "DiskName"
+              },
+              {
+                "title": "Type",
+                "value": "DiskType"
+              },
+              {
+                "title": "Free",
+                "@block/progress": {
+                  "value": {
+                    "@expr/get": "FreeRatio"
+                  },
+                  "size": "sm"
+                }
+              },
+              {
+                "title": "Free bytes",
+                "value": "FreeBytes",
+                "format": "bytes"
+              },
+              {
+                "title": "Used",
+                "value": "UsedBytes",
+                "format": "bytes"
+              },
+              {
+                "title": "Total",
+                "value": "TotalSpaceBytes",
+                "format": "bytes"
+              }
+            ],
+            "title": "Disks",
+            "description": "Writable ClickHouse disks on each server, including object-storage disks.",
+            "content_height": "auto"
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "scope": {
+                "@expr/url_state": {
+                  "key": "scope",
+                  "schema": { "type": "string" },
+                  "defaults": "User tables"
+                }
+              }
+            },
+            "@block/column": {
+              "items": [
+                {
+                  "@block/row": [
+                    {
+                      "@block/field_filter": {
+                        "placeholder": "Database",
+                        "field": "Database",
+                        "table": "parts"
+                      }
+                    },
+                    {
+                      "@block/field_filter": {
+                        "placeholder": "Table",
+                        "field": "Table",
+                        "table": "parts"
+                      }
+                    },
+                    {
+                      "@block/switch": {
+                        "scope": { "User tables": "User tables", "All tables": "All tables" }
+                      }
+                    }
+                  ]
+                },
+                { "@block/use": "@frames/@clickhouse/tabs/storage.templates.json#/block/kpis" },
+                {
+                  "@block/grid": {
+                    "cols": 5,
+                    "default_rows": 4,
+                    "items": [
+                      {
+                        "@block/use": "@frames/@clickhouse/tabs/storage.templates.json#/block/treemap",
+                        "cols": 2
+                      },
+                      {
+                        "@block/use": "@frames/@clickhouse/tabs/storage.templates.json#/block/largest_tables",
+                        "cols": 3
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/use": "@frames/@clickhouse/tabs/storage.templates.json#/block/hottest_partitions"
+                },
+                { "@block/use": "@frames/@clickhouse/tabs/storage.templates.json#/block/disks" }
+              ]
+            }
+          }
+        }
+      },
+      "merges_body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/row": [
+                  {
+                    "@block/field_filter": {
+                      "placeholder": "Database",
+                      "field": "Database",
+                      "table": "parts"
+                    }
+                  },
+                  {
+                    "@block/field_filter": {
+                      "placeholder": "Table",
+                      "field": "Table",
+                      "table": "parts"
+                    }
+                  }
+                ]
+              },
+              {
+                "@block/grid": {
+                  "cols": 2,
+                  "default_rows": 1,
+                  "items": [
+                    {
+                      "@block/use": "@frames/@clickhouse/tabs/storage.templates.json#/block/merge_throughput"
+                    },
+                    {
+                      "@block/use": "@frames/@clickhouse/tabs/storage.templates.json#/block/merges_by_reason"
+                    },
+                    {
+                      "@block/use": "@frames/@clickhouse/tabs/storage.templates.json#/block/merge_latency"
+                    },
+                    {
+                      "@block/use": "@frames/@clickhouse/tabs/storage.templates.json#/block/merge_backlog"
+                    }
+                  ],
+                  "row_height": "56r"
+                }
+              },
+              {
+                "@block/use": "@frames/@clickhouse/tabs/storage.templates.json#/block/running_merges"
+              },
+              {
+                "@block/use": "@frames/@clickhouse/tabs/storage.templates.json#/block/pending_mutations"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

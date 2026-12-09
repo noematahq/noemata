@@ -1,0 +1,3736 @@
+{
+  "templates": {
+    "blocks": {
+      "hub": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "route": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/data_table": {
+                      "Row": [1]
+                    }
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "ManageBase": "if(_host_frame_id = '', '+/manage', concat(_host_frame_id, '/+/manage'))",
+                        "WorkflowsId": "concat(ManageBase, '/workflows')",
+                        "ResourcesId": "concat(ManageBase, '/resources')",
+                        "ConnectorsId": "concat(ManageBase, '/connectors')",
+                        "SecretsId": "concat(ManageBase, '/secrets')",
+                        "QueriesId": "concat(ManageBase, '/queries')",
+                        "PagesId": "concat(ManageBase, '/pages')"
+                      }
+                    }
+                  ]
+                }
+              },
+              "workflows": {
+                "@expr/from_workflows": {
+                  "filter": {
+                    "owner": "subtree"
+                  },
+                  "plan": true
+                }
+              },
+              "resources": {
+                "@expr/from_resources": {
+                  "filter": {
+                    "owner": "imports"
+                  },
+                  "plan": true
+                }
+              },
+              "connectors": {
+                "@expr/from_connectors": {
+                  "filter": {
+                    "owner": "subtree"
+                  },
+                  "plan": true
+                }
+              },
+              "secrets": {
+                "@expr/from_secrets": {
+                  "filter": {
+                    "owner": "subtree"
+                  },
+                  "plan": true
+                }
+              },
+              "workflow_counts": {
+                "@expr/use": {
+                  "ref": "@frames/@core/manage.templates.json#/expr/enabled_counts",
+                  "params": {
+                    "entries": {
+                      "@expr/get": "workflows"
+                    }
+                  }
+                }
+              },
+              "resource_counts": {
+                "@expr/use": {
+                  "ref": "@frames/@core/manage.templates.json#/expr/enabled_counts",
+                  "params": {
+                    "entries": {
+                      "@expr/get": "resources"
+                    }
+                  }
+                }
+              },
+              "connector_counts": {
+                "@expr/use": {
+                  "ref": "@frames/@core/manage.templates.json#/expr/enabled_counts",
+                  "params": {
+                    "entries": {
+                      "@expr/get": "connectors"
+                    }
+                  }
+                }
+              },
+              "secret_counts": {
+                "@expr/use": {
+                  "ref": "@frames/@core/manage.templates.json#/expr/secret_counts",
+                  "params": {
+                    "entries": {
+                      "@expr/get": "secrets"
+                    }
+                  }
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/text": {
+                    "text": "Reports on workflows, connectors, and secrets hosted by this route and its descendants, and on resources hosted by those routes and by the frames their views import. Query and page reports cover activity on those routes.",
+                    "size": "sm",
+                    "color": "muted"
+                  }
+                },
+                {
+                  "@block/grid": {
+                    "cols": 3,
+                    "default_rows": 1,
+                    "row_height": "82r",
+                    "gap": "md",
+                    "items": [
+                      {
+                        "@block/panel": {
+                          "title": {
+                            "text": "Workflows",
+                            "icon": "route"
+                          },
+                          "link": {
+                            "frame_id": {
+                              "frame_id": {
+                                "@expr/get": "route.WorkflowsId"
+                              }
+                            }
+                          },
+                          "@block/column": {
+                            "gap": "sm",
+                            "items": [
+                              {
+                                "@block/box": {
+                                  "height": "20r",
+                                  "overflow": "scroll",
+                                  "@block/text": {
+                                    "text": "Workflows run detections or pipelines on a schedule or trigger. Pending counts shared workflows that a publication would add or modify.",
+                                    "size": "sm",
+                                    "color": "muted"
+                                  }
+                                }
+                              },
+                              {
+                                "@block/use": {
+                                  "ref": "@frames/@core/manage.templates.json#/block/enabled_card",
+                                  "params": {
+                                    "counts": {
+                                      "@expr/get": "workflow_counts"
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "@block/panel": {
+                          "title": {
+                            "text": "Resources",
+                            "icon": "database"
+                          },
+                          "link": {
+                            "frame_id": {
+                              "frame_id": {
+                                "@expr/get": "route.ResourcesId"
+                              }
+                            }
+                          },
+                          "@block/column": {
+                            "gap": "sm",
+                            "items": [
+                              {
+                                "@block/box": {
+                                  "height": "20r",
+                                  "overflow": "scroll",
+                                  "@block/text": {
+                                    "text": "Database objects used by frame views, such as stored columns, projections, and rollups.",
+                                    "size": "sm",
+                                    "color": "muted"
+                                  }
+                                }
+                              },
+                              {
+                                "@block/use": {
+                                  "ref": "@frames/@core/manage.templates.json#/block/enabled_card",
+                                  "params": {
+                                    "counts": {
+                                      "@expr/get": "resource_counts"
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "@block/panel": {
+                          "title": {
+                            "text": "Connectors",
+                            "icon": "plug"
+                          },
+                          "link": {
+                            "frame_id": {
+                              "frame_id": {
+                                "@expr/get": "route.ConnectorsId"
+                              }
+                            }
+                          },
+                          "@block/column": {
+                            "gap": "sm",
+                            "items": [
+                              {
+                                "@block/box": {
+                                  "height": "20r",
+                                  "overflow": "scroll",
+                                  "@block/text": {
+                                    "text": "Connectors let workflow steps and follow-up branches send authenticated HTTP requests.",
+                                    "size": "sm",
+                                    "color": "muted"
+                                  }
+                                }
+                              },
+                              {
+                                "@block/use": {
+                                  "ref": "@frames/@core/manage.templates.json#/block/enabled_card",
+                                  "params": {
+                                    "counts": {
+                                      "@expr/get": "connector_counts"
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "@block/panel": {
+                          "title": {
+                            "text": "Secrets",
+                            "icon": "key"
+                          },
+                          "link": {
+                            "frame_id": {
+                              "frame_id": {
+                                "@expr/get": "route.SecretsId"
+                              }
+                            }
+                          },
+                          "@block/column": {
+                            "gap": "sm",
+                            "items": [
+                              {
+                                "@block/box": {
+                                  "height": "20r",
+                                  "overflow": "scroll",
+                                  "@block/text": {
+                                    "text": "Secret declarations select credentials from the deployment credential store or environment variables. Missing counts declarations whose selected credential is absent. Pending counts declarations changed since the served revision.",
+                                    "size": "sm",
+                                    "color": "muted"
+                                  }
+                                }
+                              },
+                              {
+                                "@block/kv": {
+                                  "from": "secret_counts",
+                                  "chrome": false,
+                                  "height": "auto",
+                                  "columns": [
+                                    {
+                                      "title": "Declared",
+                                      "value": "Total"
+                                    },
+                                    {
+                                      "title": "Missing",
+                                      "value": "Missing"
+                                    },
+                                    {
+                                      "title": "Pending",
+                                      "value": "PendingCount"
+                                    },
+                                    {
+                                      "title": "Errors",
+                                      "value": "ErrorCount"
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "@block/panel": {
+                          "title": {
+                            "text": "Queries",
+                            "icon": "code"
+                          },
+                          "link": {
+                            "frame_id": {
+                              "frame_id": {
+                                "@expr/get": "route.QueriesId"
+                              }
+                            }
+                          },
+                          "@block/box": {
+                            "height": "20r",
+                            "overflow": "scroll",
+                            "@block/text": {
+                              "text": "Query plans run by pages and workflows, with ClickHouse costs and disabled declared resources that could serve each plan.",
+                              "size": "sm",
+                              "color": "muted"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "@block/panel": {
+                          "title": {
+                            "text": "Pages",
+                            "icon": "file-text"
+                          },
+                          "link": {
+                            "frame_id": {
+                              "frame_id": {
+                                "@expr/get": "route.PagesId"
+                              }
+                            }
+                          },
+                          "@block/box": {
+                            "height": "20r",
+                            "overflow": "scroll",
+                            "@block/text": {
+                              "text": "Routes where pages ran queries, with ClickHouse costs and the frame IDs served by each route.",
+                              "size": "sm",
+                              "color": "muted"
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "enabled_card": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "counts": {
+                "description": "Input table containing the columns returned by `enabled_counts`."
+              }
+            },
+            "required": ["counts"]
+          },
+          "template": {
+            "@block/kv": {
+              "from": {
+                "@expr/get_context": "counts"
+              },
+              "chrome": false,
+              "height": "auto",
+              "columns": [
+                {
+                  "title": "Enabled",
+                  "value": "Enabled"
+                },
+                {
+                  "title": "Shared",
+                  "value": "SharedCount"
+                },
+                {
+                  "title": "Local",
+                  "value": "LocalCount"
+                },
+                {
+                  "title": "Pending",
+                  "value": "PendingCount"
+                },
+                {
+                  "title": "Errors",
+                  "value": "ErrorCount"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "workflows": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "workflows": {
+                "@expr/from_workflows": {
+                  "filter": {
+                    "owner": "subtree"
+                  },
+                  "plan": true
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/md": {
+                    "text": "Workflows run on a schedule or trigger. Detections raise and resolve alerts; pipelines compute or deliver results. Each workflow runs on the frame that hosts its file. See [Alerts and workflows](/@frames/@noemata/docs/workflows/index.md).",
+                    "size": "sm"
+                  }
+                },
+                {
+                  "@block/use": {
+                    "ref": "@frames/@core/manage.templates.json#/block/new_button",
+                    "params": {
+                      "kind": "workflow",
+                      "label": "New workflow"
+                    }
+                  }
+                },
+                {
+                  "@block/context": {
+                    "extend": {
+                      "state_filter": {
+                        "@expr/state": {
+                          "defaults": "All states"
+                        }
+                      },
+                      "rows": {
+                        "@expr/query": {
+                          "from": {
+                            "@expr/get": "workflows"
+                          },
+                          "where": "NOT Local AND ({state_filter:String} = 'All states' OR Enabled = ({state_filter:String} = 'enabled')) AND ({change_filter:String} = 'All statuses' OR ({change_filter:String} = 'published' AND NOT Local AND Change IS NULL) OR Change = {change_filter:String})",
+                          "select": [
+                            "*",
+                            {
+                              "as": {
+                                "Toggleable": "Enabled IS NOT NULL"
+                              }
+                            }
+                          ],
+                          "order_by": "Error IS NULL, Path, Name"
+                        }
+                      },
+                      "change_filter": {
+                        "@expr/state": {
+                          "defaults": "All statuses"
+                        }
+                      }
+                    },
+                    "@block/table": {
+                      "id": "manage_shared_workflows",
+                      "title": "Shared workflows",
+                      "description": "Workflows in shared files hosted by this route and its descendants. Status compares the draft with the served revision.",
+                      "aside": {
+                        "@block/row": {
+                          "gap": "sm",
+                          "align_items": "center",
+                          "items": [
+                            {
+                              "@block/use": "@frames/@core/manage.templates.json#/block/state_filter_option"
+                            },
+                            {
+                              "@block/use": "@frames/@core/manage.templates.json#/block/change_filter_option"
+                            }
+                          ]
+                        }
+                      },
+                      "from": {
+                        "@expr/get": "rows"
+                      },
+                      "defer": {
+                        "runs": {
+                          "from": {
+                            "@expr/query": {
+                              "from": "workflow_runs",
+                              "select": ["WorkflowRef", "LastRunAt", "LastOutcome"],
+                              "group_by": "WorkflowRef"
+                            }
+                          },
+                          "on": {
+                            "Ref": "WorkflowRef"
+                          }
+                        }
+                      },
+                      "compact": true,
+                      "empty": "No shared workflows match.",
+                      "columns": [
+                        {
+                          "title": "Workflow",
+                          "value": "coalesce(Title, Name)",
+                          "subtitle": "coalesce(Error, Ref)"
+                        },
+                        {
+                          "title": "Status",
+                          "@block/use": "@frames/@core/manage.templates.json#/block/entry_change_status_badge"
+                        },
+                        {
+                          "title": "Enabled",
+                          "@block/case": {
+                            "lookup": {
+                              "from": {
+                                "@expr/get": "Toggleable"
+                              },
+                              "cases": {
+                                "true": {
+                                  "@block/checkbox": {
+                                    "title": "",
+                                    "display": "switch",
+                                    "checked": {
+                                      "@expr/get": "Enabled"
+                                    },
+                                    "change": {
+                                      "@expr/case": {
+                                        "lookup": {
+                                          "from": {
+                                            "@expr/get": "checked"
+                                          },
+                                          "cases": {
+                                            "true": {
+                                              "@expr/command": {
+                                                "workflow/enable": {
+                                                  "ref": {
+                                                    "@expr/get": "Ref"
+                                                  }
+                                                }
+                                              }
+                                            },
+                                            "false": {
+                                              "@expr/command": {
+                                                "workflow/disable": {
+                                                  "ref": {
+                                                    "@expr/get": "Ref"
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              },
+                              "default": {
+                                "@block/fragment": null
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "title": "Kind",
+                          "value": "Kind"
+                        },
+                        {
+                          "title": "Schedule",
+                          "value": "Schedule"
+                        },
+                        {
+                          "title": "Last run",
+                          "value": "LastRunAt",
+                          "format": "relative",
+                          "subtitle": "LastOutcome"
+                        }
+                      ],
+                      "row_trigger": {
+                        "click": {
+                          "@block/drawer": {
+                            "title": {
+                              "@expr/handlebars": "{{Title}}"
+                            },
+                            "description": {
+                              "@expr/handlebars": "{{Ref}}"
+                            },
+                            "size": "md",
+                            "@block/context": {
+                              "extend": {
+                                "current": {
+                                  "@expr/query": {
+                                    "from": {
+                                      "@expr/get": "rows"
+                                    },
+                                    "where": "Ref = {Ref:String}",
+                                    "limit": 1
+                                  }
+                                }
+                              },
+                              "@block/column": {
+                                "gap": "md",
+                                "items": [
+                                  {
+                                    "@block/kv": {
+                                      "from": "selected",
+                                      "columns": [
+                                        {
+                                          "title": "File",
+                                          "@block/link": {
+                                            "ref": {
+                                              "ref": {
+                                                "@expr/get": "Ref"
+                                              },
+                                              "text": {
+                                                "@expr/get": "Path"
+                                              }
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "title": "Kind",
+                                          "value": "Kind"
+                                        },
+                                        {
+                                          "title": "Schedule",
+                                          "value": "Schedule"
+                                        },
+                                        {
+                                          "title": "Source",
+                                          "@block/use": "@frames/@core/manage.templates.json#/block/source_badge"
+                                        },
+                                        {
+                                          "title": "Status",
+                                          "@block/context": {
+                                            "extend": {
+                                              "Enabled": {
+                                                "@expr/get": "current.Enabled"
+                                              },
+                                              "Toggleable": {
+                                                "@expr/get": "current.Toggleable"
+                                              },
+                                              "Change": {
+                                                "@expr/get": "current.Change"
+                                              },
+                                              "Error": {
+                                                "@expr/get": "current.Error"
+                                              },
+                                              "Local": {
+                                                "@expr/get": "current.Local"
+                                              }
+                                            },
+                                            "@block/use": "@frames/@core/manage.templates.json#/block/entry_change_status_badge"
+                                          }
+                                        },
+                                        {
+                                          "title": "Enabled",
+                                          "@block/context": {
+                                            "extend": {
+                                              "Enabled": {
+                                                "@expr/get": "current.Enabled"
+                                              },
+                                              "Toggleable": {
+                                                "@expr/get": "current.Toggleable"
+                                              },
+                                              "Change": {
+                                                "@expr/get": "current.Change"
+                                              },
+                                              "Error": {
+                                                "@expr/get": "current.Error"
+                                              },
+                                              "Local": {
+                                                "@expr/get": "current.Local"
+                                              }
+                                            },
+                                            "@block/case": {
+                                              "lookup": {
+                                                "from": {
+                                                  "@expr/get": "Toggleable"
+                                                },
+                                                "cases": {
+                                                  "true": {
+                                                    "@block/checkbox": {
+                                                      "title": "",
+                                                      "display": "switch",
+                                                      "checked": {
+                                                        "@expr/get": "Enabled"
+                                                      },
+                                                      "change": {
+                                                        "@expr/case": {
+                                                          "lookup": {
+                                                            "from": {
+                                                              "@expr/get": "checked"
+                                                            },
+                                                            "cases": {
+                                                              "true": {
+                                                                "@expr/command": {
+                                                                  "workflow/enable": {
+                                                                    "ref": {
+                                                                      "@expr/get": "Ref"
+                                                                    }
+                                                                  }
+                                                                }
+                                                              },
+                                                              "false": {
+                                                                "@expr/command": {
+                                                                  "workflow/disable": {
+                                                                    "ref": {
+                                                                      "@expr/get": "Ref"
+                                                                    }
+                                                                  }
+                                                                }
+                                                              }
+                                                            }
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                },
+                                                "default": {
+                                                  "@block/fragment": null
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      ],
+                                      "chrome": false
+                                    }
+                                  },
+                                  {
+                                    "@block/text": {
+                                      "text": "A local workflow changes at the scheduler's next tick; a shared workflow changes when you publish the draft.",
+                                      "size": "sm",
+                                      "color": "muted"
+                                    }
+                                  },
+                                  {
+                                    "@block/link": {
+                                      "route": {
+                                        "route": {
+                                          "@expr/handlebars": "{{#if OwnerFrameId}}{{OwnerFrameId}}/{{/if}}+/detections/workflows/{WorkflowName}"
+                                        },
+                                        "params": {
+                                          "WorkflowName": {
+                                            "@expr/get": "Name"
+                                          }
+                                        },
+                                        "text": "Open the workflow page"
+                                      }
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "as": "selected"
+                    }
+                  }
+                },
+                {
+                  "@block/context": {
+                    "extend": {
+                      "state_filter": {
+                        "@expr/state": {
+                          "defaults": "All states"
+                        }
+                      },
+                      "rows": {
+                        "@expr/query": {
+                          "from": {
+                            "@expr/get": "workflows"
+                          },
+                          "where": "Local AND ({state_filter:String} = 'All states' OR Enabled = ({state_filter:String} = 'enabled'))",
+                          "select": [
+                            "*",
+                            {
+                              "as": {
+                                "Toggleable": "Enabled IS NOT NULL"
+                              }
+                            }
+                          ],
+                          "order_by": "Error IS NULL, Path, Name"
+                        }
+                      }
+                    },
+                    "@block/table": {
+                      "id": "manage_local_workflows",
+                      "title": "Local workflows",
+                      "description": "Workflows in local directories hosted by this route and its descendants. They run on this host and are not published.",
+                      "aside": {
+                        "@block/row": {
+                          "gap": "sm",
+                          "align_items": "center",
+                          "items": [
+                            {
+                              "@block/use": "@frames/@core/manage.templates.json#/block/state_filter_option"
+                            }
+                          ]
+                        }
+                      },
+                      "from": {
+                        "@expr/get": "rows"
+                      },
+                      "defer": {
+                        "runs": {
+                          "from": {
+                            "@expr/query": {
+                              "from": "workflow_runs",
+                              "select": ["WorkflowRef", "LastRunAt", "LastOutcome"],
+                              "group_by": "WorkflowRef"
+                            }
+                          },
+                          "on": {
+                            "Ref": "WorkflowRef"
+                          }
+                        }
+                      },
+                      "compact": true,
+                      "empty": "No local workflows match.",
+                      "columns": [
+                        {
+                          "title": "Workflow",
+                          "value": "coalesce(Title, Name)",
+                          "subtitle": "coalesce(Error, Ref)"
+                        },
+                        {
+                          "title": "Enabled",
+                          "@block/case": {
+                            "lookup": {
+                              "from": {
+                                "@expr/get": "Toggleable"
+                              },
+                              "cases": {
+                                "true": {
+                                  "@block/checkbox": {
+                                    "title": "",
+                                    "display": "switch",
+                                    "checked": {
+                                      "@expr/get": "Enabled"
+                                    },
+                                    "change": {
+                                      "@expr/case": {
+                                        "lookup": {
+                                          "from": {
+                                            "@expr/get": "checked"
+                                          },
+                                          "cases": {
+                                            "true": {
+                                              "@expr/command": {
+                                                "workflow/enable": {
+                                                  "ref": {
+                                                    "@expr/get": "Ref"
+                                                  }
+                                                }
+                                              }
+                                            },
+                                            "false": {
+                                              "@expr/command": {
+                                                "workflow/disable": {
+                                                  "ref": {
+                                                    "@expr/get": "Ref"
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              },
+                              "default": {
+                                "@block/fragment": null
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "title": "Kind",
+                          "value": "Kind"
+                        },
+                        {
+                          "title": "Schedule",
+                          "value": "Schedule"
+                        },
+                        {
+                          "title": "Last run",
+                          "value": "LastRunAt",
+                          "format": "relative",
+                          "subtitle": "LastOutcome"
+                        }
+                      ],
+                      "row_trigger": {
+                        "click": {
+                          "@block/drawer": {
+                            "title": {
+                              "@expr/handlebars": "{{Title}}"
+                            },
+                            "description": {
+                              "@expr/handlebars": "{{Ref}}"
+                            },
+                            "size": "md",
+                            "@block/context": {
+                              "extend": {
+                                "current": {
+                                  "@expr/query": {
+                                    "from": {
+                                      "@expr/get": "rows"
+                                    },
+                                    "where": "Ref = {Ref:String}",
+                                    "limit": 1
+                                  }
+                                }
+                              },
+                              "@block/column": {
+                                "gap": "md",
+                                "items": [
+                                  {
+                                    "@block/kv": {
+                                      "from": "selected",
+                                      "columns": [
+                                        {
+                                          "title": "File",
+                                          "@block/link": {
+                                            "ref": {
+                                              "ref": {
+                                                "@expr/get": "Ref"
+                                              },
+                                              "text": {
+                                                "@expr/get": "Path"
+                                              }
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "title": "Kind",
+                                          "value": "Kind"
+                                        },
+                                        {
+                                          "title": "Schedule",
+                                          "value": "Schedule"
+                                        },
+                                        {
+                                          "title": "Source",
+                                          "@block/use": "@frames/@core/manage.templates.json#/block/source_badge"
+                                        },
+                                        {
+                                          "title": "Status",
+                                          "@block/context": {
+                                            "extend": {
+                                              "Enabled": {
+                                                "@expr/get": "current.Enabled"
+                                              },
+                                              "Toggleable": {
+                                                "@expr/get": "current.Toggleable"
+                                              },
+                                              "Change": {
+                                                "@expr/get": "current.Change"
+                                              },
+                                              "Error": {
+                                                "@expr/get": "current.Error"
+                                              },
+                                              "Local": {
+                                                "@expr/get": "current.Local"
+                                              }
+                                            },
+                                            "@block/use": "@frames/@core/manage.templates.json#/block/entry_change_status_badge"
+                                          }
+                                        },
+                                        {
+                                          "title": "Enabled",
+                                          "@block/context": {
+                                            "extend": {
+                                              "Enabled": {
+                                                "@expr/get": "current.Enabled"
+                                              },
+                                              "Toggleable": {
+                                                "@expr/get": "current.Toggleable"
+                                              },
+                                              "Change": {
+                                                "@expr/get": "current.Change"
+                                              },
+                                              "Error": {
+                                                "@expr/get": "current.Error"
+                                              },
+                                              "Local": {
+                                                "@expr/get": "current.Local"
+                                              }
+                                            },
+                                            "@block/case": {
+                                              "lookup": {
+                                                "from": {
+                                                  "@expr/get": "Toggleable"
+                                                },
+                                                "cases": {
+                                                  "true": {
+                                                    "@block/checkbox": {
+                                                      "title": "",
+                                                      "display": "switch",
+                                                      "checked": {
+                                                        "@expr/get": "Enabled"
+                                                      },
+                                                      "change": {
+                                                        "@expr/case": {
+                                                          "lookup": {
+                                                            "from": {
+                                                              "@expr/get": "checked"
+                                                            },
+                                                            "cases": {
+                                                              "true": {
+                                                                "@expr/command": {
+                                                                  "workflow/enable": {
+                                                                    "ref": {
+                                                                      "@expr/get": "Ref"
+                                                                    }
+                                                                  }
+                                                                }
+                                                              },
+                                                              "false": {
+                                                                "@expr/command": {
+                                                                  "workflow/disable": {
+                                                                    "ref": {
+                                                                      "@expr/get": "Ref"
+                                                                    }
+                                                                  }
+                                                                }
+                                                              }
+                                                            }
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                },
+                                                "default": {
+                                                  "@block/fragment": null
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      ],
+                                      "chrome": false
+                                    }
+                                  },
+                                  {
+                                    "@block/text": {
+                                      "text": "A local workflow changes at the scheduler's next tick; a shared workflow changes when you publish the draft.",
+                                      "size": "sm",
+                                      "color": "muted"
+                                    }
+                                  },
+                                  {
+                                    "@block/link": {
+                                      "route": {
+                                        "route": {
+                                          "@expr/handlebars": "{{#if OwnerFrameId}}{{OwnerFrameId}}/{{/if}}+/detections/workflows/{WorkflowName}"
+                                        },
+                                        "params": {
+                                          "WorkflowName": {
+                                            "@expr/get": "Name"
+                                          }
+                                        },
+                                        "text": "Open the workflow page"
+                                      }
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "as": "selected"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "workflow_resources": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "wr_rows": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "answers"
+                  },
+                  "where": "ConsumerKind = 'workflow'",
+                  "select": [
+                    "WorkflowRef",
+                    "ResourceRef",
+                    "Name",
+                    "KindLabel",
+                    "OwnerFrameId",
+                    "Enabled",
+                    {
+                      "as": {
+                        "Status": "CASE WHEN Enabled THEN 'enabled' ELSE 'disabled' END",
+                        "Plans": "count(DISTINCT Plan)",
+                        "Runs": "sum(Executions)",
+                        "ServerTime": "sum(ServerMs)",
+                        "ServerTimeShare": "sum(ServerMs) / greatest(max(ConsumerServerMs), 1.0)"
+                      }
+                    }
+                  ],
+                  "group_by": [
+                    "WorkflowRef",
+                    "ResourceRef",
+                    "Name",
+                    "KindLabel",
+                    "OwnerFrameId",
+                    "Enabled"
+                  ],
+                  "order_by": {
+                    "by": {
+                      "ServerTime": "desc"
+                    }
+                  }
+                }
+              }
+            },
+            "@block/panel": {
+              "title": "Resources for workflow queries",
+              "description": "Stored columns and rollups that answer plans run by workflows hosted by this route and its descendants, or would answer them if enabled. The analysis uses plan demand records and executions from the selected range. Server time is the whole-statement server time of the answered executions, an upper bound on what a resource saves. Share of workflow server time compares answered executions with all executions of that workflow. Open a resource to enable it.",
+              "height": "auto",
+              "aside": {
+                "@block/timerange": {}
+              },
+              "@block/table": {
+                "from": {
+                  "@expr/get": "wr_rows"
+                },
+                "row_trigger": {
+                  "link": {
+                    "route": {
+                      "route": {
+                        "@expr/handlebars": "{{#if OwnerFrameId}}{{OwnerFrameId}}/{{/if}}+/manage/resources/{ResourceName}"
+                      },
+                      "params": {
+                        "ResourceName": {
+                          "@expr/get_context": "Name"
+                        }
+                      },
+                      "label": {
+                        "@expr/get_context": "Name"
+                      }
+                    }
+                  }
+                },
+                "content_height": "auto",
+                "empty": "No stored column or rollup answers these plans or would answer them if enabled in the selected range.",
+                "columns": [
+                  {
+                    "title": "Workflow",
+                    "value": "WorkflowRef"
+                  },
+                  {
+                    "title": "Resource",
+                    "value": "Name",
+                    "subtitle": "KindLabel"
+                  },
+                  {
+                    "title": "Status",
+                    "@block/use": "@frames/@noemata/resources/resource.templates.json#/block/list_status"
+                  },
+                  {
+                    "title": "Plans",
+                    "value": "Plans",
+                    "format": "number"
+                  },
+                  {
+                    "title": "Runs",
+                    "value": "Runs",
+                    "format": "number"
+                  },
+                  {
+                    "title": "Server time",
+                    "value": "ServerTime",
+                    "format": {
+                      "duration": {
+                        "input": "milliseconds"
+                      }
+                    }
+                  },
+                  {
+                    "title": "Share of workflow server time",
+                    "value": "ServerTimeShare",
+                    "format": "percent"
+                  }
+                ],
+                "overflow": {
+                  "pagination": {
+                    "page_size": 10
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "command_run": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "latest": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "run"
+                  },
+                  "select": ["Progress", "Kind"],
+                  "order_by": {
+                    "by": {
+                      "Time": "desc"
+                    }
+                  },
+                  "limit": 1
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "sm",
+              "items": [
+                {
+                  "@block/text": {
+                    "text": "Closing this drawer cancels the command run.",
+                    "size": "sm",
+                    "color": "muted"
+                  }
+                },
+                {
+                  "@block/progress": {
+                    "value": {
+                      "@expr/get": "latest.Progress"
+                    },
+                    "size": "sm",
+                    "prepend": "Progress"
+                  }
+                },
+                {
+                  "@block/foreach": {
+                    "fragment": {
+                      "from": {
+                        "@expr/get": "run"
+                      },
+                      "as": "event",
+                      "@block/row": {
+                        "gap": "sm",
+                        "align_items": "center",
+                        "items": [
+                          {
+                            "@block/badge": {
+                              "title": {
+                                "@expr/get": "event.Kind"
+                              },
+                              "variant": "status",
+                              "color": {
+                                "@expr/case": {
+                                  "lookup": {
+                                    "from": {
+                                      "@expr/get": "event.Kind"
+                                    },
+                                    "cases": {
+                                      "outcome": "success",
+                                      "progress": "info"
+                                    },
+                                    "default": "muted"
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "@block/text": {
+                              "text": {
+                                "@expr/get": "event.Message"
+                              },
+                              "size": "sm"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "connectors": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "connectors": {
+                "@expr/from_connectors": {
+                  "filter": {
+                    "owner": "subtree"
+                  },
+                  "plan": true
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/md": {
+                    "text": "Connectors let workflow steps and follow-up branches send HTTP requests with configured authentication and secrets. See [Set up and test connectors](/@frames/@noemata/docs/workflows/test-connectors.md).",
+                    "size": "sm"
+                  }
+                },
+                {
+                  "@block/use": {
+                    "ref": "@frames/@core/manage.templates.json#/block/new_button",
+                    "params": {
+                      "kind": "connector",
+                      "label": "New connector"
+                    }
+                  }
+                },
+                {
+                  "@block/context": {
+                    "extend": {
+                      "state_filter": {
+                        "@expr/state": {
+                          "defaults": "All states"
+                        }
+                      },
+                      "change_filter": {
+                        "@expr/state": {
+                          "defaults": "All statuses"
+                        }
+                      },
+                      "rows": {
+                        "@expr/query": {
+                          "from": {
+                            "@expr/get": "connectors"
+                          },
+                          "where": "NOT Local AND ({state_filter:String} = 'All states' OR Enabled = ({state_filter:String} = 'enabled')) AND ({change_filter:String} = 'All statuses' OR ({change_filter:String} = 'published' AND NOT Local AND Change IS NULL) OR Change = {change_filter:String})",
+                          "select": [
+                            "*",
+                            {
+                              "as": {
+                                "Toggleable": "Enabled IS NOT NULL"
+                              }
+                            }
+                          ],
+                          "order_by": "Error IS NULL, Path, Name"
+                        }
+                      }
+                    },
+                    "@block/table": {
+                      "id": "manage_shared_connectors",
+                      "title": "Shared connectors",
+                      "description": "Connectors in shared files hosted by this route and its descendants. Changes take effect when you publish the draft.",
+                      "aside": {
+                        "@block/row": {
+                          "gap": "sm",
+                          "align_items": "center",
+                          "items": [
+                            {
+                              "@block/use": "@frames/@core/manage.templates.json#/block/state_filter_option"
+                            },
+                            {
+                              "@block/use": "@frames/@core/manage.templates.json#/block/change_filter_option"
+                            }
+                          ]
+                        }
+                      },
+                      "from": {
+                        "@expr/get": "rows"
+                      },
+                      "compact": true,
+                      "empty": "No shared connectors match.",
+                      "columns": [
+                        {
+                          "title": "Connector",
+                          "value": "Name",
+                          "subtitle": "coalesce(Error, Ref)"
+                        },
+                        {
+                          "title": "Status",
+                          "@block/use": "@frames/@core/manage.templates.json#/block/entry_change_status_badge"
+                        },
+                        {
+                          "title": "Enabled",
+                          "@block/case": {
+                            "lookup": {
+                              "from": {
+                                "@expr/get": "Toggleable"
+                              },
+                              "cases": {
+                                "true": {
+                                  "@block/checkbox": {
+                                    "title": "",
+                                    "display": "switch",
+                                    "checked": {
+                                      "@expr/get": "Enabled"
+                                    },
+                                    "change": {
+                                      "@expr/case": {
+                                        "lookup": {
+                                          "from": {
+                                            "@expr/get": "checked"
+                                          },
+                                          "cases": {
+                                            "true": {
+                                              "@expr/command": {
+                                                "connector/enable": {
+                                                  "ref": {
+                                                    "@expr/get": "Ref"
+                                                  }
+                                                }
+                                              }
+                                            },
+                                            "false": {
+                                              "@expr/command": {
+                                                "connector/disable": {
+                                                  "ref": {
+                                                    "@expr/get": "Ref"
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              },
+                              "default": {
+                                "@block/fragment": null
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "title": "Template",
+                          "value": "Template"
+                        },
+                        {
+                          "title": "Description",
+                          "value": "Description"
+                        }
+                      ],
+                      "row_trigger": {
+                        "click": {
+                          "@block/drawer": {
+                            "title": {
+                              "@expr/handlebars": "{{Name}}"
+                            },
+                            "description": {
+                              "@expr/handlebars": "{{Ref}}"
+                            },
+                            "size": "md",
+                            "@block/context": {
+                              "extend": {
+                                "current": {
+                                  "@expr/query": {
+                                    "from": {
+                                      "@expr/get": "rows"
+                                    },
+                                    "where": "Ref = {Ref:String}",
+                                    "limit": 1
+                                  }
+                                }
+                              },
+                              "@block/column": {
+                                "gap": "md",
+                                "items": [
+                                  {
+                                    "@block/kv": {
+                                      "from": "selected",
+                                      "columns": [
+                                        {
+                                          "title": "File",
+                                          "@block/link": {
+                                            "ref": {
+                                              "ref": {
+                                                "@expr/get": "Ref"
+                                              },
+                                              "text": {
+                                                "@expr/get": "Path"
+                                              }
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "title": "Template",
+                                          "value": "Template"
+                                        },
+                                        {
+                                          "title": "Description",
+                                          "value": "Description"
+                                        },
+                                        {
+                                          "title": "Source",
+                                          "@block/use": "@frames/@core/manage.templates.json#/block/source_badge"
+                                        },
+                                        {
+                                          "title": "Status",
+                                          "@block/context": {
+                                            "extend": {
+                                              "Enabled": {
+                                                "@expr/get": "current.Enabled"
+                                              },
+                                              "Toggleable": {
+                                                "@expr/get": "current.Toggleable"
+                                              },
+                                              "Change": {
+                                                "@expr/get": "current.Change"
+                                              },
+                                              "Error": {
+                                                "@expr/get": "current.Error"
+                                              },
+                                              "Local": {
+                                                "@expr/get": "current.Local"
+                                              }
+                                            },
+                                            "@block/use": "@frames/@core/manage.templates.json#/block/entry_change_status_badge"
+                                          }
+                                        },
+                                        {
+                                          "title": "Enabled",
+                                          "@block/context": {
+                                            "extend": {
+                                              "Enabled": {
+                                                "@expr/get": "current.Enabled"
+                                              },
+                                              "Toggleable": {
+                                                "@expr/get": "current.Toggleable"
+                                              },
+                                              "Change": {
+                                                "@expr/get": "current.Change"
+                                              },
+                                              "Error": {
+                                                "@expr/get": "current.Error"
+                                              },
+                                              "Local": {
+                                                "@expr/get": "current.Local"
+                                              }
+                                            },
+                                            "@block/case": {
+                                              "lookup": {
+                                                "from": {
+                                                  "@expr/get": "Toggleable"
+                                                },
+                                                "cases": {
+                                                  "true": {
+                                                    "@block/checkbox": {
+                                                      "title": "",
+                                                      "display": "switch",
+                                                      "checked": {
+                                                        "@expr/get": "Enabled"
+                                                      },
+                                                      "change": {
+                                                        "@expr/case": {
+                                                          "lookup": {
+                                                            "from": {
+                                                              "@expr/get": "checked"
+                                                            },
+                                                            "cases": {
+                                                              "true": {
+                                                                "@expr/command": {
+                                                                  "connector/enable": {
+                                                                    "ref": {
+                                                                      "@expr/get": "Ref"
+                                                                    }
+                                                                  }
+                                                                }
+                                                              },
+                                                              "false": {
+                                                                "@expr/command": {
+                                                                  "connector/disable": {
+                                                                    "ref": {
+                                                                      "@expr/get": "Ref"
+                                                                    }
+                                                                  }
+                                                                }
+                                                              }
+                                                            }
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                },
+                                                "default": {
+                                                  "@block/fragment": null
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      ],
+                                      "chrome": false
+                                    }
+                                  },
+                                  {
+                                    "@block/text": {
+                                      "text": "Changes to local connectors take effect immediately. Changes to shared connectors take effect when you publish the draft. Test a connector with `noemata connector test <ref> --input <file.json> --dry-run`.",
+                                      "size": "sm",
+                                      "color": "muted"
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "as": "selected"
+                    }
+                  }
+                },
+                {
+                  "@block/context": {
+                    "extend": {
+                      "state_filter": {
+                        "@expr/state": {
+                          "defaults": "All states"
+                        }
+                      },
+                      "rows": {
+                        "@expr/query": {
+                          "from": {
+                            "@expr/get": "connectors"
+                          },
+                          "where": "Local AND ({state_filter:String} = 'All states' OR Enabled = ({state_filter:String} = 'enabled'))",
+                          "select": [
+                            "*",
+                            {
+                              "as": {
+                                "Toggleable": "Enabled IS NOT NULL"
+                              }
+                            }
+                          ],
+                          "order_by": "Error IS NULL, Path, Name"
+                        }
+                      }
+                    },
+                    "@block/table": {
+                      "id": "manage_local_connectors",
+                      "title": "Local connectors",
+                      "description": "Connectors in local directories hosted by this route and its descendants. Changes take effect immediately on this host.",
+                      "aside": {
+                        "@block/row": {
+                          "gap": "sm",
+                          "align_items": "center",
+                          "items": [
+                            {
+                              "@block/use": "@frames/@core/manage.templates.json#/block/state_filter_option"
+                            }
+                          ]
+                        }
+                      },
+                      "from": {
+                        "@expr/get": "rows"
+                      },
+                      "compact": true,
+                      "empty": "No local connectors match.",
+                      "columns": [
+                        {
+                          "title": "Connector",
+                          "value": "Name",
+                          "subtitle": "coalesce(Error, Ref)"
+                        },
+                        {
+                          "title": "Enabled",
+                          "@block/case": {
+                            "lookup": {
+                              "from": {
+                                "@expr/get": "Toggleable"
+                              },
+                              "cases": {
+                                "true": {
+                                  "@block/checkbox": {
+                                    "title": "",
+                                    "display": "switch",
+                                    "checked": {
+                                      "@expr/get": "Enabled"
+                                    },
+                                    "change": {
+                                      "@expr/case": {
+                                        "lookup": {
+                                          "from": {
+                                            "@expr/get": "checked"
+                                          },
+                                          "cases": {
+                                            "true": {
+                                              "@expr/command": {
+                                                "connector/enable": {
+                                                  "ref": {
+                                                    "@expr/get": "Ref"
+                                                  }
+                                                }
+                                              }
+                                            },
+                                            "false": {
+                                              "@expr/command": {
+                                                "connector/disable": {
+                                                  "ref": {
+                                                    "@expr/get": "Ref"
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              },
+                              "default": {
+                                "@block/fragment": null
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "title": "Template",
+                          "value": "Template"
+                        },
+                        {
+                          "title": "Description",
+                          "value": "Description"
+                        }
+                      ],
+                      "row_trigger": {
+                        "click": {
+                          "@block/drawer": {
+                            "title": {
+                              "@expr/handlebars": "{{Name}}"
+                            },
+                            "description": {
+                              "@expr/handlebars": "{{Ref}}"
+                            },
+                            "size": "md",
+                            "@block/context": {
+                              "extend": {
+                                "current": {
+                                  "@expr/query": {
+                                    "from": {
+                                      "@expr/get": "rows"
+                                    },
+                                    "where": "Ref = {Ref:String}",
+                                    "limit": 1
+                                  }
+                                }
+                              },
+                              "@block/column": {
+                                "gap": "md",
+                                "items": [
+                                  {
+                                    "@block/kv": {
+                                      "from": "selected",
+                                      "columns": [
+                                        {
+                                          "title": "File",
+                                          "@block/link": {
+                                            "ref": {
+                                              "ref": {
+                                                "@expr/get": "Ref"
+                                              },
+                                              "text": {
+                                                "@expr/get": "Path"
+                                              }
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "title": "Template",
+                                          "value": "Template"
+                                        },
+                                        {
+                                          "title": "Description",
+                                          "value": "Description"
+                                        },
+                                        {
+                                          "title": "Source",
+                                          "@block/use": "@frames/@core/manage.templates.json#/block/source_badge"
+                                        },
+                                        {
+                                          "title": "Status",
+                                          "@block/context": {
+                                            "extend": {
+                                              "Enabled": {
+                                                "@expr/get": "current.Enabled"
+                                              },
+                                              "Toggleable": {
+                                                "@expr/get": "current.Toggleable"
+                                              },
+                                              "Change": {
+                                                "@expr/get": "current.Change"
+                                              },
+                                              "Error": {
+                                                "@expr/get": "current.Error"
+                                              },
+                                              "Local": {
+                                                "@expr/get": "current.Local"
+                                              }
+                                            },
+                                            "@block/use": "@frames/@core/manage.templates.json#/block/entry_change_status_badge"
+                                          }
+                                        },
+                                        {
+                                          "title": "Enabled",
+                                          "@block/context": {
+                                            "extend": {
+                                              "Enabled": {
+                                                "@expr/get": "current.Enabled"
+                                              },
+                                              "Toggleable": {
+                                                "@expr/get": "current.Toggleable"
+                                              },
+                                              "Change": {
+                                                "@expr/get": "current.Change"
+                                              },
+                                              "Error": {
+                                                "@expr/get": "current.Error"
+                                              },
+                                              "Local": {
+                                                "@expr/get": "current.Local"
+                                              }
+                                            },
+                                            "@block/case": {
+                                              "lookup": {
+                                                "from": {
+                                                  "@expr/get": "Toggleable"
+                                                },
+                                                "cases": {
+                                                  "true": {
+                                                    "@block/checkbox": {
+                                                      "title": "",
+                                                      "display": "switch",
+                                                      "checked": {
+                                                        "@expr/get": "Enabled"
+                                                      },
+                                                      "change": {
+                                                        "@expr/case": {
+                                                          "lookup": {
+                                                            "from": {
+                                                              "@expr/get": "checked"
+                                                            },
+                                                            "cases": {
+                                                              "true": {
+                                                                "@expr/command": {
+                                                                  "connector/enable": {
+                                                                    "ref": {
+                                                                      "@expr/get": "Ref"
+                                                                    }
+                                                                  }
+                                                                }
+                                                              },
+                                                              "false": {
+                                                                "@expr/command": {
+                                                                  "connector/disable": {
+                                                                    "ref": {
+                                                                      "@expr/get": "Ref"
+                                                                    }
+                                                                  }
+                                                                }
+                                                              }
+                                                            }
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                },
+                                                "default": {
+                                                  "@block/fragment": null
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      ],
+                                      "chrome": false
+                                    }
+                                  },
+                                  {
+                                    "@block/text": {
+                                      "text": "Changes to local connectors take effect immediately. Changes to shared connectors take effect when you publish the draft. Test a connector with `noemata connector test <ref> --input <file.json> --dry-run`.",
+                                      "size": "sm",
+                                      "color": "muted"
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "as": "selected"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "secrets": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "secrets": {
+                "@expr/from_secrets": {
+                  "filter": {
+                    "owner": "subtree"
+                  },
+                  "plan": true
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/md": {
+                    "text": "Secret declarations identify credentials in the deployment credential store or environment variables on the host. The page shows each declaration’s status without displaying credential values. See [Manage workflow credentials](/@frames/@noemata/docs/workflows/manage-credentials.md).",
+                    "size": "sm"
+                  }
+                },
+                {
+                  "@block/context": {
+                    "extend": {
+                      "source_filter": {
+                        "@expr/state": {
+                          "defaults": "All sources"
+                        }
+                      },
+                      "credential_filter": {
+                        "@expr/state": {
+                          "defaults": "All credentials"
+                        }
+                      },
+                      "change_filter": {
+                        "@expr/state": {
+                          "defaults": "All statuses"
+                        }
+                      },
+                      "rows": {
+                        "@expr/query": {
+                          "from": {
+                            "@expr/get": "secrets"
+                          },
+                          "where": "NOT Local AND ({source_filter:String} = 'All sources' OR Source = {source_filter:String}) AND ({credential_filter:String} = 'All credentials' OR Status = {credential_filter:String}) AND ({change_filter:String} = 'All statuses' OR ({change_filter:String} = 'published' AND NOT Local AND Change IS NULL) OR Change = {change_filter:String})",
+                          "select": ["*"],
+                          "order_by": "Error IS NULL, Path, Name"
+                        }
+                      }
+                    },
+                    "@block/table": {
+                      "id": "manage_shared_secrets",
+                      "title": "Shared secrets",
+                      "description": "Secret declarations in shared files hosted by this route and its descendants. Status shows credential availability on this host.",
+                      "aside": {
+                        "@block/row": {
+                          "gap": "sm",
+                          "align_items": "center",
+                          "items": [
+                            {
+                              "@block/option": {
+                                "single": {
+                                  "placeholder": "Source",
+                                  "options": [
+                                    {
+                                      "value": "All sources"
+                                    },
+                                    {
+                                      "value": "managed"
+                                    },
+                                    {
+                                      "value": "env"
+                                    }
+                                  ],
+                                  "selected": {
+                                    "@expr/context_state": "source_filter"
+                                  },
+                                  "width": "32c"
+                                }
+                              }
+                            },
+                            {
+                              "@block/option": {
+                                "single": {
+                                  "placeholder": "Credential",
+                                  "options": [
+                                    {
+                                      "value": "All credentials"
+                                    },
+                                    {
+                                      "value": "available"
+                                    },
+                                    {
+                                      "value": "missing"
+                                    },
+                                    {
+                                      "value": "deleted"
+                                    },
+                                    {
+                                      "value": "unavailable"
+                                    }
+                                  ],
+                                  "selected": {
+                                    "@expr/context_state": "credential_filter"
+                                  },
+                                  "width": "40c"
+                                }
+                              }
+                            },
+                            {
+                              "@block/use": "@frames/@core/manage.templates.json#/block/change_filter_option"
+                            }
+                          ]
+                        }
+                      },
+                      "from": {
+                        "@expr/get": "rows"
+                      },
+                      "compact": true,
+                      "empty": "No shared secrets match.",
+                      "columns": [
+                        {
+                          "title": "Secret",
+                          "value": "Name",
+                          "subtitle": "coalesce(Error, Ref)"
+                        },
+                        {
+                          "title": "Status",
+                          "@block/use": "@frames/@core/manage.templates.json#/block/change_status_badge"
+                        },
+                        {
+                          "title": "Credential",
+                          "@block/use": "@frames/@core/manage.templates.json#/block/secret_status_badge"
+                        },
+                        {
+                          "title": "Source",
+                          "value": "Source"
+                        },
+                        {
+                          "title": "Selects",
+                          "value": "if(Revision IS NOT NULL, concat('revision ', Revision), Env)"
+                        },
+                        {
+                          "title": "Description",
+                          "value": "Description"
+                        }
+                      ],
+                      "row_trigger": {
+                        "click": {
+                          "@block/drawer": {
+                            "title": {
+                              "@expr/handlebars": "{{Name}}"
+                            },
+                            "description": {
+                              "@expr/handlebars": "{{Ref}}"
+                            },
+                            "size": "md",
+                            "@block/column": {
+                              "gap": "md",
+                              "items": [
+                                {
+                                  "@block/kv": {
+                                    "from": "selected",
+                                    "columns": [
+                                      {
+                                        "title": "File",
+                                        "@block/link": {
+                                          "file": {
+                                            "@expr/get": "Path"
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "title": "Description",
+                                        "value": "Description"
+                                      },
+                                      {
+                                        "title": "Source",
+                                        "value": "Source"
+                                      },
+                                      {
+                                        "title": "Selects",
+                                        "@block/text": {
+                                          "text": {
+                                            "@expr/handlebars": "{{#if Revision}}revision {{Revision}}{{else}}{{Env}}{{/if}}"
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "title": "Scope",
+                                        "@block/use": "@frames/@core/manage.templates.json#/block/source_badge"
+                                      },
+                                      {
+                                        "title": "Status",
+                                        "@block/use": "@frames/@core/manage.templates.json#/block/change_status_badge"
+                                      },
+                                      {
+                                        "title": "Credential",
+                                        "@block/use": "@frames/@core/manage.templates.json#/block/secret_status_badge"
+                                      }
+                                    ],
+                                    "chrome": false
+                                  }
+                                },
+                                {
+                                  "@block/text": {
+                                    "text": "Use `noemata secret set <ref>` to import or rotate a managed credential. Use `noemata secret delete <ref>` to delete a revision.",
+                                    "size": "sm",
+                                    "color": "muted"
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      },
+                      "as": "selected"
+                    }
+                  }
+                },
+                {
+                  "@block/context": {
+                    "extend": {
+                      "source_filter": {
+                        "@expr/state": {
+                          "defaults": "All sources"
+                        }
+                      },
+                      "credential_filter": {
+                        "@expr/state": {
+                          "defaults": "All credentials"
+                        }
+                      },
+                      "rows": {
+                        "@expr/query": {
+                          "from": {
+                            "@expr/get": "secrets"
+                          },
+                          "where": "Local AND ({source_filter:String} = 'All sources' OR Source = {source_filter:String}) AND ({credential_filter:String} = 'All credentials' OR Status = {credential_filter:String})",
+                          "select": ["*"],
+                          "order_by": "Error IS NULL, Path, Name"
+                        }
+                      }
+                    },
+                    "@block/table": {
+                      "id": "manage_local_secrets",
+                      "title": "Local secrets",
+                      "description": "Secret declarations in local directories hosted by this route and its descendants. Status shows credential availability on this host.",
+                      "aside": {
+                        "@block/row": {
+                          "gap": "sm",
+                          "align_items": "center",
+                          "items": [
+                            {
+                              "@block/option": {
+                                "single": {
+                                  "placeholder": "Source",
+                                  "options": [
+                                    {
+                                      "value": "All sources"
+                                    },
+                                    {
+                                      "value": "managed"
+                                    },
+                                    {
+                                      "value": "env"
+                                    }
+                                  ],
+                                  "selected": {
+                                    "@expr/context_state": "source_filter"
+                                  },
+                                  "width": "32c"
+                                }
+                              }
+                            },
+                            {
+                              "@block/option": {
+                                "single": {
+                                  "placeholder": "Credential",
+                                  "options": [
+                                    {
+                                      "value": "All credentials"
+                                    },
+                                    {
+                                      "value": "available"
+                                    },
+                                    {
+                                      "value": "missing"
+                                    },
+                                    {
+                                      "value": "deleted"
+                                    },
+                                    {
+                                      "value": "unavailable"
+                                    }
+                                  ],
+                                  "selected": {
+                                    "@expr/context_state": "credential_filter"
+                                  },
+                                  "width": "40c"
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "from": {
+                        "@expr/get": "rows"
+                      },
+                      "compact": true,
+                      "empty": "No local secrets match.",
+                      "columns": [
+                        {
+                          "title": "Secret",
+                          "value": "Name",
+                          "subtitle": "coalesce(Error, Ref)"
+                        },
+                        {
+                          "title": "Credential",
+                          "@block/use": "@frames/@core/manage.templates.json#/block/secret_status_badge"
+                        },
+                        {
+                          "title": "Source",
+                          "value": "Source"
+                        },
+                        {
+                          "title": "Selects",
+                          "value": "if(Revision IS NOT NULL, concat('revision ', Revision), Env)"
+                        },
+                        {
+                          "title": "Description",
+                          "value": "Description"
+                        }
+                      ],
+                      "row_trigger": {
+                        "click": {
+                          "@block/drawer": {
+                            "title": {
+                              "@expr/handlebars": "{{Name}}"
+                            },
+                            "description": {
+                              "@expr/handlebars": "{{Ref}}"
+                            },
+                            "size": "md",
+                            "@block/column": {
+                              "gap": "md",
+                              "items": [
+                                {
+                                  "@block/kv": {
+                                    "from": "selected",
+                                    "columns": [
+                                      {
+                                        "title": "File",
+                                        "@block/link": {
+                                          "file": {
+                                            "@expr/get": "Path"
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "title": "Description",
+                                        "value": "Description"
+                                      },
+                                      {
+                                        "title": "Source",
+                                        "value": "Source"
+                                      },
+                                      {
+                                        "title": "Selects",
+                                        "@block/text": {
+                                          "text": {
+                                            "@expr/handlebars": "{{#if Revision}}revision {{Revision}}{{else}}{{Env}}{{/if}}"
+                                          }
+                                        }
+                                      },
+                                      {
+                                        "title": "Scope",
+                                        "@block/use": "@frames/@core/manage.templates.json#/block/source_badge"
+                                      },
+                                      {
+                                        "title": "Status",
+                                        "@block/use": "@frames/@core/manage.templates.json#/block/change_status_badge"
+                                      },
+                                      {
+                                        "title": "Credential",
+                                        "@block/use": "@frames/@core/manage.templates.json#/block/secret_status_badge"
+                                      }
+                                    ],
+                                    "chrome": false
+                                  }
+                                },
+                                {
+                                  "@block/text": {
+                                    "text": "Use `noemata secret set <ref>` to import or rotate a managed credential. Use `noemata secret delete <ref>` to delete a revision.",
+                                    "size": "sm",
+                                    "color": "muted"
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        }
+                      },
+                      "as": "selected"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "source_badge": {
+        "reference": {
+          "@block/badge": {
+            "variant": "outline",
+            "title": {
+              "@expr/case": {
+                "lookup": {
+                  "from": {
+                    "@expr/get": "Local"
+                  },
+                  "cases": {
+                    "true": "local",
+                    "false": "shared"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "change_status_badge": {
+        "reference": {
+          "@block/badge": {
+            "variant": "status",
+            "title": {
+              "@expr/case": {
+                "lookup": {
+                  "from": {
+                    "@expr/get": "Error"
+                  },
+                  "null": {
+                    "@expr/case": {
+                      "lookup": {
+                        "from": {
+                          "@expr/get": "Change"
+                        },
+                        "cases": {
+                          "added": "added",
+                          "modified": "modified"
+                        },
+                        "default": {
+                          "@expr/case": {
+                            "lookup": {
+                              "from": {
+                                "@expr/get": "Local"
+                              },
+                              "cases": {
+                                "true": "local",
+                                "false": "published"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "default": "error"
+                }
+              }
+            },
+            "color": {
+              "@expr/case": {
+                "lookup": {
+                  "from": {
+                    "@expr/get": "Error"
+                  },
+                  "null": {
+                    "@expr/case": {
+                      "lookup": {
+                        "from": {
+                          "@expr/get": "Change"
+                        },
+                        "cases": {
+                          "added": "warning",
+                          "modified": "warning"
+                        },
+                        "default": {
+                          "@expr/case": {
+                            "lookup": {
+                              "from": {
+                                "@expr/get": "Local"
+                              },
+                              "cases": {
+                                "true": "muted",
+                                "false": "success"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "default": "error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "secret_status_badge": {
+        "reference": {
+          "@block/badge": {
+            "variant": "status",
+            "title": {
+              "@expr/case": {
+                "lookup": {
+                  "from": {
+                    "@expr/get": "Error"
+                  },
+                  "null": {
+                    "@expr/get": "Status"
+                  },
+                  "default": "unknown"
+                }
+              }
+            },
+            "color": {
+              "@expr/case": {
+                "lookup": {
+                  "from": {
+                    "@expr/get": "Error"
+                  },
+                  "null": {
+                    "@expr/case": {
+                      "lookup": {
+                        "from": {
+                          "@expr/get": "Status"
+                        },
+                        "cases": {
+                          "available": "success",
+                          "missing": "warning",
+                          "deleted": "error"
+                        },
+                        "default": "muted"
+                      }
+                    }
+                  },
+                  "default": "muted"
+                }
+              }
+            }
+          }
+        }
+      },
+      "state_filter_option": {
+        "reference": {
+          "@block/option": {
+            "single": {
+              "placeholder": "State",
+              "options": [
+                {
+                  "value": "All states"
+                },
+                {
+                  "value": "enabled"
+                },
+                {
+                  "value": "disabled"
+                }
+              ],
+              "selected": {
+                "@expr/context_state": "state_filter"
+              },
+              "width": "32c"
+            }
+          }
+        }
+      },
+      "change_filter_option": {
+        "reference": {
+          "@block/option": {
+            "single": {
+              "placeholder": "Status",
+              "options": [
+                {
+                  "value": "All statuses"
+                },
+                {
+                  "value": "added"
+                },
+                {
+                  "value": "modified"
+                },
+                {
+                  "value": "published"
+                }
+              ],
+              "selected": {
+                "@expr/context_state": "change_filter"
+              },
+              "width": "32c"
+            }
+          }
+        }
+      },
+      "choose_template": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "description": "The first step of creating a workflow, resource, or connector: choosing its template. Selecting a template opens its create page.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["workflow", "resource", "connector"],
+                "description": "The entry kind."
+              }
+            },
+            "required": ["kind"]
+          },
+          "template": {
+            "@block/panel": {
+              "@block/steps": {
+                "current": 0,
+                "steps": [
+                  {
+                    "title": "Template",
+                    "description": "Choose the template the new entry uses.",
+                    "@block/use": {
+                      "ref": "@frames/@core/manage.templates.json#/block/template_list",
+                      "params": {
+                        "kind": {
+                          "@expr/get_context": "kind"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "title": "Basics",
+                    "description": "Choose the file and name for the new entry."
+                  },
+                  {
+                    "title": "Configure",
+                    "description": "Set the template's parameters."
+                  },
+                  {
+                    "title": "Review",
+                    "description": "Preview the entry before it is written."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "create_entry": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "description": "Creates a workflow, resource, or connector using the template identified by the `TemplateRef` route param.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["workflow", "resource", "connector"],
+                "description": "The entry kind the page creates."
+              }
+            },
+            "required": ["kind"]
+          },
+          "template": {
+            "@block/context": {
+              "extend": {
+                "template": {
+                  "@expr/get_context": "TemplateRef"
+                },
+                "templates": {
+                  "@expr/from_templates": {
+                    "filter": {
+                      "owner": "subtree"
+                    },
+                    "where": "Kind = {kind:String} AND Error IS NULL"
+                  }
+                },
+                "selected": {
+                  "@expr/query": {
+                    "from": {
+                      "@expr/get": "templates"
+                    },
+                    "where": "Ref = {TemplateRef:String}",
+                    "limit": 1
+                  }
+                },
+                "found": {
+                  "@expr/query": {
+                    "from": {
+                      "@expr/get": "selected"
+                    },
+                    "select": [
+                      {
+                        "as": {
+                          "State": "if(count() = 0, 'missing', 'found')"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "template_state": {
+                  "@expr/get": "found.State"
+                },
+                "route": {
+                  "@expr/use": {
+                    "ref": "@frames/@core/manage.templates.json#/expr/new_routes",
+                    "params": {
+                      "kind": {
+                        "@expr/get_context": "kind"
+                      }
+                    }
+                  }
+                }
+              },
+              "@block/case": {
+                "lookup": {
+                  "from": {
+                    "@expr/get": "template_state"
+                  },
+                  "cases": {
+                    "missing": {
+                      "@block/text": {
+                        "text": "This template is not available here.",
+                        "color": "muted",
+                        "size": "sm"
+                      }
+                    }
+                  },
+                  "default": {
+                    "@block/panel": {
+                      "@block/form": {
+                        "form": {
+                          "@expr/object": {
+                            "key": "wizard",
+                            "value": {
+                              "@expr/object": {
+                                "key": "steps",
+                                "value": {
+                                  "@expr/concat": [
+                                    {
+                                      "@expr/resolve": [
+                                        {
+                                          "title": "Basics",
+                                          "description": {
+                                            "@expr/handlebars": "Choose the file and name for the new {{kind}}."
+                                          },
+                                          "fields": {
+                                            "@expr/concat": [
+                                              {
+                                                "@expr/case": {
+                                                  "lookup": {
+                                                    "from": {
+                                                      "@expr/get": "kind"
+                                                    },
+                                                    "cases": {
+                                                      "workflow": {
+                                                        "@expr/literal": [
+                                                          {
+                                                            "key": "title",
+                                                            "title": "Title",
+                                                            "required": true,
+                                                            "text": {}
+                                                          },
+                                                          {
+                                                            "key": "name",
+                                                            "title": "Name",
+                                                            "description": "Key for this workflow in the file.",
+                                                            "required": true,
+                                                            "text": {
+                                                              "default": {
+                                                                "@expr/handlebars": "{{key_of title}}"
+                                                              }
+                                                            },
+                                                            "group": "Saved as"
+                                                          },
+                                                          {
+                                                            "key": "path",
+                                                            "title": "File",
+                                                            "description": "The workflow file to write. The file is created if it does not exist.",
+                                                            "required": true,
+                                                            "text": {
+                                                              "default": {
+                                                                "@expr/handlebars": "{{#if title}}@frames/{{key_of title}}.workflows.json{{/if}}"
+                                                              }
+                                                            },
+                                                            "group": "Saved as"
+                                                          }
+                                                        ]
+                                                      }
+                                                    },
+                                                    "default": {
+                                                      "@expr/resolve": [
+                                                        {
+                                                          "key": "name",
+                                                          "title": "Name",
+                                                          "description": {
+                                                            "@expr/handlebars": "Key for this {{kind}} in the file."
+                                                          },
+                                                          "required": true,
+                                                          "text": {},
+                                                          "group": "Saved as"
+                                                        },
+                                                        {
+                                                          "key": "path",
+                                                          "title": "File",
+                                                          "description": {
+                                                            "@expr/handlebars": "The {{kind}} file to write, such as @frames/mine/index.{{kind}}s.json. The file is created if it does not exist."
+                                                          },
+                                                          "required": true,
+                                                          "text": {},
+                                                          "group": "Saved as"
+                                                        }
+                                                      ]
+                                                    }
+                                                  }
+                                                }
+                                              },
+                                              {
+                                                "@expr/case": {
+                                                  "lookup": {
+                                                    "from": {
+                                                      "@expr/get": "kind"
+                                                    },
+                                                    "cases": {
+                                                      "workflow": {
+                                                        "@expr/literal": [
+                                                          {
+                                                            "key": "every",
+                                                            "title": "Run every",
+                                                            "required": true,
+                                                            "duration": {
+                                                              "default": "5m"
+                                                            },
+                                                            "group": "Schedule"
+                                                          },
+                                                          {
+                                                            "key": "enabled",
+                                                            "title": "Enabled",
+                                                            "confirm": {
+                                                              "default": true
+                                                            },
+                                                            "group": "Schedule",
+                                                            "description": "Runs on its schedule once published."
+                                                          }
+                                                        ]
+                                                      }
+                                                    },
+                                                    "default": {
+                                                      "@expr/literal": [
+                                                        {
+                                                          "key": "enabled",
+                                                          "title": "Enabled",
+                                                          "confirm": {
+                                                            "default": true
+                                                          }
+                                                        }
+                                                      ]
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            ]
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    {
+                                      "@expr/get": "selected.Steps"
+                                    }
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "submit": {
+                          "step": {
+                            "title": "Review",
+                            "description": "Preview the entry before it is written.",
+                            "submit_title": "Create",
+                            "submit": {
+                              "@block/drawer": {
+                                "title": "Create",
+                                "size": "md",
+                                "@block/context": {
+                                  "extend": {
+                                    "run": {
+                                      "@expr/use": {
+                                        "ref": "@frames/@core/manage.templates.json#/expr/create_command",
+                                        "params": {
+                                          "kind": {
+                                            "@expr/get_context": "kind"
+                                          },
+                                          "template": {
+                                            "@expr/get_context": "template"
+                                          },
+                                          "values": {
+                                            "@expr/get_context": "values"
+                                          },
+                                          "dry_run": false
+                                        }
+                                      }
+                                    }
+                                  },
+                                  "@block/use": "@frames/@core/manage.templates.json#/block/command_run"
+                                }
+                              }
+                            },
+                            "@block/context": {
+                              "extend": {
+                                "preview": {
+                                  "@expr/use": {
+                                    "ref": "@frames/@core/manage.templates.json#/expr/create_command",
+                                    "params": {
+                                      "kind": {
+                                        "@expr/get_context": "kind"
+                                      },
+                                      "template": {
+                                        "@expr/get_context": "template"
+                                      },
+                                      "values": {
+                                        "@expr/get_context": "values"
+                                      },
+                                      "dry_run": true
+                                    }
+                                  }
+                                },
+                                "outcome": {
+                                  "@expr/query": {
+                                    "from": {
+                                      "@expr/get": "preview"
+                                    },
+                                    "where": "Kind = 'outcome'",
+                                    "select": ["Message"],
+                                    "limit": 1
+                                  }
+                                }
+                              },
+                              "@block/code": {
+                                "code": {
+                                  "@expr/get": {
+                                    "from": {
+                                      "@expr/json_parse": {
+                                        "from": {
+                                          "@expr/get": "outcome.Message"
+                                        }
+                                      }
+                                    },
+                                    "path": "entry"
+                                  }
+                                },
+                                "language": "json",
+                                "wrap": true,
+                                "max_lines": 24,
+                                "copy": true
+                              }
+                            }
+                          }
+                        },
+                        "completed_steps": [
+                          {
+                            "title": "Template",
+                            "edit": {
+                              "frame_id": {
+                                "@expr/get": "route.NewId"
+                              }
+                            },
+                            "@block/link": {
+                              "file": {
+                                "path": {
+                                  "@expr/get": "selected.Path"
+                                },
+                                "text": {
+                                  "@expr/get": "selected.Name"
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "template_list": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "description": "Lists templates for an entry kind. Selecting a template opens its create page under the current host.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["workflow", "resource", "connector"],
+                "description": "The entry kind."
+              }
+            },
+            "required": ["kind"]
+          },
+          "template": {
+            "@block/context": {
+              "extend": {
+                "route": {
+                  "@expr/use": {
+                    "ref": "@frames/@core/manage.templates.json#/expr/new_routes",
+                    "params": {
+                      "kind": {
+                        "@expr/get_context": "kind"
+                      }
+                    }
+                  }
+                },
+                "templates": {
+                  "@expr/from_templates": {
+                    "filter": {
+                      "owner": "subtree"
+                    },
+                    "where": "Kind = {kind:String} AND Error IS NULL"
+                  }
+                }
+              },
+              "@block/table": {
+                "from": {
+                  "@expr/get": "templates"
+                },
+                "chrome": false,
+                "compact": true,
+                "empty": "No templates of this kind are available here.",
+                "columns": [
+                  {
+                    "title": "Template",
+                    "value": "Name",
+                    "subtitle": "coalesce(Description, Path)"
+                  }
+                ],
+                "row_trigger": {
+                  "link": {
+                    "route": {
+                      "route": {
+                        "@expr/get": "route.TemplateId"
+                      },
+                      "params": {
+                        "TemplateRef": {
+                          "@expr/get_context": "Ref"
+                        }
+                      }
+                    }
+                  }
+                },
+                "content_height": "auto"
+              }
+            }
+          }
+        }
+      },
+      "new_button": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "description": "A primary button that opens the page for choosing a template for an entry kind.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["workflow", "resource", "connector"],
+                "description": "The entry kind."
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "required": ["kind", "label"]
+          },
+          "template": {
+            "@block/context": {
+              "extend": {
+                "route": {
+                  "@expr/use": {
+                    "ref": "@frames/@core/manage.templates.json#/expr/new_routes",
+                    "params": {
+                      "kind": {
+                        "@expr/get_context": "kind"
+                      }
+                    }
+                  }
+                }
+              },
+              "@block/row": {
+                "justify_content": "end",
+                "items": [
+                  {
+                    "@block/link": {
+                      "frame_id": {
+                        "frame_id": {
+                          "@expr/get": "route.NewId"
+                        },
+                        "text": {
+                          "@expr/get_context": "label"
+                        },
+                        "display": "button",
+                        "variant": "primary",
+                        "icon": "plus"
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "entry_change_status_badge": {
+        "reference": {
+          "@block/badge": {
+            "variant": "status",
+            "title": {
+              "@expr/case": {
+                "lookup": {
+                  "from": {
+                    "@expr/get": "Error"
+                  },
+                  "null": {
+                    "@expr/case": {
+                      "lookup": {
+                        "from": {
+                          "@expr/get": "Change"
+                        },
+                        "cases": {
+                          "added": "added",
+                          "modified": "modified"
+                        },
+                        "default": {
+                          "@expr/case": {
+                            "lookup": {
+                              "from": {
+                                "@expr/get": "Local"
+                              },
+                              "cases": {
+                                "true": "local",
+                                "false": "published"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "default": "error"
+                }
+              }
+            },
+            "color": {
+              "@expr/case": {
+                "lookup": {
+                  "from": {
+                    "@expr/get": "Error"
+                  },
+                  "null": {
+                    "@expr/case": {
+                      "lookup": {
+                        "from": {
+                          "@expr/get": "Change"
+                        },
+                        "cases": {
+                          "added": "warning",
+                          "modified": "warning"
+                        },
+                        "default": {
+                          "@expr/case": {
+                            "lookup": {
+                              "from": {
+                                "@expr/get": "Local"
+                              },
+                              "cases": {
+                                "true": "muted",
+                                "false": {
+                                  "@expr/case": {
+                                    "lookup": {
+                                      "from": {
+                                        "@expr/get": "Enabled"
+                                      },
+                                      "cases": {
+                                        "true": "success"
+                                      },
+                                      "default": "muted"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "default": "error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "expressions": {
+      "enabled_counts": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "entries": {
+                "description": "A catalog table with `Enabled`, `Local`, `Change`, and `Error` columns."
+              }
+            },
+            "required": ["entries"]
+          },
+          "template": {
+            "@expr/query": {
+              "from": {
+                "@expr/get_context": "entries"
+              },
+              "select": [
+                {
+                  "as": {
+                    "Enabled": "concat(toString(countIf(Enabled)), ' of ', toString(count()))",
+                    "SharedCount": "toUInt32(countIf(NOT Local))",
+                    "LocalCount": "toUInt32(countIf(Local))",
+                    "PendingCount": "toUInt32(countIf(Change IS NOT NULL))",
+                    "ErrorCount": "toUInt32(countIf(Error IS NOT NULL))"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "secret_counts": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "entries": {
+                "description": "A secret catalog table with `Status`, `Change`, and `Error` columns."
+              }
+            },
+            "required": ["entries"]
+          },
+          "template": {
+            "@expr/query": {
+              "from": {
+                "@expr/get_context": "entries"
+              },
+              "select": [
+                {
+                  "as": {
+                    "Total": "toUInt32(count())",
+                    "Missing": "toUInt32(countIf(Status = 'missing'))",
+                    "PendingCount": "toUInt32(countIf(Change IS NOT NULL))",
+                    "ErrorCount": "toUInt32(countIf(Error IS NOT NULL))"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "new_routes": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "description": "The create routes of an entry kind under the current host: `NewId` lists the templates, and `TemplateId` creates from the template in its `{TemplateRef}` param.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["workflow", "resource", "connector"],
+                "description": "The entry kind."
+              }
+            },
+            "required": ["kind"]
+          },
+          "template": {
+            "@expr/query": {
+              "from": {
+                "@expr/data_table": {
+                  "Row": [1]
+                }
+              },
+              "select": [
+                {
+                  "as": {
+                    "NewId": "if(_host_frame_id = '', concat('+/manage/', {kind:String}, 's/new'), concat(_host_frame_id, '/+/manage/', {kind:String}, 's/new'))",
+                    "TemplateId": "concat(NewId, '/{TemplateRef}')"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "create_command": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["workflow", "resource", "connector"],
+                "description": "The entry kind to create."
+              },
+              "template": {
+                "type": "string",
+                "description": "The ref of the template the entry uses."
+              },
+              "values": {
+                "type": "object",
+                "description": "Entry fields and template parameters under `params`."
+              },
+              "dry_run": {
+                "type": "boolean",
+                "description": "Whether the command only returns the proposed entry."
+              }
+            },
+            "required": ["kind", "template", "values", "dry_run"]
+          },
+          "template": {
+            "@expr/case": {
+              "lookup": {
+                "from": {
+                  "@expr/get": "kind"
+                },
+                "cases": {
+                  "workflow": {
+                    "@expr/command": {
+                      "workflow/create": {
+                        "path": {
+                          "@expr/get": "values.path"
+                        },
+                        "name": {
+                          "@expr/get": "values.name"
+                        },
+                        "template": {
+                          "@expr/get_context": "template"
+                        },
+                        "params": {
+                          "@expr/get": "values.params"
+                        },
+                        "enabled": {
+                          "@expr/get": "values.enabled"
+                        },
+                        "title": {
+                          "@expr/get": "values.title"
+                        },
+                        "schedule": {
+                          "@expr/object": {
+                            "key": "every",
+                            "value": {
+                              "@expr/get": "values.every"
+                            }
+                          }
+                        },
+                        "dry_run": {
+                          "@expr/get_context": "dry_run"
+                        }
+                      }
+                    }
+                  },
+                  "resource": {
+                    "@expr/command": {
+                      "resource/create": {
+                        "path": {
+                          "@expr/get": "values.path"
+                        },
+                        "name": {
+                          "@expr/get": "values.name"
+                        },
+                        "template": {
+                          "@expr/get_context": "template"
+                        },
+                        "params": {
+                          "@expr/get": "values.params"
+                        },
+                        "enabled": {
+                          "@expr/get": "values.enabled"
+                        },
+                        "dry_run": {
+                          "@expr/get_context": "dry_run"
+                        }
+                      }
+                    }
+                  },
+                  "connector": {
+                    "@expr/command": {
+                      "connector/create": {
+                        "path": {
+                          "@expr/get": "values.path"
+                        },
+                        "name": {
+                          "@expr/get": "values.name"
+                        },
+                        "template": {
+                          "@expr/get_context": "template"
+                        },
+                        "params": {
+                          "@expr/get": "values.params"
+                        },
+                        "enabled": {
+                          "@expr/get": "values.enabled"
+                        },
+                        "dry_run": {
+                          "@expr/get_context": "dry_run"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "query_costs": {
+        "reference": {
+          "@expr/query": {
+            "from": "statement_costs",
+            "where": "DeploymentName = _deployment_name",
+            "select": [
+              "Plan",
+              "FrameId",
+              "QueryFrameId",
+              "WorkflowRef",
+              "Route",
+              "PageId",
+              "BucketSeconds",
+              "WindowSeconds",
+              "ResourceRefs",
+              "PeakMemory",
+              "LastAt",
+              {
+                "as": {
+                  "QueryCount": "StatementCount",
+                  "ReadRows": "ReadRowsTotal",
+                  "ReadBytes": "ReadBytesTotal",
+                  "ServerMs": "ServerMsTotal",
+                  "MemoryBytes": "MemoryTotal"
+                }
+              }
+            ],
+            "group_by": [
+              "Plan",
+              "FrameId",
+              "QueryFrameId",
+              "WorkflowRef",
+              "Route",
+              "PageId",
+              "BucketSeconds",
+              "WindowSeconds",
+              "ResourceRefs"
+            ]
+          }
+        }
+      },
+      "plan_executions": {
+        "reference": {
+          "@expr/query": {
+            "from": {
+              "query": {
+                "from": {
+                  "@expr/get": "query_costs"
+                },
+                "where": "Plan != '' AND ((FrameId != '' AND (_host_frame_id = '' OR FrameId = _host_frame_id OR startsWith(FrameId, concat(_host_frame_id, '/')))) OR (QueryFrameId != '' AND (_host_frame_id = '' OR QueryFrameId = _host_frame_id OR startsWith(QueryFrameId, concat(_host_frame_id, '/')))))",
+                "select": [
+                  "Plan",
+                  "FrameId",
+                  "WorkflowRef",
+                  {
+                    "as": {
+                      "QueryCount": "sum(QueryCount)",
+                      "ReadBytes": "sum(ReadBytes)",
+                      "ServerMs": "sum(ServerMs)"
+                    }
+                  }
+                ],
+                "group_by": ["Plan", "FrameId", "WorkflowRef"]
+              }
+            },
+            "as": "l",
+            "left_join": {
+              "from": {
+                "query": {
+                  "from": "db_statements",
+                  "timerange": {
+                    "transform": {
+                      "window": {
+                        "value": 6,
+                        "unit": "hours"
+                      }
+                    }
+                  },
+                  "where": "IsEngineStatement AND IsExecuted AND IsReplannable AND DeploymentName = _deployment_name",
+                  "select": [
+                    "Plan",
+                    {
+                      "as": {
+                        "statement": "argMax(SemanticStatement, Timestamp)"
+                      }
+                    }
+                  ],
+                  "group_by": ["Plan"]
+                }
+              },
+              "as": "s",
+              "on": "l.Plan = s.Plan"
+            },
+            "select": [
+              {
+                "as": {
+                  "plan": "l.Plan",
+                  "frame_id": "l.FrameId",
+                  "workflow": "l.WorkflowRef",
+                  "statement": "s.statement",
+                  "query_count": "l.QueryCount",
+                  "read_bytes": "l.ReadBytes",
+                  "server_ms": "l.ServerMs"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "page_plans": {
+        "reference": {
+          "@expr/query": {
+            "from": {
+              "@expr/get": "query_costs"
+            },
+            "where": "Plan != '' AND WorkflowRef = '' AND FrameId != '' AND (_host_frame_id = '' OR FrameId = _host_frame_id OR startsWith(FrameId, concat(_host_frame_id, '/')))",
+            "select": [
+              "Route",
+              "FrameId",
+              "PageId",
+              "Plan",
+              {
+                "as": {
+                  "QueryCount": "sum(QueryCount)",
+                  "ReadBytes": "sum(ReadBytes)",
+                  "ServerMs": "sum(ServerMs)",
+                  "MemoryBytes": "sum(MemoryBytes)",
+                  "PeakMemory": "max(PeakMemory)"
+                }
+              }
+            ],
+            "group_by": ["Route", "FrameId", "PageId", "Plan"]
+          }
+        }
+      },
+      "cost_totals": {
+        "reference": {
+          "@expr/query": {
+            "from": {
+              "@expr/get": "all_query_costs"
+            },
+            "where": "Plan != ''",
+            "select": [
+              {
+                "as": {
+                  "TotalRead": "sum(ReadBytes)",
+                  "TotalServerTime": "sum(ServerMs)"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "stored_resources": {
+        "reference": {
+          "@expr/query": {
+            "union_all": [
+              {
+                "query": {
+                  "from": "rollup_targets",
+                  "select": [
+                    "ResourceRef",
+                    {
+                      "as": {
+                        "Installed": "toUInt8(1)",
+                        "StoredBytes": "toNullable(toFloat64(sum(StoredBytes)))",
+                        "StoredRows": "toNullable(toFloat64(sum(StoredRows)))"
+                      }
+                    }
+                  ],
+                  "group_by": ["ResourceRef"]
+                }
+              },
+              {
+                "query": {
+                  "from": "stored_columns",
+                  "where": "InCurrentDatabase",
+                  "select": [
+                    "ResourceRef",
+                    {
+                      "as": {
+                        "Installed": "toUInt8(1)",
+                        "StoredBytes": "toNullable(toFloat64(sum(CompressedBytes)))",
+                        "StoredRows": "CAST(NULL, 'Nullable(Float64)')"
+                      }
+                    }
+                  ],
+                  "group_by": ["ResourceRef"]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "resource_reads": {
+        "reference": {
+          "@expr/query": {
+            "from": {
+              "@expr/get": "plan_reads"
+            },
+            "select": [
+              "ResourceRef",
+              {
+                "as": {
+                  "ReadCount": "toNullable(sum(ReadCount))",
+                  "ReadRowCount": "toNullable(sum(ReadRowCount))",
+                  "ReadByteCount": "toNullable(sum(ReadByteCount))",
+                  "ReadServerMs": "toNullable(sum(ReadServerMs))",
+                  "LastReadAt": "toNullable(max(LastReadAt))"
+                }
+              }
+            ],
+            "group_by": "ResourceRef"
+          }
+        }
+      },
+      "resource_plan_reads": {
+        "reference": {
+          "@expr/query": {
+            "from": {
+              "query": {
+                "from": {
+                  "@expr/get": "query_costs"
+                },
+                "where": "notEmpty(ResourceRefs)",
+                "select": [
+                  "Plan",
+                  "FrameId",
+                  "WorkflowRef",
+                  "QueryCount",
+                  "ReadRows",
+                  "ReadBytes",
+                  "ServerMs",
+                  "LastAt",
+                  {
+                    "as": {
+                      "ResourceRef": "arrayJoin(ResourceRefs)"
+                    }
+                  }
+                ]
+              }
+            },
+            "select": [
+              "ResourceRef",
+              "Plan",
+              "FrameId",
+              "WorkflowRef",
+              {
+                "as": {
+                  "ReadCount": "sum(QueryCount)",
+                  "ReadRowCount": "sum(ReadRows)",
+                  "ReadByteCount": "sum(ReadBytes)",
+                  "ReadServerMs": "sum(ServerMs)",
+                  "LastReadAt": "max(LastAt)"
+                }
+              }
+            ],
+            "group_by": ["ResourceRef", "Plan", "FrameId", "WorkflowRef"]
+          }
+        }
+      },
+      "analysis_demands": {
+        "reference": {
+          "@expr/query": {
+            "from": "plan_demands",
+            "select": [
+              {
+                "as": {
+                  "plan": "Plan",
+                  "demand": "LatestDemand"
+                }
+              }
+            ],
+            "group_by": ["Plan"]
+          }
+        }
+      },
+      "analysis_executions": {
+        "reference": {
+          "@expr/query": {
+            "from": {
+              "@expr/get": "query_costs"
+            },
+            "where": "Plan != ''",
+            "select": [
+              {
+                "as": {
+                  "plan": "Plan",
+                  "bucket_seconds": "BucketSeconds",
+                  "window_seconds": "WindowSeconds",
+                  "frame_id": "FrameId",
+                  "workflow": "WorkflowRef",
+                  "count": "sum(QueryCount)",
+                  "read_rows": "sum(ReadRows)",
+                  "read_bytes": "sum(ReadBytes)",
+                  "server_ms": "sum(ServerMs)"
+                }
+              }
+            ],
+            "group_by": ["Plan", "BucketSeconds", "WindowSeconds", "FrameId", "WorkflowRef"]
+          }
+        }
+      },
+      "host_analysis_executions": {
+        "reference": {
+          "@expr/query": {
+            "from": {
+              "@expr/get": "query_costs"
+            },
+            "where": "Plan != '' AND ((FrameId != '' AND (_host_frame_id = '' OR FrameId = _host_frame_id OR startsWith(FrameId, concat(_host_frame_id, '/')))) OR (QueryFrameId != '' AND (_host_frame_id = '' OR QueryFrameId = _host_frame_id OR startsWith(QueryFrameId, concat(_host_frame_id, '/')))))",
+            "select": [
+              {
+                "as": {
+                  "plan": "Plan",
+                  "bucket_seconds": "BucketSeconds",
+                  "window_seconds": "WindowSeconds",
+                  "frame_id": "FrameId",
+                  "workflow": "WorkflowRef",
+                  "count": "sum(QueryCount)",
+                  "read_rows": "sum(ReadRows)",
+                  "read_bytes": "sum(ReadBytes)",
+                  "server_ms": "sum(ServerMs)"
+                }
+              }
+            ],
+            "group_by": ["Plan", "BucketSeconds", "WindowSeconds", "FrameId", "WorkflowRef"]
+          }
+        }
+      },
+      "workflow_analysis_executions": {
+        "reference": {
+          "@expr/query": {
+            "from": {
+              "@expr/get": "query_costs"
+            },
+            "where": "Plan != '' AND WorkflowRef != '' AND (_host_frame_id = '' OR startsWith(WorkflowRef, concat('@frames/', _host_frame_id, '/')))",
+            "select": [
+              {
+                "as": {
+                  "plan": "Plan",
+                  "bucket_seconds": "BucketSeconds",
+                  "window_seconds": "WindowSeconds",
+                  "frame_id": "FrameId",
+                  "workflow": "WorkflowRef",
+                  "count": "sum(QueryCount)",
+                  "read_rows": "sum(ReadRows)",
+                  "read_bytes": "sum(ReadBytes)",
+                  "server_ms": "sum(ServerMs)"
+                }
+              }
+            ],
+            "group_by": ["Plan", "BucketSeconds", "WindowSeconds", "FrameId", "WorkflowRef"]
+          }
+        }
+      },
+      "analysis_answers": {
+        "reference": {
+          "@expr/query": {
+            "from": {
+              "@expr/get": "analysis"
+            },
+            "as": "a",
+            "left_join": {
+              "from": {
+                "@expr/get": "all_resources"
+              },
+              "as": "r",
+              "on": "a.ResourceRef = r.Ref"
+            },
+            "where": "a.Plan IS NOT NULL",
+            "select": [
+              {
+                "as": {
+                  "ResourceRef": "a.ResourceRef",
+                  "Name": "a.Name",
+                  "Kind": "a.Kind",
+                  "KindLabel": "CASE WHEN a.Kind = 'column' THEN 'stored column' ELSE a.Kind END",
+                  "Enabled": "a.Enabled",
+                  "OwnerFrameId": "r.OwnerFrameId",
+                  "Plan": "a.Plan",
+                  "ConsumerKind": "a.ConsumerKind",
+                  "FrameId": "a.FrameId",
+                  "WorkflowRef": "a.WorkflowRef",
+                  "Executions": "a.Executions",
+                  "ReadBytes": "a.ReadBytes",
+                  "ServerMs": "a.ServerMs",
+                  "ConsumerServerMs": "a.ConsumerServerMs"
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

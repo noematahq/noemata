@@ -1,0 +1,1161 @@
+{
+  "templates": {
+    "blocks": {
+      "card_scheduler": {
+        "reference": {
+          "@block/context": {
+            "id": "ov_card_scheduler_context",
+            "extend": {
+              "sched_runs": {
+                "@expr/paired_query": {
+                  "from": "workflow_runs",
+                  "select": [
+                    {
+                      "RunsPerHour": "RunCount / nullif(_time_range / 3600000.0, 0)"
+                    }
+                  ],
+                  "resolution": "low",
+                  "background": {
+                    "timerange": {
+                      "transform": {
+                        "shift": "previous_period"
+                      }
+                    }
+                  }
+                }
+              },
+              "sched_totals": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": "workflow_runs",
+                      "select": ["WorkflowRef", "LastOutcome", "RunCount", "FailureCount"],
+                      "group_by": "WorkflowRef"
+                    }
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "FailingCount": "toUInt32(countIf(LastOutcome = 'failed'))",
+                        "TotalWorkflowCount": "toUInt32(count())",
+                        "FailingShare": "countIf(LastOutcome = 'failed') / nullif(count(), 0)",
+                        "FailedShareLabel": "concat(toString(round(100.0 * sum(FailureCount) / nullif(sum(RunCount), 0), 1)), '% failed')"
+                      }
+                    }
+                  ]
+                }
+              },
+              "sched_late": {
+                "@expr/paired_query": {
+                  "from": "workflow_run_spans",
+                  "select": "AdmissionWaitP95",
+                  "resolution": "low",
+                  "background": {
+                    "timerange": {
+                      "transform": {
+                        "shift": "previous_period"
+                      }
+                    }
+                  }
+                }
+              },
+              "sched_outcomes": {
+                "@expr/timeseries_query": {
+                  "from": "workflow_runs",
+                  "select": ["RunCount", "Outcome"],
+                  "group_by": "Outcome",
+                  "resolution": "low"
+                }
+              },
+              "scheduler_rank": {
+                "@expr/get": "verdicts.SchedulerMaxRank"
+              }
+            },
+            "@block/panel": {
+              "title": "Scheduler healthy?",
+              "aside": {
+                "@block/tooltip": {
+                  "content": "Counts firing alerts and open recommendations from detection rules in this card\u2019s domain.",
+                  "@block/badge": {
+                    "variant": "status",
+                    "color": {
+                      "@expr/case": {
+                        "lookup": {
+                          "from": { "@expr/get": "scheduler_rank" },
+                          "cases": { "1": "info", "2": "warning", "3": "error" },
+                          "default": "success"
+                        }
+                      }
+                    },
+                    "title": {
+                      "@expr/handlebars": "{{#if verdicts.SchedulerFiring}}{{verdicts.SchedulerFiring}} firing{{else}}ok{{/if}}{{#if verdicts.SchedulerOpen}} \u00b7 {{verdicts.SchedulerOpen}} rec{{/if}}"
+                    }
+                  }
+                }
+              },
+              "@block/column": {
+                "gap": "lg",
+                "items": [
+                  {
+                    "@block/stat": {
+                      "id": "ov_run_rate",
+                      "title": "Runs / hour",
+                      "description": "Workflow runs per hour, grouped by outcome, with the failed share. The delta compares with the previous period of equal length.",
+                      "compact": true,
+                      "height": "16r",
+                      "format": {
+                        "number": {
+                          "decimals": 0,
+                          "compact": false
+                        }
+                      },
+                      "from": "sched_runs",
+                      "value": "RunsPerHour",
+                      "polarity": "neutral",
+                      "series": {
+                        "from": "sched_outcomes",
+                        "value": "RunCount",
+                        "mark": "bar",
+                        "color": "Outcome"
+                      },
+                      "label": {
+                        "@expr/handlebars": "{{sched_totals.FailedShareLabel}}"
+                      },
+                      "link": { "frame_id": "@noemata/scheduler/runs" },
+                      "justify_content": "center"
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "ov_late_runs_p95",
+                      "title": "Admission wait p95",
+                      "description": "Admission wait p95 over the selected range. The delta compares with the previous period of equal length.",
+                      "compact": true,
+                      "height": "16r",
+                      "format": {
+                        "duration": {
+                          "input": "seconds"
+                        }
+                      },
+                      "from": "sched_late",
+                      "value": "AdmissionWaitP95",
+                      "polarity": "negative",
+                      "series": {
+                        "mark": "bar"
+                      },
+                      "link": { "frame_id": "@noemata/scheduler/runs" },
+                      "justify_content": "center"
+                    }
+                  },
+                  {
+                    "@block/column": {
+                      "gap": "xs",
+                      "items": [
+                        {
+                          "@block/row": {
+                            "gap": "xs",
+                            "align_items": "center",
+                            "items": [
+                              {
+                                "@block/text": {
+                                  "text": "Failing workflows",
+                                  "size": "xs",
+                                  "color": "muted"
+                                }
+                              },
+                              {
+                                "@block/tooltip": {
+                                  "content": "Share of workflows in the selected range whose latest run failed.",
+                                  "size": "xs"
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "@block/progress": {
+                            "size": "sm",
+                            "value": {
+                              "@expr/get": "sched_totals.FailingShare"
+                            },
+                            "append": {
+                              "@expr/handlebars": "{{sched_totals.FailingCount}} of {{sched_totals.TotalWorkflowCount}}"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "card_cost": {
+        "reference": {
+          "@block/context": {
+            "id": "ov_card_cost_context",
+            "extend": {
+              "cost_pricing": {
+                "@expr/use": "@frames/@opentelemetry/cloud_pricing.templates.json#/expr/prices"
+              },
+              "cost_cpu_rows": {
+                "@expr/timeseries_query": {
+                  "from": "thread_cpu",
+                  "select": [
+                    "CloudProvider",
+                    "HostType",
+                    "CloudRegion",
+                    "ProcessCpuSeconds",
+                    {
+                      "as": {
+                        "CpuHoursPerDay": "ProcessCpuSeconds / 3600 * 86400000 / _time_grain"
+                      }
+                    }
+                  ],
+                  "group_by": ["CloudProvider", "HostType", "CloudRegion"],
+                  "resolution": "low"
+                }
+              },
+              "cost_clickhouse_rows": {
+                "@expr/timeseries_query": {
+                  "from": "noemata_queries",
+                  "select": [
+                    "ClickHouseHost",
+                    "CpuTimeTotal",
+                    {
+                      "as": {
+                        "CpuHoursPerDay": "CpuTimeTotal / 3600000 * 86400000 / _time_grain"
+                      }
+                    }
+                  ],
+                  "group_by": "ClickHouseHost",
+                  "resolution": "low"
+                }
+              },
+              "cost_clickhouse_host": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": {
+                        "@expr/get": "cost_clickhouse_rows"
+                      },
+                      "select": [
+                        "ClickHouseHost",
+                        {
+                          "as": {
+                            "WindowCpuMs": "sum(CpuTimeTotal)"
+                          }
+                        }
+                      ],
+                      "group_by": "ClickHouseHost",
+                      "order_by": {
+                        "by": {
+                          "WindowCpuMs": "desc"
+                        }
+                      },
+                      "limit": 1
+                    }
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "ClickHouseHost": "any(ClickHouseHost)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "cost_clickhouse_host_label": {
+                "@expr/get": "cost_clickhouse_host.ClickHouseHost"
+              },
+              "cost_clickhouse_resource": {
+                "@expr/query": {
+                  "from": "resource_hosts",
+                  "where": "HostLabel = {cost_clickhouse_host_label:String}",
+                  "select": ["HostLabel", "HostType", "CloudProvider", "CloudRegion"],
+                  "limit": 1,
+                  "timeout": {
+                    "ms": 1000,
+                    "on_timeout": "partial"
+                  }
+                }
+              },
+              "cost_price_hosts": {
+                "@expr/query": {
+                  "union_all": [
+                    {
+                      "query": {
+                        "from": {
+                          "@expr/get": "cost_cpu_rows"
+                        },
+                        "select": ["CloudProvider", "CloudRegion", "HostType"]
+                      }
+                    },
+                    {
+                      "query": {
+                        "from": {
+                          "@expr/get": "cost_clickhouse_resource"
+                        },
+                        "select": ["CloudProvider", "CloudRegion", "HostType"]
+                      }
+                    }
+                  ]
+                }
+              },
+              "cost_compute_prices": {
+                "@expr/use": "@frames/@opentelemetry/cloud_pricing.templates.json#/expr/compute_prices"
+              },
+              "cost_clickhouse_price": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "cost_clickhouse_resource"
+                  },
+                  "as": "c",
+                  "left_join": {
+                    "from": {
+                      "@expr/get": "cost_compute_prices"
+                    },
+                    "as": "price",
+                    "on": "price.CloudProvider = c.CloudProvider AND price.CloudRegion = c.CloudRegion AND price.HostType = c.HostType"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "PriceUsd": "max(price.PriceUsd)",
+                        "Source": "if(count() = 0, 'no metric resource names the ClickHouse host', concat(any(price.PriceSource), ', the host of ', any(c.HostLabel)))"
+                      }
+                    }
+                  ]
+                }
+              },
+              "cost_storage_price": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "cost_clickhouse_resource"
+                  },
+                  "as": "c",
+                  "left_join": {
+                    "from": {
+                      "@expr/get": "cost_pricing"
+                    },
+                    "as": "price",
+                    "on": "price.provider = c.CloudProvider AND price.region = c.CloudRegion AND price.category = 'storage'"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "PriceUsd": "max(price.price_usd)",
+                        "Source": "multiIf(count() = 0, 'no metric resource names the ClickHouse host', max(price.price_usd) IS NULL, concat('the pricing table has no ', any(c.CloudProvider), ' storage price in ', any(c.CloudRegion)), concat(any(price.family), ' in ', any(c.CloudRegion), ', the region of ', any(c.HostLabel)))"
+                      }
+                    }
+                  ]
+                }
+              },
+              "cost_process": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": {
+                        "@expr/get": "cost_cpu_rows"
+                      },
+                      "select": [
+                        "CloudProvider",
+                        "HostType",
+                        "CloudRegion",
+                        {
+                          "as": {
+                            "FamilyCpuSeconds": "sum(ProcessCpuSeconds)"
+                          }
+                        }
+                      ],
+                      "group_by": ["CloudProvider", "HostType", "CloudRegion"]
+                    }
+                  },
+                  "as": "cpu",
+                  "left_join": {
+                    "from": {
+                      "@expr/get": "cost_compute_prices"
+                    },
+                    "as": "price",
+                    "on": "price.CloudProvider = cpu.CloudProvider AND price.CloudRegion = cpu.CloudRegion AND price.HostType = cpu.HostType"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "DollarsPerDay": "sum(cpu.FamilyCpuSeconds / 3600 * price.PriceUsd) * 86400000 / _time_grain",
+                        "CoresLabel": "concat(toString(round(sum(cpu.FamilyCpuSeconds) * 1000 / _time_grain, 2)), ' cores \u00b7 ', toString(round(100 * sumIf(cpu.FamilyCpuSeconds, isNull(price.PriceUsd)) / nullif(sum(cpu.FamilyCpuSeconds), 0))), '% of CPU without a price')"
+                      }
+                    }
+                  ]
+                }
+              },
+              "cost_process_series": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "cost_cpu_rows"
+                  },
+                  "as": "cpu",
+                  "left_join": {
+                    "from": {
+                      "@expr/get": "cost_compute_prices"
+                    },
+                    "as": "price",
+                    "on": "price.CloudProvider = cpu.CloudProvider AND price.CloudRegion = cpu.CloudRegion AND price.HostType = cpu.HostType"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "_time_bucket": "cpu._time_bucket",
+                        "DollarsPerDay": "sum(cpu.CpuHoursPerDay * price.PriceUsd)"
+                      }
+                    }
+                  ],
+                  "group_by": "_time_bucket",
+                  "order_by": {
+                    "by": {
+                      "_time_bucket": "asc"
+                    }
+                  }
+                }
+              },
+              "cost_clickhouse": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "cost_clickhouse_rows"
+                  },
+                  "as": "r",
+                  "cross_join": {
+                    "from": {
+                      "@expr/get": "cost_clickhouse_price"
+                    },
+                    "as": "p"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "DollarsPerDay": "sum(r.CpuTimeTotal) / 3600000 * any(p.PriceUsd) * 86400000 / _time_grain",
+                        "CoresLabel": "concat(toString(round(sum(r.CpuTimeTotal) / _time_grain, 2)), ' cores', if(isNull(any(p.PriceUsd)), '', concat(' at $', toString(any(p.PriceUsd)), '/vCPU-h')))"
+                      }
+                    }
+                  ]
+                }
+              },
+              "cost_clickhouse_series": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "cost_clickhouse_rows"
+                  },
+                  "as": "r",
+                  "cross_join": {
+                    "from": {
+                      "@expr/get": "cost_clickhouse_price"
+                    },
+                    "as": "p"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "_time_bucket": "r._time_bucket",
+                        "DollarsPerDay": "sum(r.CpuHoursPerDay) * any(p.PriceUsd)"
+                      }
+                    }
+                  ],
+                  "group_by": "_time_bucket",
+                  "order_by": {
+                    "by": {
+                      "_time_bucket": "asc"
+                    }
+                  }
+                }
+              },
+              "cost_stored": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": "file_store_parts",
+                      "select": ["StoredBytes", "StoreCount"]
+                    }
+                  },
+                  "as": "f",
+                  "cross_join": {
+                    "from": {
+                      "@expr/get": "cost_storage_price"
+                    },
+                    "as": "p"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "StoredBytes": "any(f.StoredBytes)",
+                        "StoredLabel": "if(isNull(any(p.PriceUsd)), concat(toString(any(f.StoreCount)), ' stores \u00b7 no price: ', any(p.Source)), concat('$', toString(round(any(f.StoredBytes) / 1073741824 * any(p.PriceUsd), 2)), ' / month at $', toString(any(p.PriceUsd)), '/GB \u00b7 ', toString(any(f.StoreCount)), ' stores'))"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "@block/panel": {
+              "title": "What does it cost?",
+              "@block/column": {
+                "gap": "lg",
+                "items": [
+                  {
+                    "@block/stat": {
+                      "id": "ov_process_cost",
+                      "title": "Noemata processes / day",
+                      "description": "Daily CPU cost of the Noemata instances whose cloud provider, region, and machine type family have a price in the pricing table. CPU without a price is left out of the total; the caption shows its share.",
+                      "compact": true,
+                      "height": "16r",
+                      "format": {
+                        "currency": {
+                          "code": "USD",
+                          "decimals": 2
+                        }
+                      },
+                      "from": "cost_process",
+                      "value": "DollarsPerDay",
+                      "series": {
+                        "from": "cost_process_series",
+                        "value": "DollarsPerDay",
+                        "mark": "bar"
+                      },
+                      "polarity": "neutral",
+                      "link": { "route": "@noemata/instances" },
+                      "label": {
+                        "@expr/handlebars": "{{cost_process.CoresLabel}}"
+                      },
+                      "justify_content": "center",
+                      "empty": "No price: no Noemata instance in the window reports a cloud provider, region, and machine type with a price in the pricing table."
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "ov_clickhouse_cost",
+                      "title": "ClickHouse CPU / day",
+                      "description": "Daily ClickHouse CPU cost at the vCPU-hour price of {{cost_clickhouse_price.Source}}.",
+                      "compact": true,
+                      "height": "16r",
+                      "format": {
+                        "currency": {
+                          "code": "USD",
+                          "decimals": 2
+                        }
+                      },
+                      "from": "cost_clickhouse",
+                      "value": "DollarsPerDay",
+                      "series": {
+                        "from": "cost_clickhouse_series",
+                        "value": "DollarsPerDay",
+                        "mark": "bar"
+                      },
+                      "polarity": "neutral",
+                      "link": { "route": "@noemata/queries" },
+                      "label": {
+                        "@expr/handlebars": "{{cost_clickhouse.CoresLabel}}"
+                      },
+                      "justify_content": "center",
+                      "empty": {
+                        "@expr/handlebars": "No price: {{cost_clickhouse_price.Source}}."
+                      }
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "ov_stored",
+                      "title": "Stored",
+                      "description": "Current on-disk bytes in file-store blob and version tables across all workspaces. The caption prices the bytes at the SSD storage price for the ClickHouse host's provider and region; a disk is billed on its provisioned size.",
+                      "compact": true,
+                      "height": "16r",
+                      "format": "bytes",
+                      "from": "cost_stored",
+                      "value": "StoredBytes",
+                      "series": false,
+                      "polarity": "neutral",
+                      "label": {
+                        "@expr/handlebars": "{{cost_stored.StoredLabel}}"
+                      },
+                      "link": { "route": "@noemata/storage" },
+                      "justify_content": "center"
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "card_risk": {
+        "reference": {
+          "@block/context": {
+            "id": "ov_card_risk_context",
+            "extend": {
+              "api_success_slo": { "@expr/get": "verdicts.ApiSuccessSlo" },
+              "risk_disk": {
+                "@expr/query": {
+                  "from": "disks",
+                  "select": ["UsedShare", "UsedPct", "FullestDisk"]
+                }
+              },
+              "risk_rank": {
+                "@expr/get": "verdicts.RiskMaxRank"
+              },
+              "risk_runtime": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": "metrics_gauge",
+                      "select": [
+                        "ServerLabel",
+                        {
+                          "as": {
+                            "DelayP99": "EventLoopDelayMax"
+                          }
+                        }
+                      ],
+                      "where": "MetricName = 'nodejs.eventloop.delay.p99' AND NOT IsClientService",
+                      "group_by": "ServerLabel"
+                    }
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "WorstDelay": "max(DelayP99)",
+                        "DelayAbove": "toUInt32(countIf(DelayP99 > 0.1))",
+                        "DelayTotal": "toUInt32(count())"
+                      }
+                    }
+                  ]
+                }
+              },
+              "risk_clickhouse": {
+                "@expr/query": {
+                  "from": "traces",
+                  "where": "IsDbQuery",
+                  "select": [
+                    "DbQueryDurationP95",
+                    {
+                      "as": {
+                        "ErrorLabel": "concat(toString(round(100 * countIf(IsError) / nullif(count(), 0), 2)), '% errors \u00b7 ', toString(count()), ' queries')"
+                      }
+                    }
+                  ]
+                }
+              },
+              "risk_clickhouse_series": {
+                "@expr/timeseries_query": {
+                  "from": "traces",
+                  "where": "IsDbQuery",
+                  "select": ["DbQueryDurationP95"],
+                  "resolution": "low"
+                }
+              },
+              "risk_ingest": {
+                "@expr/query": {
+                  "from": "metrics_gauge",
+                  "where": "MetricName = 'v8js.memory.heap.used' AND NOT IsClientService",
+                  "select": [
+                    {
+                      "as": {
+                        "IngestLagSeconds": "dateDiff('second', maxOrNull(TimeUnix), now())",
+                        "ReportingInstanceCount": "toUInt32(uniq(InstanceId))"
+                      }
+                    }
+                  ],
+                  "timerange": {
+                    "transform": {
+                      "window": {
+                        "unit": "minutes",
+                        "value": 10
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "@block/panel": {
+              "title": "What will break?",
+              "aside": {
+                "@block/tooltip": {
+                  "content": "Counts firing alerts and open recommendations from detection rules in this card\u2019s domain.",
+                  "@block/badge": {
+                    "variant": "status",
+                    "color": {
+                      "@expr/case": {
+                        "lookup": {
+                          "from": { "@expr/get": "risk_rank" },
+                          "cases": { "1": "info", "2": "warning", "3": "error" },
+                          "default": "success"
+                        }
+                      }
+                    },
+                    "title": {
+                      "@expr/handlebars": "{{#if verdicts.RiskFiring}}{{verdicts.RiskFiring}} firing{{else}}ok{{/if}}{{#if verdicts.RiskOpen}} \u00b7 {{verdicts.RiskOpen}} rec{{/if}}"
+                    }
+                  }
+                }
+              },
+              "@block/column": {
+                "gap": "lg",
+                "items": [
+                  {
+                    "@block/stat": {
+                      "id": "ov_eventloop_delay",
+                      "title": "Event-loop delay p99",
+                      "description": "Highest p99 Node.js event-loop delay reported by a server, runner or viewer in the last two minutes.",
+                      "compact": true,
+                      "height": "16r",
+                      "format": {
+                        "duration": {
+                          "input": "seconds"
+                        }
+                      },
+                      "from": "risk_runtime",
+                      "value": "WorstDelay",
+                      "polarity": "negative",
+                      "series": false,
+                      "label": {
+                        "@expr/handlebars": "{{risk_runtime.DelayAbove}} of {{risk_runtime.DelayTotal}} instances above 100 ms"
+                      },
+                      "link": { "route": "@noemata/instances" },
+                      "justify_content": "center"
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "ov_dep_clickhouse",
+                      "title": "ClickHouse p95",
+                      "description": "p95 latency of ClickHouse queries sent by Noemata servers and runners in the last two minutes. Error share and query count are below.",
+                      "compact": true,
+                      "height": "16r",
+                      "format": {
+                        "duration": {
+                          "input": "milliseconds"
+                        }
+                      },
+                      "from": "risk_clickhouse",
+                      "value": "DbQueryDurationP95",
+                      "polarity": "negative",
+                      "series": false,
+                      "label": {
+                        "@expr/handlebars": "{{risk_clickhouse.ErrorLabel}}"
+                      },
+                      "link": { "route": "@noemata/queries" },
+                      "justify_content": "center"
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "ov_dep_ingest",
+                      "title": "Ingest lag",
+                      "description": "Age of the newest `v8js.memory.heap.used` reading in ClickHouse, measured over the last ten minutes.",
+                      "compact": true,
+                      "height": "16r",
+                      "format": {
+                        "duration": {
+                          "input": "seconds"
+                        }
+                      },
+                      "from": "risk_ingest",
+                      "value": "IngestLagSeconds",
+                      "polarity": "negative",
+                      "series": false,
+                      "label": {
+                        "@expr/handlebars": "{{risk_ingest.ReportingInstanceCount}} instances reporting"
+                      },
+                      "justify_content": "center"
+                    }
+                  },
+                  {
+                    "@block/column": {
+                      "gap": "xs",
+                      "items": [
+                        {
+                          "@block/row": {
+                            "gap": "xs",
+                            "align_items": "center",
+                            "items": [
+                              {
+                                "@block/text": {
+                                  "text": "Disk used",
+                                  "size": "xs",
+                                  "color": "muted"
+                                }
+                              },
+                              {
+                                "@block/tooltip": {
+                                  "content": "Current used share of the fullest ClickHouse disk.",
+                                  "size": "xs"
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        {
+                          "@block/progress": {
+                            "size": "sm",
+                            "value": {
+                              "@expr/get": "risk_disk.UsedShare"
+                            },
+                            "append": {
+                              "@expr/handlebars": "{{risk_disk.UsedPct}}% used"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "@block/case": {
+                      "lookup": {
+                        "from": { "@expr/get": "api_success_slo" },
+                        "cases": {
+                          "budget": {
+                            "@block/column": {
+                              "gap": "xs",
+                              "items": [
+                                {
+                                  "@block/row": {
+                                    "gap": "xs",
+                                    "align_items": "center",
+                                    "items": [
+                                      {
+                                        "@block/text": {
+                                          "text": "API success budget",
+                                          "size": "xs",
+                                          "color": "muted"
+                                        }
+                                      }
+                                    ]
+                                  }
+                                },
+                                {
+                                  "@block/progress": {
+                                    "size": "sm",
+                                    "value": { "@expr/get": "verdicts.ApiSuccessBudget" },
+                                    "append": {
+                                      "@expr/handlebars": "{{verdicts.ApiSuccessBudgetLabel}}"
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        },
+                        "default": { "@block/fragment": null }
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            "timerange": {
+              "from": "now-2m"
+            }
+          }
+        }
+      },
+      "cards": {
+        "reference": {
+          "@block/context": {
+            "id": "ov_cards_context",
+            "extend": {
+              "verdicts": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": "detection_records",
+                      "select": [
+                        "Domain",
+                        "RuleName",
+                        "DetectionName",
+                        "InstanceKey",
+                        {
+                          "as": {
+                            "LastState": "argMax(State, (Timestamp, EventId))",
+                            "LastRank": "argMax(LevelRank, (Timestamp, EventId))",
+                            "Advice": "max(RecommendationName != '')"
+                          }
+                        },
+                        "LatestBudgetRemaining"
+                      ],
+                      "where": "Transition != ''",
+                      "group_by": ["Domain", "RuleName", "DetectionName", "InstanceKey"]
+                    }
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "SchedulerFiring": "toUInt32(countIf(Domain = 'scheduler' AND LastState = 'firing' AND NOT Advice))",
+                        "SchedulerOpen": "toUInt32(countIf(Domain = 'scheduler' AND LastState = 'firing' AND Advice))",
+                        "SchedulerMaxRank": "toUInt8(max(if(Domain = 'scheduler', multiIf(LastState = 'firing' AND NOT Advice, greatest(LastRank, 1), LastState = 'firing' AND Advice, 1, 0), 0)))",
+                        "RiskFiring": "toUInt32(countIf(Domain = 'risk' AND LastState = 'firing' AND NOT Advice))",
+                        "RiskOpen": "toUInt32(countIf(Domain = 'risk' AND LastState = 'firing' AND Advice))",
+                        "RiskMaxRank": "toUInt8(max(if(Domain = 'risk', multiIf(LastState = 'firing' AND NOT Advice, greatest(LastRank, 1), LastState = 'firing' AND Advice, 1, 0), 0)))",
+                        "ApiSuccessBudget": "greatest(maxIf(LatestBudgetRemaining, RuleName = 'slo_api_success'), 0)",
+                        "ApiSuccessSlo": "if(countIf(RuleName = 'slo_api_success' AND LatestBudgetRemaining IS NOT NULL) > 0, 'budget', 'none')",
+                        "ApiSuccessBudgetLabel": "concat(toString(round(100 * maxIf(LatestBudgetRemaining, RuleName = 'slo_api_success'), 1)), '% left')"
+                      }
+                    }
+                  ],
+                  "settings": {
+                    "clickhouse": {
+                      "query_plan_direct_read_from_text_index": 0
+                    }
+                  }
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 3,
+              "default_rows": 1,
+              "row_height": "99r",
+              "items": [
+                {
+                  "@block/use": "@frames/@noemata/overview.templates.json#/block/card_scheduler"
+                },
+                {
+                  "@block/use": "@frames/@noemata/overview.templates.json#/block/card_cost"
+                },
+                {
+                  "@block/use": "@frames/@noemata/overview.templates.json#/block/card_risk"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "instances": {
+        "reference": {
+          "@block/context": {
+            "id": "ov_instances_context",
+            "timerange": {
+              "from": "now-5m"
+            },
+            "@block/table": {
+              "id": "ov_instances",
+              "title": "Instances",
+              "description": "Noemata servers, runners and viewers seen in the last two minutes. CPU covers five minutes. Alerts cover the last five minutes plus 24 hours on each side. Select a row to open the instance page.",
+              "empty": "No instance reported in the last two minutes.",
+              "from": {
+                "query": {
+                  "from": {
+                    "query": {
+                      "from": "metrics_gauge",
+                      "select": [
+                        "InstanceId",
+                        "ServerLabel",
+                        "Role",
+                        "HeapUsedPeak",
+                        "HeapLimitSum",
+                        {
+                          "as": {
+                            "LastSeen": "toDateTime64(max(TimeUnix), 3)"
+                          }
+                        }
+                      ],
+                      "group_by": ["InstanceId", "ServerLabel", "Role"],
+                      "where": "NOT IsClientService"
+                    }
+                  },
+                  "select": [
+                    "InstanceId",
+                    "ServerLabel",
+                    "Role",
+                    "LastSeen",
+                    {
+                      "as": {
+                        "Server": "if(length(ServerLabel) = 36 AND countSubstrings(ServerLabel, '-') = 4, substring(ServerLabel, 1, 8), ServerLabel)",
+                        "HeapShare": "HeapUsedPeak / nullif(HeapLimitSum, 0)",
+                        "HeapTone": "multiIf(HeapShare > 0.9, 'error', HeapShare > 0.75, 'warning', 'default')"
+                      }
+                    }
+                  ],
+                  "where": "LastSeen > now() - INTERVAL 2 MINUTE",
+                  "order_by": {
+                    "by": {
+                      "Role": "asc",
+                      "Server": "asc"
+                    }
+                  },
+                  "limit": 100
+                }
+              },
+              "defer": {
+                "cores": {
+                  "from": {
+                    "@expr/query": {
+                      "from": "thread_cpu",
+                      "select": ["InstanceId", "ProcessCpuRate"],
+                      "group_by": "InstanceId"
+                    }
+                  },
+                  "on": "InstanceId"
+                },
+                "runs": {
+                  "from": {
+                    "@expr/query": {
+                      "from": "scheduler_state",
+                      "select": ["InstanceId", "RunsInflight", "SchedulerCapacity"],
+                      "group_by": "InstanceId"
+                    }
+                  },
+                  "on": "InstanceId"
+                },
+                "cpu": {
+                  "from": {
+                    "@expr/nest": [
+                      {
+                        "@expr/timeseries_query": {
+                          "from": "thread_cpu",
+                          "select": ["InstanceId", "ProcessCpuRate"],
+                          "group_by": "InstanceId",
+                          "resolution": "low"
+                        }
+                      },
+                      {
+                        "by": "InstanceId",
+                        "into": "instance_cpu_series"
+                      }
+                    ]
+                  },
+                  "on": "InstanceId"
+                },
+                "alerts": {
+                  "from": {
+                    "@expr/query": {
+                      "from": {
+                        "query": {
+                          "from": "alerts",
+                          "select": ["Instance", "DetectionName", "IsFiring", "LatestLevel"],
+                          "where": "IsNoemataRule",
+                          "group_by": ["DetectionName", "Instance"]
+                        }
+                      },
+                      "select": [
+                        "Instance",
+                        {
+                          "as": {
+                            "FiringAlerts": "if(countIf(IsFiring) = 0, '', concat(toString(countIf(IsFiring)), ' ', if(countIf(IsFiring AND LatestLevel = 'critical') > 0, 'critical', 'warning')))"
+                          }
+                        }
+                      ],
+                      "group_by": "Instance",
+                      "timerange": {
+                        "transform": {
+                          "expand": {
+                            "unit": "hours",
+                            "value": 24
+                          }
+                        }
+                      },
+                      "settings": {
+                        "clickhouse": {
+                          "query_plan_direct_read_from_text_index": 0
+                        }
+                      }
+                    }
+                  },
+                  "on": {
+                    "ServerLabel": "Instance"
+                  }
+                }
+              },
+              "columns": [
+                {
+                  "title": "Server",
+                  "value": "Server"
+                },
+                {
+                  "title": "Role",
+                  "value": "Role"
+                },
+                {
+                  "title": "Cores",
+                  "value": "ProcessCpuRate",
+                  "format": {
+                    "number": {
+                      "decimals": 2
+                    }
+                  }
+                },
+                {
+                  "title": "CPU",
+                  "@block/plot": {
+                    "bar_y": {
+                      "compact": true,
+                      "content_width": "20c",
+                      "from": "instance_cpu_series",
+                      "y": "ProcessCpuRate",
+                      "chrome": false
+                    }
+                  }
+                },
+                {
+                  "title": "Heap",
+                  "value": "HeapShare",
+                  "format": "percent",
+                  "background_color": {
+                    "@expr/get": "HeapTone"
+                  }
+                },
+                {
+                  "title": "Runs",
+                  "value": "RunsInflight"
+                },
+                {
+                  "title": "Alerts",
+                  "value": "FiringAlerts"
+                },
+                {
+                  "title": "Seen",
+                  "value": "LastSeen",
+                  "format": {
+                    "date": {
+                      "absolute": "HH:mm"
+                    }
+                  }
+                }
+              ],
+              "compact": true,
+              "content_height": "auto",
+              "row_trigger": {
+                "link": {
+                  "route": {
+                    "route": "@noemata/instances/{InstanceId}",
+                    "params": {
+                      "InstanceId": {
+                        "@expr/get": "InstanceId"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": {
+                  "ref": "@frames/@core/detections.templates.json#/block/frame_rail",
+                  "params": { "frame": "@noemata" }
+                }
+              },
+              {
+                "@block/use": "@frames/@noemata/overview.templates.json#/block/cards"
+              },
+              {
+                "@block/use": "@frames/@noemata/overview.templates.json#/block/instances"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

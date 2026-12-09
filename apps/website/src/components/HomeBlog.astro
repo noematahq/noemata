@@ -1,0 +1,49 @@
+---
+import { ArrowRight } from '@lucide/astro';
+import { formatPostDate, getBlogPosts, postDateAttribute } from '../lib/blog.ts';
+
+const POST_COUNT = 3;
+const posts = (await getBlogPosts()).slice(0, POST_COUNT);
+---
+
+<section class="w-full border-t border-white/10">
+  <div class="mx-auto max-w-[1280px] px-6 py-16 sm:pb-20 sm:pt-18 lg:px-10 lg:py-24">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-10 gap-y-4 pb-12">
+      <h2 class="text-2xl font-medium leading-tight text-white sm:text-3xl lg:text-4xl">
+        Recent posts
+      </h2>
+      <a
+        href="/blog"
+        class="inline-flex items-center gap-2 text-sm font-medium text-white transition-colors hover:text-pink focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-pink"
+      >
+        All posts
+        <ArrowRight class="size-4" />
+      </a>
+    </div>
+
+    <div class="grid grid-cols-1 gap-x-12 gap-y-12 md:grid-cols-3">
+      {
+        posts.map((post) => (
+          <article class="relative flex flex-col gap-3 transition-transform duration-200 ease-out hover:-translate-y-1 motion-reduce:transition-none motion-reduce:hover:translate-y-0">
+            <time
+              datetime={postDateAttribute(post.data.date)}
+              class="text-xs font-medium text-pink"
+            >
+              {formatPostDate(post.data.date)}
+            </time>
+            <h3 class="text-lg font-normal leading-snug text-white sm:text-xl">
+              {/* The link covers the whole item, so the date and description are clickable too. */}
+              <a
+                href={`/blog/${post.id}/`}
+                class="after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-pink"
+              >
+                {post.data.title}
+              </a>
+            </h3>
+            <p class="text-sm font-light leading-relaxed text-muted">{post.data.description}</p>
+          </article>
+        ))
+      }
+    </div>
+  </div>
+</section>

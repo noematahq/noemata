@@ -1,0 +1,927 @@
+{
+  "templates": {
+    "blocks": {
+      "page": {
+        "reference": {
+          "@block/context": {
+            "id": "q_page_context",
+            "extend": {
+              "cost_pricing": {
+                "@expr/use": "@frames/@opentelemetry/cloud_pricing.templates.json#/expr/prices"
+              },
+              "q_scan": {
+                "@expr/query": {
+                  "from": "noemata_queries",
+                  "resolution": "high",
+                  "select": [
+                    {
+                      "as": {
+                        "Comp": "if(Component = '', 'no component', Component)",
+                        "Kind": "if(NoemataQueryKind = '', 'no kind', NoemataQueryKind)",
+                        "Shape": "QueryHash",
+                        "Code": "ExceptionCode",
+                        "grouping": {
+                          "grouping": {}
+                        },
+                        "StatementCount": "toFloat64(count())",
+                        "ReadBytesSum": "toFloat64(ReadBytesTotal)",
+                        "DurMsSum": "toFloat64(DurationTotal)",
+                        "ShapeP95": "DurationP95",
+                        "TableCount": "any(TableList)",
+                        "ExceptionSample": "any(ExceptionText)",
+                        "LastAt": "toDateTime64(max(event_time), 3)",
+                        "Cores": "CpuTimeTotal / _time_grain",
+                        "CpuMsTotal": "CpuTimeTotal"
+                      }
+                    }
+                  ],
+                  "group_by": {
+                    "grouping_sets": {
+                      "rows": ["ClickHouseHost", "Comp", "Kind", "Shape", "Code"],
+                      "series": ["_time_bucket", "Comp"]
+                    }
+                  }
+                }
+              },
+              "q_totals": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "q_rows"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "CpuMsAll": "sum(CpuMs)",
+                        "Cores": "round(sum(CpuMs) / _time_grain, 2)",
+                        "BytesAll": "sum(ReadBytesSum)",
+                        "UsdLabel": "if(countIf(EstimatedUsdDay IS NOT NULL) = 0, 'n/a', concat('$', toString(round(sum(EstimatedUsdDay), 3)), ' / day', if(countIf(EstimatedUsdDay IS NULL AND CpuMs > 0) > 0, concat(' (', toString(round(100 * sumIf(CpuMs, EstimatedUsdDay IS NULL) / nullif(sum(CpuMs), 0))), '% of CPU without a price)'), '')))",
+                        "Failed": "sumIf(StatementCount, Code != 0 AND Code != 394)",
+                        "Cancelled": "sumIf(StatementCount, Code = 394)",
+                        "CancelledCpuShare": "sumIf(CpuMs, Code = 394) / nullif(sum(CpuMs), 0)",
+                        "CancelledLabel": "concat(toString(sumIf(StatementCount, Code = 394)), ' · ', toString(round(100 * sumIf(CpuMs, Code = 394) / nullif(sum(CpuMs), 0), 1)), '% of CPU')",
+                        "StatementsAll": "sum(StatementCount)",
+                        "WindowHours": "_time_range / 3600000"
+                      }
+                    }
+                  ]
+                }
+              },
+              "q_series": {
+                "@expr/grouping_set": {
+                  "from": {
+                    "@expr/get": "q_scan"
+                  },
+                  "set": "series",
+                  "select": ["_time_bucket", "Comp", "Cores"]
+                }
+              },
+              "q_tree": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "q_rows"
+                  },
+                  "select": [
+                    "Comp",
+                    "Kind",
+                    {
+                      "as": {
+                        "TreeCpuMs": "sum(CpuMs)"
+                      }
+                    }
+                  ],
+                  "group_by": ["Comp", "Kind"]
+                }
+              },
+              "q_failures": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": {
+                        "@expr/get": "q_rows"
+                      },
+                      "where": "Code != 0 AND Code != 394",
+                      "select": [
+                        "Code",
+                        {
+                          "as": {
+                            "FailedCount": "sum(StatementCount)",
+                            "Comps": "arrayStringConcat(arraySort(groupUniqArray(Comp)), ', ')",
+                            "Sample": "any(ExceptionSample)",
+                            "LastAt": "max(LastAt)"
+                          }
+                        }
+                      ],
+                      "group_by": "Code"
+                    }
+                  },
+                  "select": [
+                    "Code",
+                    "FailedCount",
+                    "Comps",
+                    "LastAt",
+                    "Sample",
+                    {
+                      "as": {
+                        "SampleShort": "if(lengthUTF8(replaceRegexpOne(Sample, '^Code: [0-9]+\\\\. ([A-Za-z:]+Exception: )?', '')) > 52, concat(substringUTF8(replaceRegexpOne(Sample, '^Code: [0-9]+\\\\. ([A-Za-z:]+Exception: )?', ''), 1, 51), '…'), replaceRegexpOne(Sample, '^Code: [0-9]+\\\\. ([A-Za-z:]+Exception: )?', ''))",
+                        "Note": "if(Code = 999, concat(Comps, ' · expected coordinator retry'), Comps)"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "FailedCount": "desc"
+                    }
+                  },
+                  "limit": 30
+                }
+              },
+              "q_shapes": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": {
+                        "@expr/get": "q_rows"
+                      },
+                      "select": [
+                        "Shape",
+                        {
+                          "as": {
+                            "RunCount": "sum(StatementCount)",
+                            "ShapeCpuMs": "sum(CpuMs)",
+                            "P95": "max(ShapeP95)",
+                            "ShapeBytes": "sum(ReadBytesSum)",
+                            "ShapeFailed": "sumIf(StatementCount, Code != 0 AND Code != 394)",
+                            "ShapeTables": "any(TableCount)",
+                            "ShapeLastAt": "max(LastAt)",
+                            "ShapeUsdDay": "sum(EstimatedUsdDay)"
+                          }
+                        },
+                        "Comp",
+                        "Kind"
+                      ],
+                      "group_by": ["Shape", "Comp", "Kind"]
+                    }
+                  },
+                  "select": [
+                    "Shape",
+                    "ShapeLastAt",
+                    "RunCount",
+                    "P95",
+                    "ShapeBytes",
+                    "ShapeFailed",
+                    "ShapeTables",
+                    {
+                      "as": {
+                        "Who": "concat(Comp, ' · ', Kind)",
+                        "CpuShare": "ShapeCpuMs / nullif(max(ShapeCpuMs) OVER (), 0)",
+                        "CpuLabel": "if(ShapeCpuMs >= 60000, concat(toString(round(ShapeCpuMs / 60000, 1)), ' min'), concat(toString(round(ShapeCpuMs / 1000, 1)), ' s'))",
+                        "UsdDay": "if(isNull(ShapeUsdDay), 'n/a', concat('$', toString(round(ShapeUsdDay, 3))))",
+                        "Rank": "ShapeCpuMs"
+                      }
+                    },
+                    "Comp",
+                    "Kind"
+                  ],
+                  "order_by": {
+                    "by": {
+                      "Rank": "desc"
+                    }
+                  },
+                  "limit": 100
+                }
+              },
+              "q_tables": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": {
+                        "@expr/get": "q_rows"
+                      },
+                      "select": [
+                        {
+                          "as": {
+                            "TableSet": "if(TableCount = '', 'no table', TableCount)",
+                            "TCpuMs": "sum(CpuMs)",
+                            "TBytes": "sum(ReadBytesSum)",
+                            "TStatements": "sum(StatementCount)"
+                          }
+                        }
+                      ],
+                      "group_by": "TableSet"
+                    }
+                  },
+                  "select": [
+                    "TBytes",
+                    "TStatements",
+                    {
+                      "as": {
+                        "TableShort": "if(lengthUTF8(TableSet) > 56, concat(substringUTF8(TableSet, 1, 55), '…'), TableSet)",
+                        "TShare": "TCpuMs / nullif(max(TCpuMs) OVER (), 0)",
+                        "TLabel": "if(TCpuMs >= 60000, concat(toString(round(TCpuMs / 60000, 1)), ' min'), concat(toString(round(TCpuMs / 1000, 1)), ' s'))",
+                        "Rank": "TCpuMs"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "Rank": "desc"
+                    }
+                  },
+                  "limit": 30
+                }
+              },
+              "q_cache": {
+                "@expr/query": {
+                  "from": "traces",
+                  "where": "SpanName = 'SELECT' AND DbCacheStatus != ''",
+                  "select": [
+                    "ServiceName",
+                    "DbCacheStatus",
+                    {
+                      "as": {
+                        "QueryCount": "RequestCount"
+                      }
+                    }
+                  ],
+                  "group_by": ["ServiceName", "DbCacheStatus"],
+                  "order_by": {
+                    "by": {
+                      "QueryCount": "desc"
+                    }
+                  }
+                }
+              },
+              "q_unpriced_rows": {
+                "@expr/grouping_set": {
+                  "from": {
+                    "@expr/get": "q_scan"
+                  },
+                  "set": "rows",
+                  "select": [
+                    "ClickHouseHost",
+                    "Comp",
+                    "Kind",
+                    "Shape",
+                    "Code",
+                    "StatementCount",
+                    {
+                      "as": {
+                        "CpuMs": "CpuMsTotal"
+                      }
+                    },
+                    "ReadBytesSum",
+                    "DurMsSum",
+                    "ShapeP95",
+                    "TableCount",
+                    "ExceptionSample",
+                    "LastAt"
+                  ],
+                  "order_by": {
+                    "by": {
+                      "CpuMsTotal": "desc"
+                    }
+                  }
+                }
+              },
+              "cost_host_resources": {
+                "@expr/query": {
+                  "from": "resource_hosts",
+                  "select": [
+                    "HostLabel",
+                    {
+                      "as": {
+                        "HostInfo": "argMax(tuple(HostType, CloudRegion, CloudProvider), TimeUnix)"
+                      }
+                    }
+                  ],
+                  "group_by": "HostLabel",
+                  "timerange": {
+                    "transform": {
+                      "window": {
+                        "value": 1,
+                        "unit": "hours"
+                      }
+                    }
+                  },
+                  "with": {
+                    "query_hosts": {
+                      "cte": {
+                        "@expr/get": "q_unpriced_rows"
+                      }
+                    }
+                  },
+                  "where": "HostLabel IN (SELECT ClickHouseHost FROM query_hosts)"
+                }
+              },
+              "cost_hosts": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": {
+                        "@expr/get": "q_unpriced_rows"
+                      },
+                      "select": ["ClickHouseHost"],
+                      "group_by": "ClickHouseHost"
+                    }
+                  },
+                  "as": "h",
+                  "left_join": {
+                    "from": {
+                      "@expr/get": "cost_host_resources"
+                    },
+                    "as": "r",
+                    "on": "h.ClickHouseHost = r.HostLabel"
+                  },
+                  "select": [
+                    "h.ClickHouseHost",
+                    {
+                      "as": {
+                        "MatchedType": "tupleElement(r.HostInfo, 1)",
+                        "MatchedRegion": "tupleElement(r.HostInfo, 2)",
+                        "MatchedProvider": "tupleElement(r.HostInfo, 3)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "cost_price_hosts": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "cost_hosts"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "CloudProvider": "MatchedProvider",
+                        "CloudRegion": "MatchedRegion",
+                        "HostType": "MatchedType"
+                      }
+                    }
+                  ]
+                }
+              },
+              "cost_compute_prices": {
+                "@expr/use": "@frames/@opentelemetry/cloud_pricing.templates.json#/expr/compute_prices"
+              },
+              "cost_host_prices": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "cost_hosts"
+                  },
+                  "as": "h",
+                  "left_join": {
+                    "from": {
+                      "@expr/get": "cost_compute_prices"
+                    },
+                    "as": "p",
+                    "on": "p.CloudProvider = h.MatchedProvider AND p.CloudRegion = h.MatchedRegion AND p.HostType = h.MatchedType"
+                  },
+                  "select": [
+                    "h.ClickHouseHost",
+                    {
+                      "as": {
+                        "PriceUsd": "p.PriceUsd",
+                        "PriceSource": "if(h.MatchedType = '' AND h.MatchedProvider = '', 'No price: no metric resource names the host', if(p.PriceUsd IS NULL, concat('No price: ', p.PriceSource), concat(h.MatchedType, ' in ', h.MatchedRegion)))"
+                      }
+                    }
+                  ]
+                }
+              },
+              "q_rows": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "q_unpriced_rows"
+                  },
+                  "as": "q",
+                  "left_join": {
+                    "from": {
+                      "@expr/get": "cost_host_prices"
+                    },
+                    "as": "p",
+                    "on": "q.ClickHouseHost = p.ClickHouseHost"
+                  },
+                  "select": [
+                    "q.*",
+                    {
+                      "as": {
+                        "EstimatedUsdDay": "q.CpuMs / 3600000 * p.PriceUsd * 86400000 / _time_range"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "80r",
+                    "gap": "md",
+                    "items": [
+                      {
+                        "cols": 8,
+                        "@block/panel": {
+                          "title": "What is Noemata asking ClickHouse to do?",
+                          "description": "ClickHouse CPU used by Noemata statements per bucket, grouped by component over the selected range.",
+                          "@block/plot": {
+                            "area_y": {
+                              "id": "q_series",
+                              "chrome": false,
+                              "height": "58r",
+                              "from": "q_series",
+                              "y": "Cores",
+                              "color": "Comp",
+                              "scales": {
+                                "y": {
+                                  "label": "CPU cores"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "cols": 4,
+                        "@block/panel": {
+                          "title": "Verdict",
+                          "description": "CPU cost is an estimate normalized to 24 hours using the selected window. It excludes idle capacity, background database work, storage and network charges. CPU on hosts without a price is left out of the cost; the hosts and their prices are listed below.",
+                          "@block/kv": {
+                            "id": "q_totals",
+                            "chrome": false,
+                            "from": "q_totals",
+                            "direction": "column",
+                            "columns": [
+                              {
+                                "title": "Statements",
+                                "value": "StatementsAll",
+                                "format": "number"
+                              },
+                              {
+                                "title": "CPU time",
+                                "value": "CpuMsAll",
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Average cores",
+                                "value": "Cores",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Estimated CPU cost",
+                                "value": "UsdLabel"
+                              },
+                              {
+                                "title": "Bytes read",
+                                "value": "BytesAll",
+                                "format": "bytes"
+                              },
+                              {
+                                "title": "Failed",
+                                "value": "Failed",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Cancelled mid-execution",
+                                "@block/progress": {
+                                  "size": "sm",
+                                  "color": "warning",
+                                  "value": {
+                                    "@expr/get": "q_totals.CancelledCpuShare"
+                                  },
+                                  "append": {
+                                    "@expr/get": "q_totals.CancelledLabel"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Effective window (hours)",
+                                "value": "WindowHours",
+                                "format": "number"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "85r",
+                    "gap": "md",
+                    "items": [
+                      {
+                        "cols": 7,
+                        "@block/panel": {
+                          "title": "Who uses the CPU?",
+                          "description": "ClickHouse CPU time grouped by component and query kind over the selected range.",
+                          "@block/treemap": {
+                            "id": "q_tree",
+                            "chrome": false,
+                            "height": "63r",
+                            "from": "q_tree",
+                            "group": ["Comp", "Kind"],
+                            "value": "TreeCpuMs",
+                            "scales": {
+                              "value": {
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "cols": 5,
+                        "@block/panel": {
+                          "title": "What fails?",
+                          "description": "Failed ClickHouse statements grouped by exception code and component over the selected range. Cancelled statements appear in the verdict.",
+                          "@block/table": {
+                            "id": "q_failures",
+                            "chrome": false,
+                            "compact": true,
+                            "empty": "No failed statement in this range.",
+                            "from": "q_failures",
+                            "overflow": {
+                              "scroll": {}
+                            },
+                            "height": "63r",
+                            "columns": [
+                              {
+                                "title": "Exception",
+                                "value": "SampleShort",
+                                "subtitle": "Note"
+                              },
+                              {
+                                "title": "Code",
+                                "value": "Code"
+                              },
+                              {
+                                "title": "Statements",
+                                "value": "FailedCount",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Last",
+                                "value": "LastAt",
+                                "format": "relative"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/panel": {
+                    "title": "Which statements cost the most?",
+                    "description": "The 100 statement groups with the highest CPU use, grouped by query shape, component and kind. Costs sum each host’s estimated CPU cost. Select a row for executions from that component and kind.",
+                    "@block/table": {
+                      "id": "q_shapes",
+                      "chrome": false,
+                      "compact": true,
+                      "empty": "No statement in this range.",
+                      "from": "q_shapes",
+                      "columns": [
+                        {
+                          "title": "Statement",
+                          "value": "TextShort",
+                          "subtitle": "Who"
+                        },
+                        {
+                          "title": "Runs",
+                          "value": "RunCount",
+                          "format": "number"
+                        },
+                        {
+                          "title": "CPU time",
+                          "column": "CpuShare",
+                          "@block/progress": {
+                            "size": "sm",
+                            "value": {
+                              "@expr/get": "CpuShare"
+                            },
+                            "append": {
+                              "@expr/get": "CpuLabel"
+                            }
+                          }
+                        },
+                        {
+                          "title": "Est. $ / day",
+                          "value": "UsdDay"
+                        },
+                        {
+                          "title": "p95",
+                          "value": "P95",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        },
+                        {
+                          "title": "Read",
+                          "value": "ShapeBytes",
+                          "format": "bytes"
+                        },
+                        {
+                          "title": "Failed",
+                          "value": "ShapeFailed",
+                          "format": "number"
+                        }
+                      ],
+                      "as": {
+                        "selected": "qs"
+                      },
+                      "row_trigger": {
+                        "click": {
+                          "@block/drawer": {
+                            "title": {
+                              "@expr/handlebars": "{{qs.Who}}"
+                            },
+                            "size": "lg",
+                            "@block/context": {
+                              "extend": {
+                                "SelectedComp": {
+                                  "@expr/get": "Comp"
+                                },
+                                "SelectedKind": {
+                                  "@expr/get": "Kind"
+                                }
+                              },
+                              "@block/column": {
+                                "gap": "md",
+                                "items": [
+                                  {
+                                    "@block/code": {
+                                      "code": {
+                                        "@expr/handlebars": "{{{qs.Text}}}"
+                                      },
+                                      "language": "sql",
+                                      "wrap": true,
+                                      "line_numbers": true
+                                    }
+                                  },
+                                  {
+                                    "@block/text": {
+                                      "text": {
+                                        "@expr/handlebars": "Tables: {{qs.ShapeTables}}. The text is one execution of this shape, cut at 4,000 characters."
+                                      },
+                                      "size": "xs",
+                                      "color": "muted"
+                                    }
+                                  },
+                                  {
+                                    "@block/table": {
+                                      "id": "q_shape_runs",
+                                      "title": "Latest executions",
+                                      "description": "Ten latest executions of this query shape in the selected range.",
+                                      "compact": true,
+                                      "empty": "No execution in this range.",
+                                      "overflow": {
+                                        "scroll": {}
+                                      },
+                                      "from": {
+                                        "@expr/query": {
+                                          "from": "noemata_queries",
+                                          "where": "QueryHash = {Shape:String} AND if(Component = '', 'no component', Component) = {SelectedComp:String} AND if(NoemataQueryKind = '', 'no kind', NoemataQueryKind) = {SelectedKind:String}",
+                                          "select": [
+                                            "event_time",
+                                            {
+                                              "as": {
+                                                "RunMs": "toFloat64(query_duration_ms)"
+                                              }
+                                            },
+                                            "CpuMs",
+                                            {
+                                              "as": {
+                                                "RunRows": "toFloat64(read_rows)",
+                                                "RunBytes": "toFloat64(read_bytes)",
+                                                "RunMemory": "toFloat64(memory_usage)",
+                                                "Outcome": "multiIf(IsCancelled, 'cancelled', IsException, ExceptionText, 'finished')",
+                                                "Instance": "EmitterInstance"
+                                              }
+                                            }
+                                          ],
+                                          "order_by": {
+                                            "by": {
+                                              "event_time": "desc"
+                                            }
+                                          },
+                                          "limit": 10
+                                        }
+                                      },
+                                      "columns": [
+                                        {
+                                          "title": "Time",
+                                          "value": "event_time",
+                                          "format": "date"
+                                        },
+                                        {
+                                          "title": "Duration",
+                                          "value": "RunMs",
+                                          "format": {
+                                            "duration": {
+                                              "input": "milliseconds"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "title": "CPU",
+                                          "value": "CpuMs",
+                                          "format": {
+                                            "duration": {
+                                              "input": "milliseconds"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "title": "Rows read",
+                                          "value": "RunRows",
+                                          "format": "number"
+                                        },
+                                        {
+                                          "title": "Bytes read",
+                                          "value": "RunBytes",
+                                          "format": "bytes"
+                                        },
+                                        {
+                                          "title": "Peak memory",
+                                          "value": "RunMemory",
+                                          "format": "bytes"
+                                        },
+                                        {
+                                          "title": "Outcome",
+                                          "value": "Outcome"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "defer": {
+                        "text": {
+                          "from": {
+                            "@expr/query": {
+                              "from": "noemata_queries",
+                              "where": "(QueryHash, event_time) IN (SELECT Shape, ShapeLastAt FROM visible)",
+                              "select": [
+                                {
+                                  "as": {
+                                    "Shape": "QueryHash"
+                                  }
+                                },
+                                {
+                                  "as": {
+                                    "TextShort": "any(substring(replaceRegexpAll(query, '\\\\s+', ' '), 1, 90))",
+                                    "Text": "any(substring(query, 1, 4000))"
+                                  }
+                                }
+                              ],
+                              "group_by": "Shape"
+                            }
+                          },
+                          "on": "Shape"
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "83r",
+                    "gap": "md",
+                    "items": [
+                      {
+                        "cols": 6,
+                        "@block/panel": {
+                          "title": "Which tables are read?",
+                          "description": "ClickHouse CPU time, statement count and bytes read grouped by table over the selected range.",
+                          "@block/table": {
+                            "id": "q_tables",
+                            "chrome": false,
+                            "compact": true,
+                            "empty": "No statement in this range.",
+                            "from": "q_tables",
+                            "overflow": {
+                              "scroll": {}
+                            },
+                            "height": "60r",
+                            "columns": [
+                              {
+                                "title": "Tables",
+                                "value": "TableShort"
+                              },
+                              {
+                                "title": "CPU time",
+                                "column": "TShare",
+                                "@block/progress": {
+                                  "size": "sm",
+                                  "value": {
+                                    "@expr/get": "TShare"
+                                  },
+                                  "append": {
+                                    "@expr/get": "TLabel"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Statements",
+                                "value": "TStatements",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Read",
+                                "value": "TBytes",
+                                "format": "bytes"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "cols": 6,
+                        "@block/panel": {
+                          "title": "How many queries never reach ClickHouse?",
+                          "description": "SELECT query spans over the selected range, grouped by service and cache status. Includes cache hits and in-memory queries that issued no ClickHouse statement.",
+                          "@block/plot": {
+                            "bar_x": {
+                              "id": "q_cache",
+                              "chrome": false,
+                              "height": "60r",
+                              "from": "q_cache",
+                              "x": "QueryCount",
+                              "y": "ServiceName",
+                              "color": "DbCacheStatus",
+                              "scales": {
+                                "x": {
+                                  "label": "Queries"
+                                },
+                                "y": {
+                                  "axis": "bars"
+                                },
+                                "color": {
+                                  "legend": true
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/table": {
+                    "id": "q_host_prices",
+                    "title": "CPU pricing assumptions",
+                    "description": "Bundled on-demand estimates in USD per vCPU-hour. Each host uses its latest observed machine type, cloud provider, and region in the hour ending at the selected window’s end. A host whose provider, region, and machine type family have no price in the pricing table shows the reason instead of a price. These rates are not invoice prices.",
+                    "from": "cost_host_prices",
+                    "columns": [
+                      {
+                        "title": "ClickHouse host",
+                        "value": "ClickHouseHost"
+                      },
+                      {
+                        "title": "USD / vCPU-hour",
+                        "value": "PriceUsd",
+                        "format": {
+                          "number": {
+                            "decimals": 5
+                          }
+                        }
+                      },
+                      {
+                        "title": "Price source",
+                        "value": "PriceSource"
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

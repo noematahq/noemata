@@ -1,0 +1,91 @@
+{
+  "title": "Threads",
+  "page": {
+    "@block/page": {
+      "title": "Threads",
+      "@block/column": {
+        "items": [
+          {
+            "@block/query_bar": { "comparison": true }
+          },
+          {
+            "@block/grid": {
+              "cols": 2,
+              "default_rows": 3,
+              "items": [
+                {
+                  "@block/plot": {
+                    "bar_y": {
+                      "id": "threads_activity",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "transcripts",
+                          "select": ["ActiveThreadCount"]
+                        }
+                      },
+                      "y": "ActiveThreadCount",
+                      "scales": {
+                        "y": {
+                          "label": "Threads"
+                        }
+                      },
+                      "title": "Active threads",
+                      "description": "Distinct threads with transcript activity in each time bucket."
+                    }
+                  }
+                },
+                {
+                  "@block/plot": {
+                    "bar_y": {
+                      "id": "threads_children",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "session_meta",
+                          "select": [
+                            "ActiveThreadCount",
+                            {
+                              "as": {
+                                "ThreadKind": "if(IsSubagent, 'child', 'primary')"
+                              }
+                            }
+                          ],
+                          "group_by": "ThreadKind"
+                        }
+                      },
+                      "y": "ActiveThreadCount",
+                      "color": "ThreadKind",
+                      "scales": {
+                        "y": {
+                          "label": "Threads"
+                        }
+                      },
+                      "title": "Thread structure",
+                      "description": "Threads classified from parent-thread and source metadata."
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "@block/grid": {
+              "cols": 1,
+              "items": [
+                {
+                  "rows": 10,
+                  "@block/use": {
+                    "ref": "@frames/@codex/codex.templates.json#/block/threads_table",
+                    "params": {
+                      "page_size": 15,
+                      "link_to_all": false
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,213 @@
+{
+  "title": "Pod {{K8sPodName}}",
+  "routes": {
+    "default": "overview",
+    "children": {
+      "overview": {
+        "title": "Overview",
+        "@block/use": "@frames/@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/pods/{K8sPodName}/pod.templates.json#/block/pod_overview"
+      },
+      "logs": {
+        "title": "Logs",
+        "@block/use": "@frames/@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/pods/{K8sPodName}/pod.templates.json#/block/pod_logs"
+      },
+      "events": {
+        "title": "Events",
+        "@block/use": "@frames/@opentelemetry/k8s/events.templates.json#/block/object_events"
+      }
+    }
+  },
+  "page": {
+    "@block/page": {
+      "title": {
+        "@expr/handlebars": "{{K8sPodName}}"
+      },
+      "@block/context": {
+        "extend": {
+          "pod_identity": {
+            "@expr/query": {
+              "from": "k8s_pod_usage",
+              "select": ["K8sNodeName", "K8sWorkloadName", "K8sWorkloadKind", "K8sPodStartTime"],
+              "where": "ServiceName = '' AND MetricName = 'k8s.pod.cpu.usage'",
+              "group_by": ["K8sNodeName", "K8sWorkloadName", "K8sWorkloadKind", "K8sPodStartTime"]
+            }
+          },
+          "pod_phase": {
+            "@expr/query": {
+              "from": "k8s_pod_phase",
+              "select": {
+                "as": {
+                  "K8sPodPhase": "multiIf(PodPhaseCode = 1, 'Pending', PodPhaseCode = 2, 'Running', PodPhaseCode = 3, 'Succeeded', PodPhaseCode = 4, 'Failed', 'Unknown')"
+                }
+              },
+              "where": "ServiceName = ''"
+            }
+          },
+          "pod_container_rows": {
+            "@expr/query": {
+              "from": "k8s_container_restarts",
+              "select": [
+                "K8sContainerName",
+                "ContainerImageName",
+                "ContainerImageTag",
+                "ContainerReady",
+                "WindowRestarts",
+                {
+                  "as": {
+                    "TotalRestarts": "toUInt32(ContainerRestartCount)",
+                    "ContainerCpuRequest": "nullIf(ContainerCpuRequestCores, 0)",
+                    "ContainerCpuLimit": "nullIf(ContainerCpuLimitCores, 0)",
+                    "ContainerMemoryRequest": "nullIf(ContainerMemoryRequestBytes, 0)",
+                    "ContainerMemoryLimit": "nullIf(ContainerMemoryLimitBytes, 0)"
+                  }
+                }
+              ],
+              "where": "ServiceName = '' AND K8sContainerName != ''",
+              "group_by": ["K8sContainerName", "ContainerImageName", "ContainerImageTag"],
+              "order_by": {
+                "by": {
+                  "K8sContainerName": "asc"
+                }
+              },
+              "limit": 50
+            }
+          },
+          "pod_requests": {
+            "@expr/query": {
+              "from": "pod_container_rows",
+              "select": {
+                "as": {
+                  "CpuRequest": "sumOrNull(ContainerCpuRequest)",
+                  "CpuLimit": "sumOrNull(ContainerCpuLimit)",
+                  "MemoryRequest": "sumOrNull(ContainerMemoryRequest)",
+                  "MemoryLimit": "sumOrNull(ContainerMemoryLimit)",
+                  "ContainersReady": "toUInt32(countIf(ContainerReady = 1))",
+                  "ContainerCount": "toUInt32(count())",
+                  "ReadySummary": "concat(toString(countIf(ContainerReady = 1)), ' of ', toString(count()))"
+                }
+              }
+            }
+          }
+        },
+        "@block/column": {
+          "items": [
+            {
+              "@block/row": [
+                {
+                  "@block/query_bar": { "comparison": true }
+                }
+              ]
+            },
+            {
+              "@block/kv": {
+                "id": "pod_kv",
+                "from": "pod_identity",
+                "direction": "row",
+                "empty": "No kubelet samples for this pod in the window.",
+                "columns": [
+                  {
+                    "title": "Phase",
+                    "column": "K8sPodPhase",
+                    "@block/context": {
+                      "extend": {
+                        "K8sPodPhase": {
+                          "@expr/get": "pod_phase.K8sPodPhase"
+                        }
+                      },
+                      "@block/use": "@frames/@opentelemetry/badges.templates.json#/block/k8s_pod_phase_badge"
+                    }
+                  },
+                  {
+                    "title": "Workload",
+                    "column": "K8sWorkloadName",
+                    "@block/case": {
+                      "lookup": {
+                        "from": { "@expr/get": "K8sWorkloadName" },
+                        "cases": { "": { "@block/text": "—" } },
+                        "default": {
+                          "@block/link": {
+                            "route": {
+                              "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/workloads/{K8sWorkloadKind}/{K8sWorkloadName}",
+                              "params": {
+                                "K8sClusterName": { "@expr/get": "K8sClusterName" },
+                                "K8sWorkloadKind": { "@expr/get": "K8sWorkloadKind" },
+                                "K8sNamespaceName": { "@expr/get": "K8sNamespaceName" },
+                                "K8sWorkloadName": { "@expr/get": "K8sWorkloadName" }
+                              },
+                              "text": { "@expr/get": "K8sWorkloadName" }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "title": "Kind",
+                    "column": "K8sWorkloadKind",
+                    "@block/use": "@frames/@opentelemetry/badges.templates.json#/block/workload_kind_badge"
+                  },
+                  {
+                    "title": "Node",
+                    "column": "K8sNodeName",
+                    "@block/link": {
+                      "route": {
+                        "route": "@opentelemetry/k8s/{K8sClusterName}/nodes/{K8sNodeName}",
+                        "params": {
+                          "K8sClusterName": {
+                            "@expr/get": "K8sClusterName"
+                          },
+                          "K8sNodeName": {
+                            "@expr/get": "K8sNodeName"
+                          }
+                        },
+                        "text": {
+                          "@expr/get": "K8sNodeName"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "title": "Namespace",
+                    "@block/link": {
+                      "route": {
+                        "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}",
+                        "params": {
+                          "K8sClusterName": {
+                            "@expr/get": "K8sClusterName"
+                          },
+                          "K8sNamespaceName": {
+                            "@expr/get": "K8sNamespaceName"
+                          }
+                        },
+                        "text": {
+                          "@expr/get": "K8sNamespaceName"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "title": "Containers ready",
+                    "value": {
+                      "@expr/get": "pod_requests.ReadySummary"
+                    }
+                  },
+                  {
+                    "title": "Started",
+                    "value": "K8sPodStartTime",
+                    "format": "relative"
+                  }
+                ],
+                "chrome": false
+              }
+            },
+            {
+              "@block/tabs": {
+                "children": ["overview", "logs", "events"]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

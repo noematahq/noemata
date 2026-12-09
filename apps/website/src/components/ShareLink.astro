@@ -1,0 +1,56 @@
+---
+import { Check, Copy } from '@lucide/astro';
+---
+
+<button
+  type="button"
+  data-share-link
+  class="group inline-flex cursor-pointer items-center gap-3 text-xs font-medium leading-[1.7] text-muted transition-colors hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-pink"
+>
+  <span class="inline-grid size-5 shrink-0 place-items-center">
+    <Copy
+      class="col-start-1 row-start-1 size-5 transition duration-200 group-data-[copied]:scale-50 group-data-[copied]:opacity-0"
+    />
+    <Check
+      class="col-start-1 row-start-1 size-5 scale-50 text-pink opacity-0 transition duration-200 group-data-[copied]:scale-100 group-data-[copied]:opacity-100"
+    />
+  </span>
+  <span data-share-label aria-live="polite">Copy and share link</span>
+</button>
+
+<script>
+  const RESET_MS = 1800;
+
+  for (const button of document.querySelectorAll<HTMLButtonElement>('[data-share-link]')) {
+    const label = button.querySelector<HTMLElement>('[data-share-label]');
+    const idleText = label?.textContent ?? '';
+    let resetTimer: ReturnType<typeof setTimeout> | undefined;
+
+    // Shows the URL so the reader can copy it by hand.
+    const showUrl = () => {
+      if (label) {
+        label.textContent = location.href;
+      }
+    };
+
+    button.addEventListener('click', () => {
+      if (!navigator.clipboard) {
+        showUrl();
+        return;
+      }
+      navigator.clipboard.writeText(location.href).then(() => {
+        button.dataset.copied = '';
+        if (label) {
+          label.textContent = 'Link copied';
+        }
+        clearTimeout(resetTimer);
+        resetTimer = setTimeout(() => {
+          delete button.dataset.copied;
+          if (label) {
+            label.textContent = idleText;
+          }
+        }, RESET_MS);
+      }, showUrl);
+    });
+  }
+</script>

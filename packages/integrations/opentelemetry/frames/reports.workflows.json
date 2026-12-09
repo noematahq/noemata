@@ -1,0 +1,227 @@
+{
+  "workflows": {
+    "open_alerts_digest": {
+      "title": "Open alerts digest",
+      "description": "A daily log record per pack at 07:00 listing the alerts still open, with their level, instance, subject, and start time.",
+      "guide": "Reads the `alerts` table over the 30 days before each run and takes the latest transition of every instance of a `threshold`, `burn_rate`, or `disappears` rule. An instance counts as open when that transition is `fired`, `escalated`, or `de-escalated` at the `warning` or `critical` level. Each pack gets one `noemata.report` record with `report.kind` set to `open_alerts_digest`.\n\n**Reading the report.** Each line holds the level, the workflow reference, the subject, and the time the alert fired, oldest first. The subject is the host, service, namespace, session, or user the alert names, or the instance hash when it names none of these. An instance whose last transition is older than 30 days is missing from the digest.\n\n**Next steps.** Start with the oldest critical lines. An alert that stays open for days needs either a fix for its cause or a threshold that matches normal behavior.",
+      "enabled": true,
+      "schedule": {
+        "every": {
+          "day": {
+            "at": "07:00"
+          }
+        }
+      },
+      "execute": {
+        "steps": [
+          {
+            "@expr/query": {
+              "sql": "SELECT Pack, arrayStringConcat(arrayMap(x -> tupleElement(x, 2), arraySort(groupArray(tuple(tupleElement(Latest, 3), concat(tupleElement(Latest, 1), ' ', WorkflowRef, ' ', tupleElement(Latest, 4), ' since ', toString(tupleElement(Latest, 3))))))), '\\n') AS Items FROM (SELECT WorkflowRef, Instance, extract(WorkflowRef, '^@frames/(@[^/]+)') AS Pack, argMax(tuple(Level, Kind, FiredAt, coalesce(nullif(SubjectHost, ''), nullif(SubjectService, ''), nullif(SubjectNamespace, ''), nullif(SubjectSession, ''), nullif(SubjectUser, ''), Instance)), tuple(Timestamp, EventId)) AS Latest FROM alerts WHERE State != '' AND DetectionKind IN ('threshold', 'burn_rate', 'disappears') GROUP BY WorkflowRef, Instance, Pack ORDER BY tupleElement(Latest, 3)) WHERE tupleElement(Latest, 2) IN ('fired', 'escalated', 'de-escalated') AND tupleElement(Latest, 1) IN ('warning', 'critical') GROUP BY Pack",
+              "timerange": {
+                "transform": {
+                  "window": {
+                    "value": 30,
+                    "unit": "days"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "@expr/emit": {
+              "log": {
+                "event_name": "noemata.report",
+                "severity": "info",
+                "body": {
+                  "handlebars": "Open alerts for {{Pack}}:\n{{Items}}"
+                },
+                "attributes": {
+                  "report.kind": {
+                    "literal": "open_alerts_digest"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "recommendations_digest": {
+      "title": "Recommendations digest",
+      "description": "A weekly log record per pack on Monday at 07:00 listing the unresolved recommendations of the last 30 days with their instance counts.",
+      "guide": "Reads the `frame_detections` table over the 30 days before each run and takes the latest event of every rule instance. An instance counts as open when that event carries a recommendation body and is not a `resolved` transition. Each pack gets one `noemata.report` record with `report.kind` set to `recommendations_digest`.\n\n**Reading the report.** Each line holds a recommendation body and the number of open instances with that body. Instances share a line whenever their bodies have the same text, even when different rules produced them. An instance without an event in the last 30 days is missing from the digest.\n\n**Next steps.** Work through the lines with the most instances first. The recommendation records name each instance's subject, so query the `recommendations` table for a body to list the affected hosts or services.",
+      "enabled": true,
+      "schedule": {
+        "every": {
+          "week": {
+            "on": "monday",
+            "at": "07:00"
+          }
+        }
+      },
+      "execute": {
+        "steps": [
+          {
+            "@expr/query": {
+              "sql": "SELECT Pack, arrayStringConcat(groupArray(concat(Advice, ': ', toString(InstanceCount), ' instances')), '\\n') AS Items FROM (SELECT Pack, tupleElement(Latest, 1) AS Advice, count() AS InstanceCount FROM (SELECT WorkflowRef, Instance, extract(WorkflowRef, '^@frames/(@[^/]+)') AS Pack, argMax(tuple(LogAttributes['noemata.recommendation.body'], Transition), tuple(Timestamp, EventId)) AS Latest FROM frame_detections GROUP BY WorkflowRef, Instance, Pack) WHERE tupleElement(Latest, 1) != '' AND tupleElement(Latest, 2) != 'resolved' GROUP BY Pack, Advice) GROUP BY Pack",
+              "timerange": {
+                "transform": {
+                  "window": {
+                    "value": 30,
+                    "unit": "days"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "@expr/emit": {
+              "log": {
+                "event_name": "noemata.report",
+                "severity": "info",
+                "body": {
+                  "handlebars": "Latest recommendations for {{Pack}}:\n{{Items}}"
+                },
+                "attributes": {
+                  "report.kind": {
+                    "literal": "recommendations_digest"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "daily_changes_digest": {
+      "title": "Daily changes digest",
+      "description": "A daily log record at 07:00 summarising the previous day's detected changes by pack and kind, with the top subjects and version changes.",
+      "guide": "Reads the `changes` table over the day before each run and emits one `noemata.report` record with `report.kind` set to `daily_changes_digest`. The `changes` table holds the events of `appears`, `disappears`, `changes`, and `value_change` rules, including their recovery events. After missed runs, the schedule backfills at most seven of the missed days.\n\n**Reading the report.** Each group starts with the pack, the rule name, the detector kind, and the group's event count, largest groups first. Below the count are up to 20 subjects with their event counts, most first. Groups with `version` changes also list each subject with its new version. Recovery events, such as a host that reports again after Host stopped reporting, count toward the totals.\n\n**Next steps.** Compare the counts with earlier digests. A rule with an unusual count, or one subject that accounts for most of a group's events, points at the host or service to inspect.",
+      "enabled": true,
+      "schedule": {
+        "every": {
+          "day": {
+            "at": "07:00"
+          }
+        },
+        "catch_up": {
+          "backfill": {
+            "limit": 7
+          }
+        }
+      },
+      "execute": {
+        "steps": [
+          {
+            "@expr/query": {
+              "sql": "SELECT arrayStringConcat(groupArray(concat(Pack, ' / ', Rule, ' (', ChangeKind, '): ', toString(Changes), '\\n', Subjects, if(Versions != '', concat('\\nVersions: ', Versions), ''))), '\\n') AS Items FROM (SELECT Pack, Rule, ChangeKind, sum(EventCount) AS Changes, arrayStringConcat(arrayMap(x -> concat(tupleElement(x, 1), ': ', toString(tupleElement(x, 2))), arraySlice(arrayReverseSort(x -> tupleElement(x, 2), groupArray(tuple(Subject, EventCount))), 1, 20)), '\\n') AS Subjects, arrayStringConcat(arrayFlatten(groupArray(VersionChanges)), '\\n') AS Versions FROM (SELECT extract(WorkflowRef, '^@frames/(@[^/]+)') AS Pack, splitByChar('#', WorkflowRef)[-1] AS Rule, Kind AS ChangeKind, coalesce(nullif(SubjectHost, ''), nullif(SubjectService, ''), nullif(SubjectNamespace, ''), nullif(SubjectSession, ''), nullif(SubjectUser, ''), Instance) AS Subject, count() AS EventCount, groupArrayIf(concat(Subject, ' -> ', ValueAfter), Of = 'version') AS VersionChanges FROM changes GROUP BY Pack, Rule, ChangeKind, Subject) GROUP BY Pack, Rule, ChangeKind ORDER BY Changes DESC)"
+            }
+          },
+          {
+            "@expr/emit": {
+              "log": {
+                "event_name": "noemata.report",
+                "severity": "info",
+                "body": {
+                  "handlebars": "Daily changes:\n{{Items}}"
+                },
+                "attributes": {
+                  "report.kind": {
+                    "literal": "daily_changes_digest"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "escalation_reminder": {
+      "title": "Escalation reminder",
+      "description": "An hourly log record for each critical alert that has stayed open for more than an hour.",
+      "guide": "Runs every 15 minutes and emits records only on runs that end on a whole UTC hour. Each such run reads the `alerts` table over the previous 30 days and finds the instances whose latest transition leaves them at the `critical` level. An instance that last fired or escalated to `critical` more than an hour before the run gets one `noemata.report` record with `report.kind` set to `escalation_reminder`.\n\n**Reading the report.** The record names the workflow reference, the instance hash, and the time the instance became critical. An instance that stays critical gets a new record every hour.\n\n**Limits.** The workflow ships disabled; enable it in `reports.workflows.overrides.json`. Reports don't send notifications, so route the `noemata.report` records to the alert's owner yourself.",
+      "enabled": false,
+      "schedule": {
+        "every": "15m"
+      },
+      "execute": {
+        "steps": [
+          {
+            "@expr/query": {
+              "sql": "SELECT Pack, WorkflowRef, Instance, CriticalSince AS Started FROM (SELECT WorkflowRef, Instance, extract(WorkflowRef, '^@frames/(@[^/]+)') AS Pack, argMax(tuple(Level, Kind), tuple(Timestamp, EventId)) AS Latest, maxIf(Timestamp, Level = 'critical' AND Kind IN ('fired', 'escalated')) AS CriticalSince FROM alerts WHERE State != '' GROUP BY WorkflowRef, Instance, Pack) WHERE tupleElement(Latest, 1) = 'critical' AND tupleElement(Latest, 2) IN ('fired', 'escalated', 'de-escalated') AND CriticalSince < fromUnixTimestamp64Milli(_time_end) - INTERVAL 1 HOUR AND modulo(intDiv(_time_end, 1000), 3600) = 0",
+              "timerange": {
+                "transform": {
+                  "window": {
+                    "value": 30,
+                    "unit": "days"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "@expr/emit": {
+              "log": {
+                "event_name": "noemata.report",
+                "severity": "info",
+                "body": {
+                  "handlebars": "Critical alert {{WorkflowRef}} [{{Instance}}] remains open since {{Started}}."
+                },
+                "attributes": {
+                  "report.kind": {
+                    "literal": "escalation_reminder"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "alert_brief": {
+      "title": "Alert brief",
+      "description": "A log record for each alert fired in the last 15 minutes with its reading, conditions, and, for a service, its outbound dependencies.",
+      "guide": "Reads the `warning` and `critical` alerts that fired in the 15 minutes before each run. Each rule and alert instance gets one `noemata.brief` record, with `brief.for` set to the alert's event ID. The subject is the alert's host, service, namespace, session, or user name, in that order, or its instance key.\n\n**Reading the report.** The brief names the rule, the subject, the reading, and the `noemata.alert.condition*` attributes. When the alert's resource has a `service.name`, the outbound dependencies list each peer service with its call and error counts from `outbound_calls` in the two hours before the run.",
+      "enabled": true,
+      "schedule": {
+        "every": "15m"
+      },
+      "execute": {
+        "steps": [
+          {
+            "@expr/query": {
+              "sql": "SELECT fired.EventId AS AlertId, fired.Subject AS Subject, fired.WorkflowRef AS Rule, fired.Reading AS Reading, fired.Conditions AS Conditions, dependencies.Peers AS Peers FROM (SELECT EventId, coalesce(nullif(SubjectHost, ''), nullif(SubjectService, ''), nullif(SubjectNamespace, ''), nullif(SubjectSession, ''), nullif(SubjectUser, ''), Instance) AS Subject, SubjectService AS DependencyService, WorkflowRef, Value AS Reading, toJSONString(mapFilter((k, v) -> startsWith(k, 'noemata.alert.condition'), LogAttributes)) AS Conditions FROM alerts WHERE Kind = 'fired' AND Level IN ('warning', 'critical') AND Timestamp >= fromUnixTimestamp64Milli(_time_end) - INTERVAL 15 MINUTE ORDER BY Timestamp DESC, EventId DESC LIMIT 1 BY Instance, WorkflowRef) AS fired LEFT JOIN (SELECT ServiceName AS DependencySubject, arrayStringConcat(groupArray(concat(Peer, ': ', toString(CallCount), ' calls, ', toString(ErrorCount), ' errors')), '\\n') AS Peers FROM (SELECT ServiceName, PeerService AS Peer, count() AS CallCount, countIf(StatusCode = 'Error') AS ErrorCount FROM outbound_calls WHERE PeerService != '' AND ServiceName != '' GROUP BY ServiceName, PeerService) GROUP BY ServiceName) AS dependencies ON fired.DependencyService = dependencies.DependencySubject AND fired.DependencyService != ''",
+              "timerange": {
+                "transform": {
+                  "window": {
+                    "value": 2,
+                    "unit": "hours"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "@expr/emit": {
+              "log": {
+                "event_name": "noemata.brief",
+                "severity": "info",
+                "body": {
+                  "handlebars": "Investigate {{Rule}} for {{Subject}}. Reading: {{Reading}}. Condition: {{Conditions}}.\nObserved outbound dependencies (correlation, not proof of cause):\n{{Peers}}"
+                },
+                "attributes": {
+                  "report.kind": {
+                    "literal": "alert_brief"
+                  },
+                  "brief.for": {
+                    "sql": "AlertId"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

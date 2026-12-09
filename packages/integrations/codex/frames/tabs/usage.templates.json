@@ -1,0 +1,574 @@
+{
+  "templates": {
+    "blocks": {
+      "kpis": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "usage_totals": {
+                "@expr/paired_query": {
+                  "from": "token_usage",
+                  "select": ["Tokens", "TokensPerTurn"],
+                  "resolution": "none",
+                  "background": {
+                    "@expr/use": "@frames/@codex/codex.templates.json#/expr/previous_period"
+                  }
+                }
+              },
+              "context_totals": {
+                "@expr/paired_query": {
+                  "from": "token_updates",
+                  "select": ["PeakContextUsed", "LatestRateLimitUsed"],
+                  "resolution": "none",
+                  "background": {
+                    "@expr/use": "@frames/@codex/codex.templates.json#/expr/previous_period"
+                  }
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 4,
+              "default_rows": 1,
+              "items": [
+                {
+                  "@block/stat": {
+                    "id": "usage_total_tokens",
+                    "title": "Tokens",
+                    "from": "usage_totals",
+                    "value": "Tokens",
+                    "format": {
+                      "number": {
+                        "compact": true
+                      }
+                    },
+                    "description": "Total tokens reported by the Codex turn metric."
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "usage_tokens_per_turn",
+                    "title": "Tokens per turn",
+                    "from": "usage_totals",
+                    "value": "TokensPerTurn",
+                    "format": {
+                      "number": {
+                        "compact": true
+                      }
+                    }
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "usage_peak_context",
+                    "title": "Peak context used",
+                    "from": "context_totals",
+                    "value": "PeakContextUsed",
+                    "format": "percent",
+                    "polarity": "negative"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "usage_rate_limit",
+                    "title": "Latest rate limit used",
+                    "from": "context_totals",
+                    "value": "LatestRateLimitUsed",
+                    "format": "percent",
+                    "polarity": "negative",
+                    "description": "Latest primary-window utilization included in Codex transcript token updates."
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "charts": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "usage_trajectory": {
+                "@expr/timeseries_query": {
+                  "from": "token_updates",
+                  "select": ["LatestContextUsed", "LatestRateLimitUsed"]
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 2,
+              "default_rows": 3,
+              "items": [
+                {
+                  "@block/plot": {
+                    "bar_y": {
+                      "id": "usage_tokens_by_model",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "token_usage",
+                          "select": [
+                            "Tokens",
+                            {
+                              "as": {
+                                "ModelName": "coalesce(nullif(Model, ''), 'unknown')"
+                              }
+                            }
+                          ],
+                          "group_by": "ModelName"
+                        }
+                      },
+                      "y": "Tokens",
+                      "color": "ModelName",
+                      "scales": {
+                        "y": {
+                          "label": "Tokens",
+                          "format": {
+                            "number": {
+                              "compact": true
+                            }
+                          }
+                        }
+                      },
+                      "title": "Tokens by model",
+                      "description": "Total turn tokens over time, grouped by model."
+                    }
+                  }
+                },
+                {
+                  "@block/plot": {
+                    "bar_y": {
+                      "id": "usage_tokens_by_type",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "token_usage",
+                          "select": [
+                            "TurnUncachedInputTokens",
+                            "TurnCachedInputTokens",
+                            "TurnNonReasoningOutputTokens",
+                            "TurnReasoningOutputTokens"
+                          ]
+                        }
+                      },
+                      "y": [
+                        "TurnUncachedInputTokens",
+                        "TurnCachedInputTokens",
+                        "TurnNonReasoningOutputTokens",
+                        "TurnReasoningOutputTokens"
+                      ],
+                      "scales": {
+                        "y": {
+                          "label": "Tokens",
+                          "format": {
+                            "number": {
+                              "compact": true
+                            }
+                          }
+                        }
+                      },
+                      "title": "Token types",
+                      "description": "Turn tokens split into uncached input, cached input, output excluding reasoning, and reasoning output. The four parts add up to the token total."
+                    }
+                  }
+                },
+                {
+                  "@block/plot": {
+                    "line_y": {
+                      "id": "usage_context_trajectory",
+                      "from": "usage_trajectory",
+                      "y": "LatestContextUsed",
+                      "scales": {
+                        "y": {
+                          "label": "Context used",
+                          "format": "percent"
+                        }
+                      },
+                      "title": "Context utilization",
+                      "description": "Latest token context utilization in each time bucket across active transcripts. Drops usually follow compaction or a new thread."
+                    }
+                  }
+                },
+                {
+                  "@block/plot": {
+                    "line_y": {
+                      "id": "usage_rate_limit_trajectory",
+                      "from": "usage_trajectory",
+                      "y": "LatestRateLimitUsed",
+                      "scales": {
+                        "y": {
+                          "label": "Primary rate limit used",
+                          "format": "percent"
+                        }
+                      },
+                      "title": "Primary rate-limit utilization",
+                      "description": "The most recent primary-window utilization reported in each bucket."
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "breakdowns": {
+        "reference": {
+          "@block/grid": {
+            "cols": 2,
+            "default_rows": 5,
+            "items": [
+              {
+                "@block/table": {
+                  "id": "usage_model_table",
+                  "from": {
+                    "@expr/query": {
+                      "from": "token_usage",
+                      "select": [
+                        {
+                          "as": {
+                            "ModelName": "coalesce(nullif(Model, ''), 'unknown')",
+                            "SurfaceName": "coalesce(nullif(Surface, ''), 'unknown')"
+                          }
+                        },
+                        "Tokens",
+                        "TokensPerTurn"
+                      ],
+                      "group_by": ["ModelName", "SurfaceName"],
+                      "order_by": {
+                        "by": {
+                          "Tokens": "desc"
+                        }
+                      },
+                      "limit": 50
+                    }
+                  },
+                  "overflow": {
+                    "pagination": {
+                      "page_size": {
+                        "@expr/state": 8
+                      }
+                    }
+                  },
+                  "columns": [
+                    {
+                      "title": "Model",
+                      "value": "ModelName"
+                    },
+                    {
+                      "title": "Surface",
+                      "value": "SurfaceName"
+                    },
+                    {
+                      "title": "Tokens",
+                      "value": "Tokens",
+                      "format": {
+                        "number": {
+                          "compact": true
+                        }
+                      }
+                    },
+                    {
+                      "title": "Tokens per turn",
+                      "value": "TokensPerTurn",
+                      "format": {
+                        "number": {
+                          "compact": true
+                        }
+                      }
+                    }
+                  ],
+                  "title": "Usage by model and surface",
+                  "description": "Turn token totals and weighted mean tokens per turn."
+                }
+              },
+              {
+                "@block/table": {
+                  "id": "usage_context_threads",
+                  "from": {
+                    "@expr/query": {
+                      "from": "token_updates",
+                      "select": [
+                        "SessionId",
+                        "ThreadTotalTokens",
+                        "PeakContextUsed",
+                        "LatestRateLimitUsed"
+                      ],
+                      "group_by": "SessionId",
+                      "order_by": {
+                        "by": {
+                          "PeakContextUsed": "desc"
+                        }
+                      },
+                      "limit": 50
+                    }
+                  },
+                  "defer": {
+                    "titles": {
+                      "from": {
+                        "@expr/use": "@frames/@codex/codex.templates.json#/expr/visible_thread_titles"
+                      },
+                      "on": "SessionId"
+                    }
+                  },
+                  "row_trigger": {
+                    "click": {
+                      "@block/drawer": {
+                        "title": {
+                          "@expr/handlebars": "{{Title}}"
+                        },
+                        "size": "md",
+                        "@block/use": "@frames/@codex/codex.templates.json#/block/thread_peek"
+                      }
+                    }
+                  },
+                  "overflow": {
+                    "pagination": {
+                      "page_size": {
+                        "@expr/state": 8
+                      }
+                    }
+                  },
+                  "columns": [
+                    {
+                      "title": "Thread",
+                      "value": "Title"
+                    },
+                    {
+                      "title": "Tokens",
+                      "value": "ThreadTotalTokens",
+                      "format": {
+                        "number": {
+                          "compact": true
+                        }
+                      }
+                    },
+                    {
+                      "title": "Peak context",
+                      "value": "PeakContextUsed",
+                      "format": "percent"
+                    },
+                    {
+                      "title": "Rate limit",
+                      "value": "LatestRateLimitUsed",
+                      "format": "percent"
+                    }
+                  ],
+                  "title": "Context-heavy threads",
+                  "description": "Threads ordered by their highest observed context utilization."
+                }
+              }
+            ]
+          }
+        }
+      },
+      "costs": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "response_costs": {
+                "@expr/use": "@frames/@codex/codex.templates.json#/expr/response_costs"
+              }
+            },
+            "@block/grid": {
+              "cols": 2,
+              "default_rows": 5,
+              "items": [
+                {
+                  "@block/table": {
+                    "id": "usage_cost_by_model",
+                    "from": {
+                      "@expr/query": {
+                        "from": "response_costs",
+                        "select": [
+                          {
+                            "as": {
+                              "ModelName": "coalesce(nullif(Model, ''), 'unknown')",
+                              "SignIn": "multiIf(AuthMode = 'Chatgpt', 'ChatGPT', AuthMode = '', 'unknown', AuthMode)",
+                              "EstimatedCost": "sum(EstimatedCostUsd)",
+                              "UnpricedResponses": "sum(Responses) - sum(PricedResponses)"
+                            }
+                          },
+                          "ServiceTier"
+                        ],
+                        "group_by": ["ModelName", "ServiceTier", "SignIn"],
+                        "order_by": {
+                          "by": {
+                            "EstimatedCost": "desc"
+                          }
+                        },
+                        "limit": 50
+                      }
+                    },
+                    "overflow": {
+                      "pagination": {
+                        "page_size": {
+                          "@expr/state": 8
+                        }
+                      }
+                    },
+                    "columns": [
+                      {
+                        "title": "Model",
+                        "value": "ModelName"
+                      },
+                      {
+                        "title": "Service tier",
+                        "value": "ServiceTier"
+                      },
+                      {
+                        "title": "Sign-in",
+                        "value": "SignIn"
+                      },
+                      {
+                        "title": "Cost",
+                        "value": "EstimatedCost",
+                        "format": {
+                          "currency": "USD"
+                        }
+                      },
+                      {
+                        "title": "Unpriced",
+                        "value": "UnpricedResponses",
+                        "format": {
+                          "number": {
+                            "compact": true
+                          }
+                        }
+                      }
+                    ],
+                    "title": "Estimated cost by model",
+                    "description": "Completed responses use API list rates for their model, requested service tier, and date. ChatGPT sign-ins show API-equivalent costs. Responses without a matching price row are unpriced. Cache writes use the 30-minute rate; 12-hour writes cost twice that rate, so their estimated cost is half the API rate."
+                  }
+                },
+                {
+                  "@block/table": {
+                    "id": "usage_cost_threads",
+                    "from": {
+                      "@expr/query": {
+                        "from": "response_costs",
+                        "where": "SessionId != ''",
+                        "select": [
+                          "SessionId",
+                          {
+                            "as": {
+                              "EstimatedCost": "sum(EstimatedCostUsd)",
+                              "ResponseCount": "sum(Responses)"
+                            }
+                          }
+                        ],
+                        "group_by": "SessionId",
+                        "order_by": {
+                          "by": {
+                            "EstimatedCost": "desc"
+                          }
+                        },
+                        "limit": 50
+                      }
+                    },
+                    "defer": {
+                      "titles": {
+                        "from": {
+                          "@expr/unbound_query": {
+                            "from": "visible",
+                            "as": "v",
+                            "left_join": {
+                              "from": {
+                                "unbound_query": {
+                                  "from": "session_titles",
+                                  "select": [
+                                    "SessionId",
+                                    {
+                                      "as": {
+                                        "IndexedTitle": "argMaxOrNull(ThreadName, IndexUpdatedAt)"
+                                      }
+                                    }
+                                  ],
+                                  "where": "SessionId IN (SELECT SessionId FROM visible)",
+                                  "group_by": "SessionId"
+                                }
+                              },
+                              "as": "t",
+                              "on": "v.SessionId = t.SessionId"
+                            },
+                            "select": [
+                              "v.SessionId",
+                              {
+                                "as": {
+                                  "Title": "coalesce(nullif(t.IndexedTitle, ''), 'Untitled thread')"
+                                }
+                              }
+                            ]
+                          }
+                        },
+                        "on": "SessionId"
+                      }
+                    },
+                    "row_trigger": {
+                      "click": {
+                        "@block/drawer": {
+                          "title": {
+                            "@expr/handlebars": "{{Title}}"
+                          },
+                          "size": "md",
+                          "@block/use": "@frames/@codex/codex.templates.json#/block/thread_peek"
+                        }
+                      }
+                    },
+                    "overflow": {
+                      "pagination": {
+                        "page_size": {
+                          "@expr/state": 8
+                        }
+                      }
+                    },
+                    "columns": [
+                      {
+                        "title": "Thread",
+                        "value": "Title"
+                      },
+                      {
+                        "title": "Responses",
+                        "value": "ResponseCount",
+                        "format": {
+                          "number": {
+                            "compact": true
+                          }
+                        }
+                      },
+                      {
+                        "title": "Cost",
+                        "value": "EstimatedCost",
+                        "format": {
+                          "currency": "USD"
+                        }
+                      }
+                    ],
+                    "title": "Most expensive threads",
+                    "description": "Threads ranked by estimated cost from completed responses with matching price rows."
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": "#/block/kpis"
+              },
+              {
+                "@block/use": "#/block/charts"
+              },
+              {
+                "@block/use": "#/block/breakdowns"
+              },
+              {
+                "@block/use": "#/block/costs"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,1382 @@
+{
+  "view": {
+    "tables": {
+      "server_metrics": {
+        "timeseries": {
+          "from": {
+            "query": {
+              "from": "metric_log",
+              "select": ["hostname", "event_time", "COLUMNS('^(ProfileEvent_|CurrentMetric_)')"]
+            }
+          },
+          "timestamp": "event_time",
+          "identity": ["hostname"],
+          "with": {
+            "Host": {
+              "value": {
+                "expression": "hostname",
+                "title": "Host"
+              }
+            },
+            "ExecutedQueryCount": {
+              "counter": {
+                "value": "ProfileEvent_Query",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Queries executed",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              }
+            },
+            "QueryRate": {
+              "rate": {
+                "of": "ExecutedQueryCount",
+                "title": "Queries / s",
+                "format": {
+                  "number": {
+                    "decimals": 1
+                  }
+                }
+              }
+            },
+            "ExecutedSelectCount": {
+              "counter": {
+                "value": "ProfileEvent_SelectQuery",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Selects executed",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              }
+            },
+            "ExecutedInsertCount": {
+              "counter": {
+                "value": "ProfileEvent_InsertQuery",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Inserts executed",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              }
+            },
+            "QueryExceptionCount": {
+              "counter": {
+                "value": "ProfileEvent_FailedQuery",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Query exceptions"
+              }
+            },
+            "InsertedRows": {
+              "counter": {
+                "value": "ProfileEvent_InsertedRows",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Rows inserted",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              }
+            },
+            "InsertedRowsRate": {
+              "rate": {
+                "of": "InsertedRows",
+                "title": "Rows inserted / s",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              }
+            },
+            "InsertedBytes": {
+              "counter": {
+                "value": "ProfileEvent_InsertedBytes",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Bytes inserted",
+                "format": "bytes"
+              }
+            },
+            "InsertedBytesRate": {
+              "rate": {
+                "of": "InsertedBytes",
+                "title": "Bytes inserted / s",
+                "format": "bytes"
+              }
+            },
+            "SelectedRows": {
+              "counter": {
+                "value": "ProfileEvent_SelectedRows",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Rows selected",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              }
+            },
+            "SelectedRowsRate": {
+              "rate": {
+                "of": "SelectedRows",
+                "title": "Rows selected / s",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              }
+            },
+            "SelectedBytes": {
+              "counter": {
+                "value": "ProfileEvent_SelectedBytes",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Bytes selected",
+                "format": "bytes"
+              }
+            },
+            "SelectedBytesRate": {
+              "rate": {
+                "of": "SelectedBytes",
+                "title": "Bytes selected / s",
+                "format": "bytes"
+              }
+            },
+            "DiskReadBytes": {
+              "counter": {
+                "value": "ProfileEvent_OSReadBytes",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Disk read",
+                "format": "bytes"
+              }
+            },
+            "DiskReadBytesRate": {
+              "rate": {
+                "of": "DiskReadBytes",
+                "title": "Disk read / s",
+                "format": "bytes"
+              }
+            },
+            "DiskWriteBytes": {
+              "counter": {
+                "value": "ProfileEvent_OSWriteBytes",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Disk write",
+                "format": "bytes"
+              }
+            },
+            "DiskWriteBytesRate": {
+              "rate": {
+                "of": "DiskWriteBytes",
+                "title": "Disk write / s",
+                "format": "bytes"
+              }
+            },
+            "DelayedInsertCount": {
+              "counter": {
+                "value": "ProfileEvent_DelayedInserts",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Delayed inserts"
+              }
+            },
+            "RejectedInsertCount": {
+              "counter": {
+                "value": "ProfileEvent_RejectedInserts",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Rejected inserts"
+              }
+            },
+            "DelayedInsertMs": {
+              "counter": {
+                "value": "ProfileEvent_DelayedInsertsMilliseconds",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Time spent throttling",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "AsyncInsertQueryCount": {
+              "counter": {
+                "value": "ProfileEvent_AsyncInsertQuery",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Async insert queries",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              }
+            },
+            "AsyncInsertRows": {
+              "counter": {
+                "value": "ProfileEvent_AsyncInsertRows",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Async insert rows",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              }
+            },
+            "AsyncInsertBytes": {
+              "counter": {
+                "value": "ProfileEvent_AsyncInsertBytes",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Async insert bytes",
+                "format": "bytes"
+              }
+            },
+            "KeeperHardwareExceptionCount": {
+              "counter": {
+                "value": "ProfileEvent_ZooKeeperHardwareExceptions",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Keeper hardware exceptions"
+              }
+            },
+            "KeeperUserExceptionCount": {
+              "counter": {
+                "value": "ProfileEvent_ZooKeeperUserExceptions",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Keeper user exceptions"
+              }
+            },
+            "ProcessCpuSeconds": {
+              "counter": {
+                "value": "ProfileEvent_OSCPUVirtualTimeMicroseconds / 1e6",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "ClickHouse CPU time",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "ProcessCpuCores": {
+              "rate": {
+                "of": "ProcessCpuSeconds",
+                "title": "ClickHouse CPU (cores)",
+                "format": {
+                  "number": {
+                    "decimals": 2
+                  }
+                }
+              }
+            },
+            "CpuWaitSeconds": {
+              "counter": {
+                "value": "ProfileEvent_OSCPUWaitMicroseconds / 1e6",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "CPU wait time",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "CpuWaitCores": {
+              "rate": {
+                "of": "CpuWaitSeconds",
+                "title": "CPU wait (cores)",
+                "format": {
+                  "number": {
+                    "decimals": 2
+                  }
+                }
+              }
+            },
+            "MarkCacheHitCount": {
+              "counter": {
+                "value": "ProfileEvent_MarkCacheHits",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Mark cache hits",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              }
+            },
+            "MarkCacheMissCount": {
+              "counter": {
+                "value": "ProfileEvent_MarkCacheMisses",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Mark cache misses",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              }
+            },
+            "MarkCacheHitRate": {
+              "value": {
+                "expression": "MarkCacheHitCount / nullif(MarkCacheHitCount + MarkCacheMissCount, 0)",
+                "title": "Mark cache hit rate",
+                "format": {
+                  "percent": {
+                    "decimals": 1
+                  }
+                }
+              }
+            },
+            "UncompressedCacheHitCount": {
+              "counter": {
+                "value": "ProfileEvent_UncompressedCacheHits",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Uncompressed cache hits",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              }
+            },
+            "UncompressedCacheMissCount": {
+              "counter": {
+                "value": "ProfileEvent_UncompressedCacheMisses",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Uncompressed cache misses",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              }
+            },
+            "UncompressedCacheHitRate": {
+              "value": {
+                "expression": "UncompressedCacheHitCount / nullif(UncompressedCacheHitCount + UncompressedCacheMissCount, 0)",
+                "title": "Uncompressed cache hit rate",
+                "format": {
+                  "percent": {
+                    "decimals": 1
+                  }
+                }
+              }
+            },
+            "FilesystemCacheReadBytes": {
+              "counter": {
+                "value": "ProfileEvent_CachedReadBufferReadFromCacheBytes",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Filesystem cache read",
+                "format": "bytes"
+              }
+            },
+            "FilesystemCacheSourceReadBytes": {
+              "counter": {
+                "value": "ProfileEvent_CachedReadBufferReadFromSourceBytes",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Filesystem cache source read",
+                "format": "bytes"
+              }
+            },
+            "FilesystemCacheHitRate": {
+              "value": {
+                "expression": "FilesystemCacheReadBytes / nullif(FilesystemCacheReadBytes + FilesystemCacheSourceReadBytes, 0)",
+                "title": "Filesystem cache hit rate",
+                "format": {
+                  "percent": {
+                    "decimals": 1
+                  }
+                }
+              }
+            },
+            "ActiveQueries": {
+              "level": {
+                "value": "CurrentMetric_Query",
+                "reduce": "avg",
+                "combine": "sum",
+                "title": "Active queries",
+                "format": {
+                  "number": {
+                    "decimals": 1
+                  }
+                }
+              }
+            },
+            "ActiveQueriesMax": {
+              "level": {
+                "value": "CurrentMetric_Query",
+                "reduce": "max",
+                "combine": "max",
+                "title": "Peak active queries"
+              }
+            },
+            "MemoryTracked": {
+              "level": {
+                "value": "CurrentMetric_MemoryTracking",
+                "reduce": "avg",
+                "combine": "sum",
+                "title": "Memory tracked",
+                "format": "bytes"
+              }
+            },
+            "MemoryTrackedMax": {
+              "level": {
+                "value": "CurrentMetric_MemoryTracking",
+                "reduce": "max",
+                "combine": "max",
+                "title": "Peak memory tracked",
+                "format": "bytes"
+              }
+            },
+            "ActiveMerges": {
+              "level": {
+                "value": "CurrentMetric_Merge",
+                "reduce": "avg",
+                "combine": "sum",
+                "title": "Active merges",
+                "format": {
+                  "number": {
+                    "decimals": 1
+                  }
+                }
+              }
+            },
+            "ActiveMergesMax": {
+              "level": {
+                "value": "CurrentMetric_Merge",
+                "reduce": "max",
+                "combine": "max",
+                "title": "Peak active merges"
+              }
+            },
+            "ActiveMutations": {
+              "level": {
+                "value": "CurrentMetric_PartMutation",
+                "reduce": "avg",
+                "combine": "sum",
+                "title": "Active mutations",
+                "format": {
+                  "number": {
+                    "decimals": 1
+                  }
+                }
+              }
+            },
+            "MergePoolTasks": {
+              "level": {
+                "value": "CurrentMetric_BackgroundMergesAndMutationsPoolTask",
+                "reduce": "avg",
+                "combine": "sum",
+                "title": "Merge pool tasks",
+                "format": {
+                  "number": {
+                    "decimals": 1
+                  }
+                }
+              }
+            },
+            "TcpConnections": {
+              "level": {
+                "value": "CurrentMetric_TCPConnection",
+                "reduce": "avg",
+                "combine": "sum",
+                "title": "TCP connections",
+                "format": {
+                  "number": {
+                    "decimals": 1
+                  }
+                }
+              }
+            },
+            "HttpConnections": {
+              "level": {
+                "value": "CurrentMetric_HTTPConnection",
+                "reduce": "avg",
+                "combine": "sum",
+                "title": "HTTP connections",
+                "format": {
+                  "number": {
+                    "decimals": 1
+                  }
+                }
+              }
+            },
+            "PendingAsyncInserts": {
+              "level": {
+                "value": "CurrentMetric_PendingAsyncInsert",
+                "reduce": "avg",
+                "combine": "sum",
+                "title": "Pending async inserts",
+                "format": {
+                  "number": {
+                    "decimals": 1
+                  }
+                }
+              }
+            },
+            "PendingAsyncInsertsMax": {
+              "level": {
+                "value": "CurrentMetric_PendingAsyncInsert",
+                "reduce": "max",
+                "combine": "max",
+                "title": "Peak pending async inserts"
+              }
+            },
+            "DelayedInsertsNow": {
+              "level": {
+                "value": "CurrentMetric_DelayedInserts",
+                "reduce": "avg",
+                "combine": "sum",
+                "title": "Inserts being delayed",
+                "format": {
+                  "number": {
+                    "decimals": 1
+                  }
+                }
+              }
+            },
+            "KeeperSessions": {
+              "level": {
+                "value": "CurrentMetric_ZooKeeperSession",
+                "reduce": "avg",
+                "combine": "sum",
+                "title": "Keeper sessions",
+                "format": {
+                  "number": {
+                    "decimals": 1
+                  }
+                }
+              }
+            },
+            "KeeperSessionsMin": {
+              "level": {
+                "value": "CurrentMetric_ZooKeeperSession",
+                "reduce": "min",
+                "combine": "min",
+                "title": "Fewest Keeper sessions"
+              }
+            },
+            "KeeperWatches": {
+              "level": {
+                "value": "CurrentMetric_ZooKeeperWatch",
+                "reduce": "avg",
+                "combine": "sum",
+                "title": "Keeper watches",
+                "format": {
+                  "number": {
+                    "decimals": 1
+                  }
+                }
+              }
+            },
+            "KeeperRequests": {
+              "level": {
+                "value": "CurrentMetric_ZooKeeperRequest",
+                "reduce": "avg",
+                "combine": "sum",
+                "title": "Keeper requests",
+                "format": {
+                  "number": {
+                    "decimals": 1
+                  }
+                }
+              }
+            },
+            "ReplicatedFetches": {
+              "level": {
+                "value": "CurrentMetric_ReplicatedFetch",
+                "reduce": "avg",
+                "combine": "sum",
+                "title": "Replicated fetches",
+                "format": {
+                  "number": {
+                    "decimals": 1
+                  }
+                }
+              }
+            },
+            "ReplicatedSends": {
+              "level": {
+                "value": "CurrentMetric_ReplicatedSend",
+                "reduce": "avg",
+                "combine": "sum",
+                "title": "Replicated sends",
+                "format": {
+                  "number": {
+                    "decimals": 1
+                  }
+                }
+              }
+            },
+            "ConnectionsMax": {
+              "level": {
+                "value": "CurrentMetric_TCPConnection + CurrentMetric_HTTPConnection + CurrentMetric_MySQLConnection + CurrentMetric_PostgreSQLConnection",
+                "reduce": "max",
+                "combine": "max",
+                "title": "Peak client connections"
+              }
+            },
+            "MergeMemoryTracked": {
+              "level": {
+                "value": "CurrentMetric_MergesMutationsMemoryTracking",
+                "reduce": "avg",
+                "combine": "sum",
+                "title": "Memory tracked for merges and mutations",
+                "format": "bytes"
+              }
+            },
+            "FilesystemReadBytes": {
+              "counter": {
+                "value": "ProfileEvent_OSReadChars",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Filesystem read",
+                "format": "bytes"
+              }
+            },
+            "PageCacheHitRate": {
+              "value": {
+                "expression": "greatest(0, FilesystemReadBytes - DiskReadBytes) / nullif(FilesystemReadBytes, 0)",
+                "title": "Page cache hit rate",
+                "format": {
+                  "percent": {
+                    "decimals": 1
+                  }
+                }
+              }
+            },
+            "KeeperTransactionCount": {
+              "counter": {
+                "value": "ProfileEvent_ZooKeeperTransactions",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Keeper transactions"
+              }
+            },
+            "KeeperTransactionRate": {
+              "rate": {
+                "of": "KeeperTransactionCount",
+                "title": "Keeper transactions / s",
+                "format": {
+                  "number": {
+                    "decimals": 1
+                  }
+                }
+              }
+            },
+            "KeeperWaitSeconds": {
+              "counter": {
+                "value": "ProfileEvent_ZooKeeperWaitMicroseconds / 1e6",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Keeper wait time",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "KeeperWaitRate": {
+              "rate": {
+                "of": "KeeperWaitSeconds",
+                "title": "Keeper wait (s / s)",
+                "format": {
+                  "number": {
+                    "decimals": 2
+                  }
+                }
+              }
+            },
+            "ActiveThreadsMax": {
+              "level": {
+                "value": "CurrentMetric_GlobalThreadActive",
+                "reduce": "max",
+                "combine": "max",
+                "title": "Peak active threads"
+              }
+            },
+            "AttachedTablesMax": {
+              "level": {
+                "value": "CurrentMetric_AttachedTable",
+                "reduce": "max",
+                "combine": "max",
+                "title": "Peak attached tables"
+              }
+            },
+            "AttachedDatabasesMax": {
+              "level": {
+                "value": "CurrentMetric_AttachedDatabase",
+                "reduce": "max",
+                "combine": "max",
+                "title": "Peak attached databases"
+              }
+            },
+            "ActivePartsMax": {
+              "level": {
+                "value": "CurrentMetric_PartsActive",
+                "reduce": "max",
+                "combine": "max",
+                "title": "Peak active parts"
+              }
+            },
+            "QueryParseSeconds": {
+              "counter": {
+                "value": "arrayElementOrNull([COLUMNS('^ProfileEvent_QueryParseMicroseconds$')], 1) / 1e6",
+                "temporality": "delta",
+                "nullable": true,
+                "title": "Parsing",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "QueryParseSecondsRate": {
+              "rate": {
+                "of": "QueryParseSeconds",
+                "title": "Parsing (seconds / s)",
+                "format": {
+                  "number": {
+                    "decimals": 3
+                  }
+                }
+              }
+            },
+            "QueryAnalysisSeconds": {
+              "counter": {
+                "value": "arrayElementOrNull([COLUMNS('^ProfileEvent_QueryAnalysisMicroseconds$')], 1) / 1e6",
+                "temporality": "delta",
+                "nullable": true,
+                "title": "Analysis",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "QueryAnalysisSecondsRate": {
+              "rate": {
+                "of": "QueryAnalysisSeconds",
+                "title": "Analysis (seconds / s)",
+                "format": {
+                  "number": {
+                    "decimals": 3
+                  }
+                }
+              }
+            },
+            "QueryPlanBuildSeconds": {
+              "counter": {
+                "value": "arrayElementOrNull([COLUMNS('^ProfileEvent_QueryPlanBuildMicroseconds$')], 1) / 1e6",
+                "temporality": "delta",
+                "nullable": true,
+                "title": "Plan construction",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "QueryPlanBuildSecondsRate": {
+              "rate": {
+                "of": "QueryPlanBuildSeconds",
+                "title": "Plan construction (seconds / s)",
+                "format": {
+                  "number": {
+                    "decimals": 3
+                  }
+                }
+              }
+            },
+            "QueryPlanOptimizeSeconds": {
+              "counter": {
+                "value": "ProfileEvent_QueryPlanOptimizeMicroseconds / 1e6",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Plan optimization",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "QueryPlanOptimizeSecondsRate": {
+              "rate": {
+                "of": "QueryPlanOptimizeSeconds",
+                "title": "Plan optimization (seconds / s)",
+                "format": {
+                  "number": {
+                    "decimals": 3
+                  }
+                }
+              }
+            },
+            "QueryPipelineBuildSeconds": {
+              "counter": {
+                "value": "arrayElementOrNull([COLUMNS('^ProfileEvent_QueryPipelineBuildMicroseconds$')], 1) / 1e6",
+                "temporality": "delta",
+                "nullable": true,
+                "title": "Pipeline construction",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "QueryPipelineBuildSecondsRate": {
+              "rate": {
+                "of": "QueryPipelineBuildSeconds",
+                "title": "Pipeline construction (seconds / s)",
+                "format": {
+                  "number": {
+                    "decimals": 3
+                  }
+                }
+              }
+            },
+            "LoadedStatisticsSeconds": {
+              "counter": {
+                "value": "ProfileEvent_LoadedStatisticsMicroseconds / 1e6",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Statistics loading",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "LoadedStatisticsSecondsRate": {
+              "rate": {
+                "of": "LoadedStatisticsSeconds",
+                "title": "Statistics loading (seconds / s)",
+                "format": {
+                  "number": {
+                    "decimals": 3
+                  }
+                }
+              }
+            },
+            "UserCpuSeconds": {
+              "counter": {
+                "value": "ProfileEvent_UserTimeMicroseconds / 1e6",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "User CPU time",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "UserCpuSecondsRate": {
+              "rate": {
+                "of": "UserCpuSeconds",
+                "title": "User CPU time (seconds / s)",
+                "format": {
+                  "number": {
+                    "decimals": 3
+                  }
+                }
+              }
+            },
+            "SystemCpuSeconds": {
+              "counter": {
+                "value": "ProfileEvent_SystemTimeMicroseconds / 1e6",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "System CPU time",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "SystemCpuSecondsRate": {
+              "rate": {
+                "of": "SystemCpuSeconds",
+                "title": "System CPU time (seconds / s)",
+                "format": {
+                  "number": {
+                    "decimals": 3
+                  }
+                }
+              }
+            },
+            "IOWaitSeconds": {
+              "counter": {
+                "value": "ProfileEvent_OSIOWaitMicroseconds / 1e6",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "I/O wait",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "IOWaitSecondsRate": {
+              "rate": {
+                "of": "IOWaitSeconds",
+                "title": "I/O wait (seconds / s)",
+                "format": {
+                  "number": {
+                    "decimals": 3
+                  }
+                }
+              }
+            },
+            "ConcurrencyControlWaitSeconds": {
+              "counter": {
+                "value": "ProfileEvent_ConcurrencyControlWaitMicroseconds / 1e6",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "CPU slot wait",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "ConcurrencyControlWaitSecondsRate": {
+              "rate": {
+                "of": "ConcurrencyControlWaitSeconds",
+                "title": "CPU slot wait (seconds / s)",
+                "format": {
+                  "number": {
+                    "decimals": 3
+                  }
+                }
+              }
+            },
+            "ConcurrentQueryWaitSeconds": {
+              "counter": {
+                "value": "ProfileEvent_ConcurrentQueryWaitMicroseconds / 1e6",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Concurrent query wait",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "ConcurrentQueryWaitSecondsRate": {
+              "rate": {
+                "of": "ConcurrentQueryWaitSeconds",
+                "title": "Concurrent query wait (seconds / s)",
+                "format": {
+                  "number": {
+                    "decimals": 3
+                  }
+                }
+              }
+            },
+            "NetworkReceiveElapsedSeconds": {
+              "counter": {
+                "value": "ProfileEvent_NetworkReceiveElapsedMicroseconds / 1e6",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Network receive elapsed time",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "NetworkReceiveElapsedSecondsRate": {
+              "rate": {
+                "of": "NetworkReceiveElapsedSeconds",
+                "title": "Network receive elapsed time (seconds / s)",
+                "format": {
+                  "number": {
+                    "decimals": 3
+                  }
+                }
+              }
+            },
+            "NetworkSendElapsedSeconds": {
+              "counter": {
+                "value": "ProfileEvent_NetworkSendElapsedMicroseconds / 1e6",
+                "temporality": "delta",
+                "nullable": false,
+                "title": "Network send elapsed time",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "NetworkSendElapsedSecondsRate": {
+              "rate": {
+                "of": "NetworkSendElapsedSeconds",
+                "title": "Network send elapsed time (seconds / s)",
+                "format": {
+                  "number": {
+                    "decimals": 3
+                  }
+                }
+              }
+            },
+            "ServerStatisticsCacheHitCount": {
+              "counter": {
+                "value": "arrayElementOrNull([COLUMNS('^ProfileEvent_StatisticsCacheHits$')], 1)",
+                "temporality": "delta",
+                "nullable": true,
+                "title": "Statistics cache hits"
+              }
+            },
+            "ServerStatisticsCacheMissCount": {
+              "counter": {
+                "value": "arrayElementOrNull([COLUMNS('^ProfileEvent_StatisticsCacheMisses$')], 1)",
+                "temporality": "delta",
+                "nullable": true,
+                "title": "Statistics cache misses"
+              }
+            },
+            "ServerLoadedStatisticsCount": {
+              "counter": {
+                "value": "arrayElementOrNull([COLUMNS('^ProfileEvent_LoadedStatistics$')], 1)",
+                "temporality": "delta",
+                "nullable": true,
+                "title": "Statistics loaded"
+              }
+            },
+            "StatisticsCacheHitRatio": {
+              "value": {
+                "expression": "ServerStatisticsCacheHitCount / nullif(ServerStatisticsCacheHitCount + ServerStatisticsCacheMissCount, 0)",
+                "title": "Statistics cache hit ratio",
+                "format": {
+                  "percent": {
+                    "decimals": 1
+                  }
+                }
+              }
+            },
+            "StatisticsCacheBytes": {
+              "level": {
+                "value": "arraySum([0, COLUMNS('^CurrentMetric_StatisticsCacheBytes$')])",
+                "reduce": "latest",
+                "combine": "sum",
+                "title": "Statistics cache size",
+                "format": "bytes"
+              }
+            },
+            "StatisticsCacheCells": {
+              "level": {
+                "value": "arraySum([0, COLUMNS('^CurrentMetric_StatisticsCacheCells$')])",
+                "reduce": "latest",
+                "combine": "sum",
+                "title": "Statistics cache entries",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "host_metrics": {
+        "timeseries": {
+          "from": "asynchronous_metric_log",
+          "timestamp": "event_time",
+          "identity": ["hostname", "metric"],
+          "with": {
+            "Host": {
+              "value": {
+                "expression": "hostname",
+                "title": "Host"
+              }
+            },
+            "MetricName": {
+              "value": {
+                "expression": "metric",
+                "title": "Metric"
+              }
+            },
+            "MetricValue": {
+              "value": {
+                "expression": "value",
+                "title": "Value"
+              }
+            },
+            "HostCpuUserShare": {
+              "level": {
+                "value": "value",
+                "where": "metric = 'OSUserTimeNormalized'",
+                "reduce": "avg",
+                "combine": "avg",
+                "title": "Host CPU user",
+                "format": "percent"
+              }
+            },
+            "HostCpuSystemShare": {
+              "level": {
+                "value": "value",
+                "where": "metric = 'OSSystemTimeNormalized'",
+                "reduce": "avg",
+                "combine": "avg",
+                "title": "Host CPU system",
+                "format": "percent"
+              }
+            },
+            "HostCpuIoWaitShare": {
+              "level": {
+                "value": "value",
+                "where": "metric = 'OSIOWaitTimeNormalized'",
+                "reduce": "avg",
+                "combine": "avg",
+                "title": "Host CPU iowait",
+                "format": "percent"
+              }
+            },
+            "HostCpuUserCores": {
+              "level": {
+                "value": "value",
+                "where": "metric = 'OSUserTime'",
+                "reduce": "avg",
+                "combine": "sum",
+                "title": "Host CPU user (cores)",
+                "format": {
+                  "number": {
+                    "decimals": 2
+                  }
+                }
+              }
+            },
+            "HostCpuSystemCores": {
+              "level": {
+                "value": "value",
+                "where": "metric = 'OSSystemTime'",
+                "reduce": "avg",
+                "combine": "sum",
+                "title": "Host CPU system (cores)",
+                "format": {
+                  "number": {
+                    "decimals": 2
+                  }
+                }
+              }
+            },
+            "MemoryResident": {
+              "level": {
+                "value": "value",
+                "where": "metric = 'MemoryResident'",
+                "reduce": "avg",
+                "combine": "sum",
+                "title": "Memory resident",
+                "format": "bytes"
+              }
+            },
+            "MemoryResidentMax": {
+              "level": {
+                "value": "value",
+                "where": "metric = 'MemoryResident'",
+                "reduce": "max",
+                "combine": "max",
+                "title": "Peak memory resident",
+                "format": "bytes"
+              }
+            },
+            "HostMemoryAvailableMin": {
+              "level": {
+                "value": "value",
+                "where": "metric = 'OSMemoryAvailable'",
+                "reduce": "min",
+                "combine": "min",
+                "title": "Lowest host memory available",
+                "format": "bytes"
+              }
+            },
+            "HostMemoryTotal": {
+              "level": {
+                "value": "value",
+                "where": "metric = 'OSMemoryTotal'",
+                "reduce": "latest",
+                "combine": "sum",
+                "title": "Host memory total",
+                "format": "bytes"
+              }
+            },
+            "CGroupMemoryUsed": {
+              "level": {
+                "value": "value",
+                "where": "metric = 'CGroupMemoryUsed'",
+                "reduce": "avg",
+                "combine": "sum",
+                "title": "Cgroup memory used",
+                "format": "bytes"
+              }
+            },
+            "CGroupMemoryLimit": {
+              "level": {
+                "value": "value",
+                "where": "metric = 'CGroupMemoryTotal'",
+                "reduce": "latest",
+                "combine": "sum",
+                "title": "Cgroup memory limit",
+                "format": "bytes"
+              }
+            },
+            "LoadAverage1": {
+              "level": {
+                "value": "value",
+                "where": "metric = 'LoadAverage1'",
+                "reduce": "avg",
+                "combine": "avg",
+                "title": "Load average (1m)",
+                "format": {
+                  "number": {
+                    "decimals": 2
+                  }
+                }
+              }
+            },
+            "FsAvailableBytes": {
+              "level": {
+                "value": "value",
+                "where": "metric = 'FilesystemMainPathAvailableBytes'",
+                "reduce": "latest",
+                "combine": "sum",
+                "title": "Disk available",
+                "format": "bytes"
+              }
+            },
+            "FsTotalBytes": {
+              "level": {
+                "value": "value",
+                "where": "metric = 'FilesystemMainPathTotalBytes'",
+                "reduce": "latest",
+                "combine": "sum",
+                "title": "Disk total",
+                "format": "bytes"
+              }
+            },
+            "FsFreeRatio": {
+              "value": {
+                "expression": "FsAvailableBytes / nullif(FsTotalBytes, 0)",
+                "title": "Disk free",
+                "format": "percent"
+              }
+            },
+            "MaxPartsPerPartition": {
+              "level": {
+                "value": "value",
+                "where": "metric = 'MaxPartCountForPartition'",
+                "reduce": "max",
+                "combine": "max",
+                "title": "Max parts per partition"
+              }
+            },
+            "UptimeSec": {
+              "level": {
+                "value": "value",
+                "where": "metric = 'Uptime'",
+                "reduce": "latest",
+                "combine": "max",
+                "title": "Uptime",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "MemoryAllocated": {
+              "level": {
+                "value": "value",
+                "where": "metric = 'jemalloc.allocated'",
+                "reduce": "avg",
+                "combine": "sum",
+                "title": "Memory allocated",
+                "format": "bytes"
+              }
+            },
+            "PrimaryKeyMemory": {
+              "level": {
+                "value": "value",
+                "where": "metric = 'TotalPrimaryKeyBytesInMemoryAllocated'",
+                "reduce": "avg",
+                "combine": "sum",
+                "title": "Primary key memory",
+                "format": "bytes"
+              }
+            }
+          }
+        }
+      },
+      "current_metrics": {
+        "table": {
+          "from": "asynchronous_metrics_by_host",
+          "with": {
+            "Host": { "value": { "expression": "host", "title": "Host" } },
+            "MetricName": {
+              "value": {
+                "expression": "metric",
+                "title": "Metric"
+              }
+            },
+            "MetricValue": {
+              "value": {
+                "expression": "value",
+                "title": "Value"
+              }
+            },
+            "MetricDescription": {
+              "value": {
+                "expression": "description",
+                "title": "Description"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

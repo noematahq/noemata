@@ -1,0 +1,136 @@
+{
+  "view": {
+    "imports": {
+      "@opentelemetry/views/metrics_gauge": {
+        "tables": [
+          "metrics_gauge",
+          "k8s_pod_usage",
+          "k8s_node_usage",
+          "k8s_node_status",
+          "k8s_pod_phase",
+          "k8s_workloads",
+          "k8s_service_endpoints",
+          "k8s_hpa",
+          "k8s_volumes",
+          "k8s_resource_quota",
+          "k8s_cronjobs"
+        ],
+        "where": "ServiceNamespace = 'noemata' AND ServiceName LIKE 'noemata-%'",
+        "with": {
+          "InstanceId": {
+            "value": {
+              "expression": "ResourceAttributes['service.instance.id']",
+              "title": "Instance"
+            }
+          },
+          "Role": {
+            "value": {
+              "expression": "ResourceAttributes['noemata.role']",
+              "title": "Role"
+            }
+          },
+          "WorkspaceName": {
+            "value": {
+              "expression": "if(DeploymentEnvironment != 'development' OR NOT endsWith(ResourceAttributes['process.command'], '/apps/noemata-app/src/server/start.ts'), '', if(position(ResourceAttributes['process.command'], '.claude/worktrees/') > 0, arrayElement(splitByString('/', arrayElement(splitByString('.claude/worktrees/', ResourceAttributes['process.command']), 2)), 1), 'main'))",
+              "title": "Workspace"
+            }
+          },
+          "ServerLabel": {
+            "value": {
+              "expression": "if(WorkspaceName != '', WorkspaceName, InstanceId)",
+              "title": "Server"
+            }
+          },
+          "IsClientService": "ServiceName = 'noemata-client'",
+          "Component": {
+            "value": {
+              "expression": "Attributes['noemata.component']",
+              "title": "Component"
+            }
+          },
+          "HeapSpaceName": {
+            "value": {
+              "expression": "Attributes['v8js.heap.space.name']",
+              "title": "Heap space"
+            }
+          },
+          "BuildId": {
+            "value": {
+              "expression": "ResourceAttributes['noemata.build.id']",
+              "title": "Build"
+            }
+          },
+          "HeapUsedSum": {
+            "level": {
+              "value": "Value",
+              "where": "MetricName = 'v8js.memory.heap.used'",
+              "reduce": "latest",
+              "combine": "sum",
+              "title": "Heap used",
+              "format": "bytes"
+            }
+          },
+          "HeapLimitSum": {
+            "level": {
+              "value": "Value",
+              "where": "MetricName = 'v8js.memory.heap.limit'",
+              "reduce": "latest",
+              "combine": "sum",
+              "title": "Heap limit",
+              "format": "bytes"
+            }
+          },
+          "HeapUsedPeak": {
+            "level": {
+              "value": "Value",
+              "where": "MetricName = 'v8js.memory.heap.used'",
+              "reduce": "max",
+              "combine": "sum",
+              "title": "Peak heap used",
+              "format": "bytes"
+            }
+          },
+          "EventLoopDelayMax": {
+            "level": {
+              "value": "Value",
+              "where": "MetricName = 'nodejs.eventloop.delay.p99'",
+              "reduce": "max",
+              "combine": "max",
+              "title": "Peak event loop delay p99",
+              "format": {
+                "duration": {
+                  "input": "seconds"
+                }
+              }
+            }
+          },
+          "EventLoopUtilizationMax": {
+            "level": {
+              "value": "Value",
+              "where": "MetricName = 'nodejs.eventloop.utilization'",
+              "reduce": "max",
+              "combine": "max",
+              "title": "Event loop utilization",
+              "format": "percent"
+            }
+          },
+          "EventLoopDelayLatest": {
+            "level": {
+              "value": "Value",
+              "where": "MetricName = 'nodejs.eventloop.delay.p99'",
+              "reduce": "latest",
+              "combine": "max",
+              "title": "Event loop delay p99",
+              "format": {
+                "duration": {
+                  "input": "seconds"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "tables": {}
+  }
+}

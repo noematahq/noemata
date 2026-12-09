@@ -1,0 +1,719 @@
+{
+  "title": "Cluster {{K8sClusterName}}",
+  "page": {
+    "@block/page": {
+      "title": {
+        "@expr/handlebars": "{{K8sClusterName}}"
+      },
+      "@block/column": {
+        "items": [
+          {
+            "@block/query_bar": { "comparison": true }
+          },
+          {
+            "@block/tabs": {
+              "children": ["overview", "events"]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "routes": {
+    "default": "overview",
+    "children": {
+      "overview": {
+        "title": "Overview",
+        "@block/context": {
+          "extend": {
+            "cluster_alerts": {
+              "@expr/use": "@frames/@opentelemetry/k8s/alerts.templates.json#/expr/cluster_alerts"
+            },
+            "pod_inventory": {
+              "@expr/use": "@frames/@opentelemetry/tabs/infrastructure.templates.json#/expr/pod_inventory"
+            },
+            "node_alerts": {
+              "@expr/use": {
+                "ref": "@frames/@opentelemetry/k8s/alerts.templates.json#/expr/object_alerts",
+                "params": {
+                  "kind": "Node"
+                }
+              }
+            },
+            "namespace_alerts": {
+              "@expr/query": {
+                "from": "cluster_alerts",
+                "where": "Namespace != ''",
+                "select": [
+                  "Namespace",
+                  {
+                    "as": {
+                      "OpenAlerts": "toUInt32(sum(OpenAlerts))",
+                      "AlertTone": "multiIf(countIf(Status = 'critical') > 0, 'error', countIf(Status = 'warning') > 0, 'warning', countIf(Status = 'info') > 0, 'info', '')"
+                    }
+                  }
+                ],
+                "group_by": "Namespace"
+              }
+            },
+            "workload_alerts": {
+              "@expr/use": "@frames/@opentelemetry/k8s/alerts.templates.json#/expr/workload_alerts"
+            },
+            "cluster_nodes": {
+              "@expr/query": {
+                "from": {
+                  "query": {
+                    "from": {
+                      "query": {
+                        "from": {
+                          "query": {
+                            "from": "k8s_node_status",
+                            "select": [
+                              "K8sNodeName",
+                              "NodeConditionReady",
+                              "NodeAllocatableCpu",
+                              "NodeAllocatableMemory",
+                              "NodeAllocatablePods",
+                              {
+                                "as": {
+                                  "Pressure": "if(countIf(MetricName IN ('k8s.node.condition_disk_pressure', 'k8s.node.condition_memory_pressure', 'k8s.node.condition_pid_pressure')) > 0, NodeDiskPressure + NodeMemoryPressure + NodePidPressure, NULL)"
+                                }
+                              }
+                            ],
+                            "where": "ServiceName = '' AND K8sNodeName != ''",
+                            "group_by": ["K8sNodeName"]
+                          }
+                        },
+                        "as": "status",
+                        "left_join": {
+                          "from": {
+                            "query": {
+                              "from": "k8s_node_usage",
+                              "select": ["K8sNodeName", "NodeCpuUsage", "NodeMemoryWorkingSet"],
+                              "where": "ServiceName = '' AND K8sNodeName != ''",
+                              "group_by": ["K8sNodeName"]
+                            }
+                          },
+                          "as": "usage",
+                          "using": ["K8sNodeName"]
+                        },
+                        "select": [
+                          "K8sNodeName",
+                          "NodeConditionReady",
+                          "NodeAllocatableCpu",
+                          "NodeAllocatableMemory",
+                          "NodeAllocatablePods",
+                          "Pressure",
+                          {
+                            "as": {
+                              "CpuShare": "usage.NodeCpuUsage / nullIf(NodeAllocatableCpu, 0)",
+                              "MemoryShare": "usage.NodeMemoryWorkingSet / nullIf(NodeAllocatableMemory, 0)"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "as": "node",
+                    "left_join": {
+                      "from": {
+                        "query": {
+                          "from": {
+                            "query": {
+                              "from": "k8s_pod_usage",
+                              "select": [
+                                "K8sNodeName",
+                                "K8sPodName",
+                                {
+                                  "as": {
+                                    "IsReporting": "max(TimeUnix) >= max(max(TimeUnix)) OVER () - INTERVAL 5 MINUTE"
+                                  }
+                                }
+                              ],
+                              "where": "ServiceName = '' AND K8sNodeName != '' AND K8sPodName != '' AND MetricName = 'k8s.pod.cpu.usage'",
+                              "group_by": ["K8sNodeName", "K8sPodName"]
+                            }
+                          },
+                          "select": [
+                            "K8sNodeName",
+                            {
+                              "as": {
+                                "Pods": "toUInt32(countIf(IsReporting))"
+                              }
+                            }
+                          ],
+                          "group_by": ["K8sNodeName"]
+                        }
+                      },
+                      "as": "pods",
+                      "using": ["K8sNodeName"]
+                    },
+                    "select": [
+                      "K8sNodeName",
+                      "NodeConditionReady",
+                      "NodeAllocatablePods",
+                      "Pressure",
+                      "CpuShare",
+                      "MemoryShare",
+                      {
+                        "as": {
+                          "Pods": "ifNull(pods.Pods, 0)"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "as": "n",
+                "left_join": {
+                  "from": {
+                    "query": {
+                      "from": "node_alerts",
+                      "select": [
+                        {
+                          "as": {
+                            "K8sNodeName": "Name",
+                            "OpenAlerts": "OpenAlerts",
+                            "AlertTone": "AlertTone"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "as": "alerts",
+                  "using": ["K8sNodeName"]
+                },
+                "select": [
+                  "K8sNodeName",
+                  "NodeConditionReady",
+                  "NodeAllocatablePods",
+                  "Pressure",
+                  "CpuShare",
+                  "MemoryShare",
+                  "Pods",
+                  {
+                    "as": {
+                      "OpenAlerts": "ifNull(alerts.OpenAlerts, 0)",
+                      "AlertTone": "ifNull(alerts.AlertTone, '')",
+                      "Attention": "if(NodeConditionReady = 1, 0, 100) + ifNull(Pressure, 0) * 10 + OpenAlerts",
+                      "PodShare": "Pods / nullIf(toFloat64(NodeAllocatablePods), 0)",
+                      "PodsLabel": "concat(toString(Pods), ' / ', toString(toUInt32(NodeAllocatablePods)))",
+                      "CpuLabel": "if(CpuShare IS NULL, '', concat(toString(round(CpuShare * 100)), '%'))",
+                      "MemoryLabel": "if(MemoryShare IS NULL, '', concat(toString(round(MemoryShare * 100)), '%'))"
+                    }
+                  }
+                ],
+                "order_by": {
+                  "by": {
+                    "Attention": "desc",
+                    "K8sNodeName": "asc"
+                  }
+                }
+              }
+            },
+            "cluster_namespaces": {
+              "@expr/query": {
+                "from": {
+                  "query": {
+                    "from": {
+                      "query": {
+                        "from": {
+                          "query": {
+                            "from": "k8s_pod_phase",
+                            "select": [
+                              "K8sNamespaceName",
+                              "K8sPodName",
+                              "PodPhaseCode",
+                              {
+                                "as": {
+                                  "IsReporting": "max(TimeUnix) >= max(max(TimeUnix)) OVER () - INTERVAL 5 MINUTE"
+                                }
+                              }
+                            ],
+                            "where": "ServiceName = '' AND K8sNamespaceName != '' AND K8sPodName != ''",
+                            "group_by": ["K8sNamespaceName", "K8sPodName"]
+                          }
+                        },
+                        "select": [
+                          "K8sNamespaceName",
+                          {
+                            "as": {
+                              "Pods": "toUInt32(countIf(IsReporting))",
+                              "NotRunning": "toUInt32(countIf(PodPhaseCode != 2 AND IsReporting))"
+                            }
+                          }
+                        ],
+                        "group_by": ["K8sNamespaceName"]
+                      }
+                    },
+                    "as": "ns",
+                    "left_join": {
+                      "from": {
+                        "query": {
+                          "from": "k8s_object_events",
+                          "select": [
+                            {
+                              "as": {
+                                "K8sNamespaceName": "ObjectNamespace",
+                                "WarningEvents": "toUInt32(countIf(IsWarn))"
+                              }
+                            }
+                          ],
+                          "where": "ObjectNamespace != ''",
+                          "group_by": ["K8sNamespaceName"]
+                        }
+                      },
+                      "as": "events",
+                      "using": ["K8sNamespaceName"]
+                    },
+                    "select": [
+                      "K8sNamespaceName",
+                      "Pods",
+                      "NotRunning",
+                      {
+                        "as": {
+                          "WarningEvents": "ifNull(events.WarningEvents, 0)"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "as": "n",
+                "left_join": {
+                  "from": {
+                    "query": {
+                      "from": "namespace_alerts",
+                      "select": [
+                        {
+                          "as": {
+                            "K8sNamespaceName": "Namespace",
+                            "OpenAlerts": "OpenAlerts",
+                            "AlertTone": "AlertTone"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "as": "alerts",
+                  "using": ["K8sNamespaceName"]
+                },
+                "select": [
+                  "K8sNamespaceName",
+                  "Pods",
+                  "NotRunning",
+                  "WarningEvents",
+                  {
+                    "as": {
+                      "OpenAlerts": "ifNull(alerts.OpenAlerts, 0)",
+                      "AlertTone": "ifNull(alerts.AlertTone, '')"
+                    }
+                  }
+                ],
+                "order_by": {
+                  "by": {
+                    "OpenAlerts": "desc",
+                    "NotRunning": "desc",
+                    "WarningEvents": "desc",
+                    "Pods": "desc"
+                  }
+                }
+              }
+            },
+            "cluster_workloads": {
+              "@expr/query": {
+                "from": {
+                  "query": {
+                    "from": {
+                      "query": {
+                        "union_all": [
+                          {
+                            "query": {
+                              "from": "k8s_workloads",
+                              "select": [
+                                "K8sNamespaceName",
+                                "K8sWorkloadKind",
+                                "K8sWorkloadName",
+                                "WorkloadDesired",
+                                "WorkloadAvailable"
+                              ],
+                              "where": "ServiceName = '' AND K8sWorkloadKind != 'ReplicaSet' AND K8sWorkloadName != ''",
+                              "group_by": ["K8sNamespaceName", "K8sWorkloadKind", "K8sWorkloadName"]
+                            }
+                          },
+                          {
+                            "query": {
+                              "from": "k8s_cronjobs",
+                              "select": [
+                                "K8sNamespaceName",
+                                "K8sWorkloadKind",
+                                "K8sWorkloadName",
+                                {
+                                  "as": {
+                                    "WorkloadDesired": "CAST(NULL, 'Nullable(Float64)')",
+                                    "WorkloadAvailable": "CAST(NULL, 'Nullable(Float64)')"
+                                  }
+                                }
+                              ],
+                              "where": "ServiceName = '' AND K8sWorkloadName != ''",
+                              "group_by": ["K8sNamespaceName", "K8sWorkloadKind", "K8sWorkloadName"]
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "as": "w",
+                    "left_join": {
+                      "from": {
+                        "query": {
+                          "from": "workload_alerts",
+                          "select": [
+                            {
+                              "as": {
+                                "K8sNamespaceName": "Namespace",
+                                "K8sWorkloadName": "Name",
+                                "OpenAlerts": "OpenAlerts",
+                                "AlertTone": "AlertTone"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "as": "alerts",
+                      "using": ["K8sNamespaceName", "K8sWorkloadName"]
+                    },
+                    "select": [
+                      "K8sNamespaceName",
+                      "K8sWorkloadKind",
+                      "K8sWorkloadName",
+                      "WorkloadDesired",
+                      "WorkloadAvailable",
+                      {
+                        "as": {
+                          "OpenAlerts": "ifNull(alerts.OpenAlerts, 0)",
+                          "AlertTone": "ifNull(alerts.AlertTone, '')",
+                          "Deficit": "ifNull(WorkloadDesired - WorkloadAvailable, 0)"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "select": [
+                  "K8sNamespaceName",
+                  "K8sWorkloadKind",
+                  "K8sWorkloadName",
+                  "WorkloadDesired",
+                  "WorkloadAvailable",
+                  "OpenAlerts",
+                  "AlertTone",
+                  "Deficit"
+                ],
+                "order_by": {
+                  "by": {
+                    "Deficit": "desc",
+                    "OpenAlerts": "desc",
+                    "K8sNamespaceName": "asc",
+                    "K8sWorkloadName": "asc"
+                  }
+                },
+                "limit": 500
+              }
+            },
+            "node_totals": {
+              "@expr/use": "@frames/@opentelemetry/tabs/infrastructure.templates.json#/expr/node_totals"
+            },
+            "pod_totals": {
+              "@expr/use": "@frames/@opentelemetry/tabs/infrastructure.templates.json#/expr/pod_totals"
+            },
+            "restart_totals": {
+              "@expr/use": "@frames/@opentelemetry/tabs/infrastructure.templates.json#/expr/restart_totals"
+            }
+          },
+          "@block/column": {
+            "items": [
+              {
+                "@block/context": {
+                  "extend": {
+                    "entity_frame": {
+                      "@expr/handlebars": "@opentelemetry/k8s/{{K8sClusterName}}"
+                    }
+                  },
+                  "@block/use": "@frames/@opentelemetry/detections.templates.json#/block/k8s_entity_detections"
+                }
+              },
+              {
+                "@block/use": "@frames/@opentelemetry/tabs/infrastructure.templates.json#/block/kpis"
+              },
+              {
+                "@block/grid": {
+                  "cols": 2,
+                  "default_rows": 1,
+                  "row_height": "72r",
+                  "items": [
+                    {
+                      "@block/use": "@frames/@opentelemetry/k8s/alerts.templates.json#/block/alert_map"
+                    },
+                    {
+                      "@block/use": "@frames/@opentelemetry/tabs/infrastructure.templates.json#/block/pod_map_switch"
+                    }
+                  ]
+                }
+              },
+              {
+                "@block/grid": {
+                  "cols": 12,
+                  "default_rows": 1,
+                  "row_height": "80r",
+                  "items": [
+                    {
+                      "cols": 7,
+                      "@block/table": {
+                        "id": "cluster_nodes",
+                        "from": "cluster_nodes",
+                        "sort": {},
+                        "empty": "No cluster-receiver node metrics in the window.",
+                        "columns": [
+                          {
+                            "title": "Node",
+                            "value": "K8sNodeName"
+                          },
+                          {
+                            "title": "Ready",
+                            "column": "NodeConditionReady",
+                            "@block/case": {
+                              "lookup": {
+                                "from": { "@expr/get": "NodeConditionReady" },
+                                "cases": {
+                                  "1": {
+                                    "@block/badge": {
+                                      "color": "success",
+                                      "title": "Ready",
+                                      "variant": "status"
+                                    }
+                                  }
+                                },
+                                "default": {
+                                  "@block/badge": {
+                                    "color": "error",
+                                    "title": "Not ready",
+                                    "variant": "status"
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "title": "Pressure",
+                            "value": "Pressure",
+                            "description": "The number of pressure conditions (disk, memory, PID) that are true."
+                          },
+                          {
+                            "title": "Pods",
+                            "column": "Pods",
+                            "description": "Pods with kubelet usage samples on the node, against the node's pod capacity.",
+                            "@block/progress": {
+                              "value": {
+                                "@expr/get": "PodShare"
+                              },
+                              "size": "sm",
+                              "append": {
+                                "@expr/get": "PodsLabel"
+                              }
+                            }
+                          },
+                          {
+                            "title": "CPU",
+                            "column": "CpuShare",
+                            "description": "Kubelet node CPU usage as a share of allocatable CPU.",
+                            "@block/progress": {
+                              "value": {
+                                "@expr/get": "CpuShare"
+                              },
+                              "size": "sm",
+                              "append": {
+                                "@expr/get": "CpuLabel"
+                              }
+                            }
+                          },
+                          {
+                            "title": "Memory",
+                            "column": "MemoryShare",
+                            "description": "Kubelet node working set as a share of allocatable memory.",
+                            "@block/progress": {
+                              "value": {
+                                "@expr/get": "MemoryShare"
+                              },
+                              "size": "sm",
+                              "append": {
+                                "@expr/get": "MemoryLabel"
+                              }
+                            }
+                          },
+                          {
+                            "title": "Alerts",
+                            "column": "OpenAlerts",
+                            "description": "Firing alert instances whose subject is the node.",
+                            "@block/use": "@frames/@opentelemetry/k8s/alerts.templates.json#/block/open_alerts_cell"
+                          }
+                        ],
+                        "title": "Nodes",
+                        "description": "Every node the cluster receiver reports, nodes that are not ready, under pressure or alerting first. Pods and the CPU and memory shares come from kubeletstats. Click a row to open the node.",
+                        "row_trigger": {
+                          "link": {
+                            "route": {
+                              "route": "@opentelemetry/k8s/{K8sClusterName}/nodes/{K8sNodeName}",
+                              "params": {
+                                "K8sClusterName": {
+                                  "@expr/get": "K8sClusterName"
+                                },
+                                "K8sNodeName": {
+                                  "@expr/get": "K8sNodeName"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "overflow": {
+                          "pagination": {
+                            "page_size": 5
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "cols": 5,
+                      "@block/table": {
+                        "id": "cluster_namespaces",
+                        "from": "cluster_namespaces",
+                        "sort": {},
+                        "empty": "No cluster-receiver pod metrics in the window.",
+                        "columns": [
+                          {
+                            "title": "Namespace",
+                            "value": "K8sNamespaceName"
+                          },
+                          {
+                            "title": "Pods",
+                            "value": "Pods"
+                          },
+                          {
+                            "title": "Not running",
+                            "value": "NotRunning",
+                            "description": "Pods still reporting whose latest phase is not Running."
+                          },
+                          {
+                            "title": "Warnings",
+                            "value": "WarningEvents",
+                            "description": "Warning events about objects in the namespace in the window."
+                          },
+                          {
+                            "title": "Alerts",
+                            "column": "OpenAlerts",
+                            "description": "Firing alert instances for the namespace and every object in it.",
+                            "@block/use": "@frames/@opentelemetry/k8s/alerts.templates.json#/block/open_alerts_cell"
+                          }
+                        ],
+                        "title": "Namespaces",
+                        "description": "Every namespace with pods, the ones with open alerts, non-running pods or warning events first. Click a row to open the namespace.",
+                        "row_trigger": {
+                          "link": {
+                            "route": {
+                              "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}",
+                              "params": {
+                                "K8sClusterName": {
+                                  "@expr/get": "K8sClusterName"
+                                },
+                                "K8sNamespaceName": {
+                                  "@expr/get": "K8sNamespaceName"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "overflow": {
+                          "pagination": {
+                            "page_size": 5
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "@block/table": {
+                  "id": "cluster_workloads",
+                  "from": "cluster_workloads",
+                  "sort": {},
+                  "content_height": "auto",
+                  "overflow": {
+                    "pagination": {
+                      "page_size": 10
+                    }
+                  },
+                  "empty": "No cluster-receiver workload metrics in the window.",
+                  "columns": [
+                    {
+                      "title": "Workload",
+                      "value": "K8sWorkloadName"
+                    },
+                    {
+                      "title": "Namespace",
+                      "value": "K8sNamespaceName"
+                    },
+                    {
+                      "title": "Kind",
+                      "column": "K8sWorkloadKind",
+                      "@block/use": "@frames/@opentelemetry/badges.templates.json#/block/workload_kind_badge"
+                    },
+                    {
+                      "title": "Desired",
+                      "value": "WorkloadDesired"
+                    },
+                    {
+                      "title": "Available",
+                      "value": "WorkloadAvailable"
+                    },
+                    {
+                      "title": "Alerts",
+                      "column": "OpenAlerts",
+                      "description": "Firing alert instances for the workload and for pods named after it.",
+                      "@block/use": "@frames/@opentelemetry/k8s/alerts.templates.json#/block/open_alerts_cell"
+                    }
+                  ],
+                  "title": "Workloads",
+                  "description": "Every Deployment, StatefulSet, DaemonSet, Job and CronJob in the cluster, workloads below their desired count or with open alerts first. Pod alerts count toward the workload whose name prefixes the pod name. Click a row to open the workload.",
+                  "row_trigger": {
+                    "link": {
+                      "route": {
+                        "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/workloads/{K8sWorkloadKind}/{K8sWorkloadName}",
+                        "params": {
+                          "K8sClusterName": {
+                            "@expr/get": "K8sClusterName"
+                          },
+                          "K8sNamespaceName": {
+                            "@expr/get": "K8sNamespaceName"
+                          },
+                          "K8sWorkloadKind": {
+                            "@expr/get": "K8sWorkloadKind"
+                          },
+                          "K8sWorkloadName": {
+                            "@expr/get": "K8sWorkloadName"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "@block/use": "@frames/@opentelemetry/k8s/network.templates.json#/block/workload_graph_section"
+              }
+            ]
+          }
+        }
+      },
+      "events": {
+        "title": "Events",
+        "@block/use": "@frames/@opentelemetry/k8s/events.templates.json#/block/object_events"
+      }
+    }
+  }
+}

@@ -1,0 +1,596 @@
+{
+  "$schema": "../../../../.data/schemas/page.json",
+  "title": "checkout",
+  "page": {
+    "@block/context": {
+      "extend": {
+        "facts": {
+          "@expr/query": {
+            "from": "traces",
+            "select": [
+              {
+                "as": {
+                  "Environment": "anyIf(DeploymentEnvironment, DeploymentEnvironment != '')"
+                }
+              },
+              {
+                "as": {
+                  "Versions": "arrayStringConcat(arraySort(groupUniqArrayIf(ServiceVersion, ServiceVersion != '')), ', ')"
+                }
+              },
+              {
+                "as": {
+                  "Language": "anyIf(TelemetrySdkLanguage, TelemetrySdkLanguage != '')"
+                }
+              },
+              {
+                "as": {
+                  "LastSeen": "maxOrNull(Timestamp)"
+                }
+              }
+            ]
+          }
+        },
+        "tab": {
+          "@expr/url_state": {
+            "key": "tab",
+            "schema": {
+              "type": "string"
+            },
+            "defaults": "overview"
+          }
+        }
+      },
+      "@block/column": {
+        "items": [
+          {
+            "@block/row": [
+              {
+                "@block/field_filter": {
+                  "placeholder": "Environment",
+                  "field": "DeploymentEnvironment"
+                }
+              },
+              {
+                "@block/field_filter": {
+                  "placeholder": "Version",
+                  "field": "ServiceVersion"
+                }
+              },
+              {
+                "@block/field_filter": {
+                  "placeholder": "Instance",
+                  "field": "ServiceInstanceId"
+                }
+              },
+              {
+                "@block/query_bar": { "comparison": true }
+              }
+            ]
+          },
+          {
+            "@block/kv": {
+              "id": "service_facts",
+              "from": "facts",
+              "direction": "row",
+              "empty": "Nothing reported for this service in the window.",
+              "columns": [
+                {
+                  "title": "Environment",
+                  "value": "Environment",
+                  "column": "DeploymentEnvironment"
+                },
+                {
+                  "title": "Version",
+                  "value": "Versions",
+                  "column": "ServiceVersion"
+                },
+                {
+                  "title": "Language",
+                  "value": "Language",
+                  "column": "TelemetrySdkLanguage"
+                },
+                {
+                  "title": "Last seen",
+                  "value": "LastSeen",
+                  "format": "relative"
+                }
+              ],
+              "chrome": false
+            }
+          },
+          {
+            "@block/tabs": {
+              "tabs": {
+                "selected": {
+                  "@expr/context_state": "tab"
+                },
+                "items": {
+                  "overview": {
+                    "title": "Overview",
+                    "@block/context": {
+                      "extend": {
+                        "order_kpis": {
+                          "@expr/paired_query": {
+                            "from": "place_orders",
+                            "select": ["OrdersCompleted", "CheckoutFailureRate"],
+                            "resolution": "low",
+                            "background": {
+                              "timerange": {
+                                "transform": {
+                                  "shift": "previous_period"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "publish_kpis": {
+                          "@expr/paired_query": {
+                            "from": "order_publishes",
+                            "select": ["PublishCount", "PublishFailures"],
+                            "resolution": "low",
+                            "background": {
+                              "timerange": {
+                                "transform": {
+                                  "shift": "previous_period"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "@block/column": {
+                        "items": [
+                          {
+                            "@block/grid": {
+                              "cols": 12,
+                              "default_cols": 3,
+                              "default_rows": 1,
+                              "items": [
+                                {
+                                  "@block/stat": {
+                                    "id": "checkout_orders",
+                                    "title": "Orders completed",
+                                    "from": "order_kpis",
+                                    "value": "OrdersCompleted",
+                                    "series": {
+                                      "mark": "line"
+                                    }
+                                  }
+                                },
+                                {
+                                  "@block/stat": {
+                                    "id": "checkout_failure_rate",
+                                    "title": "Checkout failure rate",
+                                    "format": "percent",
+                                    "from": "order_kpis",
+                                    "value": "CheckoutFailureRate",
+                                    "polarity": "negative",
+                                    "series": {
+                                      "mark": "line"
+                                    }
+                                  }
+                                },
+                                {
+                                  "@block/stat": {
+                                    "id": "checkout_publish_count",
+                                    "title": "Orders to Kafka",
+                                    "from": "publish_kpis",
+                                    "value": "PublishCount",
+                                    "series": {
+                                      "mark": "line"
+                                    },
+                                    "description": "Completed orders published onto the `orders` topic — the stream fraud detection consumes. This lagging behind orders completed means the pipeline downstream of checkout is starving."
+                                  }
+                                },
+                                {
+                                  "@block/stat": {
+                                    "id": "checkout_publish_failures",
+                                    "title": "Failed publishes",
+                                    "from": "publish_kpis",
+                                    "value": "PublishFailures",
+                                    "polarity": "negative",
+                                    "series": {
+                                      "mark": "line"
+                                    },
+                                    "description": "Producer sends where the Kafka client reported failure (messaging.kafka.producer.success = false). Anything above zero means completed orders that fraud detection never saw."
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "@block/grid": {
+                              "cols": 12,
+                              "default_rows": 4,
+                              "items": [
+                                {
+                                  "cols": 7,
+                                  "@block/plot": {
+                                    "area_y": {
+                                      "id": "checkout_orders_over_time",
+                                      "from": {
+                                        "@expr/timeseries_query": {
+                                          "from": "place_orders",
+                                          "select": [
+                                            {
+                                              "as": {
+                                                "Checkouts": "toUInt32(count())"
+                                              }
+                                            },
+                                            {
+                                              "as": {
+                                                "Outcome": "if(OrderId != '', 'Ok', 'Error')"
+                                              }
+                                            }
+                                          ],
+                                          "group_by": "Outcome"
+                                        }
+                                      },
+                                      "y": "Checkouts",
+                                      "color": "Outcome",
+                                      "empty": "No PlaceOrder requests in the window.",
+                                      "scales": {
+                                        "y": {
+                                          "label": "Checkouts"
+                                        },
+                                        "color": {
+                                          "domain": ["Ok", "Error"],
+                                          "range": {
+                                            "palette": "outcome"
+                                          }
+                                        }
+                                      },
+                                      "title": "Checkouts by outcome",
+                                      "description": "Every PlaceOrder request, split by whether an order id was actually produced. A growing Error band with steady traffic means a downstream stage is rejecting orders — the failure digest below names it."
+                                    }
+                                  }
+                                },
+                                {
+                                  "cols": 5,
+                                  "@block/plot": {
+                                    "multi": {
+                                      "id": "checkout_latency",
+                                      "scales": {
+                                        "y": {
+                                          "label": "Latency",
+                                          "format": {
+                                            "duration": {
+                                              "input": "milliseconds"
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "marks": [
+                                        {
+                                          "line_y": {
+                                            "from": {
+                                              "@expr/timeseries_query": {
+                                                "from": "place_orders",
+                                                "select": [
+                                                  "DurationP50",
+                                                  "DurationP95",
+                                                  "DurationP99"
+                                                ]
+                                              }
+                                            },
+                                            "y": "DurationP50",
+                                            "label": "p50"
+                                          }
+                                        },
+                                        {
+                                          "line_y": {
+                                            "from": {
+                                              "@expr/timeseries_query": {
+                                                "from": "place_orders",
+                                                "select": [
+                                                  "DurationP50",
+                                                  "DurationP95",
+                                                  "DurationP99"
+                                                ]
+                                              }
+                                            },
+                                            "y": "DurationP95",
+                                            "label": "p95"
+                                          }
+                                        },
+                                        {
+                                          "line_y": {
+                                            "from": {
+                                              "@expr/timeseries_query": {
+                                                "from": "place_orders",
+                                                "select": [
+                                                  "DurationP50",
+                                                  "DurationP95",
+                                                  "DurationP99"
+                                                ]
+                                              }
+                                            },
+                                            "y": "DurationP99",
+                                            "label": "p99"
+                                          }
+                                        }
+                                      ],
+                                      "title": "PlaceOrder latency",
+                                      "description": "End-to-end time to place an order, dominated by the slowest dependency in the fan-out. Failed checkouts often finish *faster* than successful ones — they bail at the broken stage."
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "@block/grid": {
+                              "cols": 12,
+                              "default_rows": 4,
+                              "items": [
+                                {
+                                  "cols": 7,
+                                  "@block/table": {
+                                    "id": "checkout_failure_digest",
+                                    "from": {
+                                      "@expr/query": {
+                                        "from": "place_orders",
+                                        "select": [
+                                          "FailurePattern",
+                                          {
+                                            "as": {
+                                              "Failures": "toUInt32(count())"
+                                            }
+                                          },
+                                          {
+                                            "as": {
+                                              "LastSeen": "maxOrNull(Timestamp)"
+                                            }
+                                          },
+                                          {
+                                            "as": {
+                                              "ExampleTraceId": "argMax(TraceId, Timestamp)"
+                                            }
+                                          }
+                                        ],
+                                        "where": "IsError",
+                                        "group_by": "FailurePattern",
+                                        "order_by": {
+                                          "by": {
+                                            "Failures": "desc"
+                                          }
+                                        },
+                                        "limit": 15
+                                      }
+                                    },
+                                    "columns": [
+                                      {
+                                        "title": "Failure",
+                                        "value": "FailurePattern"
+                                      },
+                                      {
+                                        "title": "Checkouts lost",
+                                        "value": "Failures"
+                                      },
+                                      {
+                                        "title": "Last seen",
+                                        "value": "LastSeen",
+                                        "format": "relative"
+                                      },
+                                      {
+                                        "title": "",
+                                        "@block/use": {
+                                          "ref": "@frames/@opentelemetry/opentelemetry.templates.json#/block/trace_waterfall_hop",
+                                          "params": {
+                                            "trace_id": {
+                                              "@expr/get": "ExampleTraceId"
+                                            }
+                                          }
+                                        }
+                                      }
+                                    ],
+                                    "compact": true,
+                                    "empty": "No failed checkouts in the window — every PlaceOrder produced an order.",
+                                    "overflow": {
+                                      "pagination": {
+                                        "page_size": 5
+                                      }
+                                    },
+                                    "title": "Why checkouts fail",
+                                    "description": "Failed PlaceOrder requests clustered by their status message with digits masked. Checkout surfaces the downstream stage's own error text, so a payment outage reads as `failed to charge card: …` here. The waterfall shows exactly which hop broke."
+                                  }
+                                },
+                                {
+                                  "cols": 5,
+                                  "@block/use": {
+                                    "ref": "@frames/@opentelemetry/services/shop.templates.json#/block/service_flags",
+                                    "params": {
+                                      "service": "checkout",
+                                      "title": "Feature flags checkout evaluates",
+                                      "empty": "Checkout recorded no feature-flag evaluations in the window.",
+                                      "description": "Flag evaluations recorded as span events on checkout's own spans — `paymentUnreachable` gates the payment call and `kafkaQueueProblems` the order publish. A variant flipping away from `off` here is the demo turning a failure scenario on."
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "@block/grid": {
+                              "cols": 12,
+                              "default_rows": 4,
+                              "items": [
+                                {
+                                  "cols": 12,
+                                  "@block/table": {
+                                    "id": "checkout_downstream",
+                                    "from": {
+                                      "@expr/query": {
+                                        "from": "checkout_outbound",
+                                        "select": [
+                                          "PeerService",
+                                          "RequestCount",
+                                          "Throughput",
+                                          "DurationP95",
+                                          "ErrorCount",
+                                          "ErrorRate"
+                                        ],
+                                        "group_by": "PeerService",
+                                        "order_by": {
+                                          "by": {
+                                            "RequestCount": "desc"
+                                          }
+                                        },
+                                        "limit": 15
+                                      }
+                                    },
+                                    "columns": [
+                                      {
+                                        "title": "Dependency",
+                                        "value": "PeerService"
+                                      },
+                                      {
+                                        "title": "Calls",
+                                        "value": "RequestCount"
+                                      },
+                                      {
+                                        "title": "Call rate",
+                                        "value": "Throughput"
+                                      },
+                                      {
+                                        "title": "p95",
+                                        "value": "DurationP95"
+                                      },
+                                      {
+                                        "title": "Errors",
+                                        "value": "ErrorCount"
+                                      },
+                                      {
+                                        "title": "Error rate",
+                                        "value": "ErrorRate"
+                                      }
+                                    ],
+                                    "compact": true,
+                                    "empty": "No outbound calls from checkout in the window.",
+                                    "overflow": {
+                                      "pagination": {
+                                        "page_size": 8
+                                      }
+                                    },
+                                    "row_trigger": {
+                                      "link": {
+                                        "route": {
+                                          "route": "@opentelemetry/services/{ServiceName}",
+                                          "params": {
+                                            "ServiceName": {
+                                              "@expr/get": "PeerService"
+                                            }
+                                          },
+                                          "label": {
+                                            "@expr/handlebars": "Open {{PeerService}}"
+                                          }
+                                        }
+                                      }
+                                    },
+                                    "title": "One order, seven dependencies",
+                                    "description": "Checkout is the demo's orchestrator: a single PlaceOrder fans out to the cart, currency (three conversions per order), product catalog, payment, shipping and email services, then publishes to Kafka. An error rate rising on one row is the usual root cause of the failure digest above."
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "@block/grid": {
+                              "cols": 12,
+                              "default_rows": 4,
+                              "items": [
+                                {
+                                  "cols": 7,
+                                  "@block/plot": {
+                                    "area_y": {
+                                      "id": "checkout_publishes",
+                                      "from": {
+                                        "@expr/timeseries_query": {
+                                          "from": "order_publishes",
+                                          "select": ["PublishCount", "KafkaPartition"],
+                                          "group_by": "KafkaPartition"
+                                        }
+                                      },
+                                      "y": "PublishCount",
+                                      "color": "KafkaPartition",
+                                      "empty": "No orders were published to Kafka in the window.",
+                                      "scales": {
+                                        "y": {
+                                          "label": "Orders published"
+                                        }
+                                      },
+                                      "title": "Orders onto the `orders` topic",
+                                      "description": "Completed orders published to Kafka, by destination partition. This stream feeds fraud detection — if publishes flatline while orders keep completing, the pipeline downstream of checkout is starving."
+                                    }
+                                  }
+                                },
+                                {
+                                  "cols": 5,
+                                  "@block/plot": {
+                                    "line_y": {
+                                      "id": "checkout_publish_latency",
+                                      "from": {
+                                        "@expr/timeseries_query": {
+                                          "from": "order_publishes",
+                                          "select": ["DurationP95"]
+                                        }
+                                      },
+                                      "y": "DurationP95",
+                                      "empty": "No orders were published to Kafka in the window.",
+                                      "scales": {
+                                        "y": {
+                                          "label": "p95",
+                                          "format": {
+                                            "duration": {
+                                              "input": "milliseconds"
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "title": "Publish p95",
+                                      "description": "Producer span duration — the broker acknowledging the write. This climbing is the first symptom of the `kafkaQueueProblems` scenario."
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "@block/link": {
+                              "route": {
+                                "route": "@opentelemetry/services/checkout/orders",
+                                "text": "All orders →",
+                                "display": "button"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "traces": {
+                    "title": "Traces",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_traces"
+                  },
+                  "logs": {
+                    "title": "Logs",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_logs"
+                  },
+                  "runtime": {
+                    "title": "Runtime",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_runtime"
+                  },
+                  "infrastructure": {
+                    "title": "Infrastructure",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_infrastructure"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

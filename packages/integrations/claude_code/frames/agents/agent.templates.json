@@ -1,0 +1,172 @@
+{
+  "templates": {
+    "blocks": {
+      "kpis": {
+        "reference": {
+          "@block/grid": {
+            "cols": 4,
+            "default_rows": 1,
+            "items": [
+              {
+                "@block/stat": {
+                  "id": "agent_stat_runs",
+                  "title": "Runs",
+                  "from": "runs",
+                  "value": "SubagentCount",
+                  "empty": "No completed runs — this agent is attributed on requests but emitted no `subagent_completed` event in the window."
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "agent_stat_p50",
+                  "title": "p50 duration",
+                  "from": "runs",
+                  "value": "AgentDurationP50",
+                  "format": {
+                    "duration": {
+                      "input": "milliseconds"
+                    }
+                  }
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "agent_stat_cost",
+                  "title": "Attributed cost",
+                  "from": "spend",
+                  "value": "ApiCostTotal",
+                  "format": {
+                    "currency": "USD"
+                  }
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "agent_stat_requests",
+                  "title": "Requests",
+                  "from": "spend",
+                  "value": "ApiRequestCount",
+                  "format": {
+                    "number": {
+                      "compact": true
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "agent_spend_ts": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "id": "agent_spend_ts",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "llm_requests",
+                  "select": ["ApiCostTotal", "Model"],
+                  "where": "Model != ''",
+                  "group_by": "Model"
+                }
+              },
+              "y": "ApiCostTotal",
+              "color": "Model",
+              "scales": {
+                "y": {
+                  "label": "Cost",
+                  "format": {
+                    "currency": "USD"
+                  }
+                },
+                "color": {
+                  "share": "model"
+                }
+              },
+              "title": "Spend over time",
+              "description": "Cost of requests made inside this agent, by model. Attribution covers roughly a quarter to a third of requests, so read this as the floor of what the agent costs."
+            }
+          }
+        }
+      },
+      "agent_runs_table": {
+        "reference": {
+          "@block/table": {
+            "id": "agent_runs_table",
+            "from": {
+              "@expr/query": {
+                "from": "subagent_runs",
+                "select": [
+                  "Timestamp",
+                  "SessionId",
+                  "DurationMs",
+                  "AgentTotalTokens",
+                  "AgentToolUses",
+                  "FinalModel",
+                  "AgentSource"
+                ],
+                "order_by": {
+                  "by": {
+                    "Timestamp": "desc"
+                  }
+                },
+                "limit": 200
+              }
+            },
+            "sort": {},
+            "overflow": {
+              "pagination": {
+                "page_size": 10
+              }
+            },
+            "empty": "No completed runs in the window.",
+            "columns": [
+              {
+                "title": "Time",
+                "value": "Timestamp",
+                "format": "relative"
+              },
+              {
+                "title": "Duration",
+                "value": "DurationMs",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              },
+              {
+                "title": "Tokens",
+                "value": "AgentTotalTokens",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
+                "title": "Tool uses",
+                "value": "AgentToolUses"
+              },
+              {
+                "title": "Final model",
+                "value": "FinalModel"
+              },
+              {
+                "title": "Source",
+                "value": "AgentSource"
+              },
+              {
+                "title": "Session",
+                "column": "SessionId",
+                "@block/use": "@frames/@claude_code/claude_code.templates.json#/block/session_link"
+              }
+            ],
+            "title": "Runs",
+            "description": "Completed sub-agent runs, newest first. The collector aliases the event's `agent_type` onto `agent.name`, so this stream carries the same identity key as the attribution on requests and metrics — one route param scopes all three."
+          }
+        }
+      }
+    }
+  }
+}

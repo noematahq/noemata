@@ -1,0 +1,3346 @@
+{
+  "templates": {
+    "blocks": {
+      "overview": {
+        "reference": {
+          "@block/context": {
+            "id": "ux_overview_context",
+            "extend": {
+              "caption_events": {
+                "@expr/query": {
+                  "from": "detection_records",
+                  "where": "Domain = 'users'",
+                  "select": [
+                    {
+                      "as": {
+                        "at": "Timestamp",
+                        "rule": "RuleName",
+                        "event": "Label",
+                        "kind": "Transition",
+                        "rank": "LevelRank",
+                        "detail": "Detail",
+                        "severity": "DisplaySeverity",
+                        "before_value": "DisplayBefore",
+                        "after_value": "DisplayAfter",
+                        "is_window": "Transition = 'fired' AND State = 'firing'",
+                        "resolved_at": "anyIf(toNullable(Timestamp), Transition IN ('resolved', 'retired')) OVER (PARTITION BY DetectionName, InstanceKey, FiredAt)",
+                        "owner_frame_id": "OwnerFrameId",
+                        "target_workflow": "WorkflowName",
+                        "target_key": "InstanceRouteKey",
+                        "shown_at": "greatest(at, fromUnixTimestamp64Milli(_time_start))"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "at": "desc"
+                    }
+                  },
+                  "limit": 500
+                }
+              },
+              "ux_verdict": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": "detection_records",
+                      "where": "Domain = 'users' AND Transition != ''",
+                      "select": [
+                        "DetectionName",
+                        "InstanceKey",
+                        {
+                          "as": {
+                            "LastState": "argMax(State, (Timestamp, EventId))",
+                            "Advice": "max(RecommendationName != '')"
+                          }
+                        }
+                      ],
+                      "group_by": ["DetectionName", "InstanceKey"]
+                    }
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "Firing": "toUInt32(countIf(LastState = 'firing' AND NOT Advice))",
+                        "Open": "toUInt32(countIf(LastState = 'firing' AND Advice))"
+                      }
+                    }
+                  ],
+                  "settings": {
+                    "clickhouse": {
+                      "query_plan_direct_read_from_text_index": 0
+                    }
+                  }
+                }
+              },
+              "ux_slo": {
+                "@expr/query": {
+                  "from": "alerts",
+                  "where": "RuleName = 'slo_api_success'",
+                  "select": [
+                    {
+                      "as": {
+                        "ApiBudget": "greatest(ifNull(argMaxIf(BudgetRemaining, Timestamp, RuleName = 'slo_api_success' AND BudgetRemaining IS NOT NULL), 0), 0)",
+                        "ApiSlo": "if(countIf(RuleName = 'slo_api_success' AND BudgetRemaining IS NOT NULL) > 0, 'budget', 'none')",
+                        "ApiLabel": "concat(toString(round(100 * ifNull(argMaxIf(BudgetRemaining, Timestamp, RuleName = 'slo_api_success' AND BudgetRemaining IS NOT NULL), 0), 1)), '% left')"
+                      }
+                    }
+                  ],
+                  "timerange": {
+                    "transform": {
+                      "expand": {
+                        "unit": "days",
+                        "value": 7
+                      }
+                    }
+                  },
+                  "settings": {
+                    "clickhouse": {
+                      "query_plan_direct_read_from_text_index": 0
+                    }
+                  }
+                }
+              },
+              "ux_totals": {
+                "@expr/query": {
+                  "from": "traces",
+                  "where": "IsClientService AND NOT IsHeadless AND SpanName IN ('frame.render', 'documentLoad')",
+                  "select": [
+                    "FrameRenderP95",
+                    "FrameRenderCount",
+                    "DocumentLoadP75",
+                    "DocumentLoadCount",
+                    {
+                      "as": {
+                        "FailedShare": "countIf(IsFailedRender) / nullif(countIf(IsFrameRender), 0)",
+                        "FailedLabel": "concat(toString(countIf(IsFailedRender)), ' of ', toString(countIf(IsFrameRender)))",
+                        "SessionCount": "uniq(SessionId)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "ux_errors": {
+                "@expr/query": {
+                  "from": "logs",
+                  "where": "IsClientService",
+                  "select": ["ClientErrorCount"]
+                }
+              },
+              "ux_heat": {
+                "@expr/timeseries_query": {
+                  "from": "traces",
+                  "where": "IsClientService AND NOT IsHeadless AND IsFrameRender",
+                  "select": [
+                    {
+                      "as": {
+                        "Band": "roundDown(DurationMs, [0, 300, 1000, 3000, 10000, 30000])"
+                      }
+                    },
+                    "RequestCount"
+                  ],
+                  "group_by": "Band"
+                }
+              },
+              "ux_frames": {
+                "@expr/query": {
+                  "from": "traces",
+                  "where": "IsClientService AND NOT IsHeadless AND IsFrameRender",
+                  "select": [
+                    "FrameId",
+                    "RequestCount",
+                    {
+                      "as": {
+                        "RenderP50": "quantile(0.5)(DurationMs)",
+                        "RenderP95": "quantile(0.95)(DurationMs)",
+                        "FailedShare": "countIf(IsFailedRender) / nullif(count(), 0)"
+                      }
+                    }
+                  ],
+                  "group_by": "FrameId",
+                  "order_by": {
+                    "by": {
+                      "RequestCount": "desc"
+                    }
+                  },
+                  "limit": 50
+                }
+              },
+              "ux_frames_ranked": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "ux_frames"
+                  },
+                  "select": [
+                    "FrameId",
+                    "RequestCount",
+                    "RenderP50",
+                    "RenderP95",
+                    "FailedShare",
+                    {
+                      "as": {
+                        "P95Share": "RenderP95 / nullif(max(RenderP95) OVER (), 0)",
+                        "P95Label": "if(RenderP95 >= 1000, concat(toString(round(RenderP95 / 1000, 1)), ' s'), concat(toString(round(RenderP95)), ' ms'))",
+                        "FrameShort": "if(lengthUTF8(FrameId) > 34, concat(substringUTF8(FrameId, 1, 33), '…'), FrameId)"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "RequestCount": "desc"
+                    }
+                  }
+                }
+              },
+              "ux_queries": {
+                "@expr/query": {
+                  "from": "traces",
+                  "where": "IsClientService AND NOT IsHeadless AND IsDbQuery",
+                  "select": [
+                    "DbQueryDurationP95",
+                    "DbQueryCount",
+                    {
+                      "as": {
+                        "ReusedShare": "countIf(DbCacheStatus IN ('hit', 'shared', 'memory')) / nullif(count(), 0)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "ux_query_series": {
+                "@expr/timeseries_query": {
+                  "from": "traces",
+                  "where": "IsClientService AND NOT IsHeadless AND IsDbQuery",
+                  "select": [
+                    {
+                      "as": {
+                        "Cache": "if(DbCacheStatus = '', 'no cache key', DbCacheStatus)"
+                      }
+                    },
+                    "DbQueryDurationP95"
+                  ],
+                  "group_by": "Cache"
+                }
+              },
+              "ux_who": {
+                "@expr/query": {
+                  "from": "traces",
+                  "where": "IsClientService AND NOT IsHeadless AND IsFrameRender",
+                  "select": [
+                    "BrowserName",
+                    "DeploymentEnvironment",
+                    {
+                      "as": {
+                        "SessionCount": "uniq(SessionId)"
+                      }
+                    },
+                    "RequestCount",
+                    {
+                      "as": {
+                        "RenderP95": "quantile(0.95)(DurationMs)",
+                        "FailedShare": "countIf(IsFailedRender) / nullif(count(), 0)"
+                      }
+                    }
+                  ],
+                  "group_by": ["BrowserName", "DeploymentEnvironment"],
+                  "order_by": {
+                    "by": {
+                      "RequestCount": "desc"
+                    }
+                  }
+                }
+              },
+              "ux_causes": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": "logs",
+                      "where": "IsClientService",
+                      "select": [
+                        "LogCause",
+                        {
+                          "as": {
+                            "Type": "any(ExceptionType)",
+                            "RecordCount": "toUInt32(ClientErrorCount)",
+                            "SessionCount": "uniqIf(SessionId, IsError AND NOT IsHeadless)",
+                            "LastAt": "maxIf(Timestamp, IsError AND NOT IsHeadless)"
+                          }
+                        }
+                      ],
+                      "group_by": "LogCause"
+                    }
+                  },
+                  "where": "RecordCount > 0",
+                  "select": [
+                    "LogCause",
+                    "Type",
+                    "RecordCount",
+                    "SessionCount",
+                    "LastAt",
+                    {
+                      "as": {
+                        "CauseShort": "if(lengthUTF8(LogCause) > 50, concat(substringUTF8(LogCause, 1, 49), '…'), LogCause)"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "RecordCount": "desc"
+                    }
+                  },
+                  "limit": 50
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/timeline": {
+                    "rail": {
+                      "id": "ux_ov_changes",
+                      "title": "What changed?",
+                      "description": "Shows alert transitions for frame-render latency, API latency and errors, and the API-success SLO. Spans show alert firing periods; markers show one-off events. Select a rule to open a drawer with workflow facts, instances, and the guide. Select a marker to open its instance.",
+                      "height": "43r",
+                      "empty": "No detection on user experience in this window.",
+                      "from": "caption_events",
+                      "x1": "at",
+                      "x2": "resolved_at",
+                      "window": "is_window",
+                      "label": "event",
+                      "detail": "detail",
+                      "severity": "severity",
+                      "before": "before_value",
+                      "after": "after_value",
+                      "labels": {
+                        "pipeline": [
+                          {
+                            "@expr/query": {
+                              "select": [
+                                "rule",
+                                {
+                                  "as": {
+                                    "fires": "count()",
+                                    "first_at": "min(at)",
+                                    "last_at": "max(at)",
+                                    "peak": "max(rank)",
+                                    "rule_name": "any(target_workflow)",
+                                    "owner_frame_id": "any(owner_frame_id)",
+                                    "label_at": "min(shown_at)",
+                                    "has_workflow": "ifNull(rule_name, '') != ''"
+                                  }
+                                }
+                              ],
+                              "where": "kind IN ('fired', 'escalated')",
+                              "group_by": "rule",
+                              "order_by": {
+                                "by": {
+                                  "peak": "desc",
+                                  "fires": "desc"
+                                }
+                              }
+                            }
+                          }
+                        ],
+                        "text": "rule",
+                        "count": "fires",
+                        "x": "label_at",
+                        "on": "rule",
+                        "x1": "first_at",
+                        "x2": "last_at",
+                        "trigger": {
+                          "peek": {
+                            "click": {
+                              "@block/drawer": {
+                                "title": {
+                                  "@expr/handlebars": "{{rule}} in this window"
+                                },
+                                "size": "xl",
+                                "@block/use": "@frames/@core/detections.templates.json#/block/rule_drawer"
+                              }
+                            },
+                            "link": {
+                              "route": {
+                                "route": {
+                                  "@expr/handlebars": "{{#if owner_frame_id}}{{owner_frame_id}}/{{/if}}+/detections/workflows/{WorkflowName}"
+                                },
+                                "params": {
+                                  "WorkflowName": {
+                                    "@expr/get": "rule_name"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "event_trigger": {
+                        "link": {
+                          "route": {
+                            "route": {
+                              "@expr/handlebars": "{{#if owner_frame_id}}{{owner_frame_id}}/{{/if}}+/detections/workflows/{WorkflowName}/instances/{InstanceKey}"
+                            },
+                            "params": {
+                              "WorkflowName": {
+                                "@expr/get": "target_workflow"
+                              },
+                              "InstanceKey": {
+                                "@expr/get": "target_key"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "83r",
+                    "gap": "md",
+                    "items": [
+                      {
+                        "cols": 8,
+                        "@block/panel": {
+                          "title": "How long do people wait for a frame?",
+                          "description": "Frame renders by duration band and time bucket. Headless captures are excluded. Select a chart area to filter by time and duration.",
+                          "@block/plot": {
+                            "cell": {
+                              "id": "ux_ov_heat",
+                              "chrome": false,
+                              "height": "63r",
+                              "from": "ux_heat",
+                              "y": "Band",
+                              "color": "RequestCount",
+                              "border_radius": 0,
+                              "empty": "No frame render in this range.",
+                              "scales": {
+                                "y": {
+                                  "label": "Render duration (ms)",
+                                  "domain": [0, 300, 1000, 3000, 10000, 30000],
+                                  "reverse": true,
+                                  "brush": {
+                                    "filter": {
+                                      "field": "DurationMs",
+                                      "tables": ["traces"]
+                                    }
+                                  }
+                                },
+                                "color": {
+                                  "type": "quantile",
+                                  "scheme": "blues",
+                                  "unknown": "transparent",
+                                  "legend": true
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "cols": 4,
+                        "@block/panel": {
+                          "title": "Verdict",
+                          "description": "Browser spans and logs over the selected range, excluding headless captures. Failed renders are counted separately. SLO budgets use the latest readings from the selected range plus seven days on each side.",
+                          "aside": {
+                            "@block/badge": {
+                              "variant": "status",
+                              "color": {
+                                "@expr/case": {
+                                  "lookup": {
+                                    "from": { "@expr/get": "ux_verdict.Firing" },
+                                    "cases": { "0": "success" },
+                                    "default": "error"
+                                  }
+                                }
+                              },
+                              "title": {
+                                "@expr/handlebars": "{{ux_verdict.Firing}} firing · {{ux_verdict.Open}} open"
+                              }
+                            }
+                          },
+                          "@block/column": {
+                            "gap": "sm",
+                            "divider": true,
+                            "items": [
+                              {
+                                "@block/kv": {
+                                  "id": "ux_ov_verdict",
+                                  "chrome": false,
+                                  "from": "ux_totals",
+                                  "direction": "column",
+                                  "columns": [
+                                    {
+                                      "title": "Frame render p95",
+                                      "value": "FrameRenderP95",
+                                      "format": {
+                                        "duration": {
+                                          "input": "milliseconds"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "Page load p75",
+                                      "value": "DocumentLoadP75",
+                                      "format": {
+                                        "duration": {
+                                          "input": "milliseconds"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "Renders that failed",
+                                      "@block/progress": {
+                                        "size": "sm",
+                                        "color": "error",
+                                        "value": {
+                                          "@expr/get": "ux_totals.FailedShare"
+                                        },
+                                        "append": {
+                                          "@expr/get": "ux_totals.FailedLabel"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "Client error records",
+                                      "@block/text": {
+                                        "text": {
+                                          "@expr/handlebars": "{{ux_errors.ClientErrorCount}}"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "Sessions",
+                                      "value": "SessionCount",
+                                      "format": "number"
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "@block/column": {
+                                  "gap": "xs",
+                                  "items": [
+                                    {
+                                      "@block/case": {
+                                        "lookup": {
+                                          "from": { "@expr/get": "ux_slo.ApiSlo" },
+                                          "cases": {
+                                            "budget": {
+                                              "@block/tooltip": {
+                                                "content": "Remaining error budget for the seven-day objective that API success exceeds 99.5%.",
+                                                "@block/progress": {
+                                                  "size": "sm",
+                                                  "prepend": "API-success budget",
+                                                  "value": { "@expr/get": "ux_slo.ApiBudget" },
+                                                  "append": {
+                                                    "@expr/handlebars": "{{ux_slo.ApiLabel}}"
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          },
+                                          "default": {
+                                            "@block/text": {
+                                              "text": "API-success budget: no budget reading yet.",
+                                              "size": "xs",
+                                              "color": "muted"
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "88r",
+                    "gap": "md",
+                    "items": [
+                      {
+                        "cols": 7,
+                        "@block/panel": {
+                          "title": "Which frames are slow?",
+                          "description": "Fifty most-rendered frames with render p50 and p95 and failed-render share. Entity pages with different route parameters appear separately.",
+                          "@block/table": {
+                            "id": "ux_ov_frames",
+                            "chrome": false,
+                            "compact": true,
+                            "empty": "No frame render in this range.",
+                            "from": "ux_frames_ranked",
+                            "overflow": {
+                              "scroll": {}
+                            },
+                            "height": "68r",
+                            "columns": [
+                              {
+                                "title": "Frame",
+                                "value": "FrameShort"
+                              },
+                              {
+                                "title": "Renders",
+                                "value": "RequestCount",
+                                "format": "number"
+                              },
+                              {
+                                "title": "p50",
+                                "value": "RenderP50",
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "p95",
+                                "column": "P95Share",
+                                "@block/progress": {
+                                  "size": "sm",
+                                  "value": {
+                                    "@expr/get": "P95Share"
+                                  },
+                                  "append": {
+                                    "@expr/get": "P95Label"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Failed",
+                                "value": "FailedShare",
+                                "format": "percent"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "cols": 5,
+                        "@block/panel": {
+                          "title": "What do renders wait on?",
+                          "description": "Browser queries over the selected range, excluding headless captures. Shows p95 latency and the share served by cache or the in-memory engine, grouped by cache status.",
+                          "@block/column": {
+                            "gap": "xs",
+                            "items": [
+                              {
+                                "@block/kv": {
+                                  "id": "ux_ov_queries",
+                                  "chrome": false,
+                                  "direction": "row",
+                                  "from": "ux_queries",
+                                  "columns": [
+                                    {
+                                      "title": "Query p95",
+                                      "value": "DbQueryDurationP95",
+                                      "format": {
+                                        "duration": {
+                                          "input": "milliseconds"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "Queries",
+                                      "value": "DbQueryCount",
+                                      "format": "number"
+                                    },
+                                    {
+                                      "title": "Reused",
+                                      "value": "ReusedShare",
+                                      "format": "percent"
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "@block/plot": {
+                                  "line_y": {
+                                    "id": "ux_ov_query_series",
+                                    "chrome": false,
+                                    "height": "50r",
+                                    "from": "ux_query_series",
+                                    "y": "DbQueryDurationP95",
+                                    "color": "Cache",
+                                    "scales": {
+                                      "y": {
+                                        "label": "Query p95",
+                                        "format": {
+                                          "duration": {
+                                            "input": "milliseconds"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "75r",
+                    "gap": "md",
+                    "items": [
+                      {
+                        "cols": 6,
+                        "@block/panel": {
+                          "title": "Who is affected?",
+                          "description": "Frame renders by browser and deployment environment over the selected range, counted by session. Headless captures are excluded.",
+                          "@block/table": {
+                            "id": "ux_ov_who",
+                            "chrome": false,
+                            "compact": true,
+                            "empty": "No frame render in this range.",
+                            "from": "ux_who",
+                            "overflow": {
+                              "scroll": {}
+                            },
+                            "height": "55r",
+                            "columns": [
+                              {
+                                "title": "Browser",
+                                "value": "BrowserName",
+                                "subtitle": "DeploymentEnvironment"
+                              },
+                              {
+                                "title": "Sessions",
+                                "value": "SessionCount",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Renders",
+                                "value": "RequestCount",
+                                "format": "number"
+                              },
+                              {
+                                "title": "p95",
+                                "value": "RenderP95",
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Failed",
+                                "value": "FailedShare",
+                                "format": "percent"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "cols": 6,
+                        "@block/panel": {
+                          "title": "What breaks for people?",
+                          "description": "Browser error-level records grouped by message over the selected range. Headless captures are excluded.",
+                          "@block/table": {
+                            "id": "ux_ov_causes",
+                            "chrome": false,
+                            "compact": true,
+                            "empty": "No client error in this range.",
+                            "from": "ux_causes",
+                            "overflow": {
+                              "scroll": {}
+                            },
+                            "height": "55r",
+                            "columns": [
+                              {
+                                "title": "Error",
+                                "value": "CauseShort",
+                                "subtitle": "Type"
+                              },
+                              {
+                                "title": "Records",
+                                "value": "RecordCount",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Sessions",
+                                "value": "SessionCount",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Last",
+                                "value": "LastAt",
+                                "format": "relative"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "frames": {
+        "reference": {
+          "@block/context": {
+            "id": "ux_frames_context",
+            "extend": {
+              "fr_frame_filter": {
+                "@expr/url_state": {
+                  "key": "frame",
+                  "schema": {
+                    "type": "string"
+                  },
+                  "defaults": ""
+                }
+              },
+              "fr_renders": {
+                "@expr/query": {
+                  "from": "traces",
+                  "where": {
+                    "@expr/case": {
+                      "lookup": {
+                        "from": { "@expr/get": "fr_frame_filter" },
+                        "cases": { "": "IsClientService AND NOT IsHeadless AND IsFrameRender" },
+                        "default": "IsClientService AND NOT IsHeadless AND IsFrameRender AND Route = {fr_frame_filter:String}"
+                      }
+                    }
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "FirstP95": "quantileOrNullIf(0.95)(DurationMs, IsFirstRender)",
+                        "ReP95": "quantileOrNullIf(0.95)(DurationMs, NOT IsFirstRender)",
+                        "FirstCount": "countIf(IsFirstRender)",
+                        "ReCount": "countIf(NOT IsFirstRender)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "fr_render_series": {
+                "@expr/timeseries_query": {
+                  "from": "traces",
+                  "where": {
+                    "@expr/case": {
+                      "lookup": {
+                        "from": { "@expr/get": "fr_frame_filter" },
+                        "cases": { "": "IsClientService AND NOT IsHeadless AND IsFrameRender" },
+                        "default": "IsClientService AND NOT IsHeadless AND IsFrameRender AND Route = {fr_frame_filter:String}"
+                      }
+                    }
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "Kind": "if(IsFirstRender, 'first render', 're-render')",
+                        "RenderP95": "quantile(0.95)(DurationMs)"
+                      }
+                    }
+                  ],
+                  "group_by": "Kind",
+                  "resolution": "low"
+                }
+              },
+              "fr_query_rows": {
+                "@expr/query": {
+                  "from": "db_statements",
+                  "where": {
+                    "@expr/case": {
+                      "lookup": {
+                        "from": { "@expr/get": "fr_frame_filter" },
+                        "cases": {
+                          "": "IsClientService AND NOT IsHeadless AND SpanName = 'SELECT'"
+                        },
+                        "default": "IsClientService AND NOT IsHeadless AND SpanName = 'SELECT' AND Route = {fr_frame_filter:String}"
+                      }
+                    }
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "Route": "if(Route = '', 'outside a frame', Route)",
+                        "Block": "if(NodeId = '', 'no block position', NodeId)",
+                        "StatementCount": "StatementCount",
+                        "Cancelled": "CancelledStatementCount",
+                        "ClientMs": "ClientTimeTotal",
+                        "CancelledMs": "CancelledTimeTotal",
+                        "ServerMs": "ServerElapsedTotal * 1000",
+                        "QueueMs": "ProxyQueueWaitTotal * 1000",
+                        "ReadBytesSum": "toFloat64(ReadBytesOrZeroTotal)"
+                      }
+                    }
+                  ],
+                  "group_by": ["Route", "Block"]
+                }
+              },
+              "fr_time": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "fr_query_rows"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "ServerShare": "sum(ServerMs) / nullif(sum(ClientMs), 0)",
+                        "QueueShare": "sum(QueueMs) / nullif(sum(ClientMs), 0)",
+                        "CancelledTimeShare": "sum(CancelledMs) / nullif(sum(ClientMs), 0)",
+                        "RestShare": "greatest(0, 1 - (sum(ServerMs) + sum(QueueMs) + sum(CancelledMs)) / nullif(sum(ClientMs), 0))",
+                        "CancelledShare": "sum(Cancelled) / nullif(sum(StatementCount), 0)",
+                        "ServerLabel": "concat(toString(round(100 * sum(ServerMs) / nullif(sum(ClientMs), 0))), '%')",
+                        "QueueLabel": "concat(toString(round(100 * sum(QueueMs) / nullif(sum(ClientMs), 0))), '%')",
+                        "CancelledTimeLabel": "concat(toString(round(100 * sum(CancelledMs) / nullif(sum(ClientMs), 0))), '%')",
+                        "RestLabel": "concat(toString(round(100 * greatest(0, 1 - (sum(ServerMs) + sum(QueueMs) + sum(CancelledMs)) / nullif(sum(ClientMs), 0)))), '%')",
+                        "CancelledLabel": "concat(toString(sum(Cancelled)), ' of ', toString(sum(StatementCount)), ' queries')"
+                      }
+                    }
+                  ]
+                }
+              },
+              "fr_blocks": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": {
+                        "@expr/get": "fr_query_rows"
+                      },
+                      "select": [
+                        "Block",
+                        {
+                          "as": {
+                            "RouteCount": "uniq(Route)",
+                            "AnyRoute": "any(Route)",
+                            "BlockMs": "sum(ClientMs)",
+                            "BlockBytes": "toFloat64(sum(ReadBytesSum))",
+                            "BlockStatements": "sum(StatementCount)",
+                            "BlockCancelled": "sum(Cancelled)"
+                          }
+                        }
+                      ],
+                      "group_by": "Block"
+                    }
+                  },
+                  "select": [
+                    "Block",
+                    "BlockBytes",
+                    "BlockStatements",
+                    {
+                      "as": {
+                        "Where": "if(RouteCount = 1, AnyRoute, concat(toString(RouteCount), ' frames'))",
+                        "TimeShare": "BlockMs / nullif(max(BlockMs) OVER (), 0)",
+                        "TimeLabel": "if(BlockMs >= 60000, concat(toString(round(BlockMs / 60000, 1)), ' min'), concat(toString(round(BlockMs / 1000, 1)), ' s'))",
+                        "BlockShort": "if(lengthUTF8(Block) > 28, concat('…', substringUTF8(Block, lengthUTF8(Block) - 26, 27)), Block)",
+                        "Rank": "BlockMs"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "Rank": "desc"
+                    }
+                  },
+                  "limit": 30
+                }
+              },
+              "fr_frames": {
+                "@expr/query": {
+                  "from": "traces",
+                  "where": "IsClientService AND NOT IsHeadless AND IsFrameRender",
+                  "select": [
+                    {
+                      "as": {
+                        "Route": "Route",
+                        "RenderCount": "RequestCount",
+                        "SessionCount": "uniq(SessionId)",
+                        "FirstP95": "quantileOrNullIf(0.95)(DurationMs, IsFirstRender)",
+                        "ReP95": "quantileOrNullIf(0.95)(DurationMs, NOT IsFirstRender)",
+                        "FailedShare": "countIf(IsFailedRender) / nullif(count(), 0)",
+                        "LastAt": "max(Timestamp)"
+                      }
+                    }
+                  ],
+                  "group_by": "Route",
+                  "order_by": {
+                    "by": {
+                      "RenderCount": "desc"
+                    }
+                  }
+                }
+              },
+              "fr_frame_queries": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "fr_query_rows"
+                  },
+                  "select": [
+                    "Route",
+                    {
+                      "as": {
+                        "RouteStatements": "sum(StatementCount)",
+                        "RouteCancelled": "sum(Cancelled)"
+                      }
+                    }
+                  ],
+                  "group_by": "Route"
+                }
+              },
+              "fr_cancel_ch": {
+                "@expr/query": {
+                  "from": "noemata_queries",
+                  "where": "Component = 'api'",
+                  "select": [
+                    "CancelledQueryCount",
+                    {
+                      "as": {
+                        "FinishedQueryCount": "toUInt32(countIf(IsFinished))",
+                        "CancelledCpuMs": "sumIf(CpuMs, IsCancelled)",
+                        "CancelledBytes": "toFloat64(sumIf(read_bytes, IsCancelled))",
+                        "CancelledWallMs": "toFloat64(sumIf(query_duration_ms, IsCancelled))",
+                        "CpuShare": "sumIf(CpuMs, IsCancelled) / nullif(sum(CpuMs), 0)",
+                        "BytesShare": "sumIf(read_bytes, IsCancelled) / nullif(sum(read_bytes), 0)",
+                        "CpuShareLabel": "concat(toString(round(100 * sumIf(CpuMs, IsCancelled) / nullif(sum(CpuMs), 0), 1)), '% of API query CPU')",
+                        "BytesShareLabel": "concat(toString(round(100 * sumIf(read_bytes, IsCancelled) / nullif(sum(read_bytes), 0), 1)), '% of API bytes read')"
+                      }
+                    }
+                  ]
+                }
+              },
+              "fr_cancel_routes": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": {
+                        "@expr/get": "fr_query_rows"
+                      },
+                      "select": [
+                        "Route",
+                        {
+                          "as": {
+                            "RCancelled": "sum(Cancelled)",
+                            "RStatements": "sum(StatementCount)",
+                            "RCancelledMs": "sum(CancelledMs)"
+                          }
+                        }
+                      ],
+                      "group_by": "Route"
+                    }
+                  },
+                  "where": "RCancelled > 0",
+                  "select": [
+                    "Route",
+                    "RCancelled",
+                    "RCancelledMs",
+                    {
+                      "as": {
+                        "CancelShare": "RCancelled / nullif(RStatements, 0)",
+                        "CancelLabel": "concat(toString(RCancelled), ' of ', toString(RStatements))"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "RCancelledMs": "desc"
+                    }
+                  },
+                  "limit": 20
+                }
+              },
+              "fr_cancel_blocks": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "fr_query_rows"
+                  },
+                  "where": "Cancelled > 0",
+                  "select": [
+                    "Route",
+                    "Cancelled",
+                    "CancelledMs",
+                    {
+                      "as": {
+                        "BlockShort": "if(lengthUTF8(Block) > 28, concat('…', substringUTF8(Block, lengthUTF8(Block) - 26, 27)), Block)",
+                        "CancelShare": "Cancelled / nullif(StatementCount, 0)",
+                        "CancelLabel": "concat(toString(Cancelled), ' of ', toString(StatementCount))"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "CancelledMs": "desc"
+                    }
+                  },
+                  "limit": 20
+                }
+              },
+              "fr_frame_options": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": {
+                        "@expr/get": "fr_frames"
+                      },
+                      "select": [
+                        {
+                          "as": {
+                            "value": "Route",
+                            "Ord": "RenderCount"
+                          }
+                        }
+                      ],
+                      "limit": 30
+                    }
+                  },
+                  "select": ["value", "Ord"],
+                  "order_by": {
+                    "by": {
+                      "Ord": "desc"
+                    }
+                  }
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "85r",
+                    "gap": "md",
+                    "items": [
+                      {
+                        "cols": 4,
+                        "@block/panel": {
+                          "title": "Is the first render the slow one?",
+                          "description": "Frame render p95 for the selected frame, split between first renders and re-renders. Headless captures are excluded.",
+                          "@block/column": {
+                            "gap": "xs",
+                            "items": [
+                              {
+                                "@block/kv": {
+                                  "id": "ux_fr_first",
+                                  "chrome": false,
+                                  "direction": "row",
+                                  "from": "fr_renders",
+                                  "columns": [
+                                    {
+                                      "title": "First render p95",
+                                      "value": "FirstP95",
+                                      "format": {
+                                        "duration": {
+                                          "input": "milliseconds"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "Re-render p95",
+                                      "value": "ReP95",
+                                      "format": {
+                                        "duration": {
+                                          "input": "milliseconds"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "First",
+                                      "value": "FirstCount",
+                                      "format": "number"
+                                    },
+                                    {
+                                      "title": "Re-renders",
+                                      "value": "ReCount",
+                                      "format": "number"
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "@block/plot": {
+                                  "line_y": {
+                                    "id": "ux_fr_render_series",
+                                    "chrome": false,
+                                    "height": "48r",
+                                    "from": "fr_render_series",
+                                    "y": "RenderP95",
+                                    "color": "Kind",
+                                    "scales": {
+                                      "y": {
+                                        "label": "Render p95",
+                                        "format": {
+                                          "duration": {
+                                            "input": "milliseconds"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "cols": 4,
+                        "@block/panel": {
+                          "title": "Where does query time go?",
+                          "description": "Browser query time for the selected frame, split into ClickHouse execution, API queue wait, cancelled work and browser/network time. Headless captures are excluded.",
+                          "aside": {
+                            "@block/button": {
+                              "title": "Cancelled work →",
+                              "click": {
+                                "@block/drawer": {
+                                  "title": "Cancelled query work",
+                                  "size": "lg",
+                                  "@block/column": {
+                                    "gap": "md",
+                                    "items": [
+                                      {
+                                        "@block/text": {
+                                          "text": "A query is cancelled when its block is removed or requests new data. This panel shows time spent before cancellation.",
+                                          "size": "sm",
+                                          "color": "muted"
+                                        }
+                                      },
+                                      {
+                                        "@block/kv": {
+                                          "id": "ux_fr_cancel_browser",
+                                          "title": "In the browser",
+                                          "description": "Cancelled browser query time for the selected frame. Headless captures are excluded.",
+                                          "from": "fr_time",
+                                          "direction": "column",
+                                          "columns": [
+                                            {
+                                              "title": "Queries cancelled",
+                                              "@block/progress": {
+                                                "size": "sm",
+                                                "value": {
+                                                  "@expr/get": "fr_time.CancelledShare"
+                                                },
+                                                "append": {
+                                                  "@expr/get": "fr_time.CancelledLabel"
+                                                },
+                                                "color": "error"
+                                              }
+                                            },
+                                            {
+                                              "title": "Share of query time spent before a cancel",
+                                              "@block/progress": {
+                                                "size": "sm",
+                                                "value": {
+                                                  "@expr/get": "fr_time.CancelledTimeShare"
+                                                },
+                                                "append": {
+                                                  "@expr/get": "fr_time.CancelledTimeLabel"
+                                                },
+                                                "color": "error"
+                                              }
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      {
+                                        "@block/kv": {
+                                          "id": "ux_fr_cancel_clickhouse",
+                                          "title": "In ClickHouse",
+                                          "description": "API statements in `system.query_log` that ended with `QUERY_WAS_CANCELLED`. This includes headless captures and is not filtered by frame. It counts only queries that began executing.",
+                                          "from": "fr_cancel_ch",
+                                          "direction": "column",
+                                          "columns": [
+                                            {
+                                              "title": "Statements cancelled mid-execution",
+                                              "value": "CancelledQueryCount",
+                                              "format": "number"
+                                            },
+                                            {
+                                              "title": "CPU time spent on them",
+                                              "value": "CancelledCpuMs",
+                                              "format": {
+                                                "duration": {
+                                                  "input": "milliseconds"
+                                                }
+                                              }
+                                            },
+                                            {
+                                              "title": "Share of CPU",
+                                              "@block/progress": {
+                                                "size": "sm",
+                                                "value": {
+                                                  "@expr/get": "fr_cancel_ch.CpuShare"
+                                                },
+                                                "append": {
+                                                  "@expr/get": "fr_cancel_ch.CpuShareLabel"
+                                                },
+                                                "color": "error"
+                                              }
+                                            },
+                                            {
+                                              "title": "Bytes read by them",
+                                              "value": "CancelledBytes",
+                                              "format": "bytes"
+                                            },
+                                            {
+                                              "title": "Share of bytes read",
+                                              "@block/progress": {
+                                                "size": "sm",
+                                                "value": {
+                                                  "@expr/get": "fr_cancel_ch.BytesShare"
+                                                },
+                                                "append": {
+                                                  "@expr/get": "fr_cancel_ch.BytesShareLabel"
+                                                },
+                                                "color": "error"
+                                              }
+                                            },
+                                            {
+                                              "title": "Wall time they held a query slot",
+                                              "value": "CancelledWallMs",
+                                              "format": {
+                                                "duration": {
+                                                  "input": "milliseconds"
+                                                }
+                                              }
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      {
+                                        "@block/table": {
+                                          "id": "ux_fr_cancel_routes",
+                                          "title": "Frames by time spent before a cancel",
+                                          "description": "Browser query spans over the selected range. Headless captures and frame filtering are excluded.",
+                                          "compact": true,
+                                          "empty": "No cancelled query in this range.",
+                                          "from": "fr_cancel_routes",
+                                          "overflow": {
+                                            "scroll": {}
+                                          },
+                                          "height": "55r",
+                                          "columns": [
+                                            {
+                                              "title": "Frame",
+                                              "value": "Route"
+                                            },
+                                            {
+                                              "title": "Time before cancel",
+                                              "value": "RCancelledMs",
+                                              "format": {
+                                                "duration": {
+                                                  "input": "milliseconds"
+                                                }
+                                              }
+                                            },
+                                            {
+                                              "title": "Cancelled",
+                                              "@block/progress": {
+                                                "size": "sm",
+                                                "value": {
+                                                  "@expr/get": "CancelShare"
+                                                },
+                                                "append": {
+                                                  "@expr/get": "CancelLabel"
+                                                },
+                                                "color": "error"
+                                              },
+                                              "column": "CancelShare"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      {
+                                        "@block/table": {
+                                          "id": "ux_fr_cancel_blocks",
+                                          "title": "Blocks by time spent before a cancel",
+                                          "description": "The same spans grouped by block for the selected frame.",
+                                          "compact": true,
+                                          "empty": "No cancelled query in this range.",
+                                          "from": "fr_cancel_blocks",
+                                          "overflow": {
+                                            "scroll": {}
+                                          },
+                                          "height": "55r",
+                                          "columns": [
+                                            {
+                                              "title": "Block",
+                                              "value": "BlockShort",
+                                              "subtitle": "Route"
+                                            },
+                                            {
+                                              "title": "Time before cancel",
+                                              "value": "CancelledMs",
+                                              "format": {
+                                                "duration": {
+                                                  "input": "milliseconds"
+                                                }
+                                              }
+                                            },
+                                            {
+                                              "title": "Cancelled",
+                                              "@block/progress": {
+                                                "size": "sm",
+                                                "value": {
+                                                  "@expr/get": "CancelShare"
+                                                },
+                                                "append": {
+                                                  "@expr/get": "CancelLabel"
+                                                },
+                                                "color": "error"
+                                              },
+                                              "column": "CancelShare"
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          "@block/kv": {
+                            "id": "ux_fr_time",
+                            "chrome": false,
+                            "from": "fr_time",
+                            "direction": "column",
+                            "columns": [
+                              {
+                                "title": "ClickHouse execution",
+                                "@block/progress": {
+                                  "size": "sm",
+                                  "value": {
+                                    "@expr/get": "fr_time.ServerShare"
+                                  },
+                                  "append": {
+                                    "@expr/get": "fr_time.ServerLabel"
+                                  },
+                                  "color": "info"
+                                }
+                              },
+                              {
+                                "title": "Waiting in the server queue",
+                                "@block/progress": {
+                                  "size": "sm",
+                                  "value": {
+                                    "@expr/get": "fr_time.QueueShare"
+                                  },
+                                  "append": {
+                                    "@expr/get": "fr_time.QueueLabel"
+                                  },
+                                  "color": "warning"
+                                }
+                              },
+                              {
+                                "title": "Spent before a cancel",
+                                "@block/progress": {
+                                  "size": "sm",
+                                  "value": {
+                                    "@expr/get": "fr_time.CancelledTimeShare"
+                                  },
+                                  "append": {
+                                    "@expr/get": "fr_time.CancelledTimeLabel"
+                                  },
+                                  "color": "error"
+                                }
+                              },
+                              {
+                                "title": "Network and browser",
+                                "@block/progress": {
+                                  "size": "sm",
+                                  "value": {
+                                    "@expr/get": "fr_time.RestShare"
+                                  },
+                                  "append": {
+                                    "@expr/get": "fr_time.RestLabel"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Queries cancelled",
+                                "@block/progress": {
+                                  "size": "sm",
+                                  "value": {
+                                    "@expr/get": "fr_time.CancelledShare"
+                                  },
+                                  "append": {
+                                    "@expr/get": "fr_time.CancelledLabel"
+                                  },
+                                  "color": "error"
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "cols": 4,
+                        "@block/panel": {
+                          "title": "Which blocks cost the most?",
+                          "description": "Browser query time and ClickHouse bytes read per block for the selected frame. Blocks are grouped by page-tree position.",
+                          "@block/table": {
+                            "id": "ux_fr_blocks",
+                            "chrome": false,
+                            "compact": true,
+                            "empty": "No browser query in this range.",
+                            "from": "fr_blocks",
+                            "overflow": {
+                              "scroll": {}
+                            },
+                            "height": "65r",
+                            "columns": [
+                              {
+                                "title": "Block",
+                                "value": "BlockShort",
+                                "subtitle": "Where"
+                              },
+                              {
+                                "title": "Query time",
+                                "column": "TimeShare",
+                                "@block/progress": {
+                                  "size": "sm",
+                                  "value": {
+                                    "@expr/get": "TimeShare"
+                                  },
+                                  "append": {
+                                    "@expr/get": "TimeLabel"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Read",
+                                "value": "BlockBytes",
+                                "format": "bytes"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/panel": {
+                    "title": "Which frames do people open?",
+                    "description": "Frames rendered over the selected range with sessions, first-render and re-render p95, failed-render share and browser query count. Entity pages are grouped by route pattern. This table ignores the frame picker.",
+                    "aside": {
+                      "@block/option": {
+                        "single": {
+                          "clearable": { "empty_label": "All frames" },
+                          "options": {
+                            "@expr/get": "fr_frame_options"
+                          },
+                          "selected": {
+                            "@expr/context_state": "fr_frame_filter"
+                          },
+                          "width": "65c"
+                        }
+                      }
+                    },
+                    "@block/table": {
+                      "id": "ux_fr_frames",
+                      "chrome": false,
+                      "compact": true,
+                      "empty": "No frame render in this range.",
+                      "from": "fr_frames",
+                      "defer": {
+                        "queries": {
+                          "from": {
+                            "@expr/get": "fr_frame_queries"
+                          },
+                          "on": "Route"
+                        },
+                        "spark": {
+                          "from": {
+                            "@expr/nest": [
+                              {
+                                "@expr/timeseries_query": {
+                                  "from": "traces",
+                                  "where": "IsClientService AND NOT IsHeadless AND IsFrameRender AND Route IN (SELECT Route FROM visible)",
+                                  "select": [
+                                    {
+                                      "as": {
+                                        "Route": "Route",
+                                        "BucketRenderCount": "count()"
+                                      }
+                                    }
+                                  ],
+                                  "group_by": "Route",
+                                  "resolution": "low"
+                                }
+                              },
+                              {
+                                "by": "Route",
+                                "into": "fr_route_series"
+                              }
+                            ]
+                          },
+                          "on": "Route"
+                        }
+                      },
+                      "columns": [
+                        {
+                          "title": "Frame",
+                          "value": "Route"
+                        },
+                        {
+                          "title": "Renders",
+                          "value": "RenderCount",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Sessions",
+                          "value": "SessionCount",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Activity",
+                          "@block/plot": {
+                            "bar_y": {
+                              "compact": true,
+                              "content_width": "23c",
+                              "from": "fr_route_series",
+                              "y": "BucketRenderCount",
+                              "chrome": false
+                            }
+                          }
+                        },
+                        {
+                          "title": "First p95",
+                          "value": "FirstP95",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        },
+                        {
+                          "title": "Re-render p95",
+                          "value": "ReP95",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        },
+                        {
+                          "title": "Failed",
+                          "value": "FailedShare",
+                          "format": "percent"
+                        },
+                        {
+                          "title": "Queries",
+                          "value": "RouteStatements",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Cancelled",
+                          "value": "RouteCancelled",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Last",
+                          "value": "LastAt",
+                          "format": "relative"
+                        }
+                      ],
+                      "as": {
+                        "selected": "fr"
+                      },
+                      "row_trigger": {
+                        "click": {
+                          "@block/drawer": {
+                            "title": {
+                              "@expr/handlebars": "{{fr.Route}}"
+                            },
+                            "size": "lg",
+                            "@block/context": {
+                              "extend": {
+                                "fr_slowest": {
+                                  "@expr/query": {
+                                    "from": "traces",
+                                    "where": "IsClientService AND NOT IsHeadless AND IsFrameRender AND Route = {Route:String}",
+                                    "select": [
+                                      "RenderSessionId",
+                                      "DurationMs",
+                                      {
+                                        "as": {
+                                          "Idx": "RenderIndex",
+                                          "SlowLabel": "concat(toString(round(DurationMs / 1000, 1)), ' s · ', if(RenderIndex = 0, 'first render', concat('re-render ', toString(RenderIndex))))"
+                                        }
+                                      }
+                                    ],
+                                    "order_by": {
+                                      "by": {
+                                        "DurationMs": "desc"
+                                      }
+                                    },
+                                    "limit": 1
+                                  }
+                                }
+                              },
+                              "@block/column": {
+                                "gap": "md",
+                                "items": [
+                                  {
+                                    "@block/table": {
+                                      "id": "ux_fr_drawer_renders",
+                                      "title": "Slowest renders",
+                                      "description": "Ten slowest renders of this frame in the selected range. Headless captures are excluded.",
+                                      "compact": true,
+                                      "empty": "No render in this range.",
+                                      "overflow": {
+                                        "scroll": {}
+                                      },
+                                      "from": {
+                                        "@expr/query": {
+                                          "from": "traces",
+                                          "where": "IsClientService AND NOT IsHeadless AND IsFrameRender AND Route = {Route:String}",
+                                          "select": [
+                                            "Timestamp",
+                                            "TraceId",
+                                            "DurationMs",
+                                            "BrowserName",
+                                            "DeploymentEnvironment",
+                                            {
+                                              "as": {
+                                                "Frame": "FrameId",
+                                                "Render": "if(RenderIndex = 0, 'first', concat('re-render ', toString(RenderIndex)))",
+                                                "Failed": "if(IsFailedRender, 'failed', '')"
+                                              }
+                                            }
+                                          ],
+                                          "order_by": {
+                                            "by": {
+                                              "DurationMs": "desc"
+                                            }
+                                          },
+                                          "limit": 10
+                                        }
+                                      },
+                                      "columns": [
+                                        {
+                                          "title": "Time",
+                                          "value": "Timestamp",
+                                          "format": "date"
+                                        },
+                                        {
+                                          "title": "Duration",
+                                          "value": "DurationMs",
+                                          "format": {
+                                            "duration": {
+                                              "input": "milliseconds"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "title": "Render",
+                                          "value": "Render"
+                                        },
+                                        {
+                                          "title": "Browser",
+                                          "value": "BrowserName",
+                                          "subtitle": "DeploymentEnvironment"
+                                        },
+                                        {
+                                          "title": "",
+                                          "value": "Failed"
+                                        },
+                                        {
+                                          "title": "Trace",
+                                          "@block/link": {
+                                            "route": {
+                                              "route": "@opentelemetry/traces/{TraceId}",
+                                              "params": {
+                                                "TraceId": {
+                                                  "@expr/get": "TraceId"
+                                                }
+                                              },
+                                              "size": "xs",
+                                              "text": "Open"
+                                            }
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "@block/context": {
+                                      "extend": {
+                                        "RenderSession": {
+                                          "@expr/get": "fr_slowest.RenderSessionId"
+                                        },
+                                        "RenderIdx": {
+                                          "@expr/get": "fr_slowest.Idx"
+                                        }
+                                      },
+                                      "@block/column": {
+                                        "gap": "xs",
+                                        "items": [
+                                          {
+                                            "@block/text": {
+                                              "text": {
+                                                "@expr/handlebars": "The slowest render in the selected range: {{fr_slowest.SlowLabel}}"
+                                              },
+                                              "size": "sm",
+                                              "color": "muted"
+                                            }
+                                          },
+                                          {
+                                            "@block/use": "#/block/render_waterfall"
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "@block/table": {
+                                      "id": "ux_fr_drawer_blocks",
+                                      "title": "This frame's blocks by query time",
+                                      "description": "Browser query spans for this frame over the selected range. Headless captures are excluded.",
+                                      "compact": true,
+                                      "empty": "No browser query in this range.",
+                                      "overflow": {
+                                        "scroll": {}
+                                      },
+                                      "height": "65r",
+                                      "from": {
+                                        "@expr/query": {
+                                          "from": {
+                                            "@expr/get": "fr_query_rows"
+                                          },
+                                          "where": "Route = {Route:String}",
+                                          "select": [
+                                            "StatementCount",
+                                            "Cancelled",
+                                            "ClientMs",
+                                            "ReadBytesSum",
+                                            {
+                                              "as": {
+                                                "BlockShort": "if(lengthUTF8(Block) > 28, concat('…', substringUTF8(Block, lengthUTF8(Block) - 26, 27)), Block)"
+                                              }
+                                            }
+                                          ],
+                                          "order_by": {
+                                            "by": {
+                                              "ClientMs": "desc"
+                                            }
+                                          },
+                                          "limit": 30
+                                        }
+                                      },
+                                      "columns": [
+                                        {
+                                          "title": "Block",
+                                          "value": "BlockShort"
+                                        },
+                                        {
+                                          "title": "Query time",
+                                          "value": "ClientMs",
+                                          "format": {
+                                            "duration": {
+                                              "input": "milliseconds"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "title": "Queries",
+                                          "value": "StatementCount",
+                                          "format": "number"
+                                        },
+                                        {
+                                          "title": "Cancelled",
+                                          "value": "Cancelled",
+                                          "format": "number"
+                                        },
+                                        {
+                                          "title": "Read",
+                                          "value": "ReadBytesSum",
+                                          "format": "bytes"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "errors": {
+        "reference": {
+          "@block/context": {
+            "id": "ux_errors_context",
+            "extend": {
+              "er_totals": {
+                "@expr/query": {
+                  "from": "logs",
+                  "where": "IsClientService",
+                  "select": [
+                    {
+                      "as": {
+                        "RecordCount": "toUInt32(ClientErrorCount)",
+                        "CauseCount": "uniqIf(LogCause, IsError AND NOT IsHeadless)",
+                        "ErrorSessionCount": "uniqIf(SessionId, IsError AND NOT IsHeadless)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "er_series": {
+                "@expr/timeseries_query": {
+                  "from": "logs",
+                  "where": "IsClientService",
+                  "select": [
+                    {
+                      "as": {
+                        "Scope": "if(ScopeName = '', 'no scope', replaceOne(ScopeName, '@noemata/', ''))",
+                        "RecordCount": "toUInt32(ClientErrorCount)"
+                      }
+                    }
+                  ],
+                  "group_by": "Scope"
+                }
+              },
+              "er_causes": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": "logs",
+                      "where": "IsClientService",
+                      "select": [
+                        "LogCause",
+                        {
+                          "as": {
+                            "Type": "anyIf(ExceptionType, IsError AND NOT IsHeadless)",
+                            "Scope": "anyIf(if(ScopeName = '', 'no scope', replaceOne(ScopeName, '@noemata/', '')), IsError AND NOT IsHeadless)",
+                            "RecordCount": "toUInt32(ClientErrorCount)",
+                            "SessionCount": "uniqIf(SessionId, IsError AND NOT IsHeadless)",
+                            "FileCount": "uniqIf(SourcePath, IsError AND NOT IsHeadless AND SourcePath != '')",
+                            "FirstAt": "minIf(Timestamp, IsError AND NOT IsHeadless)",
+                            "LastAt": "maxIf(Timestamp, IsError AND NOT IsHeadless)"
+                          }
+                        }
+                      ],
+                      "group_by": "LogCause"
+                    }
+                  },
+                  "where": "RecordCount > 0",
+                  "select": [
+                    "LogCause",
+                    "Type",
+                    "Scope",
+                    "RecordCount",
+                    "SessionCount",
+                    "FileCount",
+                    "FirstAt",
+                    "LastAt",
+                    {
+                      "as": {
+                        "CauseShort": "if(lengthUTF8(LogCause) > 70, concat(substringUTF8(LogCause, 1, 69), '…'), LogCause)",
+                        "TypeScope": "concat(if(Type = '', 'no exception type', Type), ' · ', Scope)"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "RecordCount": "desc"
+                    }
+                  },
+                  "limit": 200
+                }
+              },
+              "er_files": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": "logs",
+                      "where": "IsClientService",
+                      "select": [
+                        {
+                          "as": {
+                            "File": "SourcePath",
+                            "RecordCount": "toUInt32(ClientErrorCount)",
+                            "FileCauseCount": "uniqIf(LogCause, IsError AND NOT IsHeadless)",
+                            "TopCause": "topKIf(1)(LogCause, IsError AND NOT IsHeadless)[1]",
+                            "LastAt": "maxIf(Timestamp, IsError AND NOT IsHeadless)"
+                          }
+                        }
+                      ],
+                      "group_by": "File"
+                    }
+                  },
+                  "where": "RecordCount > 0",
+                  "select": [
+                    "File",
+                    "RecordCount",
+                    "FileCauseCount",
+                    "LastAt",
+                    {
+                      "as": {
+                        "FileShort": "if(File = '', 'no source file', if(lengthUTF8(replaceOne(File, '@frames/', '')) > 44, concat('…', substringUTF8(replaceOne(File, '@frames/', ''), lengthUTF8(replaceOne(File, '@frames/', '')) - 42, 43)), replaceOne(File, '@frames/', '')))",
+                        "TopCauseShort": "if(lengthUTF8(TopCause) > 60, concat(substringUTF8(TopCause, 1, 59), '…'), TopCause)",
+                        "Share": "RecordCount / nullif(max(RecordCount) OVER (), 0)",
+                        "RecordsLabel": "toString(RecordCount)"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "RecordCount": "desc"
+                    }
+                  },
+                  "limit": 30
+                }
+              },
+              "er_queries": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": "traces",
+                      "where": "IsClientService AND NOT IsHeadless AND SpanName IN ('SELECT', 'DESCRIBE') AND lower(StatusCode) = 'error' AND NOT IsCancelled",
+                      "select": [
+                        "StatusMessageLine",
+                        {
+                          "as": {
+                            "Failed": "RequestCount",
+                            "RouteCount": "uniq(Route)",
+                            "AnyRoute": "any(Route)",
+                            "LastAt": "max(Timestamp)",
+                            "LastSession": "argMax(RenderSessionId, Timestamp)",
+                            "LastIdx": "argMax(RenderIndex, Timestamp)"
+                          }
+                        }
+                      ],
+                      "group_by": "StatusMessageLine"
+                    }
+                  },
+                  "select": [
+                    "Failed",
+                    "LastAt",
+                    "LastSession",
+                    "LastIdx",
+                    "StatusMessageLine",
+                    {
+                      "as": {
+                        "FailureShort": "if(lengthUTF8(StatusMessageLine) > 64, concat(substringUTF8(StatusMessageLine, 1, 63), '…'), StatusMessageLine)",
+                        "Where": "if(RouteCount = 1, AnyRoute, concat(toString(RouteCount), ' frames'))"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "Failed": "desc"
+                    }
+                  },
+                  "limit": 30
+                }
+              },
+              "er_renders": {
+                "@expr/query": {
+                  "from": "traces",
+                  "where": "IsClientService AND NOT IsHeadless AND IsFrameRender",
+                  "select": [
+                    {
+                      "as": {
+                        "FailedRenderCount": "toUInt32(countIf(IsFailedRender))",
+                        "FailedShare": "countIf(IsFailedRender) / nullif(count(), 0)",
+                        "FailedLabel": "concat(toString(countIf(IsFailedRender)), ' of ', toString(count()), ' renders')",
+                        "RenderSessionCount": "uniq(SessionId)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "er_sessions": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "er_totals"
+                  },
+                  "as": "t",
+                  "cross_join": {
+                    "from": {
+                      "@expr/get": "er_renders"
+                    },
+                    "as": "r"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "SessionShare": "least(1, any(t.ErrorSessionCount) / nullif(any(r.RenderSessionCount), 0))",
+                        "SessionLabel": "concat(toString(any(t.ErrorSessionCount)), ' of ', toString(any(r.RenderSessionCount)), ' sessions')"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "75r",
+                    "gap": "md",
+                    "items": [
+                      {
+                        "cols": 8,
+                        "@block/panel": {
+                          "title": "When do errors happen?",
+                          "description": "Browser error-level records by time bucket and package. Headless captures are excluded. Select a chart range to filter the page.",
+                          "@block/plot": {
+                            "bar_y": {
+                              "id": "ux_er_series",
+                              "chrome": false,
+                              "height": "55r",
+                              "from": "er_series",
+                              "y": "RecordCount",
+                              "color": "Scope",
+                              "scales": {
+                                "y": {
+                                  "label": "Error records"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "cols": 4,
+                        "@block/panel": {
+                          "title": "How many people hit one?",
+                          "description": "Browser error records and failed renders over the selected range, excluding headless captures. Sessions with errors counts sessions that logged at least one error.",
+                          "@block/kv": {
+                            "id": "ux_er_totals",
+                            "chrome": false,
+                            "from": "er_totals",
+                            "direction": "column",
+                            "columns": [
+                              {
+                                "title": "Error records",
+                                "value": "RecordCount",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Distinct errors",
+                                "value": "CauseCount",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Sessions with an error",
+                                "@block/progress": {
+                                  "size": "sm",
+                                  "color": "error",
+                                  "value": {
+                                    "@expr/get": "er_sessions.SessionShare"
+                                  },
+                                  "append": {
+                                    "@expr/get": "er_sessions.SessionLabel"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Failed renders",
+                                "@block/progress": {
+                                  "size": "sm",
+                                  "color": "error",
+                                  "value": {
+                                    "@expr/get": "er_renders.FailedShare"
+                                  },
+                                  "append": {
+                                    "@expr/get": "er_renders.FailedLabel"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/panel": {
+                    "title": "What are the errors?",
+                    "description": "Browser error records grouped by message over the selected range. The table counts affected page and template files. Select a row to view the message and stack trace.",
+                    "@block/table": {
+                      "id": "ux_er_causes",
+                      "chrome": false,
+                      "compact": true,
+                      "empty": "No client error in this range.",
+                      "from": "er_causes",
+                      "columns": [
+                        {
+                          "title": "Error",
+                          "value": "CauseShort",
+                          "subtitle": "TypeScope"
+                        },
+                        {
+                          "title": "Records",
+                          "value": "RecordCount",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Sessions",
+                          "value": "SessionCount",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Files",
+                          "value": "FileCount",
+                          "format": "number"
+                        },
+                        {
+                          "title": "First",
+                          "value": "FirstAt",
+                          "format": "relative"
+                        },
+                        {
+                          "title": "Last",
+                          "value": "LastAt",
+                          "format": "relative"
+                        }
+                      ],
+                      "as": {
+                        "selected": "er"
+                      },
+                      "row_trigger": {
+                        "click": {
+                          "@block/drawer": {
+                            "title": {
+                              "@expr/handlebars": "{{{er.TypeScope}}}"
+                            },
+                            "size": "lg",
+                            "@block/context": {
+                              "extend": {
+                                "er_latest_span": {
+                                  "@expr/query": {
+                                    "from": "logs",
+                                    "where": "IsClientService AND IsError AND NOT IsHeadless AND LogCause = {LogCause:String} AND SpanId != ''",
+                                    "select": ["SpanId"],
+                                    "order_by": {
+                                      "by": {
+                                        "Timestamp": "desc"
+                                      }
+                                    },
+                                    "limit": 1,
+                                    "settings": {
+                                      "clickhouse": {
+                                        "query_plan_direct_read_from_text_index": 0
+                                      }
+                                    }
+                                  }
+                                },
+                                "LogSpan": {
+                                  "@expr/get": "er_latest_span.SpanId"
+                                }
+                              },
+                              "@block/column": {
+                                "gap": "md",
+                                "items": [
+                                  {
+                                    "@block/code": {
+                                      "code": {
+                                        "@expr/handlebars": "{{{er.LogCause}}}"
+                                      },
+                                      "language": "text"
+                                    }
+                                  },
+                                  {
+                                    "@block/table": {
+                                      "id": "ux_er_drawer_where",
+                                      "row_trigger": {
+                                        "link": {
+                                          "file": {
+                                            "@expr/get_context": "SourcePath"
+                                          }
+                                        }
+                                      },
+                                      "title": "Where it is raised",
+                                      "description": "Source files, JSON pointers and blocks associated with this error in the selected range.",
+                                      "compact": true,
+                                      "empty": "This error carries no source location.",
+                                      "overflow": {
+                                        "scroll": {}
+                                      },
+                                      "height": "50r",
+                                      "from": {
+                                        "@expr/query": {
+                                          "from": "logs",
+                                          "where": "IsClientService AND IsError AND NOT IsHeadless AND LogCause = {LogCause:String}",
+                                          "select": [
+                                            {
+                                              "as": {
+                                                "File": "if(SourcePath = '', 'no source file', replaceOne(SourcePath, '@frames/', ''))"
+                                              }
+                                            },
+                                            "SourcePointer",
+                                            "SourcePath",
+                                            {
+                                              "as": {
+                                                "RecordCount": "toUInt32(count())",
+                                                "LastAt": "max(Timestamp)",
+                                                "Block": "multiIf(NodePath = '', 'no block', startsWith(NodePath, '$'), 'no declared id', NodePath)"
+                                              }
+                                            }
+                                          ],
+                                          "group_by": [
+                                            "File",
+                                            "SourcePath",
+                                            "SourcePointer",
+                                            "Block"
+                                          ],
+                                          "order_by": {
+                                            "by": {
+                                              "RecordCount": "desc"
+                                            }
+                                          },
+                                          "limit": 30,
+                                          "settings": {
+                                            "clickhouse": {
+                                              "query_plan_direct_read_from_text_index": 0
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "columns": [
+                                        {
+                                          "title": "File",
+                                          "value": "File",
+                                          "subtitle": "Pointer"
+                                        },
+                                        {
+                                          "title": "Block",
+                                          "value": "Block"
+                                        },
+                                        {
+                                          "title": "Records",
+                                          "value": "RecordCount",
+                                          "format": "number"
+                                        },
+                                        {
+                                          "title": "Last",
+                                          "value": "LastAt",
+                                          "format": "relative"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "@block/table": {
+                                      "id": "ux_er_drawer_latest",
+                                      "title": "Latest occurrences",
+                                      "description": "Five latest records of this error, with their stack traces.",
+                                      "compact": true,
+                                      "empty": "No record in this range.",
+                                      "overflow": {
+                                        "scroll": {}
+                                      },
+                                      "from": {
+                                        "@expr/query": {
+                                          "from": "logs",
+                                          "where": "IsClientService AND IsError AND NOT IsHeadless AND LogCause = {LogCause:String}",
+                                          "select": [
+                                            "Timestamp",
+                                            "BrowserName",
+                                            "DeploymentEnvironment",
+                                            {
+                                              "as": {
+                                                "Stack": "substring(ExceptionStacktrace, 1, 1200)"
+                                              }
+                                            }
+                                          ],
+                                          "order_by": {
+                                            "by": {
+                                              "Timestamp": "desc"
+                                            }
+                                          },
+                                          "limit": 5,
+                                          "settings": {
+                                            "clickhouse": {
+                                              "query_plan_direct_read_from_text_index": 0
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "columns": [
+                                        {
+                                          "title": "Time",
+                                          "value": "Timestamp",
+                                          "format": "date"
+                                        },
+                                        {
+                                          "title": "Browser",
+                                          "value": "BrowserName",
+                                          "subtitle": "DeploymentEnvironment"
+                                        },
+                                        {
+                                          "title": "Stack trace",
+                                          "value": "Stack"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  {
+                                    "@block/context": {
+                                      "extend": {
+                                        "er_latest_render": {
+                                          "@expr/query": {
+                                            "from": "traces",
+                                            "where": "IsClientService AND SpanId = {LogSpan:String}",
+                                            "select": [
+                                              "RenderSessionId",
+                                              "Route",
+                                              "RenderIndex",
+                                              {
+                                                "as": {
+                                                  "RenderLabel": "concat(Route, ' · ', if(RenderIndex = 0, 'first render', concat('re-render ', toString(RenderIndex))))"
+                                                }
+                                              }
+                                            ],
+                                            "limit": 1
+                                          }
+                                        },
+                                        "RenderSession": {
+                                          "@expr/get": "er_latest_render.RenderSessionId"
+                                        },
+                                        "RenderIdx": {
+                                          "@expr/get": "er_latest_render.RenderIndex"
+                                        }
+                                      },
+                                      "@block/column": {
+                                        "gap": "xs",
+                                        "items": [
+                                          {
+                                            "@block/text": {
+                                              "text": {
+                                                "@expr/handlebars": "The render the latest traced occurrence happened in: {{er_latest_render.RenderLabel}}. Records logged outside a span, such as the block runtime's, have no render to show."
+                                              },
+                                              "size": "sm",
+                                              "color": "muted"
+                                            }
+                                          },
+                                          {
+                                            "@block/use": "#/block/render_waterfall"
+                                          }
+                                        ]
+                                      }
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "83r",
+                    "gap": "md",
+                    "items": [
+                      {
+                        "cols": 6,
+                        "@block/panel": {
+                          "title": "Which files raise them?",
+                          "description": "Browser errors grouped by page or template file. Records without a source file come from the worker pool, query client or app shell.",
+                          "@block/table": {
+                            "id": "ux_er_files",
+                            "row_trigger": {
+                              "link": {
+                                "file": {
+                                  "@expr/get_context": "File"
+                                }
+                              }
+                            },
+                            "chrome": false,
+                            "compact": true,
+                            "empty": "No client error in this range.",
+                            "from": "er_files",
+                            "overflow": {
+                              "scroll": {}
+                            },
+                            "height": "63r",
+                            "columns": [
+                              {
+                                "title": "File",
+                                "value": "FileShort",
+                                "subtitle": "TopCauseShort"
+                              },
+                              {
+                                "title": "Records",
+                                "column": "Share",
+                                "@block/progress": {
+                                  "size": "sm",
+                                  "color": "error",
+                                  "value": {
+                                    "@expr/get": "Share"
+                                  },
+                                  "append": {
+                                    "@expr/get": "RecordsLabel"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Errors",
+                                "value": "FileCauseCount",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Last",
+                                "value": "LastAt",
+                                "format": "relative"
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "cols": 6,
+                        "@block/panel": {
+                          "title": "Which queries fail?",
+                          "description": "Failed browser `SELECT` and `DESCRIBE` queries grouped by error and frame. Headless captures and cancelled queries are excluded.",
+                          "@block/table": {
+                            "id": "ux_er_queries",
+                            "chrome": false,
+                            "compact": true,
+                            "empty": "No failed browser query in this range.",
+                            "from": "er_queries",
+                            "overflow": {
+                              "scroll": {}
+                            },
+                            "height": "63r",
+                            "columns": [
+                              {
+                                "title": "Failure",
+                                "value": "FailureShort",
+                                "subtitle": "Where"
+                              },
+                              {
+                                "title": "Queries",
+                                "value": "Failed",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Last",
+                                "value": "LastAt",
+                                "format": "relative"
+                              }
+                            ],
+                            "as": {
+                              "selected": "fq"
+                            },
+                            "row_trigger": {
+                              "click": {
+                                "@block/drawer": {
+                                  "title": "Failed browser query",
+                                  "size": "lg",
+                                  "@block/context": {
+                                    "extend": {
+                                      "RenderSession": {
+                                        "@expr/get": "LastSession"
+                                      },
+                                      "RenderIdx": {
+                                        "@expr/get": "LastIdx"
+                                      }
+                                    },
+                                    "@block/column": {
+                                      "gap": "md",
+                                      "items": [
+                                        {
+                                          "@block/code": {
+                                            "code": {
+                                              "@expr/handlebars": "{{{fq.StatusMessageLine}}}"
+                                            },
+                                            "language": "text"
+                                          }
+                                        },
+                                        {
+                                          "@block/text": {
+                                            "text": {
+                                              "@expr/handlebars": "The render of the latest failure in the selected range, in {{fq.Where}}."
+                                            },
+                                            "size": "sm",
+                                            "color": "muted"
+                                          }
+                                        },
+                                        {
+                                          "@block/use": "#/block/render_waterfall"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "loads": {
+        "reference": {
+          "@block/context": {
+            "id": "ux_loads_context",
+            "extend": {
+              "ld_totals": {
+                "@expr/query": {
+                  "from": "traces",
+                  "where": "IsClientService AND NOT IsHeadless AND IsDocumentLoad",
+                  "select": [
+                    "DocumentLoadP75",
+                    "DocumentLoadCount",
+                    "FirstPaintP75",
+                    "DomInteractiveP75",
+                    "DomContentLoadedP75",
+                    {
+                      "as": {
+                        "FirstPaintLabel": "concat(toString(FirstPaintLoadCount), ' of ', toString(count()), ' loads')"
+                      }
+                    }
+                  ]
+                }
+              },
+              "ld_series": {
+                "@expr/timeseries_query": {
+                  "from": "traces",
+                  "where": "IsClientService AND NOT IsHeadless AND IsDocumentLoad",
+                  "select": ["DeploymentEnvironment", "DocumentLoadP75"],
+                  "group_by": "DeploymentEnvironment",
+                  "resolution": "low"
+                }
+              },
+              "ld_resource_rows": {
+                "@expr/query": {
+                  "from": "traces",
+                  "where": "IsClientService AND NOT IsHeadless AND IsResourceFetch",
+                  "select": [
+                    "DeploymentEnvironment",
+                    {
+                      "as": {
+                        "Kind": "if(extract(ResourcePath, '\\\\.([a-z0-9]+)$') = '', 'other', extract(ResourcePath, '\\\\.([a-z0-9]+)$'))"
+                      }
+                    },
+                    "ResourcePath",
+                    "RequestCount",
+                    {
+                      "as": {
+                        "Bytes": "toFloat64(ResourceBytesTotal)",
+                        "FetchP95": "quantile(0.95)(DurationMs)",
+                        "LoadCount": "uniq(TraceId)"
+                      }
+                    }
+                  ],
+                  "group_by": ["DeploymentEnvironment", "Kind", "ResourcePath"],
+                  "order_by": {
+                    "by": {
+                      "Bytes": "desc"
+                    }
+                  },
+                  "limit": 2000
+                }
+              },
+              "ld_env_loads": {
+                "@expr/query": {
+                  "from": "traces",
+                  "where": "IsClientService AND NOT IsHeadless AND IsDocumentLoad",
+                  "select": [
+                    "DeploymentEnvironment",
+                    "DocumentLoadP75",
+                    "RequestCount",
+                    "FirstPaintP75"
+                  ],
+                  "group_by": "DeploymentEnvironment"
+                }
+              },
+              "ld_env_resources": {
+                "@expr/query": {
+                  "from": "traces",
+                  "where": "IsClientService AND NOT IsHeadless AND IsResourceFetch",
+                  "select": [
+                    "DeploymentEnvironment",
+                    {
+                      "as": {
+                        "PerLoad": "round(count() / nullif(uniq(TraceId), 0))",
+                        "BytesPerLoad": "toFloat64(ResourceBytesTotal) / nullif(uniq(TraceId), 0)"
+                      }
+                    }
+                  ],
+                  "group_by": "DeploymentEnvironment"
+                }
+              },
+              "ld_env": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "ld_env_loads"
+                  },
+                  "as": "l",
+                  "left_join": {
+                    "from": {
+                      "@expr/get": "ld_env_resources"
+                    },
+                    "as": "r",
+                    "on": "r.DeploymentEnvironment = l.DeploymentEnvironment"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "Env": "if(l.DeploymentEnvironment = '', 'no environment', l.DeploymentEnvironment)",
+                        "RequestCount": "l.RequestCount",
+                        "LoadP75": "l.DocumentLoadP75",
+                        "FirstPaintP75": "l.FirstPaintP75",
+                        "PerLoad": "r.PerLoad",
+                        "BytesPerLoad": "r.BytesPerLoad"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "RequestCount": "desc"
+                    }
+                  }
+                }
+              },
+              "ld_resources": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "ld_resource_rows"
+                  },
+                  "select": [
+                    "RequestCount",
+                    "Bytes",
+                    "FetchP95",
+                    "LoadCount",
+                    {
+                      "as": {
+                        "ResourceShort": "if(lengthUTF8(ResourcePath) > 46, concat('…', substringUTF8(ResourcePath, lengthUTF8(ResourcePath) - 44, 45)), ResourcePath)",
+                        "KindEnv": "concat(Kind, ' · ', if(DeploymentEnvironment = '', 'no environment', DeploymentEnvironment))",
+                        "Share": "Bytes / nullif(max(Bytes) OVER (), 0)",
+                        "BytesLabel": "if(Bytes >= 1048576, concat(toString(round(Bytes / 1048576, 1)), ' MB'), concat(toString(round(Bytes / 1024)), ' KB'))"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "Bytes": "desc"
+                    }
+                  },
+                  "limit": 30
+                }
+              },
+              "ld_kinds": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": {
+                        "@expr/get": "ld_resource_rows"
+                      },
+                      "select": [
+                        "Kind",
+                        {
+                          "as": {
+                            "KindFetches": "sum(RequestCount)",
+                            "KindBytes": "sum(Bytes)",
+                            "KindFileCount": "count()"
+                          }
+                        }
+                      ],
+                      "group_by": "Kind"
+                    }
+                  },
+                  "select": [
+                    "Kind",
+                    "KindFetches",
+                    "KindBytes",
+                    "KindFileCount",
+                    {
+                      "as": {
+                        "KindShare": "KindBytes / nullif(max(KindBytes) OVER (), 0)",
+                        "KindLabel": "if(KindBytes >= 1048576, concat(toString(round(KindBytes / 1048576, 1)), ' MB'), concat(toString(round(KindBytes / 1024)), ' KB'))"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "KindBytes": "desc"
+                    }
+                  },
+                  "limit": 12
+                }
+              },
+              "ld_nav": {
+                "@expr/query": {
+                  "from": "traces",
+                  "where": "IsClientService AND NOT IsHeadless AND IsNavigation",
+                  "select": [
+                    {
+                      "as": {
+                        "From": "if(RouteFrom = '', 'app start', if(lengthUTF8(replaceRegexpOne(RouteFrom, '^(/render)?/@frames/', '')) > 34, concat('…', substringUTF8(replaceRegexpOne(RouteFrom, '^(/render)?/@frames/', ''), lengthUTF8(replaceRegexpOne(RouteFrom, '^(/render)?/@frames/', '')) - 32, 33)), replaceRegexpOne(RouteFrom, '^(/render)?/@frames/', '')))",
+                        "To": "if(lengthUTF8(replaceRegexpOne(RouteTo, '^(/render)?/@frames/', '')) > 34, concat('…', substringUTF8(replaceRegexpOne(RouteTo, '^(/render)?/@frames/', ''), lengthUTF8(replaceRegexpOne(RouteTo, '^(/render)?/@frames/', '')) - 32, 33)), replaceRegexpOne(RouteTo, '^(/render)?/@frames/', ''))"
+                      }
+                    },
+                    "RequestCount",
+                    {
+                      "as": {
+                        "MoveP95": "quantile(0.95)(DurationMs)",
+                        "LastAt": "max(Timestamp)"
+                      }
+                    }
+                  ],
+                  "group_by": ["From", "To"],
+                  "order_by": {
+                    "by": {
+                      "RequestCount": "desc"
+                    }
+                  },
+                  "limit": 50
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "80r",
+                    "gap": "md",
+                    "items": [
+                      {
+                        "cols": 7,
+                        "@block/panel": {
+                          "title": "How fast does the app load?",
+                          "description": "Browser page-load timings by deployment environment over the selected range. Headless captures are excluded. First-paint percentiles include only loads with a first-paint event.",
+                          "@block/column": {
+                            "gap": "xs",
+                            "items": [
+                              {
+                                "@block/kv": {
+                                  "id": "ux_ld_totals",
+                                  "chrome": false,
+                                  "direction": "row",
+                                  "from": "ld_totals",
+                                  "columns": [
+                                    {
+                                      "title": "First paint p75",
+                                      "value": "FirstPaintP75",
+                                      "format": {
+                                        "duration": {
+                                          "input": "milliseconds"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "report first paint",
+                                      "value": "FirstPaintLabel"
+                                    },
+                                    {
+                                      "title": "DOM interactive p75",
+                                      "value": "DomInteractiveP75",
+                                      "format": {
+                                        "duration": {
+                                          "input": "milliseconds"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "DOMContentLoaded p75",
+                                      "value": "DomContentLoadedP75",
+                                      "format": {
+                                        "duration": {
+                                          "input": "milliseconds"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "Load p75",
+                                      "value": "DocumentLoadP75",
+                                      "format": {
+                                        "duration": {
+                                          "input": "milliseconds"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "title": "Loads",
+                                      "value": "DocumentLoadCount",
+                                      "format": "number"
+                                    }
+                                  ]
+                                }
+                              },
+                              {
+                                "@block/plot": {
+                                  "line_y": {
+                                    "id": "ux_ld_series",
+                                    "chrome": false,
+                                    "height": "50r",
+                                    "from": "ld_series",
+                                    "y": "DocumentLoadP75",
+                                    "color": "DeploymentEnvironment",
+                                    "scales": {
+                                      "y": {
+                                        "label": "Load p75",
+                                        "format": {
+                                          "duration": {
+                                            "input": "milliseconds"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "cols": 5,
+                        "@block/panel": {
+                          "title": "What does a load download?",
+                          "description": "Page loads, load p75, request count and transferred bytes by deployment environment. Headless captures are excluded.",
+                          "@block/table": {
+                            "id": "ux_ld_env",
+                            "chrome": false,
+                            "compact": true,
+                            "empty": "No page load in this range.",
+                            "from": "ld_env",
+                            "overflow": {
+                              "scroll": {}
+                            },
+                            "height": "60r",
+                            "columns": [
+                              {
+                                "title": "Environment",
+                                "value": "Env"
+                              },
+                              {
+                                "title": "Loads",
+                                "value": "RequestCount",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Load p75",
+                                "value": "LoadP75",
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Requests / load",
+                                "value": "PerLoad",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Bytes / load",
+                                "value": "BytesPerLoad",
+                                "format": "bytes"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "90r",
+                    "gap": "md",
+                    "items": [
+                      {
+                        "cols": 7,
+                        "@block/panel": {
+                          "title": "Which resources weigh the most?",
+                          "description": "Thirty resources with the highest transferred bytes, grouped by deployment environment, with fetch count and p95 latency. Headless captures are excluded.",
+                          "@block/table": {
+                            "id": "ux_ld_resources",
+                            "chrome": false,
+                            "compact": true,
+                            "empty": "No resource fetch in this range.",
+                            "from": "ld_resources",
+                            "overflow": {
+                              "scroll": {}
+                            },
+                            "height": "70r",
+                            "columns": [
+                              {
+                                "title": "Resource",
+                                "value": "ResourceShort",
+                                "subtitle": "KindEnv"
+                              },
+                              {
+                                "title": "Transferred",
+                                "column": "Share",
+                                "@block/progress": {
+                                  "size": "sm",
+                                  "value": {
+                                    "@expr/get": "Share"
+                                  },
+                                  "append": {
+                                    "@expr/get": "BytesLabel"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Fetches",
+                                "value": "RequestCount",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Fetch p95",
+                                "value": "FetchP95",
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "cols": 5,
+                        "@block/panel": {
+                          "title": "What kinds of resource?",
+                          "description": "Transferred bytes, fetch count and distinct files by extension. Headless captures are excluded.",
+                          "@block/table": {
+                            "id": "ux_ld_kinds",
+                            "chrome": false,
+                            "compact": true,
+                            "empty": "No resource fetch in this range.",
+                            "from": "ld_kinds",
+                            "overflow": {
+                              "scroll": {}
+                            },
+                            "height": "70r",
+                            "columns": [
+                              {
+                                "title": "Kind",
+                                "value": "Kind"
+                              },
+                              {
+                                "title": "Transferred",
+                                "column": "KindShare",
+                                "@block/progress": {
+                                  "size": "sm",
+                                  "value": {
+                                    "@expr/get": "KindShare"
+                                  },
+                                  "append": {
+                                    "@expr/get": "KindLabel"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Fetches",
+                                "value": "KindFetches",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Files",
+                                "value": "KindFileCount",
+                                "format": "number"
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "110r",
+                    "gap": "md",
+                    "items": [
+                      {
+                        "cols": 8,
+                        "@block/panel": {
+                          "title": "The loads",
+                          "description": "Page loads in the selected range, newest first. Select a row to view its request waterfall. Headless captures are excluded.",
+                          "@block/table": {
+                            "id": "ux_ld_loads",
+                            "chrome": false,
+                            "compact": true,
+                            "empty": "No page load in this range.",
+                            "from": {
+                              "query": {
+                                "from": "traces",
+                                "where": "IsClientService AND NOT IsHeadless AND IsDocumentLoad",
+                                "select": [
+                                  "Timestamp",
+                                  "TraceId",
+                                  "DurationMs",
+                                  "FirstPaintMs",
+                                  "DomContentLoadedMs",
+                                  "BrowserName",
+                                  "DeploymentEnvironment",
+                                  {
+                                    "as": {
+                                      "Page": "if(lengthUTF8(replaceRegexpOne(path(SpanAttributes['http.url']), '^(/render)?/@frames/', '')) > 40, concat('…', substringUTF8(replaceRegexpOne(path(SpanAttributes['http.url']), '^(/render)?/@frames/', ''), lengthUTF8(replaceRegexpOne(path(SpanAttributes['http.url']), '^(/render)?/@frames/', '')) - 38, 39)), replaceRegexpOne(path(SpanAttributes['http.url']), '^(/render)?/@frames/', ''))",
+                                      "LoadMs": "toFloat64(DurationMs)"
+                                    }
+                                  }
+                                ],
+                                "order_by": {
+                                  "by": {
+                                    "Timestamp": "desc"
+                                  }
+                                }
+                              }
+                            },
+                            "defer": {
+                              "resources": {
+                                "from": {
+                                  "@expr/query": {
+                                    "from": "traces",
+                                    "where": "IsClientService AND IsResourceFetch AND TraceId IN (SELECT TraceId FROM visible)",
+                                    "select": [
+                                      "TraceId",
+                                      "RequestCount",
+                                      {
+                                        "as": {
+                                          "LoadBytes": "toFloat64(sum(ResourceBytes))"
+                                        }
+                                      }
+                                    ],
+                                    "group_by": "TraceId"
+                                  }
+                                },
+                                "on": "TraceId"
+                              }
+                            },
+                            "columns": [
+                              {
+                                "title": "Time",
+                                "value": "Timestamp",
+                                "format": "date"
+                              },
+                              {
+                                "title": "Page",
+                                "value": "Page"
+                              },
+                              {
+                                "title": "Browser",
+                                "value": "BrowserName",
+                                "subtitle": "DeploymentEnvironment"
+                              },
+                              {
+                                "title": "First paint",
+                                "value": "FirstPaintMs",
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Load",
+                                "value": "LoadMs",
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Requests",
+                                "value": "RequestCount",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Transferred",
+                                "value": "LoadBytes",
+                                "format": "bytes"
+                              }
+                            ],
+                            "as": {
+                              "selected": "ld"
+                            },
+                            "row_trigger": {
+                              "click": {
+                                "@block/drawer": {
+                                  "title": {
+                                    "@expr/handlebars": "Load of {{ld.Page}}"
+                                  },
+                                  "size": "lg",
+                                  "@block/context": {
+                                    "extend": {
+                                      "LoadTrace": {
+                                        "@expr/get": "TraceId"
+                                      }
+                                    },
+                                    "@block/waterfall": {
+                                      "id": "ux_ld_drawer_trace",
+                                      "title": "The load's requests",
+                                      "description": "Document load and fetch spans for this page load, plus its first 500 resource fetches.",
+                                      "from": {
+                                        "@expr/query": {
+                                          "from": "traces",
+                                          "where": "IsClientService AND TraceId = {LoadTrace:String} AND SpanName IN ('documentLoad', 'documentFetch', 'resourceFetch')",
+                                          "select": [
+                                            "SpanId",
+                                            "ParentSpanId",
+                                            "DurationMs",
+                                            {
+                                              "as": {
+                                                "Label": "if(SpanName = 'resourceFetch', ResourcePath, SpanName)",
+                                                "Start": "toUnixTimestamp64Milli(Timestamp)",
+                                                "End": "toUnixTimestamp64Milli(Timestamp) + intDiv(Duration, 1000000)"
+                                              }
+                                            }
+                                          ],
+                                          "order_by": {
+                                            "by": {
+                                              "Start": "asc"
+                                            }
+                                          },
+                                          "limit": 500
+                                        }
+                                      },
+                                      "x1": "Start",
+                                      "x2": "End",
+                                      "y": "SpanId",
+                                      "label": "Label",
+                                      "parent_id": "ParentSpanId"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "cols": 4,
+                        "@block/panel": {
+                          "title": "How do people move between frames?",
+                          "description": "In-app route changes by starting and ending route, with p95 duration. These changes do not reload the page.",
+                          "@block/table": {
+                            "id": "ux_ld_nav",
+                            "chrome": false,
+                            "compact": true,
+                            "empty": "No route change in this range.",
+                            "from": "ld_nav",
+                            "overflow": {
+                              "scroll": {}
+                            },
+                            "height": "90r",
+                            "columns": [
+                              {
+                                "title": "To",
+                                "value": "To",
+                                "subtitle": "From"
+                              },
+                              {
+                                "title": "Moves",
+                                "value": "RequestCount",
+                                "format": "number"
+                              },
+                              {
+                                "title": "p95",
+                                "value": "MoveP95",
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "render_waterfall": {
+        "reference": {
+          "@block/waterfall": {
+            "id": "ux_render_waterfall",
+            "title": "The render's work",
+            "description": "Spans associated with one frame render, including queries, worker tasks and lookups. Shows the first 500 spans by start time.",
+            "from": {
+              "@expr/query": {
+                "from": "traces",
+                "where": "IsClientService AND RenderSessionId = {RenderSession:String} AND RenderIndex = {RenderIdx:UInt32}",
+                "select": [
+                  "SpanId",
+                  "ParentSpanId",
+                  "SpanName",
+                  "ServiceName",
+                  "DurationMs",
+                  {
+                    "as": {
+                      "Start": "toUnixTimestamp64Milli(Timestamp)",
+                      "End": "toUnixTimestamp64Milli(Timestamp) + intDiv(Duration, 1000000)"
+                    }
+                  }
+                ],
+                "order_by": {
+                  "by": {
+                    "Start": "asc"
+                  }
+                },
+                "limit": 500
+              }
+            },
+            "x1": "Start",
+            "x2": "End",
+            "y": "SpanId",
+            "label": "SpanName",
+            "parent_id": "ParentSpanId",
+            "empty": "No render is linked to this record."
+          }
+        }
+      }
+    }
+  }
+}

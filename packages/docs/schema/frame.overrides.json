@@ -1,0 +1,58 @@
+{
+  "$id": "frame.overrides.json",
+  "$defs": {
+    "FrameDefinitionOverride": {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "scope": {
+          "$ref": "#/$defs/FrameScopeOverride"
+        },
+        "settings": {
+          "$ref": "frame.json#/$defs/FrameSettings"
+        },
+        "view": {
+          "$ref": "#/$defs/ViewDefinitionOverride"
+        }
+      }
+    },
+    "FrameScopeOverride": {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "where": {
+          "$ref": "db.json#/$defs/QueryWhereExpression"
+        },
+        "inherit": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ViewDefinitionOverride": {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "imports": {
+          "additionalProperties": {
+            "$ref": "frame.json#/$defs/ViewImportDefinitionOverride"
+          },
+          "type": "object"
+        },
+        "tables": {
+          "additionalProperties": {
+            "$ref": "frame.json#/$defs/ViewTableDefinitionOverride"
+          },
+          "propertyNames": {
+            "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]*$",
+            "type": "string"
+          },
+          "type": "object"
+        }
+      }
+    }
+  },
+  "$ref": "#/$defs/FrameDefinitionOverride"
+}

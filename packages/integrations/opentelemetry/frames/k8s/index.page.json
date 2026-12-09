@@ -1,0 +1,99 @@
+{
+  "title": "Kubernetes",
+  "page": {
+    "@block/page": {
+      "title": {
+        "@expr/handlebars": "Kubernetes"
+      },
+      "@block/context": {
+        "extend": {
+          "node_totals": {
+            "@expr/use": "@frames/@opentelemetry/tabs/infrastructure.templates.json#/expr/node_totals"
+          },
+          "pod_totals": {
+            "@expr/use": "@frames/@opentelemetry/tabs/infrastructure.templates.json#/expr/pod_totals"
+          },
+          "restart_totals": {
+            "@expr/use": "@frames/@opentelemetry/tabs/infrastructure.templates.json#/expr/restart_totals"
+          }
+        },
+        "@block/column": {
+          "items": [
+            {
+              "@block/query_bar": { "comparison": true }
+            },
+            {
+              "@block/context": {
+                "extend": {
+                  "entity_frame": {
+                    "@expr/handlebars": "@opentelemetry/k8s"
+                  }
+                },
+                "@block/use": "@frames/@opentelemetry/detections.templates.json#/block/entity_detections"
+              }
+            },
+            {
+              "@block/use": "@frames/@opentelemetry/tabs/infrastructure.templates.json#/block/kpis"
+            },
+            {
+              "@block/table": {
+                "id": "k8s_clusters",
+                "from": {
+                  "@expr/query": {
+                    "from": "k8s_node_status",
+                    "select": [
+                      "K8sClusterName",
+                      {
+                        "as": {
+                          "ClusterUid": "anyIf(K8sClusterUid, K8sClusterUid != '')",
+                          "Nodes": "toUInt32(uniq(K8sNodeName))"
+                        }
+                      }
+                    ],
+                    "where": "ServiceName = '' AND K8sClusterName != '' AND MetricName = 'k8s.node.condition_ready'",
+                    "group_by": ["K8sClusterName"],
+                    "order_by": {
+                      "by": {
+                        "K8sClusterName": "asc"
+                      }
+                    }
+                  }
+                },
+                "sort": {},
+                "content_height": "auto",
+                "empty": "No cluster-receiver node metrics in the window.",
+                "columns": [
+                  {
+                    "title": "Cluster",
+                    "value": "K8sClusterName"
+                  },
+                  {
+                    "title": "Cluster UID",
+                    "value": "ClusterUid"
+                  },
+                  {
+                    "title": "Nodes",
+                    "value": "Nodes"
+                  }
+                ],
+                "title": "Clusters",
+                "row_trigger": {
+                  "link": {
+                    "route": {
+                      "route": "@opentelemetry/k8s/{K8sClusterName}",
+                      "params": {
+                        "K8sClusterName": {
+                          "@expr/get": "K8sClusterName"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

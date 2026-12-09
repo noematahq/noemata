@@ -1,0 +1,40 @@
+---
+import { formatPostDate, postDateAttribute, type BlogPost } from '../lib/blog.ts';
+
+interface Props {
+  post: BlogPost;
+}
+
+const { post } = Astro.props;
+const { title, description, date, thumbnail } = post.data;
+---
+
+<article
+  class="relative flex flex-col gap-6 border-t border-white/10 py-12 transition-transform duration-200 ease-out hover:-translate-y-1 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:flex-row sm:items-start sm:gap-12"
+>
+  <div class="flex flex-1 flex-col gap-3">
+    <time datetime={postDateAttribute(date)} class="text-xs font-medium leading-[1.7] text-muted">
+      {formatPostDate(date)}
+    </time>
+    <h2 class="text-xl font-normal text-white sm:text-2xl">
+      {/* The link covers the whole item, so the thumbnail and text are clickable too. */}
+      <a
+        href={`/blog/${post.id}/`}
+        class="after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-pink"
+      >
+        {title}
+      </a>
+    </h2>
+    <p class="text-sm font-light leading-[1.7] text-muted">{description}</p>
+  </div>
+  <img
+    src={thumbnail.src}
+    width={thumbnail.width / 2}
+    height={thumbnail.height / 2}
+    alt=""
+    loading="lazy"
+    decoding="async"
+    style={`--thumb-width: ${thumbnail.width / 2}px`}
+    class="h-auto w-full shrink-0 sm:w-(--thumb-width)"
+  />
+</article>

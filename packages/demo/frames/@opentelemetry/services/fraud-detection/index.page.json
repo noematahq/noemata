@@ -1,0 +1,461 @@
+{
+  "$schema": "../../../../.data/schemas/page.json",
+  "title": "fraud-detection",
+  "page": {
+    "@block/context": {
+      "extend": {
+        "facts": {
+          "@expr/query": {
+            "from": "traces",
+            "select": [
+              {
+                "as": {
+                  "Environment": "anyIf(DeploymentEnvironment, DeploymentEnvironment != '')"
+                }
+              },
+              {
+                "as": {
+                  "Versions": "arrayStringConcat(arraySort(groupUniqArrayIf(ServiceVersion, ServiceVersion != '')), ', ')"
+                }
+              },
+              {
+                "as": {
+                  "Language": "anyIf(TelemetrySdkLanguage, TelemetrySdkLanguage != '')"
+                }
+              },
+              {
+                "as": {
+                  "LastSeen": "maxOrNull(Timestamp)"
+                }
+              }
+            ]
+          }
+        },
+        "tab": {
+          "@expr/url_state": {
+            "key": "tab",
+            "schema": {
+              "type": "string"
+            },
+            "defaults": "overview"
+          }
+        }
+      },
+      "@block/column": {
+        "items": [
+          {
+            "@block/row": [
+              {
+                "@block/field_filter": {
+                  "placeholder": "Environment",
+                  "field": "DeploymentEnvironment"
+                }
+              },
+              {
+                "@block/field_filter": {
+                  "placeholder": "Version",
+                  "field": "ServiceVersion"
+                }
+              },
+              {
+                "@block/field_filter": {
+                  "placeholder": "Instance",
+                  "field": "ServiceInstanceId"
+                }
+              },
+              {
+                "@block/query_bar": { "comparison": true }
+              }
+            ]
+          },
+          {
+            "@block/kv": {
+              "id": "service_facts",
+              "from": "facts",
+              "direction": "row",
+              "empty": "Nothing reported for this service in the window.",
+              "columns": [
+                {
+                  "title": "Environment",
+                  "value": "Environment",
+                  "column": "DeploymentEnvironment"
+                },
+                {
+                  "title": "Version",
+                  "value": "Versions",
+                  "column": "ServiceVersion"
+                },
+                {
+                  "title": "Language",
+                  "value": "Language",
+                  "column": "TelemetrySdkLanguage"
+                },
+                {
+                  "title": "Last seen",
+                  "value": "LastSeen",
+                  "format": "relative"
+                }
+              ],
+              "chrome": false
+            }
+          },
+          {
+            "@block/tabs": {
+              "tabs": {
+                "selected": {
+                  "@expr/context_state": "tab"
+                },
+                "items": {
+                  "overview": {
+                    "title": "Overview",
+                    "@block/context": {
+                      "extend": {
+                        "fraud_kpis": {
+                          "@expr/paired_query": {
+                            "from": "order_checks",
+                            "select": ["OrdersChecked", "DurationP95"],
+                            "resolution": "low",
+                            "background": {
+                              "timerange": {
+                                "transform": {
+                                  "shift": "previous_period"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "consumer_health": {
+                          "@expr/query": {
+                            "from": "kafka_consumer",
+                            "select": [
+                              {
+                                "as": {
+                                  "CurrentLag": "argMaxIfOrNull(Value, TimeUnix, MetricName = 'kafka.consumer.records_lag')"
+                                }
+                              },
+                              {
+                                "as": {
+                                  "LastPollSecondsAgo": "argMaxIfOrNull(Value, TimeUnix, MetricName = 'kafka.consumer.last_poll_seconds_ago')"
+                                }
+                              }
+                            ],
+                            "where": "ServiceName = 'fraud-detection' AND MetricName IN ('kafka.consumer.records_lag', 'kafka.consumer.last_poll_seconds_ago')"
+                          }
+                        }
+                      },
+                      "@block/column": {
+                        "items": [
+                          {
+                            "@block/grid": {
+                              "cols": 12,
+                              "default_cols": 3,
+                              "default_rows": 1,
+                              "items": [
+                                {
+                                  "@block/stat": {
+                                    "id": "fraud_orders_checked",
+                                    "title": "Orders checked",
+                                    "from": "fraud_kpis",
+                                    "value": "OrdersChecked",
+                                    "series": {
+                                      "mark": "line"
+                                    }
+                                  }
+                                },
+                                {
+                                  "@block/stat": {
+                                    "id": "fraud_p95",
+                                    "title": "p95 processing time",
+                                    "format": {
+                                      "duration": {
+                                        "input": "milliseconds"
+                                      }
+                                    },
+                                    "from": "fraud_kpis",
+                                    "value": "DurationP95",
+                                    "polarity": "negative",
+                                    "series": {
+                                      "mark": "line"
+                                    }
+                                  }
+                                },
+                                {
+                                  "@block/stat": {
+                                    "id": "fraud_lag",
+                                    "title": "Consumer lag",
+                                    "from": "consumer_health",
+                                    "value": "CurrentLag",
+                                    "polarity": "negative",
+                                    "description": "Latest kafka.consumer.records_lag — orders sitting on the topic that this consumer has not read yet. Anything persistently above single digits means screening is falling behind checkout."
+                                  }
+                                },
+                                {
+                                  "@block/stat": {
+                                    "id": "fraud_last_poll",
+                                    "title": "Last poll",
+                                    "format": {
+                                      "duration": {
+                                        "input": "seconds"
+                                      }
+                                    },
+                                    "from": "consumer_health",
+                                    "value": "LastPollSecondsAgo",
+                                    "polarity": "negative",
+                                    "description": "Seconds since the consumer last polled the broker, at the newest sample. A minute-plus here with lag climbing is a wedged consumer, not a quiet shop."
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "@block/grid": {
+                              "cols": 12,
+                              "default_rows": 4,
+                              "items": [
+                                {
+                                  "cols": 7,
+                                  "@block/plot": {
+                                    "multi": {
+                                      "id": "fraud_pipeline",
+                                      "scales": {
+                                        "y": {
+                                          "label": "Orders",
+                                          "zero": true
+                                        }
+                                      },
+                                      "marks": [
+                                        {
+                                          "line_y": {
+                                            "from": {
+                                              "@expr/timeseries_query": {
+                                                "from": "order_publishes",
+                                                "select": ["OrdersPublished"]
+                                              }
+                                            },
+                                            "y": "OrdersPublished",
+                                            "label": "published by checkout"
+                                          }
+                                        },
+                                        {
+                                          "line_y": {
+                                            "from": {
+                                              "@expr/timeseries_query": {
+                                                "from": "order_checks",
+                                                "select": ["OrdersChecked"]
+                                              }
+                                            },
+                                            "y": "OrdersChecked",
+                                            "label": "checked here"
+                                          }
+                                        }
+                                      ],
+                                      "title": "Order pipeline: published vs checked",
+                                      "description": "Checkout's producer spans against this service's consumer spans, per bucket. The two lines should overlap; a persistent gap is exactly the backlog the `kafkaQueueProblems` scenario creates — the lag chart beside this quantifies it."
+                                    }
+                                  }
+                                },
+                                {
+                                  "cols": 5,
+                                  "@block/plot": {
+                                    "line_y": {
+                                      "id": "fraud_lag_over_time",
+                                      "from": {
+                                        "@expr/timeseries_query": {
+                                          "from": "kafka_consumer",
+                                          "select": [
+                                            {
+                                              "as": {
+                                                "RecordsLag": "maxOrNull(Value)"
+                                              }
+                                            }
+                                          ],
+                                          "where": "ServiceName = 'fraud-detection' AND MetricName = 'kafka.consumer.records_lag'"
+                                        }
+                                      },
+                                      "y": "RecordsLag",
+                                      "empty": "The consumer reported no lag samples in the window.",
+                                      "scales": {
+                                        "y": {
+                                          "label": "Records behind",
+                                          "zero": true
+                                        }
+                                      },
+                                      "title": "Consumer lag on `orders`",
+                                      "description": "How many orders sit unread on the topic (JMX kafka.consumer.records_lag, worst partition per bucket). Sawtooth is normal; a staircase that never comes down means the consumer can't keep up."
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "@block/grid": {
+                              "cols": 12,
+                              "default_rows": 4,
+                              "items": [
+                                {
+                                  "cols": 6,
+                                  "@block/plot": {
+                                    "line_y": {
+                                      "id": "fraud_fetch_latency",
+                                      "from": {
+                                        "@expr/timeseries_query": {
+                                          "from": "kafka_consumer",
+                                          "select": [
+                                            {
+                                              "as": {
+                                                "FetchLatencyAvg": "avgOrNull(Value)"
+                                              }
+                                            }
+                                          ],
+                                          "where": "ServiceName = 'fraud-detection' AND MetricName = 'kafka.consumer.fetch_latency_avg'"
+                                        }
+                                      },
+                                      "y": "FetchLatencyAvg",
+                                      "empty": "The consumer reported no fetch-latency samples in the window.",
+                                      "scales": {
+                                        "y": {
+                                          "label": "Fetch latency",
+                                          "format": {
+                                            "duration": {
+                                              "input": "milliseconds"
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "title": "Broker fetch latency",
+                                      "description": "Average time a fetch to the Kafka broker takes. This rising while lag grows points at the broker or network; lag growing with flat fetch latency points at slow processing in this service."
+                                    }
+                                  }
+                                },
+                                {
+                                  "cols": 6,
+                                  "@block/plot": {
+                                    "line_y": {
+                                      "id": "fraud_poll_idle",
+                                      "from": {
+                                        "@expr/timeseries_query": {
+                                          "from": "kafka_consumer",
+                                          "select": [
+                                            {
+                                              "as": {
+                                                "PollIdleRatio": "avgOrNull(Value)"
+                                              }
+                                            }
+                                          ],
+                                          "where": "ServiceName = 'fraud-detection' AND MetricName = 'kafka.consumer.poll_idle_ratio_avg'"
+                                        }
+                                      },
+                                      "y": "PollIdleRatio",
+                                      "empty": "The consumer reported no poll-idle samples in the window.",
+                                      "scales": {
+                                        "y": {
+                                          "label": "Idle share",
+                                          "format": "percent",
+                                          "zero": true
+                                        }
+                                      },
+                                      "title": "Consumer poll idle ratio",
+                                      "description": "Share of time the consumer sits idle waiting for work — near 100% on the quiet demo topic. Falling toward zero means order volume (or per-order screening cost) is approaching what one consumer can handle."
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "@block/table": {
+                              "id": "fraud_recent_checks",
+                              "from": {
+                                "@expr/query": {
+                                  "from": "order_checks",
+                                  "select": [
+                                    "Timestamp",
+                                    "MessagingDestination",
+                                    "PartitionId",
+                                    "MessageOffset",
+                                    "MessageBytes",
+                                    "DurationMs",
+                                    "TraceId"
+                                  ],
+                                  "order_by": {
+                                    "by": {
+                                      "Timestamp": "desc"
+                                    }
+                                  },
+                                  "limit": 25
+                                }
+                              },
+                              "columns": [
+                                {
+                                  "title": "Checked",
+                                  "value": "Timestamp",
+                                  "format": "relative"
+                                },
+                                {
+                                  "title": "Topic",
+                                  "value": "MessagingDestination"
+                                },
+                                {
+                                  "title": "Partition",
+                                  "value": "PartitionId"
+                                },
+                                {
+                                  "title": "Offset",
+                                  "value": "MessageOffset"
+                                },
+                                {
+                                  "title": "Size",
+                                  "value": "MessageBytes"
+                                },
+                                {
+                                  "title": "Took",
+                                  "value": "DurationMs"
+                                },
+                                {
+                                  "title": "",
+                                  "@block/use": {
+                                    "ref": "@frames/@opentelemetry/opentelemetry.templates.json#/block/trace_waterfall_hop",
+                                    "params": {
+                                      "trace_id": {
+                                        "@expr/get": "TraceId"
+                                      }
+                                    }
+                                  }
+                                }
+                              ],
+                              "compact": true,
+                              "empty": "No orders were consumed in the window.",
+                              "title": "Recent order checks",
+                              "description": "One row per order consumed from the `orders` topic. The waterfall stitches the async hop back to the originating checkout — the same trace id crosses the Kafka boundary."
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "runtime": {
+                    "title": "Runtime",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_runtime"
+                  },
+                  "traces": {
+                    "title": "Traces",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_traces"
+                  },
+                  "logs": {
+                    "title": "Logs",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_logs"
+                  },
+                  "infrastructure": {
+                    "title": "Infrastructure",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_infrastructure"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

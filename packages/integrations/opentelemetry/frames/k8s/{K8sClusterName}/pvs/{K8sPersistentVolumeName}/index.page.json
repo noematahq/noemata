@@ -1,0 +1,125 @@
+{
+  "title": "PV {{K8sPersistentVolumeName}}",
+  "page": {
+    "@block/page": {
+      "title": {
+        "@expr/handlebars": "{{K8sPersistentVolumeName}}"
+      },
+      "@block/column": {
+        "items": [
+          {
+            "@block/query_bar": { "comparison": true }
+          },
+          {
+            "@block/row": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/box": {
+                    "width": "fill",
+                    "@block/column": {
+                      "items": [
+                        {
+                          "@block/context": {
+                            "extend": {
+                              "entity_frame": {
+                                "@expr/handlebars": "@opentelemetry/k8s/{{K8sClusterName}}/pvs/{{K8sPersistentVolumeName}}"
+                              }
+                            },
+                            "@block/use": "@frames/@opentelemetry/detections.templates.json#/block/k8s_entity_detections"
+                          }
+                        },
+                        {
+                          "@block/table": {
+                            "id": "pv_phase",
+                            "from": {
+                              "@expr/query": {
+                                "from": "k8s_persistent_volumes",
+                                "select": ["K8sPersistentVolumePhase", "PvPhaseActive"],
+                                "where": "ServiceName = '' AND K8sPersistentVolumePhase != ''",
+                                "group_by": ["K8sPersistentVolumePhase"],
+                                "order_by": {
+                                  "by": {
+                                    "PvPhaseActive": "desc"
+                                  }
+                                }
+                              }
+                            },
+                            "sort": {},
+                            "content_height": "auto",
+                            "empty": "No cluster-receiver volume metrics in the window.",
+                            "columns": [
+                              {
+                                "title": "Phase",
+                                "value": "K8sPersistentVolumePhase"
+                              },
+                              {
+                                "title": "In phase",
+                                "value": "PvPhaseActive"
+                              }
+                            ],
+                            "title": "Phase"
+                          }
+                        },
+                        {
+                          "@block/use": "@frames/@opentelemetry/k8s/events.templates.json#/block/object_events"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "@block/box": {
+                    "width": "56c",
+                    "@block/kv": {
+                      "id": "pv_facts",
+                      "from": {
+                        "@expr/query": {
+                          "from": "k8s_persistent_volumes",
+                          "select": [
+                            "PvCapacity",
+                            {
+                              "as": {
+                                "StorageClass": "anyIf(K8sStorageClassName, K8sStorageClassName != '')",
+                                "ReclaimPolicy": "anyIf(K8sPersistentVolumeReclaimPolicy, K8sPersistentVolumeReclaimPolicy != '')",
+                                "VolumeUid": "anyIf(K8sPersistentVolumeUid, K8sPersistentVolumeUid != '')"
+                              }
+                            }
+                          ],
+                          "where": "ServiceName = ''"
+                        }
+                      },
+                      "direction": "column",
+                      "empty": "No cluster-receiver volume metrics in the window.",
+                      "columns": [
+                        {
+                          "title": "Capacity",
+                          "value": "PvCapacity",
+                          "format": "bytes"
+                        },
+                        {
+                          "title": "Storage class",
+                          "value": "StorageClass"
+                        },
+                        {
+                          "title": "Reclaim policy",
+                          "value": "ReclaimPolicy"
+                        },
+                        {
+                          "title": "UID",
+                          "value": "VolumeUid"
+                        }
+                      ],
+                      "chrome": true,
+                      "title": "Volume"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

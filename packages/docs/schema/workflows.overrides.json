@@ -1,0 +1,86 @@
+{
+  "$id": "workflows.overrides.json",
+  "$defs": {
+    "WorkflowsFileOverride": {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "templates": {
+          "$ref": "templates.json#/$defs/WorkflowTemplatesDefinition"
+        },
+        "workflows": {
+          "additionalProperties": {
+            "$ref": "#/$defs/WorkflowDefinitionOverride"
+          },
+          "propertyNames": {
+            "pattern": "^[a-zA-Z_][a-zA-Z0-9_-]*$",
+            "type": "string"
+          },
+          "type": "object"
+        }
+      }
+    },
+    "WorkflowDefinitionOverride": {
+      "additionalProperties": false,
+      "dependentSchemas": {
+        "execute": {
+          "type": "object",
+          "properties": {
+            "use": {
+              "not": {}
+            }
+          }
+        },
+        "use": {
+          "type": "object",
+          "properties": {
+            "execute": {
+              "not": {}
+            }
+          }
+        }
+      },
+      "type": "object",
+      "properties": {
+        "then": {
+          "$ref": "workflows.json#/$defs/WorkflowThen"
+        },
+        "title": {
+          "type": "string"
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "schedule": {
+          "oneOf": [
+            {
+              "const": false,
+              "type": "boolean"
+            },
+            {
+              "$ref": "workflows.json#/$defs/WorkflowSchedule"
+            }
+          ]
+        },
+        "timeout": {
+          "$ref": "workflows.json#/$defs/WorkflowDuration"
+        },
+        "execute": {
+          "$ref": "workflows.json#/$defs/WorkflowExecute"
+        },
+        "use": {
+          "$ref": "workflows.json#/$defs/WorkflowUseInput"
+        },
+        "version": {
+          "minimum": 1,
+          "multipleOf": 1,
+          "type": "number"
+        }
+      }
+    }
+  },
+  "$ref": "#/$defs/WorkflowsFileOverride"
+}

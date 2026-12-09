@@ -1,0 +1,670 @@
+{
+  "resources": {
+    "instance_traffic": {
+      "enabled": false,
+      "rollup": {
+        "from": "traces",
+        "dimensions": ["InstanceId"],
+        "measures": [
+          "ApiRequestCount",
+          "ApiThroughput",
+          "DbQueryCount",
+          "DbQueryDurationP95",
+          "FrameRenderCount",
+          "ApiDurationP95",
+          {
+            "as": {
+              "ApiFailureCount": "countIf(IsApiCall AND IsError)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "api_endpoints": {
+      "enabled": false,
+      "rollup": {
+        "from": "traces",
+        "where": "IsApiServerService AND IsApiCall",
+        "dimensions": [
+          {
+            "as": {
+              "Endpoint": "ApiRoute"
+            }
+          },
+          "IsAbortedRequest",
+          "HttpStatusCode",
+          "HttpStatusClass",
+          {
+            "as": {
+              "HttpRequestMethod": "SpanAttributes['http.request.method']"
+            }
+          },
+          "CallerKind",
+          {
+            "as": {
+              "ApiLatencyBand": "roundDown(DurationMs, [0, 10, 30, 100, 300, 1000, 3000, 10000])"
+            }
+          }
+        ],
+        "measures": [
+          "RequestCount",
+          "ApiRequestCount",
+          "ApiDurationP50",
+          "ApiDurationP95",
+          "ApiDurationP99",
+          "DurationP50",
+          "DurationP95",
+          "DurationP99",
+          "TotalDuration",
+          {
+            "as": {
+              "LastAt": "max(Timestamp)"
+            }
+          },
+          "RequestBodyBytesTotal",
+          {
+            "as": {
+              "LatestTraceId": "argMax(TraceId, Timestamp)"
+            }
+          },
+          {
+            "as": {
+              "LatestSpanId": "argMax(SpanId, Timestamp)"
+            }
+          },
+          {
+            "as": {
+              "LatestStatusMessageLine": "argMax(substring(splitByChar('\\n', StatusMessage)[1], 1, 160), Timestamp)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "api_servers": {
+      "enabled": false,
+      "rollup": {
+        "from": "traces",
+        "where": "IsApiRequest",
+        "dimensions": [
+          "ServiceName",
+          "Role",
+          "DeploymentEnvironment",
+          "InstanceId",
+          "ServerLabel",
+          "HttpStatusClass",
+          {
+            "as": {
+              "IsNotChangesFeed": "ApiRoute != 'working_directory/changes'"
+            }
+          }
+        ],
+        "measures": [
+          "RequestCount",
+          "ApiRequestCount",
+          "ApiErrorRate",
+          "ApiThroughput",
+          "ApiDurationP95",
+          "DurationP95",
+          {
+            "as": {
+              "LastAt": "max(Timestamp)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "db_proxy": {
+      "enabled": false,
+      "rollup": {
+        "from": "traces",
+        "where": "IsDbProxy",
+        "dimensions": [
+          "ServiceName",
+          "Role",
+          "DeploymentEnvironment",
+          "ServerLabel",
+          "IsCancelled",
+          "StatusCode",
+          "QueryKind",
+          "WorkClass",
+          "StatusMessageLine",
+          "ProxySocketReused"
+        ],
+        "measures": [
+          "TotalDuration",
+          "RequestCount",
+          "DurationP50",
+          "DurationP95",
+          "DurationMax",
+          "ProxyDurationP95",
+          "DbQueueWaitP95",
+          "DbQueueDepthMax",
+          "DbQueuedCount",
+          "ProxySocketWaitP95",
+          {
+            "as": {
+              "LastAt": "max(Timestamp)"
+            }
+          },
+          {
+            "as": {
+              "LatestTraceId": "argMax(TraceId, Timestamp)"
+            }
+          },
+          {
+            "as": {
+              "LatestSpanId": "argMax(SpanId, Timestamp)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "db_proxy_time": {
+      "enabled": false,
+      "rollup": {
+        "from": "traces",
+        "where": "IsDbProxyRequest OR IsDbProxy OR IsDbQueue",
+        "dimensions": ["ServiceName", "Role", "IsDbProxyRequest", "IsDbProxy", "IsDbQueue"],
+        "measures": ["TotalDuration", "DurationP95"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "client_latency": {
+      "enabled": false,
+      "rollup": {
+        "from": "traces",
+        "where": "IsClientService AND NOT IsHeadless AND SpanName IN ('frame.render', 'documentLoad')",
+        "dimensions": ["IsFrameRender", "IsFailedRender"],
+        "measures": [
+          "RequestCount",
+          "FrameRenderP95",
+          "DocumentLoadP75",
+          "FrameRenderCount",
+          "DocumentLoadCount",
+          {
+            "as": {
+              "ClientSessionCount": "uniq(SessionId)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "client_query_failures": {
+      "enabled": false,
+      "rollup": {
+        "from": "traces",
+        "where": "IsClientService AND NOT IsHeadless AND SpanName IN ('SELECT', 'DESCRIBE') AND lower(StatusCode) = 'error' AND NOT IsCancelled",
+        "dimensions": ["StatusMessageLine"],
+        "measures": [
+          "RequestCount",
+          {
+            "as": {
+              "LastAt": "max(Timestamp)"
+            }
+          },
+          {
+            "as": {
+              "FailureFrameCount": "uniq(Route)"
+            }
+          },
+          {
+            "as": {
+              "AnyFailureFrame": "any(Route)"
+            }
+          },
+          {
+            "as": {
+              "LastFailureSession": "argMax(RenderSessionId, Timestamp)"
+            }
+          },
+          {
+            "as": {
+              "LastFailureIndex": "argMax(RenderIndex, Timestamp)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "db_queries": {
+      "enabled": false,
+      "rollup": {
+        "from": "traces",
+        "where": "IsDbQuery",
+        "dimensions": ["IsClientService", "IsHeadless", "DbCacheStatus", "IsError"],
+        "measures": ["RequestCount", "DbQueryCount", "DbQueryDurationP50", "DbQueryDurationP95"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "document_loads": {
+      "enabled": false,
+      "rollup": {
+        "from": "traces",
+        "where": "IsClientService AND NOT IsHeadless AND IsDocumentLoad",
+        "dimensions": ["DeploymentEnvironment"],
+        "measures": [
+          "RequestCount",
+          "DocumentLoadCount",
+          "DocumentLoadP75",
+          "DocumentLoadP95",
+          {
+            "as": {
+              "LastAt": "max(Timestamp)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "frame_renders": {
+      "enabled": false,
+      "rollup": {
+        "from": "traces",
+        "where": "IsClientService AND NOT IsHeadless AND IsFrameRender",
+        "dimensions": [
+          "Route",
+          "IsFirstRender",
+          "IsFailedRender",
+          {
+            "as": {
+              "RenderLatencyBand": "roundDown(DurationMs, [0, 300, 1000, 3000, 10000, 30000])"
+            }
+          },
+          "BrowserName",
+          "DeploymentEnvironment"
+        ],
+        "measures": [
+          "RequestCount",
+          "FrameRenderCount",
+          "FrameRenderP50",
+          "FrameRenderP95",
+          "DurationP50",
+          "DurationP95",
+          {
+            "as": {
+              "LastAt": "max(Timestamp)"
+            }
+          },
+          {
+            "as": {
+              "RenderSessionCount": "uniq(SessionId)"
+            }
+          },
+          {
+            "as": {
+              "DurationP95OrNull": "quantileOrNull(0.95)(DurationMs)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "navigations": {
+      "enabled": false,
+      "rollup": {
+        "from": "traces",
+        "where": "IsClientService AND NOT IsHeadless AND IsNavigation",
+        "dimensions": ["RouteFrom", "RouteTo"],
+        "measures": [
+          "RequestCount",
+          "DurationP95",
+          "NavigationCount",
+          "NavigationDurationP95",
+          {
+            "as": {
+              "LastAt": "max(Timestamp)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "resource_fetches": {
+      "enabled": false,
+      "rollup": {
+        "from": "traces",
+        "where": "IsClientService AND NOT IsHeadless AND IsResourceFetch",
+        "dimensions": ["DeploymentEnvironment", "ResourcePath"],
+        "measures": [
+          "RequestCount",
+          "ResourceBytesTotal",
+          "DurationP95",
+          {
+            "as": {
+              "ResourceLoadCount": "uniq(TraceId)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "traces_noemata_build_id": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "ResourceAttributes['noemata.build.id']"
+      }
+    },
+    "traces_noemata_cancelled": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['noemata.cancelled']"
+      }
+    },
+    "traces_noemata_component": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['noemata.component']"
+      }
+    },
+    "traces_noemata_db_cache": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['noemata.db.cache']"
+      }
+    },
+    "traces_noemata_db_query_kind": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['noemata.db.query_kind']"
+      }
+    },
+    "traces_noemata_db_work_class": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['noemata.db.work_class']"
+      }
+    },
+    "traces_noemata_frame_id": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['noemata.frame_id']"
+      }
+    },
+    "traces_noemata_headless": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "ResourceAttributes['noemata.headless']"
+      }
+    },
+    "traces_noemata_node_id": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['noemata.node.id']"
+      }
+    },
+    "traces_noemata_render_index": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['noemata.render.index']"
+      }
+    },
+    "traces_noemata_render_session_id": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['noemata.render.session_id']"
+      }
+    },
+    "traces_noemata_role": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "ResourceAttributes['noemata.role']"
+      }
+    },
+    "traces_noemata_route_from": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['noemata.route.from']"
+      }
+    },
+    "traces_noemata_route_to": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['noemata.route.to']"
+      }
+    },
+    "traces_process_command": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "ResourceAttributes['process.command']"
+      }
+    },
+    "traces_resource_session_id": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "ResourceAttributes['session.id']"
+      }
+    },
+    "traces_user_agent_original": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['user_agent.original']"
+      }
+    }
+  }
+}

@@ -1,0 +1,57 @@
+{
+  "resources": {
+    "collector_batches": {
+      "enabled": false,
+      "rollup": {
+        "from": "metrics_histogram",
+        "dimensions": [
+          "ServiceName",
+          "ResourceAttributes",
+          "MetricName",
+          "Attributes",
+          "StartTimeUnix"
+        ],
+        "measures": ["BatchSendSumDelta", "BatchSendCountDelta", "BatchSendSizeAvg"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "metrics_histogram_exporter": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_histogram",
+        "expression": "Attributes['exporter']"
+      }
+    },
+    "metrics_histogram_noemata_collector_instance": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_histogram",
+        "expression": "ResourceAttributes['noemata.collector.instance']"
+      }
+    },
+    "metrics_histogram_processor": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_histogram",
+        "expression": "Attributes['processor']"
+      }
+    }
+  }
+}

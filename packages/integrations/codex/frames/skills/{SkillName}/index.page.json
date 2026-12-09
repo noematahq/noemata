@@ -1,0 +1,196 @@
+{
+  "title": "Skill",
+  "page": {
+    "@block/page": {
+      "title": "Skill",
+      "@block/column": {
+        "items": [
+          {
+            "@block/query_bar": { "comparison": true }
+          },
+          {
+            "@block/context": {
+              "extend": {
+                "skill_totals": {
+                  "@expr/query": {
+                    "from": "skill_metrics",
+                    "select": ["SkillInjectionCount", "SkillInjectionFailureCount"],
+                    "where": "MetricName = 'codex.skill.injected' AND SkillName = {SkillName:String}"
+                  }
+                },
+                "skill_models": {
+                  "@expr/query": {
+                    "from": "skill_metrics",
+                    "select": [
+                      {
+                        "as": {
+                          "ModelCount": "toUInt32(uniqIf(Model, Model != ''))"
+                        }
+                      }
+                    ],
+                    "where": "MetricName = 'codex.skill.injected' AND SkillName = {SkillName:String}"
+                  }
+                }
+              },
+              "@block/grid": {
+                "cols": 3,
+                "default_rows": 1,
+                "items": [
+                  {
+                    "@block/stat": {
+                      "id": "skill_detail_injections",
+                      "title": "Injections",
+                      "from": "skill_totals",
+                      "value": "SkillInjectionCount"
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "skill_detail_failures",
+                      "title": "Failures",
+                      "from": "skill_totals",
+                      "value": "SkillInjectionFailureCount",
+                      "polarity": "negative"
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "skill_detail_models",
+                      "title": "Model count",
+                      "from": "skill_models",
+                      "value": "ModelCount"
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "@block/grid": {
+              "cols": 2,
+              "default_rows": 3,
+              "items": [
+                {
+                  "@block/plot": {
+                    "bar_y": {
+                      "id": "skill_detail_models_over_time",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "skill_metrics",
+                          "select": ["SkillInjectionCount", "Model"],
+                          "where": "MetricName = 'codex.skill.injected' AND SkillName = {SkillName:String}",
+                          "group_by": "Model"
+                        }
+                      },
+                      "y": "SkillInjectionCount",
+                      "color": "Model",
+                      "scales": {
+                        "y": {
+                          "label": "Injections"
+                        }
+                      },
+                      "title": "Models",
+                      "description": "Skill injections grouped by model."
+                    }
+                  }
+                },
+                {
+                  "@block/plot": {
+                    "bar_y": {
+                      "id": "skill_detail_surfaces_over_time",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "skill_metrics",
+                          "select": ["SkillInjectionCount", "Surface"],
+                          "where": "MetricName = 'codex.skill.injected' AND SkillName = {SkillName:String}",
+                          "group_by": "Surface"
+                        }
+                      },
+                      "y": "SkillInjectionCount",
+                      "color": "Surface",
+                      "scales": {
+                        "y": {
+                          "label": "Injections"
+                        }
+                      },
+                      "title": "Surfaces",
+                      "description": "Skill injections grouped by Codex surface."
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "@block/table": {
+              "id": "skill_detail_table",
+              "from": {
+                "@expr/query": {
+                  "from": "skill_metrics",
+                  "select": [
+                    "Model",
+                    "Surface",
+                    "SessionSource",
+                    "SkillInvokeType",
+                    "SkillStatus",
+                    "SkillInjectionCount",
+                    "SkillInjectionFailureCount"
+                  ],
+                  "where": "MetricName = 'codex.skill.injected' AND SkillName = {SkillName:String}",
+                  "group_by": [
+                    "Model",
+                    "Surface",
+                    "SessionSource",
+                    "SkillInvokeType",
+                    "SkillStatus"
+                  ],
+                  "order_by": {
+                    "by": {
+                      "SkillInjectionCount": "desc"
+                    }
+                  },
+                  "limit": 100
+                }
+              },
+              "overflow": {
+                "pagination": {
+                  "page_size": {
+                    "@expr/state": 15
+                  }
+                }
+              },
+              "columns": [
+                {
+                  "title": "Model",
+                  "value": "Model"
+                },
+                {
+                  "title": "Surface",
+                  "value": "Surface"
+                },
+                {
+                  "title": "Session source",
+                  "value": "SessionSource"
+                },
+                {
+                  "title": "Invocation",
+                  "value": "SkillInvokeType"
+                },
+                {
+                  "title": "Status",
+                  "value": "SkillStatus"
+                },
+                {
+                  "title": "Injections",
+                  "value": "SkillInjectionCount"
+                }
+              ],
+              "title": "Skill contexts",
+              "description": "Injection activity by model, surface, session source, invocation mode, and status."
+            }
+          }
+        ]
+      }
+    }
+  }
+}

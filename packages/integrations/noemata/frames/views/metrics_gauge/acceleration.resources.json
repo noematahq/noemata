@@ -1,0 +1,83 @@
+{
+  "resources": {
+    "instance_runtime": {
+      "enabled": false,
+      "rollup": {
+        "from": "metrics_gauge",
+        "dimensions": [
+          "InstanceId",
+          "ServerLabel",
+          "BuildId",
+          "Role",
+          "IsClientService",
+          "ServiceName",
+          "ResourceAttributes",
+          "MetricName",
+          "Attributes"
+        ],
+        "measures": [
+          {
+            "as": {
+              "AnyServiceVersion": "any(ResourceAttributes['service.version'])"
+            }
+          },
+          "HeapUsedSum",
+          "HeapLimitSum",
+          "HeapUsedPeak",
+          "EventLoopDelayLatest",
+          "EventLoopDelayMax",
+          "EventLoopUtilizationMax",
+          {
+            "as": {
+              "FirstSampleTime": "min(TimeUnix)"
+            }
+          },
+          {
+            "as": {
+              "LastSampleTime": "max(TimeUnix)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "metrics_gauge_noemata_build_id": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_gauge",
+        "expression": "ResourceAttributes['noemata.build.id']"
+      }
+    },
+    "metrics_gauge_noemata_role": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_gauge",
+        "expression": "ResourceAttributes['noemata.role']"
+      }
+    },
+    "metrics_gauge_process_command": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_gauge",
+        "expression": "ResourceAttributes['process.command']"
+      }
+    }
+  }
+}

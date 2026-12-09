@@ -1,0 +1,34 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "compatibility": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+$",
+      "description": "Oldest ClickHouse release, in `major.minor` format (such as `26.6`), whose features the deployment's frames, views, and resources may use. When set, each revision records this value under `integrations.clickhouse.compatibility` for `@expr/from_settings`. `noemata config` and `noemata init` detect the oldest release of an external ClickHouse and ask before replacing a different recorded value."
+    },
+    "prometheus": {
+      "description": "Defaults to scraping the project's managed ClickHouse. Set false when another collector owns collection, or provide an endpoint to make this collector the sole scraper of an external instance.",
+      "oneOf": [
+        { "const": false },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["endpoint"],
+          "properties": {
+            "endpoint": {
+              "type": "string",
+              "pattern": "^https?://[^/?#@]+(/[^?#]*)?(\\?[^#]*)?$",
+              "description": "HTTP or HTTPS metrics URL, including its port and path. The query string is sent as scrape parameters, such as `filtered_metrics=true` for the ClickHouse Cloud Prometheus API. Do not configure the same target in another collector."
+            },
+            "basic_auth": {
+              "type": "boolean",
+              "description": "Send CLICKHOUSE_PROMETHEUS_USERNAME and CLICKHOUSE_PROMETHEUS_PASSWORD from the collector environment as basic-auth credentials. The ClickHouse Cloud Prometheus API takes an API key ID and secret this way. Defaults to false."
+            }
+          }
+        }
+      ]
+    }
+  }
+}

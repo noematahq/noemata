@@ -1,0 +1,243 @@
+{
+  "view": {
+    "imports": {
+      "@opentelemetry/views/metrics_sum": {
+        "tables": ["metrics_sum"],
+        "where": "ServiceName = 'docker'",
+        "with": {
+          "ContainerName": "ResourceAttributes['container.name']",
+          "ContainerId": "ResourceAttributes['container.id']",
+          "ContainerIdShort": "substring(ContainerId, 1, 12)",
+          "ImageName": "ResourceAttributes['container.image.name']",
+          "Runtime": "ResourceAttributes['container.runtime']",
+          "NetInterface": "Attributes['interface']",
+          "BlockIoOperation": "Attributes['operation']",
+          "BlockDevice": "concat(Attributes['device_major'], ':', Attributes['device_minor'])",
+          "CounterDelta": {
+            "value": {
+              "expression": "greatest(0., maxOrNull(Value) - minOrNull(Value))",
+              "title": "Change over window"
+            }
+          },
+          "CounterRate": {
+            "value": {
+              "expression": "CounterDelta / SampleSpanSeconds",
+              "title": "Rate per second"
+            }
+          },
+          "LevelLatest": "argMax(Value, TimeUnix)",
+          "LevelAvg": "avgOrNull(Value)",
+          "LastSeen": {
+            "value": {
+              "expression": "toDateTime64(maxOrNull(TimeUnix), 3)",
+              "title": "Last seen",
+              "format": "relative"
+            }
+          },
+          "ContainersSeen": {
+            "value": {
+              "expression": "toUInt32(uniqExactIf(ContainerId, ContainerId != ''))",
+              "title": "Containers"
+            }
+          },
+          "CpuKey": "if(MetricName = 'container.cpu.usage.total', ContainerId, '')",
+          "CpuVal": "if(CpuKey != '', Value, 0.)",
+          "CpuNsDelta": "greatest(0., arraySum(mapValues(maxMap(map(CpuKey, CpuVal)))) - arraySum(mapValues(minMap(map(CpuKey, CpuVal)))))",
+          "CpuCoresUsed": {
+            "value": {
+              "expression": "CpuNsDelta / 1e9 / SampleSpanSeconds",
+              "title": "CPU (cores)",
+              "format": {
+                "number": {
+                  "decimals": 2
+                }
+              }
+            }
+          },
+          "ThrottledKey": "if(MetricName = 'container.cpu.throttling_data.throttled_time', ContainerId, '')",
+          "ThrottledVal": "if(ThrottledKey != '', Value, 0.)",
+          "ThrottledNsDelta": "greatest(0., arraySum(mapValues(maxMap(map(ThrottledKey, ThrottledVal)))) - arraySum(mapValues(minMap(map(ThrottledKey, ThrottledVal)))))",
+          "CpuThrottledSecs": {
+            "value": {
+              "expression": "ThrottledNsDelta / 1e9",
+              "title": "CPU throttled",
+              "format": {
+                "duration": {
+                  "input": "seconds"
+                }
+              }
+            }
+          },
+          "ThrottledPeriodsKey": "if(MetricName = 'container.cpu.throttling_data.throttled_periods', ContainerId, '')",
+          "ThrottledPeriodsVal": "if(ThrottledPeriodsKey != '', Value, 0.)",
+          "ThrottledPeriodsDelta": "greatest(0., arraySum(mapValues(maxMap(map(ThrottledPeriodsKey, ThrottledPeriodsVal)))) - arraySum(mapValues(minMap(map(ThrottledPeriodsKey, ThrottledPeriodsVal)))))",
+          "PeriodsKey": "if(MetricName = 'container.cpu.throttling_data.periods', ContainerId, '')",
+          "PeriodsVal": "if(PeriodsKey != '', Value, 0.)",
+          "PeriodsDelta": "greatest(0., arraySum(mapValues(maxMap(map(PeriodsKey, PeriodsVal)))) - arraySum(mapValues(minMap(map(PeriodsKey, PeriodsVal)))))",
+          "CpuThrottledShare": {
+            "value": {
+              "expression": "ThrottledPeriodsDelta / nullif(PeriodsDelta, 0)",
+              "title": "Periods throttled",
+              "format": "percent"
+            }
+          },
+          "RestartsKey": "if(MetricName = 'container.restarts', ContainerId, '')",
+          "RestartsVal": "if(RestartsKey != '', Value, 0.)",
+          "Restarts": {
+            "value": {
+              "expression": "toUInt32(greatest(0., arraySum(mapValues(maxMap(map(RestartsKey, RestartsVal)))) - arraySum(mapValues(minMap(map(RestartsKey, RestartsVal))))))",
+              "title": "Restarts"
+            }
+          },
+          "PidsUsed": {
+            "level": {
+              "value": "Value",
+              "where": "MetricName = 'container.pids.count'",
+              "title": "Processes",
+              "combine": "sum"
+            }
+          },
+          "PidsLimit": {
+            "level": {
+              "value": "Value",
+              "where": "MetricName = 'container.pids.limit'",
+              "title": "Process limit",
+              "combine": "sum"
+            }
+          },
+          "MemoryAllocationFailures": {
+            "counter": {
+              "value": "Value",
+              "temporality": "cumulative",
+              "where": "MetricName = 'container.memory.fails'",
+              "title": "Memory allocation failures"
+            }
+          },
+          "MemUsedBytes": {
+            "value": {
+              "expression": "argMaxIf(Value, TimeUnix, MetricName = 'container.memory.usage.total')",
+              "title": "Memory",
+              "format": "bytes"
+            }
+          },
+          "MemLimitBytes": {
+            "value": {
+              "expression": "argMaxIf(Value, TimeUnix, MetricName = 'container.memory.usage.limit')",
+              "title": "Memory limit",
+              "format": "bytes"
+            }
+          },
+          "MemFileBytes": {
+            "value": {
+              "expression": "argMaxIf(Value, TimeUnix, MetricName = 'container.memory.file')",
+              "title": "File cache",
+              "format": "bytes"
+            }
+          },
+          "MemSnapKey": "if(MetricName = 'container.memory.usage.total', toUnixTimestamp64Milli(toDateTime64(TimeUnix, 3)), 0)",
+          "MemSnapVal": "if(MemSnapKey != 0, Value, 0.)",
+          "ContainersMemBytes": {
+            "value": {
+              "expression": "arrayElement(mapValues(sumMap(map(MemSnapKey, MemSnapVal))), -1)",
+              "title": "Memory (containers in scope)",
+              "format": "bytes"
+            }
+          },
+          "NetworkErrors": {
+            "counter": {
+              "value": "Value",
+              "temporality": "cumulative",
+              "where": "MetricName IN ('container.network.io.usage.rx_errors', 'container.network.io.usage.tx_errors')",
+              "title": "Network errors"
+            }
+          },
+          "NetRxKey": "if(MetricName = 'container.network.io.usage.rx_bytes', concat(ContainerId, '/', NetInterface), '')",
+          "NetRxVal": "if(NetRxKey != '', Value, 0.)",
+          "NetRxBytesDelta": "greatest(0., arraySum(mapValues(maxMap(map(NetRxKey, NetRxVal)))) - arraySum(mapValues(minMap(map(NetRxKey, NetRxVal)))))",
+          "NetRxRate": {
+            "value": {
+              "expression": "NetRxBytesDelta / SampleSpanSeconds",
+              "title": "Received / s",
+              "format": "bytes"
+            }
+          },
+          "NetTxKey": "if(MetricName = 'container.network.io.usage.tx_bytes', concat(ContainerId, '/', NetInterface), '')",
+          "NetTxVal": "if(NetTxKey != '', Value, 0.)",
+          "NetTxBytesDelta": "greatest(0., arraySum(mapValues(maxMap(map(NetTxKey, NetTxVal)))) - arraySum(mapValues(minMap(map(NetTxKey, NetTxVal)))))",
+          "NetTxRate": {
+            "value": {
+              "expression": "NetTxBytesDelta / SampleSpanSeconds",
+              "title": "Transmitted / s",
+              "format": "bytes"
+            }
+          },
+          "BlockReadKey": "if(MetricName = 'container.blockio.io_service_bytes_recursive' AND BlockIoOperation = 'read', concat(ContainerId, '/', BlockDevice), '')",
+          "BlockReadVal": "if(BlockReadKey != '', Value, 0.)",
+          "BlockReadBytesDelta": "greatest(0., arraySum(mapValues(maxMap(map(BlockReadKey, BlockReadVal)))) - arraySum(mapValues(minMap(map(BlockReadKey, BlockReadVal)))))",
+          "BlockReadRate": {
+            "value": {
+              "expression": "BlockReadBytesDelta / SampleSpanSeconds",
+              "title": "Block read / s",
+              "format": "bytes"
+            }
+          },
+          "BlockWriteKey": "if(MetricName = 'container.blockio.io_service_bytes_recursive' AND BlockIoOperation = 'write', concat(ContainerId, '/', BlockDevice), '')",
+          "BlockWriteVal": "if(BlockWriteKey != '', Value, 0.)",
+          "BlockWriteBytesDelta": "greatest(0., arraySum(mapValues(maxMap(map(BlockWriteKey, BlockWriteVal)))) - arraySum(mapValues(minMap(map(BlockWriteKey, BlockWriteVal)))))",
+          "BlockWriteRate": {
+            "value": {
+              "expression": "BlockWriteBytesDelta / SampleSpanSeconds",
+              "title": "Block write / s",
+              "format": "bytes"
+            }
+          }
+        }
+      },
+      "@opentelemetry/views/metrics_gauge": {
+        "tables": ["metrics_gauge"],
+        "where": "ServiceName = 'docker'",
+        "with": {
+          "ContainerName": "ResourceAttributes['container.name']",
+          "ContainerId": "ResourceAttributes['container.id']",
+          "CpuUtilization": {
+            "value": {
+              "expression": "avgIfOrNull(Value, MetricName = 'container.cpu.utilization') / 100",
+              "title": "CPU utilization",
+              "format": "percent"
+            }
+          },
+          "CpuLimitCores": {
+            "value": {
+              "expression": "argMaxIfOrNull(Value, TimeUnix, MetricName = 'container.cpu.limit')",
+              "title": "CPU limit (cores)",
+              "format": {
+                "number": {
+                  "decimals": 2
+                }
+              }
+            }
+          },
+          "UptimeSeconds": {
+            "value": {
+              "expression": "argMaxIfOrNull(Value, TimeUnix, MetricName = 'container.uptime')",
+              "title": "Uptime",
+              "format": {
+                "duration": {
+                  "input": "seconds"
+                }
+              }
+            }
+          },
+          "MemPercent": {
+            "value": {
+              "expression": "avgIfOrNull(Value, MetricName = 'container.memory.percent') / 100",
+              "title": "Memory %",
+              "format": "percent"
+            }
+          }
+        }
+      }
+    },
+    "tables": {}
+  }
+}

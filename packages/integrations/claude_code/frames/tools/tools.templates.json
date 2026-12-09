@@ -1,0 +1,247 @@
+{
+  "templates": {
+    "blocks": {
+      "top_tools": {
+        "reference": {
+          "@block/plot": {
+            "bar_x": {
+              "id": "top_tools",
+              "empty": "No tool spans in the window — the per-tool ranking is span-derived, so it needs the traces beta (CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1 with OTEL_TRACES_EXPORTER=otlp). The Tools table below works without it.",
+              "from": {
+                "@expr/query": {
+                  "from": "tool_spans",
+                  "select": ["ToolCallCount", "ToolName"],
+                  "group_by": "ToolName",
+                  "order_by": {
+                    "by": {
+                      "ToolCallCount": "desc"
+                    }
+                  },
+                  "limit": 15
+                }
+              },
+              "x": "ToolCallCount",
+              "y": "ToolName",
+              "scales": {
+                "x": {
+                  "label": "Calls"
+                }
+              },
+              "title": "Top tools",
+              "description": "Most-dispatched tools in the window."
+            }
+          }
+        }
+      },
+      "tools_table": {
+        "reference": {
+          "@block/table": {
+            "id": "tools_table",
+            "from": {
+              "query": {
+                "from": {
+                  "query": {
+                    "from": "tool_executions",
+                    "select": [
+                      "ToolName",
+                      "ToolCallCount",
+                      "ToolFailureCount",
+                      "ToolDurationP50",
+                      "ToolDurationP95",
+                      {
+                        "as": {
+                          "LastUsed": "LastActive"
+                        }
+                      }
+                    ],
+                    "group_by": "ToolName"
+                  }
+                },
+                "as": "e",
+                "left_join": {
+                  "from": {
+                    "query": {
+                      "from": "tool_spans",
+                      "select": ["ToolName", "DurationP50", "DurationP95"],
+                      "group_by": "ToolName"
+                    }
+                  },
+                  "as": "s",
+                  "on": "e.ToolName = s.ToolName"
+                },
+                "select": [
+                  {
+                    "as": {
+                      "Tool": "if(e.ToolName = 'mcp_tool', 'MCP tools', e.ToolName)",
+                      "RawTool": "e.ToolName",
+                      "IsMcp": "e.ToolName = 'mcp_tool' OR e.ToolName LIKE 'mcp\\_\\_%'",
+                      "ToolCallCount": "e.ToolCallCount",
+                      "P50Ms": "coalesce(s.DurationP50, e.ToolDurationP50)",
+                      "P95Ms": "coalesce(s.DurationP95, e.ToolDurationP95)",
+                      "FailureRate": "e.ToolFailureCount / nullif(e.ToolCallCount, 0)",
+                      "LastUsed": "e.LastUsed"
+                    }
+                  }
+                ],
+                "order_by": {
+                  "by": {
+                    "ToolCallCount": "desc"
+                  }
+                },
+                "limit": 50
+              }
+            },
+            "row_trigger": {
+              "click": {
+                "@block/drawer": {
+                  "title": {
+                    "@expr/handlebars": "{{Tool}} · recent invocations"
+                  },
+                  "size": "xl",
+                  "@block/table": {
+                    "id": "tool_invocations_table",
+                    "empty": "No tool spans for this tool — per-invocation detail is span-derived, so it needs the traces beta (CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1 with OTEL_TRACES_EXPORTER=otlp).",
+                    "from": {
+                      "query": {
+                        "from": "tool_spans",
+                        "select": [
+                          "Timestamp",
+                          "DurationMs",
+                          {
+                            "as": {
+                              "Detail": "coalesce(nullif(ToolCommand, ''), ToolFilePath)"
+                            }
+                          },
+                          "SessionId"
+                        ],
+                        "where": "ToolName = {RawTool:String} OR ({RawTool:String} = 'mcp_tool' AND IsMcpTool)",
+                        "order_by": {
+                          "by": {
+                            "Timestamp": "desc"
+                          }
+                        },
+                        "limit": 100
+                      }
+                    },
+                    "defer": {
+                      "session": {
+                        "from": {
+                          "@expr/query": {
+                            "from": "session_titles",
+                            "select": ["SessionId", "SessionLabel"],
+                            "where": "SessionId IN (SELECT SessionId FROM visible)",
+                            "group_by": "SessionId"
+                          }
+                        },
+                        "on": "SessionId"
+                      }
+                    },
+                    "row_trigger": {
+                      "click": {
+                        "@block/drawer": {
+                          "title": "Session",
+                          "size": "md",
+                          "@block/use": "@frames/@claude_code/claude_code.templates.json#/block/session_peek"
+                        }
+                      }
+                    },
+                    "columns": [
+                      {
+                        "title": "Time",
+                        "value": "Timestamp",
+                        "format": "relative"
+                      },
+                      {
+                        "title": "Duration",
+                        "value": "DurationMs",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "Input",
+                        "value": "Detail"
+                      },
+                      {
+                        "title": "Session",
+                        "value": "SessionLabel",
+                        "column": "SessionId"
+                      }
+                    ],
+                    "compact": true,
+                    "title": "Recent invocations",
+                    "description": "Latest runs of this tool. File paths and commands appear when OTEL_LOG_TOOL_DETAILS is enabled."
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Tool",
+                "column": "ToolName",
+                "@block/link": {
+                  "route": {
+                    "route": "@claude_code/tools/{ToolName}",
+                    "params": {
+                      "ToolName": {
+                        "@expr/get": "RawTool"
+                      }
+                    },
+                    "text": {
+                      "@expr/get": "Tool"
+                    }
+                  }
+                }
+              },
+              {
+                "title": "Kind",
+                "@block/use": "@frames/@claude_code/claude_code.templates.json#/block/tool_kind_badge"
+              },
+              {
+                "title": "Calls",
+                "value": "ToolCallCount",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
+                "title": "p50",
+                "value": "P50Ms",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              },
+              {
+                "title": "p95",
+                "value": "P95Ms",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              },
+              {
+                "title": "Failure rate",
+                "value": "FailureRate",
+                "format": "percent"
+              },
+              {
+                "title": "Last used",
+                "value": "LastUsed",
+                "format": "relative"
+              }
+            ],
+            "title": "Tools",
+            "description": "Calls, success, and latency from tool_result events; finer span latency layered in when the traces beta is on. Click a tool for its recent invocations."
+          }
+        }
+      }
+    }
+  }
+}

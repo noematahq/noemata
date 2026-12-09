@@ -1,0 +1,148 @@
+{
+  "$schema": "../../../../.data/schemas/frame.json",
+  "view": {
+    "imports": {
+      "@opentelemetry/views/combined": {
+        "tables": [
+          "traces",
+          "entry_requests",
+          "outbound_calls",
+          "db_calls",
+          "web_vitals",
+          "browser_errors",
+          "app_logs",
+          "k8s_events",
+          "metrics_sum",
+          "k8s_node_usage",
+          "k8s_node_status",
+          "k8s_pod_phase",
+          "k8s_workloads",
+          "k8s_service_endpoints",
+          "k8s_hpa",
+          "k8s_volumes",
+          "k8s_resource_quota",
+          "k8s_cronjobs",
+          "alerts",
+          "detections",
+          "alert_readings",
+          "workflow_readings"
+        ]
+      },
+      "@opentelemetry/views/metrics_gauge": {
+        "tables": {
+          "k8s_pod_usage": {
+            "disable_auto_scope": true
+          },
+          "k8s_container_status": {
+            "disable_auto_scope": true
+          }
+        }
+      },
+      "@opentelemetry/views/runtime_jvm": {
+        "tables": ["jvm", "jvm_histograms", "jvm_gauges"]
+      },
+      "@opentelemetry/views/runtime_nodejs": {
+        "tables": ["nodejs_runtime_histograms", "nodejs_runtime_gauges"]
+      },
+      "@opentelemetry/views/runtime_go": {
+        "tables": ["go_runtime"]
+      },
+      "@opentelemetry/views/runtime_python": {
+        "tables": ["python_runtime", "python_runtime_gauges"]
+      }
+    },
+    "tables": {
+      "all_spans": {
+        "table": {
+          "from": "traces",
+          "disable_auto_scope": true
+        }
+      },
+      "charges": {
+        "table": {
+          "from": "entry_requests",
+          "where": "ServiceName = 'payment' AND Operation = 'grpc.oteldemo.PaymentService/Charge'",
+          "with": {
+            "Charged": "SpanAttributes['demo.payment.charged'] = 'true'",
+            "ChargeAmount": {
+              "value": {
+                "expression": "toFloat64OrNull(SpanAttributes['demo.payment.amount']) / 100",
+                "title": "Amount",
+                "format": {
+                  "currency": "USD"
+                }
+              }
+            },
+            "CardType": {
+              "value": {
+                "expression": "SpanAttributes['demo.payment.card_type']",
+                "title": "Card"
+              }
+            },
+            "LoyaltyLevel": {
+              "value": {
+                "expression": "SpanAttributes['demo.user_context.loyalty_level']",
+                "title": "Loyalty"
+              }
+            },
+            "ChargesAttempted": {
+              "value": {
+                "expression": "toUInt32(count())",
+                "title": "Charges attempted"
+              }
+            },
+            "ChargesApproved": {
+              "value": {
+                "expression": "toUInt32(countIf(Charged))",
+                "title": "Approved"
+              }
+            },
+            "ChargesRejected": {
+              "value": {
+                "expression": "toUInt32(countIf(NOT Charged))",
+                "title": "Rejected"
+              }
+            },
+            "ApprovalRate": {
+              "value": {
+                "expression": "countIf(Charged) / nullif(count(), 0)",
+                "title": "Approval rate",
+                "format": "percent"
+              }
+            },
+            "AmountApproved": {
+              "value": {
+                "expression": "sumOrNullIf(ChargeAmount, Charged)",
+                "title": "Amount approved",
+                "format": {
+                  "currency": "USD"
+                }
+              }
+            }
+          }
+        }
+      },
+      "charge_errors": {
+        "table": {
+          "from": "traces",
+          "where": "ServiceName = 'payment' AND startsWith(SpanName, 'Error:')",
+          "with": {
+            "ChargeErrorPattern": {
+              "value": {
+                "expression": "replaceRegexpAll(SpanName, '[0-9]+', 'N')",
+                "title": "Error"
+              }
+            },
+            "HeapUsed": {
+              "value": {
+                "expression": "toFloat64OrNull(SpanAttributes['app.memory'])",
+                "title": "Heap used",
+                "format": "bytes"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

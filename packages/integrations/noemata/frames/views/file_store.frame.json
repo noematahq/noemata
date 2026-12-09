@@ -1,0 +1,254 @@
+{
+  "view": {
+    "imports": {
+      "@noemata/views/spans": {
+        "tables": [
+          "traces",
+          "entry_requests",
+          "outbound_calls",
+          "db_calls",
+          "web_vitals",
+          "browser_errors"
+        ]
+      },
+      "@noemata/views/metrics_sum": {
+        "tables": ["metrics_sum"]
+      },
+      "@noemata/views/metrics_histogram": {
+        "tables": ["metrics_histogram"]
+      }
+    },
+    "tables": {
+      "file_store_calls": {
+        "table": {
+          "from": "traces",
+          "where": "startsWith(SpanName, 'fs.')",
+          "with": {
+            "FsOperation": {
+              "value": {
+                "expression": "SpanAttributes['noemata.fs.operation']",
+                "title": "Operation"
+              }
+            },
+            "FsOperations": {
+              "value": {
+                "expression": "toUInt32OrNull(SpanAttributes['noemata.fs.operations'])",
+                "title": "Operations"
+              }
+            },
+            "FsPaths": {
+              "value": {
+                "expression": "toUInt32OrNull(SpanAttributes['noemata.fs.paths'])",
+                "title": "Paths"
+              }
+            },
+            "FsAreas": {
+              "value": {
+                "expression": "SpanAttributes['noemata.fs.areas']",
+                "title": "Areas"
+              }
+            },
+            "FsBytesRead": {
+              "value": {
+                "expression": "toUInt64OrNull(SpanAttributes['noemata.fs.bytes.read'])",
+                "title": "Bytes read",
+                "format": "bytes"
+              }
+            },
+            "FsBytesWritten": {
+              "value": {
+                "expression": "toUInt64OrNull(SpanAttributes['noemata.fs.bytes.written'])",
+                "title": "Bytes written",
+                "format": "bytes"
+              }
+            },
+            "FsFilesRead": {
+              "value": {
+                "expression": "toUInt32OrNull(SpanAttributes['noemata.fs.files.read'])",
+                "title": "Files read"
+              }
+            },
+            "FsFilesWritten": {
+              "value": {
+                "expression": "toUInt32OrNull(SpanAttributes['noemata.fs.files.written'])",
+                "title": "Files written"
+              }
+            },
+            "CallCount": {
+              "value": {
+                "expression": "toUInt32(count())",
+                "title": "Calls"
+              }
+            },
+            "FailedCallCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsError))",
+                "title": "Failed"
+              }
+            },
+            "BytesReadTotal": {
+              "value": {
+                "expression": "sum(FsBytesRead)",
+                "title": "Bytes read",
+                "format": "bytes"
+              }
+            },
+            "BytesWrittenTotal": {
+              "value": {
+                "expression": "sum(FsBytesWritten)",
+                "title": "Bytes written",
+                "format": "bytes"
+              }
+            },
+            "FilesReadTotal": {
+              "value": {
+                "expression": "sum(FsFilesRead)",
+                "title": "Files read"
+              }
+            },
+            "FilesWrittenTotal": {
+              "value": {
+                "expression": "sum(FsFilesWritten)",
+                "title": "Files written"
+              }
+            },
+            "CallTimeTotal": {
+              "value": {
+                "expression": "sum(DurationMs)",
+                "title": "Time in calls",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "file_store_bytes": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_sum"
+          },
+          "with": {
+            "FsBytesReadDelta": {
+              "counter": {
+                "value": "Value",
+                "temporality": "cumulative",
+                "nullable": false,
+                "monotonic": true,
+                "where": "MetricName = 'noemata.fs.bytes' AND FsDirection = 'read'",
+                "title": "Bytes read",
+                "format": "bytes"
+              }
+            },
+            "FsBytesWrittenDelta": {
+              "counter": {
+                "value": "Value",
+                "temporality": "cumulative",
+                "nullable": false,
+                "monotonic": true,
+                "where": "MetricName = 'noemata.fs.bytes' AND FsDirection = 'written'",
+                "title": "Bytes written",
+                "format": "bytes"
+              }
+            },
+            "FsReadRate": {
+              "rate": {
+                "of": "FsBytesReadDelta",
+                "title": "Read / s",
+                "format": "bytes"
+              }
+            },
+            "FsWriteRate": {
+              "rate": {
+                "of": "FsBytesWrittenDelta",
+                "title": "Written / s",
+                "format": "bytes"
+              }
+            }
+          }
+        }
+      },
+      "file_store_durations": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_histogram"
+          },
+          "with": {
+            "FsOperation": {
+              "value": {
+                "expression": "Attributes['noemata.fs.operation']",
+                "title": "Operation"
+              }
+            },
+            "FsCallLatency": {
+              "distribution": {
+                "buckets": "BucketCounts",
+                "bounds": "ExplicitBounds",
+                "sum": "Sum",
+                "min": "Min",
+                "max": "Max",
+                "temporality": "cumulative",
+                "where": "MetricName = 'noemata.fs.operation.duration'"
+              }
+            },
+            "FsCallCount": {
+              "observations": {
+                "of": "FsCallLatency",
+                "title": "Calls"
+              }
+            },
+            "FsCallMean": {
+              "mean": {
+                "of": "FsCallLatency",
+                "title": "Mean",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "FsCallP50": {
+              "quantile": {
+                "of": "FsCallLatency",
+                "at": 0.5,
+                "title": "p50",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "FsCallP95": {
+              "quantile": {
+                "of": "FsCallLatency",
+                "at": 0.95,
+                "title": "p95",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "FsCallMax": {
+              "maximum": {
+                "of": "FsCallLatency",
+                "title": "Max",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

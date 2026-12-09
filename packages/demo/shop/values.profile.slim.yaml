@@ -1,0 +1,44 @@
+# The standard profile without the Kafka pipeline (kafka, accounting,
+# fraud-detection) and with two Locust users instead of five. The messaging
+# spans, the consumer-lag metrics and the `kafkaQueueProblems` flag are
+# missing.
+components:
+  agent:
+    enabled: false
+  chatbot:
+    enabled: false
+  mcp:
+    enabled: false
+  telemetry-docs:
+    enabled: false
+  opamp-server:
+    enabled: false
+  kafka:
+    enabled: false
+  accounting:
+    enabled: false
+  fraud-detection:
+    enabled: false
+  load-generator:
+    # Replaces values.yaml's `envOverrides` list, so include its endpoint here.
+    envOverrides:
+      - name: OTEL_EXPORTER_OTLP_ENDPOINT
+        value: http://$(OTEL_COLLECTOR_NAME):4317
+      - name: LOCUST_USERS
+        value: '2'
+  checkout:
+    # An empty KAFKA_ADDR disables order publishing. Clear the init container
+    # that waits for the Kafka Service, which this profile does not run.
+    envOverrides:
+      - name: KAFKA_ADDR
+        value: ''
+    initContainers: []
+opentelemetry-collector:
+  config:
+    receivers:
+      kafkametrics: null
+    service:
+      pipelines:
+        # Helm replaces the chart's receiver list, so list every receiver to keep.
+        metrics:
+          receivers: [otlp, span_metrics, prometheus/ad]

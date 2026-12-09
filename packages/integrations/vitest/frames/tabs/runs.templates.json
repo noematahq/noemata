@@ -1,0 +1,637 @@
+{
+  "templates": {
+    "blocks": {
+      "body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": {
+                  "ref": "@frames/@core/detections.templates.json#/block/frame_rail",
+                  "params": { "frame": "@vitest", "compact": true }
+                }
+              },
+              {
+                "@block/use": "#/block/kpis"
+              },
+              {
+                "@block/use": "#/block/run_durations"
+              },
+              {
+                "@block/use": "#/block/recent_runs"
+              }
+            ]
+          }
+        }
+      },
+      "kpis": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "run_totals": {
+                "@expr/paired_query": {
+                  "from": "runs",
+                  "select": ["RunCount", "FailedRunCount", "ExecutedTestCount"],
+                  "resolution": "low",
+                  "background": {
+                    "timerange": {
+                      "transform": {
+                        "shift": "previous_period"
+                      }
+                    }
+                  }
+                }
+              },
+              "test_totals": {
+                "@expr/paired_query": {
+                  "from": "tests",
+                  "select": ["FailingTestCount"],
+                  "resolution": "low",
+                  "background": {
+                    "timerange": {
+                      "transform": {
+                        "shift": "previous_period"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 12,
+              "default_rows": 1,
+              "items": [
+                {
+                  "cols": 3,
+                  "@block/stat": {
+                    "id": "stat_runs",
+                    "title": "Runs",
+                    "from": "run_totals",
+                    "value": "RunCount",
+                    "format": {
+                      "number": {}
+                    },
+                    "series": {
+                      "mark": "bar"
+                    },
+                    "polarity": "neutral",
+                    "description": "Runs recorded by the reporter. Watch mode records each rerun as a run."
+                  }
+                },
+                {
+                  "cols": 3,
+                  "@block/stat": {
+                    "id": "stat_failed_runs",
+                    "title": "Failed runs",
+                    "from": "run_totals",
+                    "value": "FailedRunCount",
+                    "format": {
+                      "number": {}
+                    },
+                    "series": {
+                      "mark": "bar"
+                    },
+                    "polarity": "negative",
+                    "description": "Runs with result `failed`, after a test, module, or unhandled error. Interrupted runs are excluded."
+                  }
+                },
+                {
+                  "cols": 3,
+                  "@block/stat": {
+                    "id": "stat_tests_run",
+                    "title": "Tests run",
+                    "from": "run_totals",
+                    "value": "ExecutedTestCount",
+                    "format": {
+                      "number": {
+                        "compact": true
+                      }
+                    },
+                    "series": {
+                      "mark": "bar"
+                    },
+                    "polarity": "neutral",
+                    "description": "Passed and failed tests summed across runs. A test counts once in each run; skipped tests are excluded."
+                  }
+                },
+                {
+                  "cols": 3,
+                  "@block/stat": {
+                    "id": "stat_failing_tests",
+                    "title": "Failing tests",
+                    "from": "test_totals",
+                    "value": "FailingTestCount",
+                    "format": {
+                      "number": {}
+                    },
+                    "series": {
+                      "mark": "bar"
+                    },
+                    "polarity": "negative",
+                    "description": "Distinct tests, by module path and full name, that failed at least once in the window. The Failures tab lists them."
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "run_durations": {
+        "reference": {
+          "@block/plot": {
+            "dot": {
+              "id": "run_durations",
+              "from": {
+                "@expr/query": {
+                  "from": "runs",
+                  "select": ["Timestamp", "DurationMs", "RunResult", "RunModuleCount"],
+                  "order_by": {
+                    "by": {
+                      "Timestamp": "desc"
+                    }
+                  },
+                  "limit": 2000
+                }
+              },
+              "x": "Timestamp",
+              "y": "DurationMs",
+              "color": "RunResult",
+              "scales": {
+                "y": {
+                  "label": "Duration",
+                  "type": "log"
+                },
+                "color": {
+                  "range": {
+                    "palette": "outcome",
+                    "aliases": {
+                      "passed": "Ok",
+                      "failed": "Error",
+                      "interrupted": "Unset"
+                    }
+                  }
+                }
+              },
+              "title": "Run durations",
+              "description": "Each dot marks a run at its start time on a log scale. Compare runs of similar size. The chart shows the latest 2,000 runs.",
+              "empty": "No Vitest runs in the window. Add the @noemata/vitest-instrumentation reporter to the Vitest config to record runs."
+            }
+          }
+        }
+      },
+      "recent_runs": {
+        "reference": {
+          "@block/table": {
+            "id": "recent_runs",
+            "from": {
+              "query": {
+                "from": "runs",
+                "select": [
+                  "Timestamp",
+                  "TraceId",
+                  "RunId",
+                  "LinkedTraceId",
+                  "RunResult",
+                  "BranchLabel",
+                  "Checkout",
+                  "VitestRoot",
+                  "ShortRevision",
+                  "Repository",
+                  "HostName",
+                  "VitestVersion",
+                  {
+                    "as": {
+                      "WatchMode": "if(IsWatchMode, 'yes', 'no')"
+                    }
+                  },
+                  "RunModuleCount",
+                  "RunPassedTestCount",
+                  "RunFailedTestCount",
+                  "RunSkippedTestCount",
+                  "DurationMs",
+                  "ErrorType"
+                ],
+                "order_by": {
+                  "by": {
+                    "Timestamp": "desc"
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Started",
+                "value": "Timestamp",
+                "format": "relative"
+              },
+              {
+                "title": "Result",
+                "column": "RunResult",
+                "@block/use": "#/block/run_result_badge"
+              },
+              {
+                "title": "Branch",
+                "value": "BranchLabel",
+                "subtitle": "Checkout"
+              },
+              {
+                "title": "Commit",
+                "value": "ShortRevision"
+              },
+              {
+                "title": "Modules",
+                "value": "RunModuleCount"
+              },
+              {
+                "title": "Passed",
+                "value": "RunPassedTestCount"
+              },
+              {
+                "title": "Failed",
+                "value": "RunFailedTestCount"
+              },
+              {
+                "title": "Skipped",
+                "value": "RunSkippedTestCount"
+              },
+              {
+                "title": "Duration",
+                "value": "DurationMs"
+              },
+              {
+                "title": "Error",
+                "value": "ErrorType"
+              },
+              {
+                "title": "Started from",
+                "column": "LinkedTraceId",
+                "@block/use": {
+                  "ref": "#/block/linked_trace_link",
+                  "params": {
+                    "link_text": "Linked trace"
+                  }
+                }
+              }
+            ],
+            "as": "selected",
+            "row_trigger": {
+              "peek": {
+                "click": {
+                  "@block/drawer": {
+                    "title": {
+                      "@expr/handlebars": "Run on {{BranchLabel}}"
+                    },
+                    "size": "xl",
+                    "@block/use": "#/block/run_drawer_body"
+                  }
+                },
+                "link": {
+                  "route": {
+                    "route": "@opentelemetry/traces/{TraceId}",
+                    "params": {
+                      "TraceId": {
+                        "@expr/get": "TraceId"
+                      }
+                    },
+                    "label": "Open the trace"
+                  }
+                }
+              }
+            },
+            "title": "Recent runs",
+            "description": "Runs are listed newest first with their branch and checkout. Error identifies a test or module failure, an unhandled error, or an interrupted run. Click a row to see failed tests and slow modules; modified-click to open the run trace. When `TRACEPARENT` was set, Started from links to the trace of that span. The trace page lists the first 2,000 spans.",
+            "empty": "No Vitest runs in the window."
+          }
+        }
+      },
+      "linked_trace_link": {
+        "reference": {
+          "@block/case": {
+            "when": {
+              "from": {
+                "@expr/get": "LinkedTraceId"
+              },
+              "branches": [
+                {
+                  "is": {
+                    "empty": {}
+                  },
+                  "then": {
+                    "@block/text": ""
+                  }
+                }
+              ],
+              "else": {
+                "@block/link": {
+                  "route": {
+                    "route": "@opentelemetry/traces/{TraceId}",
+                    "params": {
+                      "TraceId": {
+                        "@expr/get": "LinkedTraceId"
+                      }
+                    },
+                    "size": "xs",
+                    "text": {
+                      "@expr/get": "link_text"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "run_result_badge": {
+        "reference": {
+          "@block/badge": {
+            "variant": "status",
+            "title": {
+              "@expr/get": "RunResult"
+            },
+            "color": {
+              "@expr/case": {
+                "lookup": {
+                  "from": {
+                    "@expr/get": "RunResult"
+                  },
+                  "cases": {
+                    "passed": "success",
+                    "failed": "error",
+                    "interrupted": "warning"
+                  },
+                  "default": "muted"
+                }
+              }
+            }
+          }
+        }
+      },
+      "run_drawer_body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/kv": {
+                  "from": "selected",
+                  "direction": "row",
+                  "columns": [
+                    {
+                      "title": "Result",
+                      "@block/use": "#/block/run_result_badge"
+                    },
+                    {
+                      "title": "Started",
+                      "value": "Timestamp",
+                      "format": "relative"
+                    },
+                    {
+                      "title": "Duration",
+                      "value": "DurationMs",
+                      "format": {
+                        "duration": {
+                          "input": "milliseconds"
+                        }
+                      }
+                    },
+                    {
+                      "title": "Modules",
+                      "value": "RunModuleCount"
+                    },
+                    {
+                      "title": "Passed",
+                      "value": "RunPassedTestCount"
+                    },
+                    {
+                      "title": "Failed",
+                      "value": "RunFailedTestCount"
+                    },
+                    {
+                      "title": "Skipped",
+                      "value": "RunSkippedTestCount"
+                    }
+                  ]
+                }
+              },
+              {
+                "@block/kv": {
+                  "from": "selected",
+                  "columns": [
+                    {
+                      "title": "Branch",
+                      "value": "BranchLabel"
+                    },
+                    {
+                      "title": "Commit",
+                      "value": "ShortRevision"
+                    },
+                    {
+                      "title": "Repository",
+                      "value": "Repository"
+                    },
+                    {
+                      "title": "Root",
+                      "value": "VitestRoot"
+                    },
+                    {
+                      "title": "Host",
+                      "value": "HostName"
+                    },
+                    {
+                      "title": "Vitest",
+                      "value": "VitestVersion"
+                    },
+                    {
+                      "title": "Watch mode",
+                      "value": "WatchMode"
+                    }
+                  ]
+                }
+              },
+              {
+                "@block/table": {
+                  "id": "run_failed_tests",
+                  "from": {
+                    "@expr/query": {
+                      "from": "tests",
+                      "select": [
+                        "TestTitle",
+                        "ModulePath",
+                        "ErrorType",
+                        "ErrorMessage",
+                        "DurationMs"
+                      ],
+                      "where": "TraceId = {TraceId:String} AND IsFailedTest AND ModuleSpanId IN (SELECT SpanId FROM modules WHERE TraceId = {TraceId:String} AND RunId = {RunId:String})",
+                      "order_by": {
+                        "by": {
+                          "ModulePath": "asc"
+                        }
+                      },
+                      "limit": 200
+                    }
+                  },
+                  "columns": [
+                    {
+                      "title": "Test",
+                      "value": "TestTitle",
+                      "subtitle": "ModulePath"
+                    },
+                    {
+                      "title": "Error type",
+                      "value": "ErrorType"
+                    },
+                    {
+                      "title": "Error",
+                      "value": "ErrorMessage"
+                    },
+                    {
+                      "title": "Duration",
+                      "value": "DurationMs"
+                    }
+                  ],
+                  "overflow": {
+                    "pagination": {
+                      "page_size": 10
+                    }
+                  },
+                  "content_height": "auto",
+                  "title": "Failed tests",
+                  "description": "Tests of this run whose result is `fail`, with the first line of the first error. Shows up to 200.",
+                  "empty": "No test failed in this run."
+                }
+              },
+              {
+                "@block/table": {
+                  "id": "run_module_errors",
+                  "from": {
+                    "@expr/query": {
+                      "from": "modules",
+                      "select": ["ModulePath", "ErrorType", "ErrorMessage"],
+                      "where": "TraceId = {TraceId:String} AND RunId = {RunId:String} AND IsModuleError",
+                      "order_by": {
+                        "by": {
+                          "ModulePath": "asc"
+                        }
+                      },
+                      "limit": 200
+                    }
+                  },
+                  "columns": [
+                    {
+                      "title": "Module",
+                      "value": "ModulePath"
+                    },
+                    {
+                      "title": "Error type",
+                      "value": "ErrorType"
+                    },
+                    {
+                      "title": "Error",
+                      "value": "ErrorMessage"
+                    }
+                  ],
+                  "overflow": {
+                    "pagination": {
+                      "page_size": 10
+                    }
+                  },
+                  "content_height": "auto",
+                  "title": "Module errors",
+                  "description": "Modules that failed outside their tests, such as from an exception while importing the module.",
+                  "empty": "No module failed outside its tests in this run."
+                }
+              },
+              {
+                "@block/table": {
+                  "id": "run_slowest_modules",
+                  "from": {
+                    "@expr/query": {
+                      "from": "modules",
+                      "select": [
+                        "ModulePath",
+                        "ModuleStatus",
+                        "ModuleTotalMs",
+                        "ModuleImportMs",
+                        "ModuleTestsMs",
+                        {
+                          "as": {
+                            "ModuleSetupTotalMs": "ModuleSetupMs + ModuleEnvironmentMs + ModulePrepareMs"
+                          }
+                        }
+                      ],
+                      "where": "TraceId = {TraceId:String} AND RunId = {RunId:String}",
+                      "order_by": {
+                        "by": {
+                          "ModuleTotalMs": "desc"
+                        }
+                      },
+                      "limit": 10
+                    }
+                  },
+                  "columns": [
+                    {
+                      "title": "Module",
+                      "value": "ModulePath",
+                      "subtitle": "ModuleStatus"
+                    },
+                    {
+                      "title": "Total",
+                      "value": "ModuleTotalMs"
+                    },
+                    {
+                      "title": "Import",
+                      "value": "ModuleImportMs"
+                    },
+                    {
+                      "title": "Setup",
+                      "value": "ModuleSetupTotalMs",
+                      "format": {
+                        "duration": {
+                          "input": "milliseconds"
+                        }
+                      }
+                    },
+                    {
+                      "title": "Tests and hooks",
+                      "value": "ModuleTestsMs"
+                    }
+                  ],
+                  "content_height": "auto",
+                  "title": "Slowest modules",
+                  "description": "The 10 modules with the most time spent importing, setting up, and running tests and hooks. Setup combines setup files, the test environment, and runner preparation. Modules run in parallel, so their times can sum to more than the run duration."
+                }
+              },
+              {
+                "@block/row": {
+                  "items": [
+                    {
+                      "@block/link": {
+                        "route": {
+                          "route": "@opentelemetry/traces/{TraceId}",
+                          "params": {
+                            "TraceId": {
+                              "@expr/get": "TraceId"
+                            }
+                          },
+                          "size": "xs",
+                          "text": "Open the run's trace"
+                        }
+                      }
+                    },
+                    {
+                      "@block/use": {
+                        "ref": "#/block/linked_trace_link",
+                        "params": {
+                          "link_text": "Open the linked trace"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

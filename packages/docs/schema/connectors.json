@@ -1,0 +1,169 @@
+{
+  "$id": "connectors.json",
+  "$defs": {
+    "ConnectorsFile": {
+      "required": ["connectors"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "provenance": {
+          "required": ["integration"],
+          "additionalProperties": false,
+          "description": "The integration whose pack installed this file. A file without the field was written by a user.",
+          "type": "object",
+          "properties": {
+            "integration": {
+              "required": ["id"],
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "suggestSortText": "0_id"
+                }
+              },
+              "suggestSortText": "0_integration"
+            }
+          }
+        },
+        "connectors": {
+          "$ref": "#/$defs/ConnectorEntries",
+          "suggestSortText": "0_connectors"
+        },
+        "templates": {
+          "$ref": "templates.json#/$defs/ConnectorTemplatesDefinition"
+        }
+      }
+    },
+    "ConnectorEntries": {
+      "additionalProperties": {
+        "$ref": "#/$defs/ConnectorEntry"
+      },
+      "propertyNames": {
+        "pattern": "^[a-zA-Z_][a-zA-Z0-9_-]*$",
+        "type": "string"
+      },
+      "type": "object"
+    },
+    "ConnectorEntry": {
+      "allOf": [
+        {
+          "required": ["enabled"],
+          "additionalProperties": false,
+          "dependentSchemas": {
+            "execute": {
+              "type": "object",
+              "properties": {
+                "use": {
+                  "not": {}
+                }
+              }
+            },
+            "use": {
+              "type": "object",
+              "properties": {
+                "execute": {
+                  "not": {}
+                }
+              }
+            }
+          },
+          "type": "object",
+          "properties": {
+            "description": {
+              "type": "string"
+            },
+            "input": {
+              "description": "JSON Schema object for the values an invocation supplies.",
+              "required": ["type", "properties"],
+              "type": "object",
+              "properties": {
+                "type": {
+                  "const": "object",
+                  "type": "string",
+                  "suggestSortText": "0_type"
+                },
+                "properties": {
+                  "type": "object",
+                  "suggestSortText": "0_properties"
+                }
+              }
+            },
+            "execute": {
+              "anyOf": [
+                {
+                  "$ref": "workflows.json#/$defs/TemplateExpression"
+                },
+                {
+                  "$ref": "workflows.json#/$defs/InvocationStep"
+                }
+              ]
+            },
+            "use": {
+              "$ref": "blocks.json#/$defs/TemplateUseInput"
+            },
+            "enabled": {
+              "description": "Whether workflows may invoke the connector. A disabled entry is validated only.",
+              "type": "boolean",
+              "suggestSortText": "0_enabled"
+            }
+          }
+        },
+        {
+          "anyOf": [
+            {
+              "type": "object",
+              "properties": {},
+              "required": ["execute"]
+            },
+            {
+              "type": "object",
+              "properties": {},
+              "required": ["use"]
+            }
+          ]
+        }
+      ]
+    },
+    "ConnectorDefinition": {
+      "required": ["execute"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "input": {
+          "description": "JSON Schema object for the values an invocation supplies.",
+          "required": ["type", "properties"],
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "object",
+              "type": "string",
+              "suggestSortText": "0_type"
+            },
+            "properties": {
+              "type": "object",
+              "suggestSortText": "0_properties"
+            }
+          }
+        },
+        "execute": {
+          "anyOf": [
+            {
+              "$ref": "workflows.json#/$defs/TemplateExpression"
+            },
+            {
+              "$ref": "workflows.json#/$defs/InvocationStep"
+            }
+          ],
+          "suggestSortText": "0_execute"
+        }
+      }
+    }
+  },
+  "$ref": "#/$defs/ConnectorsFile"
+}

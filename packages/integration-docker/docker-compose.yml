@@ -1,0 +1,59 @@
+name: ${CONTAINER_PREFIX:-noemata-test-docker}
+
+# Integration-test harness for the `docker_stats` receiver.
+#
+# The collector reads the Docker socket bind-mounted from the host. A few
+# workload containers generate non-zero CPU / memory / network deltas so the
+# stats receiver has something to report.
+
+services:
+  otelcol:
+    # Tracks DEFAULT_COLLECTOR_VERSION so the capture reflects what a real
+    # install runs, not a release the enabled-metric set was never checked on.
+    image: otel/opentelemetry-collector-contrib:${OTELCOL_IMAGE_VERSION:-0.158.0}
+    container_name: ${CONTAINER_PREFIX:-noemata-test-docker}-otelcol
+    command: ['--config=/etc/otelcol/config.yaml']
+    user: '0:0'
+    ports:
+      - '${OTELCOL_HEALTH_HOST_PORT:-13133}:13133'
+    volumes:
+      # Docker Desktop, OrbStack, and native Docker all expose the socket at
+      # the same path inside the VM.
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ./otelcol.yaml:/etc/otelcol/config.yaml:ro
+      - ${OTELCOL_OUT_DIR}:/out
+
+  # Workloads exercising different resource axes so the receiver has movement
+  # on CPU, memory, and network metrics.
+  cpu-workload:
+    image: alpine:3.20
+    container_name: ${CONTAINER_PREFIX:-noemata-test-docker}-cpu
+    restart: unless-stopped
+    # A declared limit is what makes the receiver emit `container.cpu.limit` at
+    # all — without one the metric is absent, and it also keeps the busy loop
+    # from pegging a core on a developer's machine.
+    cpus: 0.5
+    command: ['sh', '-c', 'while true; do awk "BEGIN{for(i=0;i<200000;i++);}" >/dev/null; done']
+
+  mem-workload:
+    image: alpine:3.20
+    container_name: ${CONTAINER_PREFIX:-noemata-test-docker}-mem
+    restart: unless-stopped
+    command:
+      - 'sh'
+      - '-c'
+      - 'while true; do dd if=/dev/zero of=/tmp/b bs=1M count=32 2>/dev/null; sync; rm -f /tmp/b; sleep 1; done'
+
+  net-workload:
+    image: alpine:3.20
+    container_name: ${CONTAINER_PREFIX:-noemata-test-docker}-net
+    restart: unless-stopped
+    command:
+      - 'sh'
+      - '-c'
+      - >-
+        apk add --no-cache curl >/dev/null 2>&1;
+        while true; do
+          curl -fsS -o /dev/null http://example.com/ || true;
+          sleep 1;
+        done

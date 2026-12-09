@@ -1,0 +1,288 @@
+# The cluster collector: cluster state metrics and Kubernetes events, forwarded
+# to the central collector (collector.yaml). agent.yaml describes both
+# collectors.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: otel-k8s-cluster
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: otel-k8s-cluster
+rules:
+  - apiGroups: ['']
+    resources:
+      # k8seventsreceiver reads core/v1 events, not events.k8s.io.
+      - events
+      - namespaces
+      - namespaces/status
+      - nodes
+      - nodes/spec
+      # k8s.persistentvolume* / k8s.persistentvolumeclaim*
+      - persistentvolumeclaims
+      - persistentvolumes
+      - pods
+      - pods/status
+      - replicationcontrollers
+      - replicationcontrollers/status
+      - resourcequotas
+      - services
+    verbs: ['get', 'list', 'watch']
+  # k8s.service.endpoint.count
+  - apiGroups: ['discovery.k8s.io']
+    resources: ['endpointslices']
+    verbs: ['get', 'list', 'watch']
+  - apiGroups: ['apps']
+    resources: ['daemonsets', 'deployments', 'replicasets', 'statefulsets']
+    verbs: ['get', 'list', 'watch']
+  - apiGroups: ['extensions']
+    resources: ['daemonsets', 'deployments', 'replicasets']
+    verbs: ['get', 'list', 'watch']
+  - apiGroups: ['batch']
+    resources: ['jobs', 'cronjobs']
+    verbs: ['get', 'list', 'watch']
+  - apiGroups: ['autoscaling']
+    resources: ['horizontalpodautoscalers']
+    verbs: ['get', 'list', 'watch']
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: otel-k8s-cluster
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: otel-k8s-cluster
+subjects:
+  - kind: ServiceAccount
+    name: otel-k8s-cluster
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otel-k8s-cluster-config
+data:
+  config.yaml: |
+    receivers:
+      k8s_cluster:
+        collection_interval: 30s
+        node_conditions_to_report:
+          - Ready
+          - MemoryPressure
+          - DiskPressure
+          - PIDPressure
+        allocatable_types_to_report:
+          - cpu
+          - memory
+          - pods
+        # The control plane's "why", which no usage metric implies:
+        # k8s.container.restarts says a container restarted, never that it was
+        # OOMKilled or is in CrashLoopBackOff; k8s.pod.phase says Failed, never
+        # that the pod was Evicted. Storage and endpoint counts are the two other
+        # cluster facts nothing else here reports.
+        #
+        # k8s.node.condition is deliberately NOT enabled: node_conditions_to_report
+        # above already emits k8s.node.condition_{ready,memory_pressure,…}, which
+        # the Nodes listing reads, and the attribute-keyed metric would emit a
+        # second copy of the same readings.
+        metrics:
+          k8s.job.desired_successful_pods:
+            enabled: true
+          k8s.job.failed_pods:
+            enabled: true
+          k8s.job.max_parallel_pods:
+            enabled: true
+          k8s.job.successful_pods:
+            enabled: true
+          k8s.daemonset.desired_scheduled_nodes:
+            enabled: true
+          k8s.daemonset.ready_nodes:
+            enabled: true
+          k8s.statefulset.desired_pods:
+            enabled: true
+          k8s.statefulset.ready_pods:
+            enabled: true
+          k8s.container.status.reason:
+            enabled: true
+          k8s.container.status.state:
+            enabled: true
+          k8s.pod.status_reason:
+            enabled: true
+          k8s.persistentvolume.status.phase:
+            enabled: true
+          k8s.persistentvolume.storage.capacity:
+            enabled: true
+          k8s.persistentvolumeclaim.status.phase:
+            enabled: true
+          k8s.persistentvolumeclaim.storage.capacity:
+            enabled: true
+          k8s.persistentvolumeclaim.storage.request:
+            enabled: true
+          k8s.service.endpoint.count:
+            enabled: true
+          k8s.service.load_balancer.ingress.count:
+            enabled: true
+        # Descriptive attributes semconv defines on these kinds, off by default
+        # in the receiver. `scaletargetref` is what links an HPA to the workload
+        # it scales; nothing else carries that relation. The node and container
+        # runtime versions change only on a node upgrade, and a changed
+        # resource attribute starts a new series for that node's metrics.
+        resource_attributes:
+          k8s.pod.qos_class:
+            enabled: true
+          k8s.container.status.last_terminated_reason:
+            enabled: true
+          k8s.hpa.scaletargetref.apiversion:
+            enabled: true
+          k8s.hpa.scaletargetref.kind:
+            enabled: true
+          k8s.hpa.scaletargetref.name:
+            enabled: true
+          k8s.service.publish_not_ready_addresses:
+            enabled: true
+          k8s.service.traffic_distribution:
+            enabled: true
+          k8s.persistentvolume.reclaim_policy:
+            enabled: true
+          k8s.kubelet.version:
+            enabled: true
+          container.runtime:
+            enabled: true
+          container.runtime.version:
+            enabled: true
+          os.type:
+            enabled: true
+          os.description:
+            enabled: true
+      # What the control plane decided, which no metric records: FailedScheduling,
+      # Unhealthy (probe failures), Killing, BackOff, Evicted, NodeNotReady,
+      # ScalingReplicaSet and every other event Reason. `k8s.pod.phase` says a pod
+      # is Failed and `k8s.container.status.reason` says CrashLoopBackOff, but
+      # neither says *why* the scheduler could not place it or which probe failed.
+      #
+      # Chosen over `k8s_objects` for the shape it emits, and configured with three
+      # deliberate omissions. The reasoning, the measurements and the resulting
+      # query limits are in the pack's data reference under "Kubernetes events";
+      # what an operator editing this block needs to know:
+      #
+      #   * No `namespaces` filter — node and scheduler events land in kube-system
+      #     and default, and those are the ones worth alerting on.
+      #   * No `service.name` — an event has no emitting service, and the pack's
+      #     stream keys on the receiver's ScopeName rather than on anything this
+      #     file stamps.
+      #   * No `storage:` — it cannot help here. `allowEvent` discards any event
+      #     older than the receiver's start time, so the resumed watch's replay is
+      #     dropped; verified live against a 7s downtime. Events that occur while
+      #     this collector is down are lost.
+      #   * `dedup_interval` left at 0, so a repeat count a rule may want to watch
+      #     is not throttled away.
+      k8s_events:
+        auth_type: serviceAccount
+    processors:
+      # k8s.cluster.uid (the kube-system namespace UID) on every cluster metric
+      # and event. The detector also reads the node named by K8S_NODE_NAME,
+      # which here is whichever node this singleton runs on and says nothing
+      # about the object a metric describes, so the node attributes are off.
+      # The detector refuses to start without the variable.
+      resource_detection/cluster:
+        detectors: [k8s_api]
+        override: false
+        k8s_api:
+          node_from_env_var: K8S_NODE_NAME
+          resource_attributes:
+            k8s.node.name:
+              enabled: false
+            k8s.node.uid:
+              enabled: false
+      batch:
+    exporters:
+      otlp_grpc:
+        endpoint: collector:4317
+        tls:
+          insecure: true
+    service:
+      telemetry:
+        logs:
+          level: info
+      pipelines:
+        metrics:
+          receivers: [k8s_cluster]
+          processors: [resource_detection/cluster, batch]
+          exporters: [otlp_grpc]
+        logs:
+          receivers: [k8s_events]
+          processors: [resource_detection/cluster, batch]
+          exporters: [otlp_grpc]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: otel-k8s-cluster
+  labels:
+    app: otel-k8s-cluster
+spec:
+  # k8sclusterreceiver is a cluster-wide singleton; a second replica would
+  # double-count every cluster metric.
+  replicas: 1
+  # A rolling update would defeat that: at replicas=1 its 25% maxSurge rounds up
+  # to one extra pod, so two collectors run for the overlap. The cost of Recreate
+  # is a short gap, which for a 30s gauge is a missing sample, not a wrong one.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: otel-k8s-cluster
+  template:
+    metadata:
+      labels:
+        app: otel-k8s-cluster
+    spec:
+      serviceAccountName: otel-k8s-cluster
+      # The reload container signals the collector process. That needs one PID
+      # namespace and one user; 10001 is the user the collector image runs as.
+      shareProcessNamespace: true
+      securityContext:
+        runAsUser: 10001
+        runAsGroup: 10001
+      containers:
+        - name: otel-k8s-cluster
+          image: otel/opentelemetry-collector-k8s:0.162.0
+          args: ['--config', '/etc/otelcol/config.yaml']
+          env:
+            # Read by resource_detection/cluster; see its comment.
+            - name: K8S_NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          volumeMounts:
+            - name: config
+              mountPath: /etc/otelcol
+        # GKE closes an events watch that resumes from a resourceVersion more
+        # than a few minutes old without sending the 410 that tells the
+        # k8s_events receiver to list again, and the receiver then retries that
+        # version forever. SIGHUP makes the collector rebuild its pipelines, so
+        # the receiver starts a watch from a new list. The interval must stay
+        # below 30 minutes, the shortest time after which the API server closes
+        # a watch. The README section "Kubernetes events on GKE" has the costs.
+        - name: reload
+          image: busybox:1.36.1
+          command: ['sh', '-c']
+          args:
+            - |
+              trap 'exit 0' TERM
+              while true; do
+                sleep 1200 &
+                wait $!
+                kill -HUP "$(pidof otelcol-k8s)"
+              done
+          resources:
+            requests:
+              cpu: 1m
+              memory: 8Mi
+            limits:
+              memory: 32Mi
+      volumes:
+        - name: config
+          configMap:
+            name: otel-k8s-cluster-config

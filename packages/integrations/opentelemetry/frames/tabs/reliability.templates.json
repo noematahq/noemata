@@ -1,0 +1,602 @@
+{
+  "templates": {
+    "blocks": {
+      "filters": {
+        "reference": {
+          "@block/row": [
+            {
+              "@block/field_filter": {
+                "placeholder": "Service",
+                "field": "ServiceName"
+              }
+            },
+            {
+              "@block/field_filter": {
+                "placeholder": "Environment",
+                "field": "DeploymentEnvironment"
+              }
+            }
+          ]
+        }
+      },
+      "kpis": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "failure_totals": {
+                "@expr/paired_query": {
+                  "from": "service_failures",
+                  "select": {
+                    "AffectedServiceCount": "toUInt32(countIf(Failed > 0))",
+                    "FailedRequests": "toUInt32(sum(Failed))"
+                  },
+                  "resolution": "none",
+                  "background": {
+                    "select": {
+                      "AffectedServiceCount": "toUInt32(countIf(FailedPrev > 0))",
+                      "FailedRequests": "toUInt32(sum(FailedPrev))"
+                    }
+                  }
+                }
+              },
+              "request_totals": {
+                "@expr/paired_query": {
+                  "from": "entry_requests",
+                  "select": ["ErrorRate"],
+                  "where": "NOT IsBrowser AND ServiceName != ''",
+                  "resolution": "none",
+                  "background": {
+                    "timerange": {
+                      "transform": {
+                        "shift": "previous_period"
+                      }
+                    }
+                  }
+                }
+              },
+              "log_totals": {
+                "@expr/paired_query": {
+                  "from": "app_logs",
+                  "select": ["LogErrorCount"],
+                  "resolution": "none",
+                  "background": {
+                    "timerange": {
+                      "transform": {
+                        "shift": "previous_period"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 4,
+              "default_rows": 1,
+              "items": [
+                {
+                  "@block/stat": {
+                    "id": "rel_kpi_failed",
+                    "title": "Failed requests",
+                    "format": {
+                      "number": {
+                        "compact": true
+                      }
+                    },
+                    "from": "failure_totals",
+                    "value": "FailedRequests",
+                    "polarity": "negative",
+                    "series": false
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "rel_kpi_error_rate",
+                    "title": "Error rate",
+                    "format": {
+                      "percent": {
+                        "decimals": 2
+                      }
+                    },
+                    "from": "request_totals",
+                    "value": "ErrorRate",
+                    "polarity": "negative",
+                    "series": false
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "rel_kpi_services",
+                    "title": "Services with failures",
+                    "from": "failure_totals",
+                    "value": "AffectedServiceCount",
+                    "polarity": "negative",
+                    "series": false
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "rel_kpi_log_errors",
+                    "title": "Log errors",
+                    "format": {
+                      "number": {
+                        "compact": true
+                      }
+                    },
+                    "from": "log_totals",
+                    "value": "LogErrorCount",
+                    "polarity": "negative",
+                    "series": false
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "failures_over_time": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "id": "failed_requests_by_service",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "entry_requests",
+                  "select": [
+                    "ErrorCount",
+                    {
+                      "as": {
+                        "Key": "if(ServiceName IN (SELECT ServiceName FROM top_failing), ServiceName, 'other')"
+                      }
+                    }
+                  ],
+                  "where": "IsError AND NOT IsBrowser AND ServiceName != ''",
+                  "group_by": "Key"
+                }
+              },
+              "y": "ErrorCount",
+              "color": "Key",
+              "scales": {
+                "color": {
+                  "share": "service"
+                },
+                "y": {
+                  "label": "Failed requests / bucket"
+                }
+              },
+              "empty": "No request failed in the window.",
+              "title": "Failed requests",
+              "description": "Failed entry requests per bucket, stacked by service. The five services with the most failures in the window are named; the rest are `other`. Browser apps are excluded."
+            }
+          }
+        }
+      },
+      "log_errors_over_time": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "id": "log_errors_by_severity",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "app_logs",
+                  "select": ["LogCount", "SeverityRank"],
+                  "where": "IsError",
+                  "group_by": "SeverityRank"
+                }
+              },
+              "y": "LogCount",
+              "color": "SeverityRank",
+              "scales": {
+                "color": {
+                  "domain": ["fatal", "error"],
+                  "range": {
+                    "palette": "severity"
+                  }
+                },
+                "y": {
+                  "label": "Log errors / bucket"
+                }
+              },
+              "empty": "No error or fatal application log line in the window.",
+              "title": "Log errors",
+              "description": "Error and fatal application log lines per bucket, stacked by severity. Container stdout and stderr streams are not counted."
+            }
+          }
+        }
+      },
+      "concentration": {
+        "reference": {
+          "@block/table": {
+            "id": "failures_by_service",
+            "from": {
+              "@expr/query": {
+                "from": "service_failures",
+                "select": [
+                  "ServiceName",
+                  "Failed",
+                  "RequestCount",
+                  {
+                    "as": {
+                      "FailedShare": "Failed / nullif(sum(Failed) OVER (), 0)",
+                      "FailedRate": "Failed / nullif(RequestCount, 0)"
+                    }
+                  }
+                ],
+                "where": "Failed > 0",
+                "order_by": {
+                  "by": {
+                    "Failed": "desc"
+                  }
+                },
+                "limit": 8
+              }
+            },
+            "sort": {},
+            "defer": {
+              "trend": {
+                "from": {
+                  "@expr/nest": [
+                    {
+                      "@expr/timeseries_query": {
+                        "from": "entry_requests",
+                        "select": ["ServiceName", "ErrorCount"],
+                        "where": "ServiceName IN (SELECT ServiceName FROM visible)",
+                        "group_by": "ServiceName",
+                        "resolution": "low"
+                      }
+                    },
+                    {
+                      "by": "ServiceName",
+                      "into": "failure_series"
+                    }
+                  ]
+                },
+                "on": "ServiceName"
+              }
+            },
+            "compact": true,
+            "content_height": "auto",
+            "overflow": {
+              "scroll": {}
+            },
+            "empty": "No request failed in the window.",
+            "columns": [
+              {
+                "title": "Service",
+                "value": "ServiceName"
+              },
+              {
+                "title": "Failures",
+                "@block/plot": {
+                  "bar_y": {
+                    "compact": true,
+                    "content_width": "30c",
+                    "from": "failure_series",
+                    "y": "ErrorCount",
+                    "chrome": false
+                  }
+                }
+              },
+              {
+                "title": "Failed",
+                "value": "Failed",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
+                "title": "Error rate",
+                "value": "FailedRate",
+                "format": {
+                  "percent": {
+                    "decimals": 2
+                  }
+                }
+              },
+              {
+                "title": "Share of failures",
+                "@block/progress": {
+                  "value": {
+                    "@expr/get": "FailedShare"
+                  },
+                  "size": "sm"
+                }
+              }
+            ],
+            "row_trigger": {
+              "link": {
+                "route": {
+                  "route": "@opentelemetry/services/{ServiceName}",
+                  "params": {
+                    "ServiceName": {
+                      "@expr/get_context": "ServiceName"
+                    }
+                  },
+                  "label": {
+                    "@expr/handlebars": "Open {{ServiceName}}"
+                  }
+                }
+              }
+            },
+            "title": "Where failures land",
+            "description": "The eight services with the most failed requests in the window. The spark is failed requests per bucket; the bar is the service's share of every failure on the page. Browser apps are excluded. Click a row to open the service."
+          }
+        }
+      },
+      "error_clusters": {
+        "reference": {
+          "@block/table": {
+            "id": "error_clusters",
+            "from": {
+              "@expr/query": {
+                "sql": "SELECT ServiceName, Kind, Pattern, substring(Pattern, 1, 100) AS Message, ClusterCount, LastSeen, ExampleMessage, ExampleStacktrace, ExampleTraceId FROM (SELECT ServiceName, 'exception' AS Kind, ExceptionPattern AS Pattern, toUInt32(count()) AS ClusterCount, maxOrNull(EventTime) AS LastSeen, argMax(ExceptionMessage, EventTime) AS ExampleMessage, argMax(ExceptionStacktrace, EventTime) AS ExampleStacktrace, argMax(TraceId, EventTime) AS ExampleTraceId FROM (SELECT ServiceName, TraceId, arrayJoin(arrayFilter(i -> Events.Name[i] = 'exception', arrayEnumerate(Events.Name))) AS EventIndex, Events.Timestamp[EventIndex] AS EventTime, Events.Attributes[EventIndex]['exception.type'] AS ExceptionType, Events.Attributes[EventIndex]['exception.message'] AS ExceptionMessage, coalesce(nullif(Events.Attributes[EventIndex]['exception.stacktrace'], ''), Events.Attributes[EventIndex]['exception.parsed_stacktrace']) AS ExceptionStacktrace, if(ExceptionType != '', concat(ExceptionType, ': ', replaceRegexpAll(ExceptionMessage, '[0-9]+', 'N')), replaceRegexpAll(ExceptionMessage, '[0-9]+', 'N')) AS ExceptionPattern FROM traces WHERE has(Events.Name, 'exception')) GROUP BY ServiceName, Pattern UNION ALL SELECT ServiceName, 'log' AS Kind, substring(replaceRegexpAll(replaceRegexpAll(Body, '[0-9a-fA-F]{8,}', 'HEX'), '[0-9]+', 'N'), 1, 400) AS Pattern, toUInt32(count()) AS ClusterCount, maxOrNull(Timestamp) AS LastSeen, argMax(Body, Timestamp) AS ExampleMessage, '' AS ExampleStacktrace, argMax(TraceId, Timestamp) AS ExampleTraceId FROM app_logs WHERE IsError GROUP BY ServiceName, Pattern) ORDER BY ClusterCount DESC LIMIT 50"
+              }
+            },
+            "sort": {},
+            "as": "selected",
+            "compact": true,
+            "content_height": "auto",
+            "overflow": {
+              "pagination": {
+                "page_size": 10
+              }
+            },
+            "empty": "No span recorded an exception and no application log line was an error in the window.",
+            "columns": [
+              {
+                "title": "Service",
+                "column": "ServiceName",
+                "@block/link": {
+                  "route": {
+                    "route": "@opentelemetry/services/{ServiceName}",
+                    "params": {
+                      "ServiceName": {
+                        "@expr/get": "ServiceName"
+                      }
+                    },
+                    "text": {
+                      "@expr/get": "ServiceName"
+                    }
+                  }
+                }
+              },
+              {
+                "title": "Kind",
+                "column": "Kind",
+                "@block/case": {
+                  "lookup": {
+                    "from": { "@expr/get": "Kind" },
+                    "cases": {
+                      "exception": {
+                        "@block/badge": {
+                          "color": "info",
+                          "title": "exception",
+                          "variant": "outline"
+                        }
+                      }
+                    },
+                    "default": {
+                      "@block/badge": { "color": "muted", "title": "log", "variant": "outline" }
+                    }
+                  }
+                }
+              },
+              {
+                "title": "Message",
+                "value": "Message",
+                "column": "Pattern"
+              },
+              {
+                "title": "Count",
+                "value": "ClusterCount",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
+                "title": "Last seen",
+                "value": "LastSeen",
+                "format": "relative"
+              }
+            ],
+            "row_trigger": {
+              "click": {
+                "@block/drawer": {
+                  "title": {
+                    "@expr/handlebars": "{{ServiceName}} · {{Kind}}"
+                  },
+                  "description": "The latest example of this cluster.",
+                  "size": "xl",
+                  "@block/column": [
+                    {
+                      "@block/kv": {
+                        "from": "selected",
+                        "direction": "row",
+                        "columns": [
+                          {
+                            "title": "Count",
+                            "value": "ClusterCount"
+                          },
+                          {
+                            "title": "Last seen",
+                            "value": "LastSeen",
+                            "format": "relative"
+                          }
+                        ],
+                        "chrome": false
+                      }
+                    },
+                    {
+                      "@block/panel": {
+                        "title": "Message",
+                        "@block/code": {
+                          "language": "text",
+                          "code": {
+                            "@expr/get": "ExampleMessage"
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "@block/case": {
+                        "lookup": {
+                          "from": { "@expr/get": "ExampleStacktrace" },
+                          "cases": { "": { "@block/text": "" } },
+                          "default": {
+                            "@block/panel": {
+                              "title": "Stack trace",
+                              "@block/code": {
+                                "language": "text",
+                                "code": { "@expr/get": "ExampleStacktrace" }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "@block/case": {
+                        "lookup": {
+                          "from": { "@expr/get": "ExampleTraceId" },
+                          "cases": { "": { "@block/text": "" } },
+                          "default": {
+                            "@block/use": {
+                              "ref": "@frames/@opentelemetry/opentelemetry.templates.json#/block/trace_waterfall_hop",
+                              "params": { "trace_id": { "@expr/get": "ExampleTraceId" } }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "title": "Error clusters",
+            "description": "Exception span events and error-level application log lines, clustered by service and a message with digits and hex ids replaced. Exceptions start with their type. Messages are cut at 100 characters; click a row for the latest full example, its stack trace, and the trace it came from."
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "service_failures": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": "entry_requests",
+                      "select": [
+                        "ServiceName",
+                        {
+                          "as": {
+                            "Failed": "ErrorCount",
+                            "RequestCount": "RequestCount"
+                          }
+                        }
+                      ],
+                      "where": "NOT IsBrowser AND ServiceName != ''",
+                      "group_by": "ServiceName"
+                    }
+                  },
+                  "as": "cur",
+                  "full_join": {
+                    "from": {
+                      "query": {
+                        "from": "entry_requests",
+                        "select": [
+                          "ServiceName",
+                          {
+                            "as": {
+                              "Failed": "ErrorCount",
+                              "RequestCount": "RequestCount"
+                            }
+                          }
+                        ],
+                        "where": "NOT IsBrowser AND ServiceName != ''",
+                        "group_by": "ServiceName",
+                        "timerange": {
+                          "transform": {
+                            "shift": "previous_period"
+                          }
+                        }
+                      }
+                    },
+                    "as": "prev",
+                    "using": ["ServiceName"]
+                  },
+                  "select": [
+                    "ServiceName",
+                    {
+                      "as": {
+                        "Failed": "toUInt32(ifNull(cur.Failed, 0))",
+                        "RequestCount": "toUInt32(ifNull(cur.RequestCount, 0))",
+                        "FailedPrev": "toUInt32(ifNull(prev.Failed, 0))"
+                      }
+                    }
+                  ],
+                  "limit": 500
+                }
+              }
+            },
+            "block": {
+              "@block/context": {
+                "extend": {
+                  "top_failing": {
+                    "@expr/query": {
+                      "from": "service_failures",
+                      "select": ["ServiceName"],
+                      "where": "Failed > 0",
+                      "order_by": {
+                        "by": {
+                          "Failed": "desc"
+                        }
+                      },
+                      "limit": 5
+                    }
+                  }
+                },
+                "block": {
+                  "@block/column": {
+                    "items": [
+                      {
+                        "@block/use": "@frames/@opentelemetry/tabs/reliability.templates.json#/block/filters"
+                      },
+                      {
+                        "@block/use": "@frames/@opentelemetry/tabs/reliability.templates.json#/block/kpis"
+                      },
+                      {
+                        "@block/grid": {
+                          "cols": 2,
+                          "default_rows": 1,
+                          "row_height": "56r",
+                          "items": [
+                            {
+                              "@block/use": "@frames/@opentelemetry/tabs/reliability.templates.json#/block/failures_over_time"
+                            },
+                            {
+                              "@block/use": "@frames/@opentelemetry/tabs/reliability.templates.json#/block/log_errors_over_time"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "@block/use": "@frames/@opentelemetry/tabs/reliability.templates.json#/block/concentration"
+                      },
+                      {
+                        "@block/use": "@frames/@opentelemetry/tabs/reliability.templates.json#/block/error_clusters"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

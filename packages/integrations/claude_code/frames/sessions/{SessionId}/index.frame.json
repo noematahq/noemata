@@ -1,0 +1,68 @@
+{
+  "scope": {
+    "params": ["SessionId"]
+  },
+  "view": {
+    "imports": {
+      "@claude_code/views/spans": {
+        "tables": [
+          "llm_request_spans",
+          "tool_spans",
+          "tool_execution_spans",
+          "approval_waits",
+          "traces",
+          "entry_requests",
+          "outbound_calls",
+          "db_calls",
+          "web_vitals",
+          "browser_errors"
+        ]
+      },
+      "@opentelemetry/views/traces": {
+        "tables": {
+          "linked_spans": {
+            "from": "traces",
+            "disable_auto_scope": true
+          }
+        },
+        "where": "Timestamp >= (SELECT min(Timestamp) FROM tool_execution_spans) AND Timestamp <= (SELECT max(Timestamp) + INTERVAL 1 HOUR FROM tool_execution_spans) AND hasAny(Links.SpanId, (SELECT groupArray(SpanId) FROM tool_execution_spans))",
+        "with": {
+          "ToolExecutionSpanId": {
+            "value": {
+              "expression": "arrayFirst(link -> has((SELECT groupArray(SpanId) FROM tool_execution_spans), link), Links.SpanId)",
+              "title": "Tool execution span"
+            }
+          }
+        }
+      },
+      "@claude_code/views/metrics": {
+        "tables": ["token_usage", "cost_usage", "code_edits", "metrics_sum"]
+      },
+      "@claude_code/views/logs": {
+        "tables": [
+          "events",
+          "llm_requests",
+          "tool_executions",
+          "tool_definitions",
+          "subagent_runs",
+          "skill_activations",
+          "compactions",
+          "lifecycle_events",
+          "messages",
+          "session_titles",
+          "system_notices",
+          "logs",
+          "app_logs",
+          "k8s_events"
+        ]
+      },
+      "@core/views/detections": {
+        "tables": ["detections", "alert_readings"]
+      },
+      "@core/views/workflows": {
+        "tables": ["workflow_readings"]
+      }
+    },
+    "tables": {}
+  }
+}

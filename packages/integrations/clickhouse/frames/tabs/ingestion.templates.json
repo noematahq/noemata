@@ -1,0 +1,994 @@
+{
+  "templates": {
+    "blocks": {
+      "kpis": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "ingest": {
+                "@expr/paired_query": {
+                  "from": "server_metrics",
+                  "select": [
+                    "InsertedRowsRate",
+                    "InsertedBytesRate",
+                    "DelayedInsertCount",
+                    "RejectedInsertCount"
+                  ],
+                  "resolution": "none",
+                  "background": {
+                    "timerange": {
+                      "transform": {
+                        "shift": "previous_period"
+                      }
+                    }
+                  }
+                }
+              },
+              "insert_queries": {
+                "@expr/paired_query": {
+                  "from": "inserts",
+                  "select": ["InsertCount", "DurationP95"],
+                  "resolution": "none",
+                  "background": {
+                    "timerange": {
+                      "transform": {
+                        "shift": "previous_period"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 6,
+              "default_rows": 1,
+              "items": [
+                {
+                  "@block/stat": {
+                    "id": "stat_ingest_rows_per_sec",
+                    "title": "Rows inserted / s",
+                    "format": {
+                      "number": {
+                        "compact": true
+                      }
+                    },
+                    "from": "ingest",
+                    "value": "InsertedRowsRate",
+                    "polarity": "neutral"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_ingest_bytes_per_sec",
+                    "title": "Bytes inserted / s",
+                    "format": "bytes",
+                    "from": "ingest",
+                    "value": "InsertedBytesRate",
+                    "polarity": "neutral"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_insert_queries",
+                    "title": "INSERT queries",
+                    "format": {
+                      "number": {
+                        "compact": true
+                      }
+                    },
+                    "from": "insert_queries",
+                    "value": "InsertCount",
+                    "polarity": "neutral"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_insert_p95",
+                    "title": "INSERT p95",
+                    "format": {
+                      "duration": {
+                        "input": "milliseconds"
+                      }
+                    },
+                    "from": "insert_queries",
+                    "value": "DurationP95",
+                    "polarity": "negative"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_delayed_inserts",
+                    "title": "Delayed inserts",
+                    "from": "ingest",
+                    "value": "DelayedInsertCount",
+                    "polarity": "negative"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_rejected_inserts",
+                    "title": "Rejected inserts",
+                    "from": "ingest",
+                    "value": "RejectedInsertCount",
+                    "polarity": "negative"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "throughput": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "unit": {
+                "@expr/url_state": {
+                  "key": "unit",
+                  "schema": {
+                    "type": "string"
+                  },
+                  "defaults": "Rows"
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 2,
+              "default_rows": 1,
+              "items": [
+                {
+                  "@block/panel": {
+                    "title": {
+                      "@expr/handlebars": "{{unit}} written to parts, by table"
+                    },
+                    "description": "New parts recorded in `system.part_log`, including writes to materialized view target tables.",
+                    "aside": {
+                      "@block/switch": {
+                        "unit": {
+                          "Rows": "Rows",
+                          "Bytes": "Bytes"
+                        }
+                      }
+                    },
+                    "@block/plot": {
+                      "bar_y": {
+                        "id": "parts_written_by_table",
+                        "from": {
+                          "@expr/timeseries_query": {
+                            "from": "part_events",
+                            "select": [
+                              {
+                                "as": {
+                                  "Written": {
+                                    "@expr/case": {
+                                      "lookup": {
+                                        "from": {
+                                          "@expr/get": "unit"
+                                        },
+                                        "cases": {
+                                          "Bytes": "NewPartBytesTotal"
+                                        },
+                                        "default": "NewPartRowsTotal"
+                                      }
+                                    }
+                                  },
+                                  "Target": "concat(Database, '.', Table)"
+                                }
+                              }
+                            ],
+                            "where": "IsNewPart AND NOT IsSystemTable",
+                            "group_by": "Target"
+                          }
+                        },
+                        "y": "Written",
+                        "color": "Target",
+                        "scales": {
+                          "y": {
+                            "label": {
+                              "@expr/case": {
+                                "lookup": {
+                                  "from": {
+                                    "@expr/get": "unit"
+                                  },
+                                  "cases": {
+                                    "Bytes": "Bytes / bucket"
+                                  },
+                                  "default": "Rows / bucket"
+                                }
+                              }
+                            },
+                            "format": {
+                              "@expr/case": {
+                                "lookup": {
+                                  "from": {
+                                    "@expr/get": "unit"
+                                  },
+                                  "cases": {
+                                    "Bytes": "bytes"
+                                  },
+                                  "default": {
+                                    "number": {
+                                      "compact": true
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "chrome": false
+                      }
+                    }
+                  }
+                },
+                {
+                  "@block/plot": {
+                    "multi": {
+                      "id": "insert_latency",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "inserts",
+                          "select": ["DurationP50", "DurationP95", "DurationP99"]
+                        }
+                      },
+                      "scales": {
+                        "y": {
+                          "label": "Latency",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        }
+                      },
+                      "marks": [
+                        {
+                          "line_y": {
+                            "y": "DurationP50",
+                            "label": "p50"
+                          }
+                        },
+                        {
+                          "line_y": {
+                            "y": "DurationP95",
+                            "label": "p95"
+                          }
+                        },
+                        {
+                          "line_y": {
+                            "y": "DurationP99",
+                            "label": "p99"
+                          }
+                        }
+                      ],
+                      "title": "INSERT latency",
+                      "description": "Client-visible `INSERT` duration from `system.query_log`. For async inserts, this includes enqueue and flush wait."
+                    }
+                  }
+                }
+              ],
+              "row_height": "56r"
+            }
+          }
+        }
+      },
+      "part_granularity": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "id": "part_granularity",
+              "changes": true,
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "part_events",
+                  "select": ["NewPartRowsAvg"],
+                  "where": "IsNewPart AND NOT IsSystemTable"
+                }
+              },
+              "y": "NewPartRowsAvg",
+              "scales": {
+                "y": {
+                  "label": "Rows / part",
+                  "format": {
+                    "number": {
+                      "compact": true
+                    }
+                  }
+                }
+              },
+              "title": "Average rows per new part",
+              "description": "Average number of rows in each newly written part."
+            }
+          }
+        }
+      },
+      "throttling": {
+        "reference": {
+          "@block/plot": {
+            "multi": {
+              "id": "insert_throttling",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "server_metrics",
+                  "select": ["DelayedInsertCount", "RejectedInsertCount"]
+                }
+              },
+              "scales": {
+                "y": {
+                  "label": "Inserts / bucket",
+                  "format": {
+                    "number": {
+                      "compact": true
+                    }
+                  }
+                }
+              },
+              "marks": [
+                {
+                  "line_y": {
+                    "y": "DelayedInsertCount",
+                    "label": "Delayed",
+                    "changes": true
+                  }
+                },
+                {
+                  "line_y": {
+                    "y": "RejectedInsertCount",
+                    "label": "Rejected",
+                    "changes": true
+                  }
+                }
+              ],
+              "title": "Throttling",
+              "description": "Server-wide counts of delayed and rejected inserts."
+            }
+          }
+        }
+      },
+      "async_inserts": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "async_totals": {
+                "@expr/paired_query": {
+                  "from": "server_metrics",
+                  "select": ["AsyncInsertQueryCount", "AsyncInsertRows", "PendingAsyncInsertsMax"],
+                  "resolution": "none",
+                  "background": {
+                    "timerange": {
+                      "transform": {
+                        "shift": "previous_period"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 4,
+              "default_rows": 1,
+              "items": [
+                {
+                  "@block/panel": {
+                    "title": "Async inserts",
+                    "@block/column": {
+                      "gap": "sm",
+                      "divider": true,
+                      "items": [
+                        {
+                          "@block/stat": {
+                            "id": "stat_async_queries",
+                            "title": "Async INSERT queries",
+                            "format": {
+                              "number": {
+                                "compact": true
+                              }
+                            },
+                            "from": "async_totals",
+                            "value": "AsyncInsertQueryCount",
+                            "polarity": "neutral",
+                            "compact": true,
+                            "height": "auto"
+                          }
+                        },
+                        {
+                          "@block/stat": {
+                            "id": "stat_async_rows",
+                            "title": "Async rows buffered",
+                            "format": {
+                              "number": {
+                                "compact": true
+                              }
+                            },
+                            "from": "async_totals",
+                            "value": "AsyncInsertRows",
+                            "polarity": "neutral",
+                            "compact": true,
+                            "height": "auto"
+                          }
+                        },
+                        {
+                          "@block/stat": {
+                            "id": "stat_async_pending_peak",
+                            "title": "Peak pending flushes",
+                            "from": "async_totals",
+                            "value": "PendingAsyncInsertsMax",
+                            "polarity": "negative",
+                            "compact": true,
+                            "height": "auto"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "cols": 3,
+                  "@block/plot": {
+                    "area_y": {
+                      "id": "async_insert_queue",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "server_metrics",
+                          "select": ["AsyncInsertRows"]
+                        }
+                      },
+                      "y": "AsyncInsertRows",
+                      "fill": null,
+                      "label": "Rows buffered",
+                      "scales": {
+                        "y": {
+                          "label": "Rows / bucket",
+                          "format": {
+                            "number": {
+                              "compact": true
+                            }
+                          }
+                        }
+                      },
+                      "title": "Async insert buffering",
+                      "description": "Rows accepted into asynchronous insert buffers per time bucket."
+                    }
+                  }
+                }
+              ],
+              "row_height": "76r"
+            }
+          }
+        }
+      },
+      "ingest_by_table": {
+        "reference": {
+          "@block/table": {
+            "id": "ingest_by_table",
+            "from": {
+              "query": {
+                "from": "part_events",
+                "select": [
+                  "Database",
+                  "Table",
+                  "NewPartCount",
+                  "NewPartRowsTotal",
+                  "NewPartBytesTotal",
+                  "NewPartRowsAvg",
+                  "NewPartDurationP95",
+                  "PartErrorCount"
+                ],
+                "where": "EventType = 'NewPart' AND NOT IsSystemTable",
+                "group_by": ["Database", "Table"],
+                "order_by": {
+                  "by": {
+                    "NewPartRowsTotal": "desc"
+                  }
+                },
+                "limit": 25
+              }
+            },
+            "row_trigger": {
+              "click": {
+                "@block/drawer": {
+                  "title": {
+                    "@expr/handlebars": "{{Database}}.{{Table}}"
+                  },
+                  "size": "lg",
+                  "@block/fragment": {
+                    "id": "ingest_by_table_peek",
+                    "@block/use": "@frames/@clickhouse/clickhouse.templates.json#/block/table_detail_frame"
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Database",
+                "value": "Database"
+              },
+              {
+                "title": "Table",
+                "value": "Table"
+              },
+              {
+                "title": "Parts",
+                "value": "NewPartCount",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
+                "title": "Rows",
+                "value": "NewPartRowsTotal",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
+                "title": "Bytes",
+                "value": "NewPartBytesTotal",
+                "format": "bytes"
+              },
+              {
+                "title": "Avg rows / part",
+                "value": "NewPartRowsAvg",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
+                "title": "Write p95",
+                "value": "NewPartDurationP95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              },
+              {
+                "title": "Errors",
+                "value": "PartErrorCount"
+              }
+            ],
+            "title": "Ingestion by table",
+            "description": "Part creation and merge events grouped by table. Select a row to open the table page.",
+            "overflow": {
+              "pagination": {
+                "page_size": 5
+              }
+            }
+          }
+        }
+      },
+      "view_costs": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "vc_tables": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/use": "@frames/@clickhouse/tabs/ingestion.templates.json#/expr/insert_view_rows"
+                  },
+                  "select": [
+                    "InsertTable",
+                    {
+                      "as": {
+                        "Inserts": "count()",
+                        "ViewsTotal": "sum(Views)",
+                        "ViewsPerInsert": "avg(Views)",
+                        "InsertP50": "quantileDD(0.01, 0.5)(InsertMs)",
+                        "InsertP95": "quantileDD(0.01, 0.95)(InsertMs)",
+                        "InsertMsTotal": "sum(InsertMs)",
+                        "ViewMsTotal": "sum(ViewMs)",
+                        "ViewMsPerInsert": "avg(ViewMs)",
+                        "ViewShare": "sum(ViewMs) / nullIf(sum(InsertMs), 0)"
+                      }
+                    }
+                  ],
+                  "group_by": "InsertTable",
+                  "order_by": {
+                    "by": {
+                      "ViewMsTotal": "desc"
+                    }
+                  }
+                }
+              },
+              "vc_totals": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "vc_tables"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "ViewShare": "sum(ViewMsTotal) / nullIf(sum(InsertMsTotal), 0)",
+                        "ViewsPerInsert": "sum(ViewsTotal) / nullIf(sum(Inserts), 0)",
+                        "ViewMsPerInsert": "sum(ViewMsTotal) / nullIf(sum(Inserts), 0)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "vc_timeouts": {
+                "@expr/query": {
+                  "from": "inserts",
+                  "select": [
+                    {
+                      "as": {
+                        "TimedOutInserts": "countIf(ExceptionCode = 159)"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/grid": {
+                    "cols": 4,
+                    "default_rows": 1,
+                    "items": [
+                      {
+                        "@block/stat": {
+                          "id": "stat_view_share",
+                          "title": "Insert time in views",
+                          "format": "percent",
+                          "from": "vc_totals",
+                          "value": "ViewShare",
+                          "polarity": "negative"
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "id": "stat_views_per_insert",
+                          "title": "Views per insert",
+                          "format": {
+                            "number": {
+                              "decimals": 1
+                            }
+                          },
+                          "from": "vc_totals",
+                          "value": "ViewsPerInsert",
+                          "polarity": "negative"
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "id": "stat_view_ms_per_insert",
+                          "title": "View time per insert",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          },
+                          "from": "vc_totals",
+                          "value": "ViewMsPerInsert",
+                          "polarity": "negative"
+                        }
+                      },
+                      {
+                        "@block/stat": {
+                          "id": "stat_timed_out_inserts",
+                          "title": "Timed-out inserts",
+                          "from": "vc_timeouts",
+                          "value": "TimedOutInserts",
+                          "polarity": "negative"
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/table": {
+                    "id": "view_costs_by_table",
+                    "title": "Which tables spend insert time in views?",
+                    "description": "Inserts that ran materialized views, by inserted table. Async inserts count once per flush. View share is the part of insert time spent in views. The inserted table is read from the current catalog, so an insert whose views were all dropped since has no table.",
+                    "from": "vc_tables",
+                    "columns": [
+                      {
+                        "title": "Table",
+                        "value": "InsertTable"
+                      },
+                      {
+                        "title": "Inserts",
+                        "value": "Inserts",
+                        "format": {
+                          "number": {
+                            "compact": true
+                          }
+                        }
+                      },
+                      {
+                        "title": "Views / insert",
+                        "value": "ViewsPerInsert",
+                        "format": {
+                          "number": {
+                            "decimals": 1
+                          }
+                        }
+                      },
+                      {
+                        "title": "Insert p50",
+                        "value": "InsertP50",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "Insert p95",
+                        "value": "InsertP95",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "View time / insert",
+                        "value": "ViewMsPerInsert",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "View share",
+                        "value": "ViewShare",
+                        "format": "percent"
+                      }
+                    ],
+                    "overflow": {
+                      "pagination": {
+                        "page_size": 5
+                      }
+                    }
+                  }
+                },
+                {
+                  "@block/table": {
+                    "id": "view_costs_by_view",
+                    "title": "Which views take the most insert time?",
+                    "description": "Materialized view executions by view, with the table the view reads. Executions run by ClickHouse's own log flushes are included. Source is empty for a view that no longer exists.",
+                    "from": {
+                      "query": {
+                        "from": "view_executions",
+                        "as": "ve",
+                        "left_join": {
+                          "from": {
+                            "unbound_query": {
+                              "from": "tables",
+                              "select": [
+                                {
+                                  "as": {
+                                    "SourceViewId": "arrayJoin(arrayMap((d, n) -> concat(d, '.', n), dependencies_database, dependencies_table))",
+                                    "ViewSources": "groupUniqArray(concat(database, '.', name))"
+                                  }
+                                }
+                              ],
+                              "group_by": "SourceViewId"
+                            }
+                          },
+                          "as": "src",
+                          "on": "ve.ViewName = src.SourceViewId"
+                        },
+                        "select": [
+                          {
+                            "as": {
+                              "View": "ve.ViewName",
+                              "Database": "ve.ViewDatabase",
+                              "Target": "ve.ViewTarget",
+                              "Source": "arrayStringConcat(any(src.ViewSources), ', ')",
+                              "Executions": "count()",
+                              "AvgMs": "avg(ve.ViewDurationMs)",
+                              "P95Ms": "quantileDD(0.01, 0.95)(ve.ViewDurationMs)",
+                              "TotalSeconds": "sum(ve.ViewDurationMs) / 1000",
+                              "Failed": "countIf(ve.IsFailed)"
+                            }
+                          }
+                        ],
+                        "group_by": ["View", "Database", "Target"],
+                        "order_by": {
+                          "by": {
+                            "TotalSeconds": "desc"
+                          }
+                        },
+                        "limit": 50
+                      }
+                    },
+                    "columns": [
+                      {
+                        "title": "View",
+                        "value": "View",
+                        "subtitle": "Target"
+                      },
+                      {
+                        "title": "Database",
+                        "value": "Database"
+                      },
+                      {
+                        "title": "Source",
+                        "value": "Source"
+                      },
+                      {
+                        "title": "Executions",
+                        "value": "Executions",
+                        "format": {
+                          "number": {
+                            "compact": true
+                          }
+                        }
+                      },
+                      {
+                        "title": "Avg",
+                        "value": "AvgMs",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "p95",
+                        "value": "P95Ms",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "Total",
+                        "value": "TotalSeconds",
+                        "format": {
+                          "duration": {
+                            "input": "seconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "Failed",
+                        "value": "Failed"
+                      }
+                    ],
+                    "overflow": {
+                      "pagination": {
+                        "page_size": 10
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/row": [
+                  {
+                    "@block/field_filter": {
+                      "placeholder": "Database",
+                      "field": "Database",
+                      "table": "part_events"
+                    }
+                  },
+                  {
+                    "@block/field_filter": {
+                      "placeholder": "Table",
+                      "field": "Table",
+                      "table": "part_events"
+                    }
+                  }
+                ]
+              },
+              {
+                "@block/use": "@frames/@clickhouse/tabs/ingestion.templates.json#/block/kpis"
+              },
+              {
+                "@block/use": "@frames/@clickhouse/tabs/ingestion.templates.json#/block/throughput"
+              },
+              {
+                "@block/grid": {
+                  "cols": 2,
+                  "default_rows": 1,
+                  "items": [
+                    {
+                      "@block/use": "@frames/@clickhouse/tabs/ingestion.templates.json#/block/part_granularity"
+                    },
+                    {
+                      "@block/use": "@frames/@clickhouse/tabs/ingestion.templates.json#/block/throttling"
+                    }
+                  ],
+                  "row_height": "56r"
+                }
+              },
+              {
+                "@block/use": "@frames/@clickhouse/tabs/ingestion.templates.json#/block/async_inserts"
+              },
+              {
+                "@block/use": "@frames/@clickhouse/tabs/ingestion.templates.json#/block/ingest_by_table"
+              },
+              {
+                "@block/use": "@frames/@clickhouse/tabs/ingestion.templates.json#/block/view_costs"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "expressions": {
+      "insert_view_rows": {
+        "reference": {
+          "@expr/struct/query": {
+            "query": {
+              "from": "insert_executions",
+              "as": "ins",
+              "inner_join": {
+                "from": {
+                  "query": {
+                    "from": "view_executions",
+                    "as": "ve",
+                    "left_join": {
+                      "from": {
+                        "unbound_query": {
+                          "from": "tables",
+                          "select": [
+                            {
+                              "as": {
+                                "SourceViewId": "arrayJoin(arrayMap((d, n) -> concat(d, '.', n), dependencies_database, dependencies_table))",
+                                "ViewSources": "groupUniqArray(concat(database, '.', name))"
+                              }
+                            }
+                          ],
+                          "group_by": "SourceViewId"
+                        }
+                      },
+                      "as": "src",
+                      "on": "ve.ViewName = src.SourceViewId"
+                    },
+                    "select": [
+                      {
+                        "as": {
+                          "QueryId": "ve.QueryId",
+                          "ViewTargets": "groupUniqArray(ve.ViewTarget)",
+                          "ViewSources": "groupUniqArrayArray(src.ViewSources)",
+                          "ViewMs": "sum(ve.ViewDurationMs)",
+                          "Views": "count()"
+                        }
+                      }
+                    ],
+                    "group_by": "QueryId"
+                  }
+                },
+                "as": "v",
+                "on": "ins.QueryId = v.QueryId"
+              },
+              "select": [
+                {
+                  "as": {
+                    "InsertQueryId": "ins.QueryId",
+                    "InsertTable": "arrayStringConcat(arrayFilter(x -> NOT has(v.ViewTargets, x), v.ViewSources), ', ')",
+                    "InsertMs": "ins.DurationMs",
+                    "ViewMs": "v.ViewMs",
+                    "Views": "v.Views"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

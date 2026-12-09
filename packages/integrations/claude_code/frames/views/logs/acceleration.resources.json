@@ -1,0 +1,966 @@
+{
+  "resources": {
+    "api_errors": {
+      "enabled": false,
+      "rollup": {
+        "from": "api_errors",
+        "dimensions": ["ErrorKind", "ApiStatusCode"],
+        "measures": ["ApiErrorCount"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "compactions": {
+      "enabled": false,
+      "rollup": {
+        "from": "compactions",
+        "dimensions": ["SessionId"],
+        "measures": ["EventCount"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "event_entrypoints": {
+      "enabled": false,
+      "rollup": {
+        "from": "events",
+        "dimensions": ["Entrypoint"],
+        "measures": [
+          {
+            "as": {
+              "EntrypointSessionCount": "uniq(SessionId)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "event_sessions": {
+      "enabled": false,
+      "rollup": {
+        "from": "events",
+        "dimensions": ["SessionId", "UserEmail"],
+        "measures": [
+          "LastActive",
+          {
+            "as": {
+              "SessionUserEmail": "anyIf(UserEmail, UserEmail != '')"
+            }
+          },
+          "ApiErrorCount",
+          "EventToolCallCount",
+          "EventToolFailureCount",
+          "EventToolFailureRate",
+          "HookErrorCount",
+          "McpConnectionFailureCount"
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "hook_executions": {
+      "enabled": false,
+      "rollup": {
+        "from": "hook_executions",
+        "dimensions": ["HookName", "HookSource", "HookEvent"],
+        "measures": [
+          "HookRunCount",
+          "HookDurationP95",
+          "HookDurationTotal",
+          "BlockedHookCount",
+          "HookErrorCount",
+          {
+            "as": {
+              "HookEventAny": "anyIf(HookEvent, HookEvent != '')"
+            }
+          },
+          {
+            "as": {
+              "HookCommandAny": "anyIf(HookCommands, HookCommands != '')"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "hook_registrations": {
+      "enabled": false,
+      "rollup": {
+        "from": "hook_registrations",
+        "dimensions": ["HookSource", "HookType", "HookMatcher", "HookName", "HookEvent"],
+        "measures": [
+          "HookRegistrationCount",
+          "LastActive",
+          {
+            "as": {
+              "HookRegistrationFirstAt": "min(Timestamp)",
+              "HookRegistrationLastAt": "max(Timestamp)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "installations": {
+      "enabled": false,
+      "rollup": {
+        "from": "events",
+        "dimensions": ["InstallationId", "UserEmail", "HostName", "AppVersion"],
+        "measures": [
+          "ApiErrorCount",
+          "EventToolCallCount",
+          "EventToolFailureCount",
+          "EventToolFailureRate",
+          "HookErrorCount",
+          "McpConnectionFailureCount",
+          {
+            "as": {
+              "CurrentAppVersion": "argMax(AppVersion, Timestamp)"
+            }
+          },
+          "LastActive",
+          {
+            "as": {
+              "InstallationFirstAt": "min(Timestamp)",
+              "InstallationLastAt": "max(Timestamp)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "lifecycle_events": {
+      "enabled": false,
+      "rollup": {
+        "from": "lifecycle_events",
+        "dimensions": ["EventName", "AppVersion"],
+        "measures": ["EventCount"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "llm_requests": {
+      "enabled": false,
+      "rollup": {
+        "from": "llm_requests",
+        "dimensions": ["Model", "Effort", "QuerySource", "AgentName", "SkillName", "McpServerName"],
+        "measures": [
+          "ApiRequestCount",
+          "ApiCostTotal",
+          "ApiDurationP50",
+          "ApiDurationP95",
+          "OutputTokensPerSecond"
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "logs_agent_name": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['agent.name']"
+      }
+    },
+    "logs_aiTitle": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['aiTitle']"
+      }
+    },
+    "logs_app_entrypoint": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['app.entrypoint']"
+      }
+    },
+    "logs_app_version": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['app.version']"
+      }
+    },
+    "logs_by_service_time": {
+      "enabled": false,
+      "projection": {
+        "table": "logs",
+        "order_by": ["ServiceName", "Timestamp"],
+        "columns": [
+          "ScopeName",
+          "EventName",
+          "SeverityNumber",
+          "SeverityText",
+          "LogAttributes['session.id']",
+          "LogAttributes['user.email']",
+          "LogAttributes['user.id']",
+          "LogAttributes['event.name']",
+          "LogAttributes['model']",
+          "LogAttributes['tool_name']",
+          "LogAttributes['success']",
+          "LogAttributes['duration_ms']",
+          "LogAttributes['app.version']",
+          "LogAttributes['app.entrypoint']",
+          "LogAttributes['query_source']",
+          "LogAttributes['effort']",
+          "LogAttributes['agent.name']",
+          "LogAttributes['skill.name']",
+          "LogAttributes['mcp_server.name']",
+          "LogAttributes['hook_name']",
+          "LogAttributes['hook_event']",
+          "LogAttributes['status']",
+          "LogAttributes['status_code']",
+          "LogAttributes['decision']",
+          "LogAttributes['cost_usd']",
+          "LogAttributes['input_tokens']",
+          "LogAttributes['output_tokens']",
+          "LogAttributes['cache_read_tokens']",
+          "LogAttributes['cache_creation_tokens']",
+          "LogAttributes['num_non_blocking_error']",
+          "LogAttributes['customTitle']",
+          "LogAttributes['aiTitle']",
+          "LogAttributes['gitBranch']",
+          "LogAttributes['uuid']",
+          "LogAttributes['parentUuid']",
+          "LogAttributes['request_id']"
+        ]
+      }
+    },
+    "logs_cache_creation_tokens": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['cache_creation_tokens']"
+      }
+    },
+    "logs_cache_read_tokens": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['cache_read_tokens']"
+      }
+    },
+    "logs_cost_usd": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['cost_usd']"
+      }
+    },
+    "logs_customTitle": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['customTitle']"
+      }
+    },
+    "logs_decision": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['decision']"
+      }
+    },
+    "logs_duration_ms": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['duration_ms']"
+      }
+    },
+    "logs_effort": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['effort']"
+      }
+    },
+    "logs_event_name": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['event.name']"
+      }
+    },
+    "logs_gitBranch": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['gitBranch']"
+      }
+    },
+    "logs_hook_event": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['hook_event']"
+      }
+    },
+    "logs_hook_name": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['hook_name']"
+      }
+    },
+    "logs_input_tokens": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['input_tokens']"
+      }
+    },
+    "logs_mcp_server_name": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['mcp_server.name']"
+      }
+    },
+    "logs_model": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['model']"
+      }
+    },
+    "logs_num_non_blocking_error": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['num_non_blocking_error']"
+      }
+    },
+    "logs_output_tokens": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['output_tokens']"
+      }
+    },
+    "logs_parentUuid": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['parentUuid']"
+      }
+    },
+    "logs_query_source": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['query_source']"
+      }
+    },
+    "logs_request_id": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['request_id']"
+      }
+    },
+    "logs_session_id": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['session.id']"
+      }
+    },
+    "logs_skill_name": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['skill.name']"
+      }
+    },
+    "logs_status": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['status']"
+      }
+    },
+    "logs_status_code": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['status_code']"
+      }
+    },
+    "logs_success": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['success']"
+      }
+    },
+    "logs_tool_name": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['tool_name']"
+      }
+    },
+    "logs_user_email": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['user.email']"
+      }
+    },
+    "logs_user_id": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['user.id']"
+      }
+    },
+    "logs_uuid": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['uuid']"
+      }
+    },
+    "mcp_connections": {
+      "enabled": false,
+      "rollup": {
+        "from": "mcp_connections",
+        "dimensions": [
+          "InstallationId",
+          "McpServerName",
+          "McpServerFallbackName",
+          "McpConnectionStatus",
+          "McpTransport",
+          "McpServerScope",
+          {
+            "as": {
+              "HasSessionId": "SessionId != ''"
+            }
+          }
+        ],
+        "measures": [
+          "ConnectionCount",
+          {
+            "as": {
+              "LastConnectedAt": "max(Timestamp)"
+            }
+          },
+          "McpConnectDurationP95",
+          "LastActive",
+          {
+            "as": {
+              "ConnectionSessionCount": "uniq(SessionId)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "plugin_loads": {
+      "enabled": false,
+      "rollup": {
+        "from": "plugin_loads",
+        "dimensions": ["PluginName", "MarketplaceName"],
+        "measures": [
+          {
+            "as": {
+              "PluginFirstAt": "min(Timestamp)",
+              "PluginLastAt": "max(Timestamp)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "retention_sweeps": {
+      "enabled": false,
+      "rollup": {
+        "from": "retention_sweeps",
+        "dimensions": ["SweepResult"],
+        "measures": ["SweepCount", "SweepErrorTotal"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "session_llm_requests": {
+      "enabled": false,
+      "rollup": {
+        "from": "llm_requests",
+        "dimensions": ["SessionId"],
+        "measures": ["ApiRequestCount", "ApiCostTotal", "ApiSeconds", "PeakContextTokens"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "session_tool_executions": {
+      "enabled": false,
+      "rollup": {
+        "from": "tool_executions",
+        "dimensions": ["SessionId", "IsMcpToolCall"],
+        "measures": ["ToolCallCount"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "skill_activations": {
+      "enabled": false,
+      "rollup": {
+        "from": "skill_activations",
+        "dimensions": ["SkillName"],
+        "measures": [
+          "ActivationCount",
+          {
+            "as": {
+              "SkillFirstAt": "min(Timestamp)",
+              "SkillLastAt": "max(Timestamp)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "subagent_runs": {
+      "enabled": false,
+      "rollup": {
+        "from": "subagent_runs",
+        "dimensions": ["AgentName", "AgentSource", "IsAsyncAgent"],
+        "measures": [
+          "SubagentCount",
+          "AgentTokens",
+          "AgentDurationP50",
+          "AgentDurationP95",
+          "AgentToolUseTotal",
+          {
+            "as": {
+              "AgentFirstAt": "min(Timestamp)",
+              "AgentLastAt": "max(Timestamp)"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "tool_decisions": {
+      "enabled": false,
+      "rollup": {
+        "from": "tool_decisions",
+        "dimensions": ["ToolName"],
+        "measures": [
+          "ToolDecisionCount",
+          "AcceptedDecisionCount",
+          "RejectedDecisionCount",
+          "HumanDecisionCount",
+          "HumanRejectionCount"
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "tool_definitions": {
+      "enabled": false,
+      "rollup": {
+        "from": "tool_definitions",
+        "dimensions": ["InstallationId", "SessionId", "ToolName"],
+        "measures": ["ToolSchemaMaxBytes"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "tool_executions": {
+      "enabled": false,
+      "rollup": {
+        "from": "tool_executions",
+        "dimensions": ["ToolName", "ToolSuccess", "ErrorType"],
+        "measures": [
+          "ToolCallCount",
+          "ToolFailureCount",
+          "ToolFailureRate",
+          "ToolDurationP50",
+          "ToolDurationP95",
+          "LastActive",
+          {
+            "as": {
+              "ExampleError": "anyIf(ErrorMessage, ErrorMessage != '')"
+            }
+          },
+          {
+            "as": {
+              "ToolFirstAt": "min(Timestamp)",
+              "ToolLastAt": "max(Timestamp)"
+            }
+          },
+          "EventSessionCount"
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "transcript_sessions": {
+      "enabled": false,
+      "rollup": {
+        "from": "transcripts",
+        "dimensions": ["SessionId"],
+        "measures": ["LastActive"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "transcript_volume": {
+      "enabled": false,
+      "rollup": {
+        "from": "transcripts",
+        "dimensions": ["Entrypoint"],
+        "measures": ["TranscriptSessionCount", "MessageCount"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    }
+  }
+}

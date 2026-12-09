@@ -1,0 +1,26 @@
+{
+  "view": {
+    "imports": {
+      "@core/views/detections": {
+        "tables": ["frame_detections"]
+      }
+    },
+    "tables": {
+      "recommendations": {
+        "table": {
+          "from": "frame_detections",
+          "where": "mapContains(LogAttributes, 'noemata.recommendation.name')",
+          "with": {
+            "DetectionName": "LogAttributes['noemata.detection.name']",
+            "WorkflowRunId": "LogAttributes['noemata.workflow.run_id']",
+            "WorkflowHash": "ScopeAttributes['noemata.workflow.hash']",
+            "RecommendationBody": "LogAttributes['noemata.recommendation.body']",
+            "AlertTransition": "LogAttributes['noemata.alert.transition']",
+            "AlertState": "LogAttributes['noemata.alert.state']",
+            "Value": "toFloat64OrNull(LogAttributes[concat('noemata.', DetectionKind, '.value')])"
+          }
+        }
+      }
+    }
+  }
+}

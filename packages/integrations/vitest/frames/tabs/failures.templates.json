@@ -1,0 +1,368 @@
+{
+  "templates": {
+    "blocks": {
+      "body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": "#/block/failures_over_time"
+              },
+              {
+                "@block/use": "#/block/failing_tests"
+              },
+              {
+                "@block/use": "#/block/module_errors"
+              }
+            ]
+          }
+        }
+      },
+      "failures_over_time": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "id": "failures_over_time",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "tests",
+                  "select": ["FailureCount"],
+                  "where": "IsFailedTest"
+                }
+              },
+              "y": "FailureCount",
+              "scales": {
+                "y": {
+                  "label": "Failed tests"
+                }
+              },
+              "title": "Test failures",
+              "description": "Failed test results counted in each time bucket. A test that fails in several runs contributes one result per run.",
+              "empty": "No test failed in the window."
+            }
+          }
+        }
+      },
+      "failing_tests": {
+        "reference": {
+          "@block/table": {
+            "id": "failing_tests",
+            "from": {
+              "query": {
+                "from": "tests",
+                "select": [
+                  "TestName",
+                  "ProjectLabel",
+                  {
+                    "as": {
+                      "Title": "any(TestTitle)",
+                      "Module": "any(ModulePath)"
+                    }
+                  },
+                  "FailureCount",
+                  "TestExecutionCount",
+                  "TestFailureRate",
+                  "LatestResult",
+                  "LastErrorType",
+                  "LastErrorMessage",
+                  "LastFailedAt",
+                  "FailedBranchCount"
+                ],
+                "where": "(TestName, ProjectLabel) IN (SELECT TestName, ProjectLabel FROM tests WHERE IsFailedTest)",
+                "group_by": ["TestName", "ProjectLabel"],
+                "order_by": {
+                  "by": {
+                    "FailureCount": "desc",
+                    "LastFailedAt": "desc"
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Test",
+                "value": "Title",
+                "subtitle": "Module"
+              },
+              {
+                "title": "Project",
+                "value": "ProjectLabel"
+              },
+              {
+                "title": "Failures",
+                "value": "FailureCount"
+              },
+              {
+                "title": "Runs",
+                "value": "TestExecutionCount"
+              },
+              {
+                "title": "Failure rate",
+                "value": "TestFailureRate"
+              },
+              {
+                "title": "Latest",
+                "column": "LatestResult",
+                "@block/badge": {
+                  "variant": "status",
+                  "title": {
+                    "@expr/get": "LatestResult"
+                  },
+                  "color": {
+                    "@expr/case": {
+                      "lookup": {
+                        "from": {
+                          "@expr/get": "LatestResult"
+                        },
+                        "cases": {
+                          "pass": "success",
+                          "fail": "error"
+                        },
+                        "default": "muted"
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "title": "Error type",
+                "value": "LastErrorType"
+              },
+              {
+                "title": "Last error",
+                "value": "LastErrorMessage"
+              },
+              {
+                "title": "Last failed",
+                "value": "LastFailedAt"
+              },
+              {
+                "title": "Branches",
+                "value": "FailedBranchCount"
+              }
+            ],
+            "row_trigger": {
+              "click": {
+                "@block/drawer": {
+                  "title": {
+                    "@expr/get": "Title"
+                  },
+                  "size": "xl",
+                  "@block/use": "#/block/test_drawer_body"
+                }
+              }
+            },
+            "title": "Failing tests",
+            "description": "Tests with at least one failure in the window, ranked by failure count. Latest shows the newest result. Last error shows the first line of the newest failure. Click a test to open its recent runs and newest stack trace.",
+            "empty": "No test failed in the window."
+          }
+        }
+      },
+      "module_errors": {
+        "reference": {
+          "@block/table": {
+            "id": "module_errors",
+            "from": {
+              "query": {
+                "from": "modules",
+                "select": [
+                  "ModulePath",
+                  "ProjectLabel",
+                  "ModuleErrorCount",
+                  "ModuleExecutionCount",
+                  "LastModuleErrorType",
+                  "LastModuleError",
+                  {
+                    "as": {
+                      "LastErrorAt": "maxOrNullIf(Timestamp, IsModuleError)"
+                    }
+                  }
+                ],
+                "where": "(ModulePath, ProjectLabel) IN (SELECT ModulePath, ProjectLabel FROM modules WHERE IsModuleError)",
+                "group_by": ["ModulePath", "ProjectLabel"],
+                "order_by": {
+                  "by": {
+                    "ModuleErrorCount": "desc",
+                    "LastErrorAt": "desc"
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Module",
+                "value": "ModulePath",
+                "subtitle": "ProjectLabel"
+              },
+              {
+                "title": "Errors",
+                "value": "ModuleErrorCount"
+              },
+              {
+                "title": "Runs",
+                "value": "ModuleExecutionCount"
+              },
+              {
+                "title": "Error type",
+                "value": "LastModuleErrorType"
+              },
+              {
+                "title": "Last error",
+                "value": "LastModuleError"
+              },
+              {
+                "title": "Last failed",
+                "value": "LastErrorAt",
+                "format": "relative"
+              }
+            ],
+            "title": "Module errors",
+            "description": "Modules that failed outside a test, such as during import. Tests in a module that fails to import do not run. Error type identifies the first error class.",
+            "empty": "No module failed outside its tests in the window.",
+            "content_height": "auto"
+          }
+        }
+      },
+      "test_drawer_body": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "latest_failure": {
+                "@expr/query": {
+                  "from": "tests",
+                  "select": [
+                    {
+                      "as": {
+                        "Stack": "coalesce(nullif(Events.Attributes[1]['exception.stacktrace'], ''), StatusMessage)"
+                      }
+                    }
+                  ],
+                  "where": "TestName = {TestName:String} AND ProjectLabel = {ProjectLabel:String} AND IsFailedTest",
+                  "order_by": {
+                    "by": {
+                      "Timestamp": "desc"
+                    }
+                  },
+                  "limit": 1
+                }
+              }
+            },
+            "@block/column": {
+              "items": [
+                {
+                  "@block/text": {
+                    "text": {
+                      "@expr/get": "Module"
+                    },
+                    "color": "muted",
+                    "size": "xs"
+                  }
+                },
+                {
+                  "@block/table": {
+                    "id": "test_recent_runs",
+                    "from": {
+                      "@expr/query": {
+                        "from": "tests",
+                        "select": [
+                          "Timestamp",
+                          "TestStatus",
+                          "BranchLabel",
+                          "Checkout",
+                          "ShortRevision",
+                          "TestRetryCount",
+                          "DurationMs",
+                          "ErrorType",
+                          "ErrorMessage"
+                        ],
+                        "where": "TestName = {TestName:String} AND ProjectLabel = {ProjectLabel:String}",
+                        "order_by": {
+                          "by": {
+                            "Timestamp": "desc"
+                          }
+                        },
+                        "limit": 100
+                      }
+                    },
+                    "columns": [
+                      {
+                        "title": "Started",
+                        "value": "Timestamp",
+                        "format": "relative"
+                      },
+                      {
+                        "title": "Result",
+                        "column": "TestStatus",
+                        "@block/badge": {
+                          "variant": "status",
+                          "title": {
+                            "@expr/get": "TestStatus"
+                          },
+                          "color": {
+                            "@expr/case": {
+                              "lookup": {
+                                "from": {
+                                  "@expr/get": "TestStatus"
+                                },
+                                "cases": {
+                                  "pass": "success",
+                                  "fail": "error"
+                                },
+                                "default": "muted"
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "title": "Branch",
+                        "value": "BranchLabel",
+                        "subtitle": "Checkout"
+                      },
+                      {
+                        "title": "Commit",
+                        "value": "ShortRevision"
+                      },
+                      {
+                        "title": "Retries",
+                        "value": "TestRetryCount"
+                      },
+                      {
+                        "title": "Duration",
+                        "value": "DurationMs"
+                      },
+                      {
+                        "title": "Error",
+                        "value": "ErrorMessage"
+                      }
+                    ],
+                    "overflow": {
+                      "pagination": {
+                        "page_size": 10
+                      }
+                    },
+                    "content_height": "auto",
+                    "title": "Recent runs",
+                    "description": "The latest 100 runs of this test in the window, newest first."
+                  }
+                },
+                {
+                  "@block/panel": {
+                    "title": "Newest stack trace",
+                    "description": "The stack trace of the first error of the newest failure. The reporter records one exception event per attempt, so a retried test can carry several.",
+                    "@block/code": {
+                      "code": {
+                        "@expr/get": "latest_failure.Stack"
+                      },
+                      "language": "text"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,486 @@
+{
+  "workflows": {
+    "collector_dropping_data": {
+      "version": 3,
+      "title": "Collector dropping telemetry",
+      "description": "Refused, failed, enqueue-failed, and scrape-errored items per collector instance, above zero for two consecutive runs.",
+      "guide": "Reads the collector's own cumulative counters in `otel_metrics_sum` and adds up five deltas over the five minutes before each run: items refused by receivers, items that receivers accepted but that failed downstream, failed exports, failed enqueues into an exporter's sending queue, and errored scrape points. Each collector instance (`HostName` and `CollectorInstance`) has its own alert.\n\n**Levels.** A critical alert starts when the sum stays above zero for two consecutive runs, and ends after a run without dropped items.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"HostName_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"HostName\"}}},\"HostName\":{\"@expr/get\":\"HostName_row.Value\"},\"CollectorInstance_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"CollectorInstance\"}}},\"CollectorInstance\":{\"@expr/get\":\"CollectorInstance_row.Value\"}},\"@block/frame\":{\"route\":\"@otel_collector\",\"block\":{\"@block/use_lazy\":\"@frames/@otel_collector/guides.templates.json#/block/instance_failures\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"HostName_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"HostName\"}}},\"HostName\":{\"@expr/get\":\"HostName_row.Value\"},\"CollectorInstance_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"CollectorInstance\"}}},\"CollectorInstance\":{\"@expr/get\":\"CollectorInstance_row.Value\"}},\"@block/frame\":{\"route\":\"@otel_collector\",\"block\":{\"@block/use_lazy\":\"@frames/@otel_collector/guides.templates.json#/block/instance_exporters\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"HostName_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"HostName\"}}},\"HostName\":{\"@expr/get\":\"HostName_row.Value\"},\"CollectorInstance_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"CollectorInstance\"}}},\"CollectorInstance\":{\"@expr/get\":\"CollectorInstance_row.Value\"}},\"@block/frame\":{\"route\":\"@otel_collector\",\"block\":{\"@block/use_lazy\":\"@frames/@otel_collector/guides.templates.json#/block/instance_logs\"}}}}}}}\n```\n\n**Next steps.** The Failed items chart shows when items were lost, the Exporters table which exporter fails to send or enqueue, and Errors and warnings the collector's own log lines. Receivers on the [Pipeline tab](frame:@otel_collector/pipeline) shows refusals, which usually come from memory limiter backpressure. Send and enqueue failures usually mean the export destination is slow or unreachable.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "metrics_sum",
+          "group_by": ["HostName", "CollectorInstance", "ServiceName"],
+          "observed_route": "@opentelemetry/services/{ServiceName}",
+          "value": "RefusedDelta + ReceiverFailedDelta + SendFailedDelta + EnqueueFailedDelta + ScrapeErroredDelta",
+          "alert": {
+            "levels": {
+              "critical": {
+                "above": 0
+              }
+            },
+            "for": 2
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "collector"
+            },
+            "subject.name": {
+              "sql": "concat(HostName, '/', CollectorInstance)"
+            }
+          },
+          "where": "HostName != ''",
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "collector_queue_pressure": {
+      "version": 4,
+      "title": "Exporter queue pressure",
+      "description": "The peak exporter queue utilization per collector, exporter, and signal, above 80% and clearing below 50%.",
+      "guide": "Reads `otelcol_exporter_queue_size` and `otelcol_exporter_queue_capacity` in `otel_metrics_gauge` and computes the peak queue size as a share of capacity over the five minutes before each run. Each combination of collector instance, collector process (`ServiceInstanceId`), exporter, and signal has its own alert, so capacities from different processes never share a denominator.\n\n**Levels.** A warning starts above 80% and ends below 50%. The gap between the two thresholds keeps a queue near 80% from opening and closing an alert on every run.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"HostName_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"HostName\"}}},\"HostName\":{\"@expr/get\":\"HostName_row.Value\"},\"CollectorInstance_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"CollectorInstance\"}}},\"CollectorInstance\":{\"@expr/get\":\"CollectorInstance_row.Value\"},\"Exporter_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Exporter\"}}},\"Exporter\":{\"@expr/get\":\"Exporter_row.Value\"},\"QueueSignal_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"QueueSignal\"}}},\"QueueSignal\":{\"@expr/get\":\"QueueSignal_row.Value\"}},\"@block/frame\":{\"route\":\"@otel_collector\",\"block\":{\"@block/use_lazy\":\"@frames/@otel_collector/guides.templates.json#/block/queue_utilization\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"HostName_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"HostName\"}}},\"HostName\":{\"@expr/get\":\"HostName_row.Value\"},\"CollectorInstance_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"CollectorInstance\"}}},\"CollectorInstance\":{\"@expr/get\":\"CollectorInstance_row.Value\"}},\"@block/frame\":{\"route\":\"@otel_collector\",\"block\":{\"@block/use_lazy\":\"@frames/@otel_collector/guides.templates.json#/block/instance_exporters\"}}}}}}}\n```\n\n**Next steps.** The chart shows the queue's fill, and the Exporters table its send failures. A queue fills when the exporter sends more slowly than data arrives, usually because the destination is slow or rejects requests. Fix the destination first, then raise `sending_queue.num_consumers` or `sending_queue.queue_size`. A full queue drops new items as enqueue failures, which the Collector dropping data rule reports. Batching on the [Pipeline tab](frame:@otel_collector/pipeline) shows the export batch size.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "metrics_gauge",
+          "where": "HostName != '' AND (Exporter != '')",
+          "group_by": [
+            "HostName",
+            "CollectorInstance",
+            "ServiceName",
+            "ServiceInstanceId",
+            "Exporter",
+            "QueueSignal"
+          ],
+          "observed_route": "@opentelemetry/services/{ServiceName}",
+          "value": "QueueUtilizationPeak",
+          "alert": {
+            "levels": {
+              "warning": {
+                "enter": {
+                  "above": 0.8
+                },
+                "leave": {
+                  "below": 0.5
+                }
+              }
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "collector"
+            },
+            "subject.name": {
+              "sql": "concat(HostName, '/', CollectorInstance)"
+            }
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "new_collector": {
+      "version": 4,
+      "title": "New collector",
+      "description": "Collector instances, first seen within the last 14 days.",
+      "guide": "Tracks collectors that report `otelcol_process_memory_rss` in `otel_metrics_gauge`, grouped by `HostName` and `CollectorInstance`. A collector that has not reported in the previous 14 days records one info-level appearance when it next reports. The first run registers collectors seen during the previous 14 days without recording appearances. `CollectorInstance` uses `noemata.collector.instance` when set, then `<namespace>/<kind>/<name>` for a collector in a Kubernetes Deployment, StatefulSet or DaemonSet, then `ServiceName`. `HostName` uses the Kubernetes node name when present, otherwise the host name. A replaced pod on the same node keeps its identity.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"HostName_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"HostName\"}}},\"HostName\":{\"@expr/get\":\"HostName_row.Value\"},\"CollectorInstance_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"CollectorInstance\"}}},\"CollectorInstance\":{\"@expr/get\":\"CollectorInstance_row.Value\"}},\"@block/frame\":{\"route\":\"@otel_collector\",\"block\":{\"@block/use_lazy\":\"@frames/@otel_collector/guides.templates.json#/block/instance_processes\"}}}}}}}\n```\n\n**Next steps.** Confirm that the instance is expected; the Processes table shows its version and uptime. The [Process tab](frame:@otel_collector/process) lists every collector instance.",
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "delay": "1m"
+      },
+      "execute": {
+        "appears": {
+          "from": "metrics_gauge",
+          "where": "HostName != '' AND MetricName = 'otelcol_process_memory_rss'",
+          "group_by": ["HostName", "CollectorInstance", "ServiceName"],
+          "observed_route": "@opentelemetry/services/{ServiceName}",
+          "remember": "14d",
+          "alert": {
+            "levels": {
+              "info": "1"
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "collector"
+            },
+            "subject.name": {
+              "sql": "concat(HostName, '/', CollectorInstance)"
+            }
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "collector_throughput_change": {
+      "version": 3,
+      "title": "Collector throughput step",
+      "description": "A step change in accepted items per collector instance and signal over a 24-hour window, when the step goes down.",
+      "guide": "Reads the receivers' accepted-item counters (`otelcol_receiver_accepted_*`) in `otel_metrics_sum` and builds a series of accepted items per five-minute bucket over the previous 24 hours. Each combination of collector instance and signal has its own series. A step in either direction records once five complete buckets follow it, so a change confirms about 25 minutes after it starts.\n\n**Levels.** A step down raises a one-shot critical alert. A step up records the change without alerting.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"HostName_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"HostName\"}}},\"HostName\":{\"@expr/get\":\"HostName_row.Value\"},\"CollectorInstance_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"CollectorInstance\"}}},\"CollectorInstance\":{\"@expr/get\":\"CollectorInstance_row.Value\"},\"Signal_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Signal\"}}},\"Signal\":{\"@expr/get\":\"Signal_row.Value\"}},\"@block/frame\":{\"route\":\"@otel_collector\",\"block\":{\"@block/use_lazy\":\"@frames/@otel_collector/guides.templates.json#/block/instance_throughput\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"HostName_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"HostName\"}}},\"HostName\":{\"@expr/get\":\"HostName_row.Value\"},\"CollectorInstance_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"CollectorInstance\"}}},\"CollectorInstance\":{\"@expr/get\":\"CollectorInstance_row.Value\"}},\"@block/frame\":{\"route\":\"@otel_collector\",\"block\":{\"@block/use_lazy\":\"@frames/@otel_collector/guides.templates.json#/block/instance_logs\"}}}}}}}\n```\n\n**Next steps.** The chart shows the step in accepted items. A step down usually means that a sender stopped, a receiver started refusing data, or a configuration change removed a source; the Errors and warnings table shows the collector's log lines around the step. Receivers on the [Pipeline tab](frame:@otel_collector/pipeline) compares the receivers' rates.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "changes": {
+          "from": "metrics_sum",
+          "where": "HostName != '' AND (Signal != '')",
+          "group_by": ["HostName", "CollectorInstance", "ServiceName", "Signal"],
+          "observed_route": "@opentelemetry/services/{ServiceName}",
+          "value": "AcceptedDelta",
+          "interval": "5m",
+          "window": "24h",
+          "kinds": ["step"],
+          "alert": {
+            "levels": {
+              "critical": "change_direction = 'down'"
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "collector"
+            },
+            "subject.name": {
+              "sql": "concat(HostName, '/', CollectorInstance)"
+            }
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "collector_restart_churn": {
+      "version": 2,
+      "title": "Collector restart churn",
+      "description": "Process restarts per collector instance over the last hour, above 1.",
+      "guide": "Reads `otelcol_process_uptime` in `otel_metrics_sum` and counts process restarts during the hour before each run. A restart is an uptime decrease between consecutive samples of one process (`service.instance.id`). A replacement process counts when its first uptime is lower than the last uptime of the process that stopped before it. Concurrent replicas are not compared. The query also reads the preceding hour to provide a baseline for the first sample in the evaluated hour. Each collector instance (`HostName` and `CollectorInstance`) has its own alert.\n\n**Levels.** A warning starts when the count exceeds the `threshold` parameter (default 1), so two restarts in one hour start the alert. The alert ends after an hour with fewer restarts.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"HostName_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"HostName\"}}},\"HostName\":{\"@expr/get\":\"HostName_row.Value\"},\"CollectorInstance_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"CollectorInstance\"}}},\"CollectorInstance\":{\"@expr/get\":\"CollectorInstance_row.Value\"}},\"@block/frame\":{\"route\":\"@otel_collector\",\"block\":{\"@block/use_lazy\":\"@frames/@otel_collector/guides.templates.json#/block/instance_uptime\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"HostName_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"HostName\"}}},\"HostName\":{\"@expr/get\":\"HostName_row.Value\"},\"CollectorInstance_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"CollectorInstance\"}}},\"CollectorInstance\":{\"@expr/get\":\"CollectorInstance_row.Value\"}},\"@block/frame\":{\"route\":\"@otel_collector\",\"block\":{\"@block/use_lazy\":\"@frames/@otel_collector/guides.templates.json#/block/instance_memory\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"HostName_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"HostName\"}}},\"HostName\":{\"@expr/get\":\"HostName_row.Value\"},\"CollectorInstance_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"CollectorInstance\"}}},\"CollectorInstance\":{\"@expr/get\":\"CollectorInstance_row.Value\"}},\"@block/frame\":{\"route\":\"@otel_collector\",\"block\":{\"@block/use_lazy\":\"@frames/@otel_collector/guides.templates.json#/block/instance_logs\"}}}}}}}\n```\n\n**Next steps.** The Uptime chart shows each restart, and Memory whether memory climbed before it, because an out-of-memory kill is a common cause. Errors and warnings shows the log lines just before the restarts, such as an invalid configuration or a failed component start.",
+      "enabled": true,
+      "schedule": {
+        "every": "1h",
+        "delay": "1m"
+      },
+      "use": {
+        "ref": "./workflows.templates.json#/workflow/collector_restart_churn",
+        "params": {}
+      }
+    },
+    "collector_gone": {
+      "version": 2,
+      "title": "Collector stopped reporting",
+      "description": "Collector instances that stop reporting metrics for three consecutive five-minute runs, forgotten after 7 days.",
+      "guide": "Tracks collector instances (`HostName` and `CollectorInstance`) that report any metric in `otel_metrics_sum`. Each run checks whether every known instance reported during its five-minute window. Each instance has its own alert.\n\n**Levels.** A warning starts after three consecutive runs without a report, about 15 minutes, and ends when the instance reports again. An instance that stays absent for seven days is forgotten, and forgetting it also ends the alert.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"HostName_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"HostName\"}}},\"HostName\":{\"@expr/get\":\"HostName_row.Value\"},\"CollectorInstance_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"CollectorInstance\"}}},\"CollectorInstance\":{\"@expr/get\":\"CollectorInstance_row.Value\"}},\"@block/frame\":{\"route\":\"@otel_collector\",\"block\":{\"@block/use_lazy\":\"@frames/@otel_collector/guides.templates.json#/block/instance_processes\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"HostName_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"HostName\"}}},\"HostName\":{\"@expr/get\":\"HostName_row.Value\"},\"CollectorInstance_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"CollectorInstance\"}}},\"CollectorInstance\":{\"@expr/get\":\"CollectorInstance_row.Value\"}},\"@block/frame\":{\"route\":\"@otel_collector\",\"block\":{\"@block/use_lazy\":\"@frames/@otel_collector/guides.templates.json#/block/instance_memory\"}}}}}}}\n```\n\n**Next steps.** The Processes table shows when the instance last reported, and the Memory chart its last samples. Check whether the collector process is running on the host. A stopped collector also stops exporting its own logs. The managed collector writes its standard error to `.data/log/collector.log`, which holds the last lines before it stopped. An instance that was stopped on purpose, such as the collector of a removed worktree, raises the same alert.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "disappears": {
+          "from": "metrics_sum",
+          "where": "HostName != ''",
+          "group_by": ["HostName", "CollectorInstance", "ServiceName"],
+          "observed_route": "@opentelemetry/services/{ServiceName}",
+          "forget": "7d",
+          "alert": {
+            "levels": {
+              "warning": "misses >= 3"
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "collector"
+            },
+            "subject.name": {
+              "sql": "concat(HostName, '/', CollectorInstance)"
+            }
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "collector_version_changed": {
+      "version": 3,
+      "title": "Collector version change",
+      "description": "Collector versions per instance, first seen within the last 30 days.",
+      "guide": "Tracks the collector version (`service.version`) reported by each collector instance in `otelcol_process_memory_rss` samples. A combination of instance and version that has not been seen during the previous 30 days records one info-level appearance with a `version` change to the new version. The first run registers every combination seen in the previous 30 days without recording anything. A new collector instance records its first version too.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"HostName_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"HostName\"}}},\"HostName\":{\"@expr/get\":\"HostName_row.Value\"},\"CollectorInstance_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"CollectorInstance\"}}},\"CollectorInstance\":{\"@expr/get\":\"CollectorInstance_row.Value\"}},\"@block/frame\":{\"route\":\"@otel_collector\",\"block\":{\"@block/use_lazy\":\"@frames/@otel_collector/guides.templates.json#/block/instance_processes\"}}}}}}}\n```\n\n**Next steps.** Use the record as a marker for upgrades; the Processes table shows the versions the instance ran. When dropped items, queue pressure, or throughput steps start at the same time, compare the collector configuration and release notes for the new version.",
+      "enabled": true,
+      "schedule": {
+        "every": "1h",
+        "delay": "1m"
+      },
+      "execute": {
+        "appears": {
+          "from": "metrics_gauge",
+          "where": "HostName != '' AND MetricName = 'otelcol_process_memory_rss' AND CollectorVersion != ''",
+          "group_by": ["HostName", "CollectorInstance", "ServiceName", "CollectorVersion"],
+          "observed_route": "@opentelemetry/services/{ServiceName}",
+          "remember": "30d",
+          "alert": {
+            "levels": {
+              "info": "1"
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "collector"
+            },
+            "subject.name": {
+              "sql": "concat(HostName, '/', CollectorInstance)"
+            }
+          },
+          "change": {
+            "of": {
+              "literal": "version"
+            },
+            "to": {
+              "sql": "CollectorVersion"
+            }
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "memory_limiter_engaged": {
+      "version": 2,
+      "title": "Memory limiter refusals",
+      "description": "Items refused by the memory limiter processor per collector instance, above zero.",
+      "guide": "Reads the memory limiter processor's refusal counters (`otelcol_processor_memory_limiter_refused_*`) in `otel_metrics_sum` over the hour before each run. Each collector instance with at least one refused item records a recommendation. The memory limiter refuses data when the collector's memory use exceeds its configured limit, and receivers then return the data to their senders.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"HostName_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"HostName\"}}},\"HostName\":{\"@expr/get\":\"HostName_row.Value\"},\"CollectorInstance_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"CollectorInstance\"}}},\"CollectorInstance\":{\"@expr/get\":\"CollectorInstance_row.Value\"}},\"@block/frame\":{\"route\":\"@otel_collector\",\"block\":{\"@block/use_lazy\":\"@frames/@otel_collector/guides.templates.json#/block/memory_limiter_refusals\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"HostName_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"HostName\"}}},\"HostName\":{\"@expr/get\":\"HostName_row.Value\"},\"CollectorInstance_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"CollectorInstance\"}}},\"CollectorInstance\":{\"@expr/get\":\"CollectorInstance_row.Value\"}},\"@block/frame\":{\"route\":\"@otel_collector\",\"block\":{\"@block/use_lazy\":\"@frames/@otel_collector/guides.templates.json#/block/instance_memory\"}}}}}}}\n```\n\n**Next steps.** The charts show the refusals and the collector's memory. Raise `limit_mib` in the `memory_limiter` processor when the host or container has spare memory, or give the collector more memory. When memory grows with queue size, check the sending queues on the [Pipeline tab](frame:@otel_collector/pipeline), because a slow exporter holds data in memory.",
+      "enabled": true,
+      "schedule": {
+        "every": "1h",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "metrics_sum",
+          "where": "HostName != '' AND MetricName LIKE 'otelcol_processor_memory_limiter_refused_%'",
+          "group_by": ["HostName", "CollectorInstance", "ServiceName"],
+          "observed_route": "@opentelemetry/services/{ServiceName}",
+          "value": "MemoryLimiterRefusedDelta",
+          "attributes": {
+            "subject.type": {
+              "literal": "collector"
+            },
+            "subject.name": {
+              "sql": "concat(HostName, '/', CollectorInstance)"
+            }
+          },
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 0
+              }
+            }
+          },
+          "recommend": {
+            "title": {
+              "literal": "Raise the collector memory limit"
+            },
+            "body": {
+              "literal": "Raise memory_limiter.limit_mib or add memory to this collector."
+            }
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "queue_undersized": {
+      "version": 2,
+      "title": "Undersized exporter queues",
+      "description": "Hours in the last 24 in which an exporter queue peaked above half its capacity, above 5.",
+      "guide": "Reads `otelcol_exporter_queue_size` and `otelcol_exporter_queue_capacity` in `otel_metrics_gauge` over the 24 hours before each daily run. For each hour, the rule checks whether any collector process's peak queue size exceeded half its capacity. Each combination of collector instance, exporter, and signal with more than five such hours records a recommendation. Hours with missing or zero capacity don't count.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"HostName_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"HostName\"}}},\"HostName\":{\"@expr/get\":\"HostName_row.Value\"},\"CollectorInstance_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"CollectorInstance\"}}},\"CollectorInstance\":{\"@expr/get\":\"CollectorInstance_row.Value\"},\"Exporter_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Exporter\"}}},\"Exporter\":{\"@expr/get\":\"Exporter_row.Value\"},\"QueueSignal_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"QueueSignal\"}}},\"QueueSignal\":{\"@expr/get\":\"QueueSignal_row.Value\"}},\"@block/frame\":{\"route\":\"@otel_collector\",\"block\":{\"@block/use_lazy\":\"@frames/@otel_collector/guides.templates.json#/block/queue_utilization\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"HostName_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"HostName\"}}},\"HostName\":{\"@expr/get\":\"HostName_row.Value\"},\"CollectorInstance_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"CollectorInstance\"}}},\"CollectorInstance\":{\"@expr/get\":\"CollectorInstance_row.Value\"}},\"@block/frame\":{\"route\":\"@otel_collector\",\"block\":{\"@block/use_lazy\":\"@frames/@otel_collector/guides.templates.json#/block/instance_exporters\"}}}}}}}\n```\n\n**Next steps.** The chart shows how often the queue runs above half its capacity, and the Exporters table its send failures. Raise `sending_queue.queue_size` in the exporter's configuration so that bursts don't fill the queue. When the queue fills because the destination is slow, a larger queue only delays drops, so fix the destination or raise `sending_queue.num_consumers`.",
+      "enabled": true,
+      "schedule": {
+        "every": "1d",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "sql": "SELECT HostName, CollectorInstance, ServiceName, Exporter, QueueSignal, toFloat64(uniqIf(Hour, PeakSize / nullif(Capacity, 0) > 0.5)) AS PressuredHours FROM (SELECT HostName, CollectorInstance, ServiceName, ServiceInstanceId, Exporter, QueueSignal, toStartOfHour(TimeUnix) AS Hour, QueueSizePeak AS PeakSize, QueueCapacityPeak AS Capacity FROM metrics_gauge WHERE HostName != '' AND Exporter != '' AND MetricName IN ('otelcol_exporter_queue_size', 'otelcol_exporter_queue_capacity') GROUP BY HostName, CollectorInstance, ServiceName, ServiceInstanceId, Exporter, QueueSignal, Hour) GROUP BY HostName, CollectorInstance, ServiceName, Exporter, QueueSignal",
+              "timerange": {
+                "transform": {
+                  "window": {
+                    "value": 24,
+                    "unit": "hours"
+                  }
+                }
+              }
+            }
+          },
+          "group_by": ["HostName", "CollectorInstance", "ServiceName", "Exporter", "QueueSignal"],
+          "observed_route": "@opentelemetry/services/{ServiceName}",
+          "value": "any(PressuredHours)",
+          "attributes": {
+            "subject.type": {
+              "literal": "collector"
+            },
+            "subject.name": {
+              "sql": "concat(HostName, '/', CollectorInstance)"
+            }
+          },
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 5
+              }
+            }
+          },
+          "recommend": {
+            "title": {
+              "literal": "Raise the exporter queue size"
+            },
+            "body": {
+              "literal": "Raise sending_queue.queue_size for this exporter."
+            }
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "collector_outdated": {
+      "version": 2,
+      "title": "Outdated collectors",
+      "description": "Collector instances whose version trails the newest in the fleet over the last 7 days, for seven consecutive daily runs.",
+      "guide": "Reads the latest version (`service.version`) of each collector instance from `otelcol_process_memory_rss` samples over the seven days before each daily run, and compares it with the newest version any instance reported in that window. Versions compare by their numeric release components and prerelease identifiers, a prerelease sorts below its release, and build metadata is ignored. Each instance has its own recommendation.\n\n**Levels.** The recommendation records after an instance stays behind for seven consecutive daily runs. A move to a newer version that is still behind doesn't reset the count.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"HostName_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"HostName\"}}},\"HostName\":{\"@expr/get\":\"HostName_row.Value\"},\"CollectorInstance_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"CollectorInstance\"}}},\"CollectorInstance\":{\"@expr/get\":\"CollectorInstance_row.Value\"}},\"@block/frame\":{\"route\":\"@otel_collector\",\"block\":{\"@block/use_lazy\":\"@frames/@otel_collector/guides.templates.json#/block/instance_processes\"}}}}}}}\n```\n\n**Next steps.** The Processes table shows the version this instance runs. Update the collector to the version named in the recommendation. An instance that stopped reporting within the seven-day window still takes part, both as an outdated instance and as the source of the newest version.",
+      "enabled": true,
+      "schedule": {
+        "every": "1d",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "sql": "SELECT HostName, CollectorInstance, ServiceName, Version, argMax(Version, tuple(VersionKey, Version)) OVER () AS NewestVersion, toFloat64(VersionKey < max(VersionKey) OVER ()) AS Behind FROM (SELECT HostName, CollectorInstance, ServiceName, argMax(CollectorVersion, TimeUnix) AS Version, tuple(arrayMap(segment -> toUInt64OrZero(segment), splitByChar('.', extract(Version, '^([0-9]+[.][0-9]+[.][0-9]+)'))), empty(extract(Version, '^[0-9]+[.][0-9]+[.][0-9]+-([^+]+)')), arrayMap(part -> tuple(NOT match(part, '^[0-9]+$'), toUInt64OrZero(part), if(match(part, '^[0-9]+$'), '', part)), splitByChar('.', extract(Version, '^[0-9]+[.][0-9]+[.][0-9]+-([^+]+)')))) AS VersionKey FROM metrics_gauge WHERE HostName != '' AND MetricName = 'otelcol_process_memory_rss' AND CollectorVersion != '' GROUP BY HostName, CollectorInstance, ServiceName)",
+              "timerange": {
+                "transform": {
+                  "window": {
+                    "value": 7,
+                    "unit": "days"
+                  }
+                }
+              }
+            }
+          },
+          "group_by": ["HostName", "CollectorInstance", "ServiceName"],
+          "observed_route": "@opentelemetry/services/{ServiceName}",
+          "value": "max(Behind)",
+          "attributes": {
+            "subject.type": {
+              "literal": "collector"
+            },
+            "subject.name": {
+              "sql": "concat(HostName, '/', CollectorInstance)"
+            }
+          },
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 0
+              }
+            },
+            "for": 7
+          },
+          "recommend": {
+            "title": {
+              "literal": "Update the collector"
+            },
+            "body": {
+              "sql": "concat('Update collector ', CollectorInstance, ' from ', any(Version), ' to ', any(NewestVersion), '.')"
+            }
+          },
+          "resource_attributes": {
+            "host.name": {
+              "sql": "HostName"
+            }
+          }
+        }
+      }
+    },
+    "receiver_metric_disabled": {
+      "title": "Disabled receiver metrics",
+      "description": "Node pressure, failed Job pod, or desired DaemonSet metrics missing while sibling metrics report, any.",
+      "guide": "Reads `otel_metrics_gauge` (`k8s_metrics_gauge`) once per day and checks node pressure metrics (`k8s.node.condition_memory_pressure`, `k8s.node.condition_disk_pressure`, `k8s.node.condition_pid_pressure`), `k8s.job.failed_pods`, and `k8s.daemonset.desired_scheduled_nodes`. It recommends enabling a metric when that metric has no rows but sibling metrics report. A zero-valued sample counts as present.\n\n**Next steps.** Enable the metrics in the Kubernetes cluster receiver (`k8s_cluster`). Optional metrics use the receiver's `metrics` setting. `node_conditions_to_report` defaults to `Ready`; add `MemoryPressure`, `DiskPressure`, and `PIDPressure`. Without these metrics, pressure pages show no reading, `node_pressure` cannot fire, and failed Job pod and DaemonSet scheduling panels stay empty.\n\n**Limits.** The rule makes no recommendation when an entire metric family has no rows, because that does not establish that collection is disabled.",
+      "enabled": true,
+      "schedule": {
+        "every": "1d",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "sql": "SELECT tupleElement(FamilyCounts, 1) AS Family, toFloat64(tupleElement(FamilyCounts, 2) = 0 AND tupleElement(FamilyCounts, 3) > 0) AS Missing FROM (SELECT arrayJoin([tuple('k8s.node.condition', countIf(MetricName IN ('k8s.node.condition_disk_pressure', 'k8s.node.condition_memory_pressure', 'k8s.node.condition_pid_pressure')), countIf(MetricName LIKE 'k8s.node.%' AND NOT startsWith(MetricName, 'k8s.node.condition_'))), tuple('k8s.job', countIf(MetricName = 'k8s.job.failed_pods'), countIf(MetricName LIKE 'k8s.job.%' AND MetricName != 'k8s.job.failed_pods')), tuple('k8s.daemonset', countIf(MetricName = 'k8s.daemonset.desired_scheduled_nodes'), countIf(MetricName LIKE 'k8s.daemonset.%' AND MetricName != 'k8s.daemonset.desired_scheduled_nodes'))]) AS FamilyCounts FROM k8s_metrics_gauge WHERE MetricName LIKE 'k8s.node.%' OR MetricName LIKE 'k8s.job.%' OR MetricName LIKE 'k8s.daemonset.%')"
+            }
+          },
+          "group_by": "Family",
+          "value": "max(Missing)",
+          "attributes": {
+            "subject.type": {
+              "literal": "collector"
+            },
+            "subject.name": {
+              "sql": "Family"
+            }
+          },
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 0
+              }
+            }
+          },
+          "recommend": {
+            "title": {
+              "literal": "Enable the receiver metric family"
+            },
+            "body": {
+              "sql": "concat('Enable the ', Family, ' metric family in the Kubernetes receiver.')"
+            }
+          }
+        }
+      }
+    }
+  }
+}

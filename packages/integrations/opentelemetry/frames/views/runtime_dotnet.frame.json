@@ -1,0 +1,153 @@
+{
+  "view": {
+    "imports": {
+      "@opentelemetry/views/metrics_sum": {
+        "tables": ["metrics_sum"]
+      }
+    },
+    "tables": {
+      "dotnet_runtime": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_sum"
+          },
+          "where": "MetricName LIKE 'dotnet.%'",
+          "with": {
+            "DotnetGeneration": {
+              "value": {
+                "expression": "if(Attributes['dotnet.gc.heap.generation'] != '', Attributes['dotnet.gc.heap.generation'], Attributes['gc.heap.generation'])",
+                "title": "GC generation"
+              }
+            },
+            "DotnetCpuMode": {
+              "value": {
+                "expression": "Attributes['cpu.mode']",
+                "title": "CPU mode"
+              }
+            },
+            "DotnetExceptionType": {
+              "value": {
+                "expression": "Attributes['error.type']",
+                "title": "Exception type"
+              }
+            },
+            "DotnetGcHeapSize": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'dotnet.gc.last_collection.heap.size'",
+                "combine": "sum",
+                "title": "Heap after last GC",
+                "format": {
+                  "bytes": {}
+                }
+              }
+            },
+            "DotnetGcCommitted": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'dotnet.gc.last_collection.memory.committed_size'",
+                "combine": "sum",
+                "title": "Committed after last GC",
+                "format": {
+                  "bytes": {}
+                }
+              }
+            },
+            "DotnetGcAllocated": {
+              "counter": {
+                "value": "Value",
+                "temporality": "cumulative",
+                "nullable": false,
+                "monotonic": true,
+                "where": "MetricName = 'dotnet.gc.heap.total_allocated' AND IsMonotonic",
+                "title": "Bytes allocated",
+                "format": {
+                  "bytes": {}
+                }
+              }
+            },
+            "DotnetGcCollectionCount": {
+              "counter": {
+                "value": "Value",
+                "temporality": "cumulative",
+                "nullable": false,
+                "monotonic": true,
+                "where": "MetricName = 'dotnet.gc.collections' AND IsMonotonic",
+                "title": "GC collections"
+              }
+            },
+            "DotnetGcPauseTime": {
+              "counter": {
+                "value": "Value",
+                "temporality": "cumulative",
+                "nullable": false,
+                "monotonic": true,
+                "where": "MetricName = 'dotnet.gc.pause.time' AND IsMonotonic",
+                "title": "GC pause time",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "DotnetWorkingSet": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'dotnet.process.memory.working_set'",
+                "combine": "sum",
+                "title": "Working set",
+                "format": {
+                  "bytes": {}
+                }
+              }
+            },
+            "DotnetCpuTime": {
+              "counter": {
+                "value": "Value",
+                "temporality": "cumulative",
+                "nullable": false,
+                "monotonic": true,
+                "where": "MetricName = 'dotnet.process.cpu.time' AND IsMonotonic",
+                "title": "CPU time",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "DotnetExceptionCount": {
+              "counter": {
+                "value": "Value",
+                "temporality": "cumulative",
+                "nullable": false,
+                "monotonic": true,
+                "where": "MetricName = 'dotnet.exceptions' AND IsMonotonic",
+                "title": "Exceptions"
+              }
+            },
+            "DotnetThreadPoolThreads": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'dotnet.thread_pool.thread.count'",
+                "combine": "sum",
+                "title": "Thread-pool threads"
+              }
+            },
+            "DotnetMonitorContentionCount": {
+              "counter": {
+                "value": "Value",
+                "temporality": "cumulative",
+                "nullable": false,
+                "monotonic": true,
+                "where": "MetricName = 'dotnet.monitor.lock_contentions' AND IsMonotonic",
+                "title": "Lock contentions"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

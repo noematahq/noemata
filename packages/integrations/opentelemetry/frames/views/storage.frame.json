@@ -1,0 +1,94 @@
+{
+  "view": {
+    "tables": {
+      "parts": {
+        "table": {
+          "from": "system.parts",
+          "where": "database = currentDatabase() AND table LIKE 'otel%'",
+          "with": {
+            "Table": {
+              "value": {
+                "expression": "table",
+                "title": "Table"
+              }
+            },
+            "Signal": {
+              "value": {
+                "expression": "multiIf(table LIKE 'otel_logs%', 'logs', table LIKE 'otel_metrics%', 'metrics', 'traces')",
+                "title": "Signal"
+              }
+            },
+            "Partition": {
+              "value": {
+                "expression": "partition",
+                "title": "Partition"
+              }
+            },
+            "IsActive": "active",
+            "PartRows": "rows",
+            "BytesOnDisk": {
+              "value": {
+                "expression": "bytes_on_disk",
+                "format": "bytes"
+              }
+            },
+            "UncompressedBytes": {
+              "value": {
+                "expression": "data_uncompressed_bytes",
+                "format": "bytes"
+              }
+            },
+            "TotalBytes": {
+              "value": {
+                "expression": "sumIf(BytesOnDisk, IsActive)",
+                "title": "On disk",
+                "format": "bytes"
+              }
+            },
+            "TotalRows": {
+              "value": {
+                "expression": "sumIf(PartRows, IsActive)",
+                "title": "Rows",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              }
+            },
+            "ActivePartCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsActive))",
+                "title": "Active parts"
+              }
+            },
+            "TableCount": {
+              "value": {
+                "expression": "toUInt32(uniqExactIf(Table, IsActive))",
+                "title": "Tables"
+              }
+            },
+            "CompressionRatio": {
+              "value": {
+                "expression": "sumIf(UncompressedBytes, IsActive) / nullif(sumIf(BytesOnDisk, IsActive), 0)",
+                "title": "Compression ratio",
+                "format": {
+                  "number": {
+                    "decimals": 1
+                  }
+                }
+              }
+            },
+            "BytesPerRow": {
+              "value": {
+                "expression": "sumIf(BytesOnDisk, IsActive) / nullif(sumIf(PartRows, IsActive), 0)",
+                "title": "Bytes / row",
+                "format": "bytes"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,2 @@
+export const NOEMATA_STATEFUL_SESSION_ID_COOKIE_NAME = 'nmt_stf';
+export const NOEMATA_STATELESS_SESSION_ID_COOKIE_NAME = 'nmt_stl';

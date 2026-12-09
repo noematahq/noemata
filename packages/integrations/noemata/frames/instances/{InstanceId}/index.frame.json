@@ -1,0 +1,73 @@
+{
+  "scope": {
+    "params": ["InstanceId"]
+  },
+  "settings": {
+    "default_timerange": {
+      "from": "now-24h",
+      "comparison": {
+        "value": -1,
+        "unit": "days"
+      }
+    }
+  },
+  "view": {
+    "imports": {
+      "@core/views/workflows": {
+        "tables": ["workflow_runs", "workflow_run_spans"],
+        "where": "ServiceName LIKE 'noemata-%'"
+      },
+      "@noemata/views/scheduler": {
+        "tables": [
+          "scheduler_state",
+          "traces",
+          "entry_requests",
+          "outbound_calls",
+          "db_calls",
+          "web_vitals",
+          "browser_errors",
+          "metrics_gauge",
+          "k8s_pod_usage",
+          "k8s_node_usage",
+          "k8s_node_status",
+          "k8s_pod_phase",
+          "k8s_workloads",
+          "k8s_service_endpoints",
+          "k8s_hpa",
+          "k8s_volumes",
+          "k8s_resource_quota",
+          "k8s_cronjobs",
+          "metrics_sum"
+        ]
+      },
+      "@noemata/views/workers": {
+        "tables": ["thread_cpu"]
+      },
+      "@noemata/views/detections": {
+        "tables": ["detection_records", "alerts", "app_logs", "k8s_events"]
+      },
+      "@core/views/detections": {
+        "tables": ["detections", "alert_readings"]
+      },
+      "@opentelemetry/views/hosts": {
+        "tables": ["hostmetrics"]
+      }
+    },
+    "tables": {
+      "detections_about": {
+        "table": {
+          "from": "detection_records",
+          "where": "IsNoemataRule",
+          "disable_auto_scope": true
+        }
+      },
+      "host_readings": {
+        "table": {
+          "from": "hostmetrics",
+          "where": "MetricName = 'system.cpu.logical.count'",
+          "disable_auto_scope": true
+        }
+      }
+    }
+  }
+}

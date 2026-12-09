@@ -1,0 +1,558 @@
+{
+  "title": "{{Database}}.{{Table}}",
+  "page": {
+    "@block/page": {
+      "title": "Table",
+      "@block/column": {
+        "items": [
+          {
+            "@block/row": [
+              {
+                "@block/link": {
+                  "route": {
+                    "route": "@clickhouse/storage",
+                    "text": "← Storage"
+                  }
+                }
+              },
+              {
+                "@block/query_bar": { "comparison": true }
+              }
+            ]
+          },
+          {
+            "@block/context": {
+              "extend": {
+                "meta": {
+                  "@expr/unbound_query": {
+                    "from": "tables",
+                    "select": [
+                      {
+                        "as": {
+                          "TableEngine": "any(Engine)",
+                          "TablePartitionKey": "any(PartitionKey)",
+                          "TableSortingKey": "any(SortingKey)"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "totals": {
+                  "@expr/unbound_query": {
+                    "from": "parts",
+                    "select": [
+                      "BytesOnDiskTotal",
+                      "PartRowsTotal",
+                      "ActivePartCount",
+                      "PartitionCount",
+                      "CompressionRatio",
+                      "PartBytesAvg"
+                    ]
+                  }
+                }
+              },
+              "@block/column": {
+                "items": [
+                  {
+                    "@block/kv": {
+                      "from": "meta",
+                      "columns": [
+                        {
+                          "value": "TableEngine",
+                          "title": "Engine"
+                        },
+                        {
+                          "value": "TablePartitionKey",
+                          "title": "Partition key"
+                        },
+                        {
+                          "value": "TableSortingKey",
+                          "title": "Order by"
+                        }
+                      ],
+                      "chrome": false
+                    }
+                  },
+                  {
+                    "@block/grid": {
+                      "cols": 6,
+                      "default_rows": 1,
+                      "items": [
+                        {
+                          "@block/stat": {
+                            "id": "table_stat_bytes",
+                            "title": "On disk",
+                            "format": "bytes",
+                            "from": "totals",
+                            "value": "BytesOnDiskTotal"
+                          }
+                        },
+                        {
+                          "@block/stat": {
+                            "id": "table_stat_rows",
+                            "title": "Rows",
+                            "format": {
+                              "number": {
+                                "compact": true
+                              }
+                            },
+                            "from": "totals",
+                            "value": "PartRowsTotal"
+                          }
+                        },
+                        {
+                          "@block/stat": {
+                            "id": "table_stat_parts",
+                            "title": "Active parts",
+                            "from": "totals",
+                            "value": "ActivePartCount"
+                          }
+                        },
+                        {
+                          "@block/stat": {
+                            "id": "table_stat_partitions",
+                            "title": "Partitions",
+                            "from": "totals",
+                            "value": "PartitionCount"
+                          }
+                        },
+                        {
+                          "@block/stat": {
+                            "id": "table_stat_compression",
+                            "title": "Compression ratio",
+                            "format": {
+                              "number": {
+                                "decimals": 1
+                              }
+                            },
+                            "from": "totals",
+                            "value": "CompressionRatio"
+                          }
+                        },
+                        {
+                          "@block/stat": {
+                            "id": "table_stat_avg_part",
+                            "title": "Avg part size",
+                            "format": "bytes",
+                            "from": "totals",
+                            "value": "PartBytesAvg"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "@block/tabs": {
+              "children": ["overview", "queries", "structure"]
+            }
+          }
+        ]
+      }
+    }
+  },
+  "routes": {
+    "default": "overview",
+    "children": {
+      "overview": {
+        "title": "Overview",
+        "@block/column": {
+          "items": [
+            {
+              "@block/context": {
+                "extend": {
+                  "entity_frame": {
+                    "@expr/handlebars": "@clickhouse/tables/{{Database}}/{{Table}}"
+                  }
+                },
+                "@block/use": "@frames/@clickhouse/clickhouse.templates.json#/block/entity_detections"
+              }
+            },
+            {
+              "@block/context": {
+                "extend": {
+                  "part_activity": {
+                    "@expr/timeseries_query": {
+                      "from": "part_events",
+                      "select": [
+                        "NewPartRowsTotal",
+                        "NewPartCount",
+                        "MergedBytesTotal",
+                        "MergeCount"
+                      ]
+                    }
+                  }
+                },
+                "@block/grid": {
+                  "cols": 2,
+                  "default_rows": 1,
+                  "items": [
+                    {
+                      "@block/plot": {
+                        "area_y": {
+                          "id": "table_writes",
+                          "from": "part_activity",
+                          "y": "NewPartRowsTotal",
+                          "label": "Rows",
+                          "scales": {
+                            "y": {
+                              "label": "Rows / bucket",
+                              "format": {
+                                "number": {
+                                  "compact": true
+                                }
+                              }
+                            }
+                          },
+                          "title": "Writes",
+                          "description": "Rows landing in new parts on this table."
+                        }
+                      }
+                    },
+                    {
+                      "@block/plot": {
+                        "area_y": {
+                          "id": "table_merges",
+                          "from": "part_activity",
+                          "y": "MergedBytesTotal",
+                          "label": "Bytes merged",
+                          "scales": {
+                            "y": {
+                              "label": "Bytes / bucket",
+                              "format": "bytes"
+                            }
+                          },
+                          "title": "Merges",
+                          "description": "Bytes rewritten by merges on this table."
+                        }
+                      }
+                    },
+                    {
+                      "cols": 2,
+                      "@block/plot": {
+                        "multi": {
+                          "id": "table_part_churn",
+                          "from": "part_activity",
+                          "scales": {
+                            "y": {
+                              "label": "Parts / bucket"
+                            }
+                          },
+                          "marks": [
+                            {
+                              "line_y": {
+                                "y": "NewPartCount",
+                                "label": "Parts created"
+                              }
+                            },
+                            {
+                              "line_y": {
+                                "y": "MergeCount",
+                                "label": "Merges run"
+                              }
+                            }
+                          ],
+                          "title": "Part churn",
+                          "description": "Compares new parts with completed merges over the selected range. A higher new-part count indicates growing part counts."
+                        }
+                      }
+                    }
+                  ],
+                  "row_height": "56r"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "queries": {
+        "title": "Queries",
+        "@block/column": {
+          "items": [
+            {
+              "@block/table": {
+                "id": "table_query_shapes",
+                "title": "Queries that touch this table",
+                "description": "Query shapes whose executions read from or wrote to this table in the selected range, ordered by total time. Select a row to open the query shape.",
+                "empty": "No query touched this table in this time range.",
+                "content_height": "auto",
+                "from": {
+                  "@expr/query": {
+                    "from": "table_queries",
+                    "select": [
+                      "QueryHash",
+                      "QueryKind",
+                      {
+                        "as": {
+                          "Sample": "leftUTF8(any(QueryText), 160)"
+                        }
+                      },
+                      "QueryCount",
+                      "FailedQueryCount",
+                      "DurationP95",
+                      "DurationTotal",
+                      "ReadBytesTotal"
+                    ],
+                    "group_by": ["QueryHash", "QueryKind"],
+                    "order_by": {
+                      "by": {
+                        "DurationTotal": "desc"
+                      }
+                    },
+                    "limit": 25
+                  }
+                },
+                "row_trigger": {
+                  "link": {
+                    "route": {
+                      "route": "@clickhouse/queries/{QueryHash}",
+                      "params": {
+                        "QueryHash": {
+                          "@expr/get": "QueryHash"
+                        }
+                      }
+                    }
+                  }
+                },
+                "columns": [
+                  {
+                    "title": "Kind",
+                    "@block/use": "@frames/@clickhouse/clickhouse.templates.json#/block/query_kind_badge"
+                  },
+                  {
+                    "title": "Calls",
+                    "value": "QueryCount",
+                    "format": {
+                      "number": {
+                        "compact": true
+                      }
+                    }
+                  },
+                  {
+                    "title": "Failed",
+                    "value": "FailedQueryCount"
+                  },
+                  {
+                    "title": "p95",
+                    "value": "DurationP95",
+                    "format": {
+                      "duration": {
+                        "input": "milliseconds"
+                      }
+                    }
+                  },
+                  {
+                    "title": "Total time",
+                    "value": "DurationTotal",
+                    "format": {
+                      "duration": {
+                        "input": "milliseconds"
+                      }
+                    }
+                  },
+                  {
+                    "title": "Bytes read",
+                    "value": "ReadBytesTotal",
+                    "format": "bytes"
+                  },
+                  {
+                    "title": "Query",
+                    "value": "Sample"
+                  }
+                ],
+                "compact": true
+              }
+            }
+          ]
+        }
+      },
+      "structure": {
+        "title": "Parts and columns",
+        "@block/column": {
+          "items": [
+            {
+              "@block/grid": {
+                "cols": 2,
+                "default_rows": 4,
+                "items": [
+                  {
+                    "@block/table": {
+                      "id": "partitions_table",
+                      "from": {
+                        "unbound_query": {
+                          "from": "parts",
+                          "select": [
+                            "Partition",
+                            "ActivePartCount",
+                            "PartRowsTotal",
+                            "BytesOnDiskTotal"
+                          ],
+                          "where": "IsActive",
+                          "group_by": "Partition",
+                          "order_by": {
+                            "by": {
+                              "BytesOnDiskTotal": "desc"
+                            }
+                          },
+                          "limit": 25
+                        }
+                      },
+                      "columns": [
+                        {
+                          "title": "Partition",
+                          "value": "Partition"
+                        },
+                        {
+                          "title": "Parts",
+                          "value": "ActivePartCount"
+                        },
+                        {
+                          "title": "Rows",
+                          "value": "PartRowsTotal",
+                          "format": {
+                            "number": {
+                              "compact": true
+                            }
+                          }
+                        },
+                        {
+                          "title": "On disk",
+                          "value": "BytesOnDiskTotal",
+                          "format": "bytes"
+                        }
+                      ],
+                      "title": "Partitions",
+                      "description": "Active parts per partition — inserts throttle per partition at parts_to_delay_insert (default 1000).",
+                      "overflow": {
+                        "scroll": {}
+                      }
+                    }
+                  },
+                  {
+                    "@block/table": {
+                      "id": "columns_table",
+                      "from": {
+                        "unbound_query": {
+                          "from": "columns",
+                          "select": [
+                            "ColumnName",
+                            "ColumnType",
+                            "ColumnCompressedBytes",
+                            "ColumnUncompressedBytes",
+                            {
+                              "as": {
+                                "Ratio": "ColumnUncompressedBytes / nullif(ColumnCompressedBytes, 0)"
+                              }
+                            }
+                          ],
+                          "order_by": {
+                            "by": {
+                              "ColumnCompressedBytes": "desc"
+                            }
+                          },
+                          "limit": 30
+                        }
+                      },
+                      "columns": [
+                        {
+                          "title": "Column",
+                          "value": "ColumnName"
+                        },
+                        {
+                          "title": "Type",
+                          "value": "ColumnType"
+                        },
+                        {
+                          "title": "Compressed",
+                          "value": "ColumnCompressedBytes",
+                          "format": "bytes"
+                        },
+                        {
+                          "title": "Uncompressed",
+                          "value": "ColumnUncompressedBytes",
+                          "format": "bytes"
+                        },
+                        {
+                          "title": "Ratio",
+                          "value": "Ratio",
+                          "format": {
+                            "number": {
+                              "decimals": 1
+                            }
+                          }
+                        }
+                      ],
+                      "title": "Columns by size",
+                      "description": "Compressed bytes stored per column.",
+                      "overflow": {
+                        "scroll": {}
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "@block/table": {
+                "id": "table_mutations",
+                "from": {
+                  "unbound_query": {
+                    "from": "mutations",
+                    "select": [
+                      "MutationId",
+                      "Command",
+                      "CreateTime",
+                      "PartsToDo",
+                      "MutationStatus",
+                      "FailReason"
+                    ],
+                    "where": "NOT IsDone",
+                    "order_by": {
+                      "by": {
+                        "CreateTime": "asc"
+                      }
+                    },
+                    "limit": 10
+                  }
+                },
+                "columns": [
+                  {
+                    "title": "ID",
+                    "value": "MutationId"
+                  },
+                  {
+                    "title": "Command",
+                    "value": "Command"
+                  },
+                  {
+                    "title": "Status",
+                    "@block/use": "@frames/@clickhouse/clickhouse.templates.json#/block/mutation_status_badge"
+                  },
+                  {
+                    "title": "Created",
+                    "value": "CreateTime",
+                    "format": "relative"
+                  },
+                  {
+                    "title": "Parts left",
+                    "value": "PartsToDo"
+                  },
+                  {
+                    "title": "Fail reason",
+                    "value": "FailReason"
+                  }
+                ],
+                "title": "Mutations",
+                "description": "Pending ALTER UPDATE / DELETE mutations on this table.",
+                "content_height": "auto"
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

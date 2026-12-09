@@ -1,0 +1,522 @@
+{
+  "$schema": "../../../../.data/schemas/page.json",
+  "title": "shipping",
+  "page": {
+    "@block/context": {
+      "extend": {
+        "facts": {
+          "@expr/query": {
+            "from": "traces",
+            "select": [
+              {
+                "as": {
+                  "Environment": "anyIf(DeploymentEnvironment, DeploymentEnvironment != '')"
+                }
+              },
+              {
+                "as": {
+                  "Versions": "arrayStringConcat(arraySort(groupUniqArrayIf(ServiceVersion, ServiceVersion != '')), ', ')"
+                }
+              },
+              {
+                "as": {
+                  "Language": "anyIf(TelemetrySdkLanguage, TelemetrySdkLanguage != '')"
+                }
+              },
+              {
+                "as": {
+                  "LastSeen": "maxOrNull(Timestamp)"
+                }
+              }
+            ]
+          }
+        },
+        "tab": {
+          "@expr/url_state": {
+            "key": "tab",
+            "schema": {
+              "type": "string"
+            },
+            "defaults": "overview"
+          }
+        }
+      },
+      "@block/column": {
+        "items": [
+          {
+            "@block/row": [
+              {
+                "@block/field_filter": {
+                  "placeholder": "Environment",
+                  "field": "DeploymentEnvironment"
+                }
+              },
+              {
+                "@block/field_filter": {
+                  "placeholder": "Version",
+                  "field": "ServiceVersion"
+                }
+              },
+              {
+                "@block/field_filter": {
+                  "placeholder": "Instance",
+                  "field": "ServiceInstanceId"
+                }
+              },
+              {
+                "@block/query_bar": { "comparison": true }
+              }
+            ]
+          },
+          {
+            "@block/kv": {
+              "id": "service_facts",
+              "from": "facts",
+              "direction": "row",
+              "empty": "Nothing reported for this service in the window.",
+              "columns": [
+                {
+                  "title": "Environment",
+                  "value": "Environment",
+                  "column": "DeploymentEnvironment"
+                },
+                {
+                  "title": "Version",
+                  "value": "Versions",
+                  "column": "ServiceVersion"
+                },
+                {
+                  "title": "Language",
+                  "value": "Language",
+                  "column": "TelemetrySdkLanguage"
+                },
+                {
+                  "title": "Last seen",
+                  "value": "LastSeen",
+                  "format": "relative"
+                }
+              ],
+              "chrome": false
+            }
+          },
+          {
+            "@block/tabs": {
+              "tabs": {
+                "selected": {
+                  "@expr/context_state": "tab"
+                },
+                "items": {
+                  "overview": {
+                    "title": "Overview",
+                    "@block/context": {
+                      "extend": {
+                        "shipping_kpis": {
+                          "@expr/paired_query": {
+                            "from": "shipping_requests",
+                            "select": [
+                              "QuotesIssued",
+                              "OrdersShipped",
+                              "QuoteToShipRate",
+                              "AvgShippingCost"
+                            ],
+                            "resolution": "low",
+                            "background": {
+                              "timerange": {
+                                "transform": {
+                                  "shift": "previous_period"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "@block/column": {
+                        "items": [
+                          {
+                            "@block/grid": {
+                              "cols": 12,
+                              "default_cols": 3,
+                              "default_rows": 1,
+                              "items": [
+                                {
+                                  "@block/stat": {
+                                    "id": "shipping_quotes",
+                                    "title": "Quotes issued",
+                                    "from": "shipping_kpis",
+                                    "value": "QuotesIssued",
+                                    "series": {
+                                      "mark": "line"
+                                    }
+                                  }
+                                },
+                                {
+                                  "@block/stat": {
+                                    "id": "shipping_shipments",
+                                    "title": "Orders shipped",
+                                    "from": "shipping_kpis",
+                                    "value": "OrdersShipped",
+                                    "series": {
+                                      "mark": "line"
+                                    }
+                                  }
+                                },
+                                {
+                                  "@block/stat": {
+                                    "id": "shipping_conversion",
+                                    "title": "Quote → shipment rate",
+                                    "format": "percent",
+                                    "from": "shipping_kpis",
+                                    "value": "QuoteToShipRate",
+                                    "description": "Shipments per quote. Quotes are requested on every cart view, shipments only on completed orders — so this doubles as a cart-to-order conversion proxy.",
+                                    "series": {
+                                      "mark": "line"
+                                    }
+                                  }
+                                },
+                                {
+                                  "@block/stat": {
+                                    "id": "shipping_avg_cost",
+                                    "title": "Avg shipping cost",
+                                    "format": {
+                                      "currency": "USD"
+                                    },
+                                    "from": "shipping_kpis",
+                                    "value": "AvgShippingCost",
+                                    "series": {
+                                      "mark": "line"
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "@block/grid": {
+                              "cols": 12,
+                              "default_rows": 4,
+                              "items": [
+                                {
+                                  "cols": 7,
+                                  "@block/plot": {
+                                    "area_y": {
+                                      "id": "shipping_traffic",
+                                      "from": {
+                                        "@expr/timeseries_query": {
+                                          "from": "shipping_requests",
+                                          "select": [
+                                            "EntryRequestCount",
+                                            {
+                                              "as": {
+                                                "Call": "if(Operation = 'oteldemo.ShippingService/GetQuote', 'GetQuote', 'ShipOrder')"
+                                              }
+                                            }
+                                          ],
+                                          "group_by": "Call"
+                                        }
+                                      },
+                                      "y": "EntryRequestCount",
+                                      "color": "Call",
+                                      "empty": "No shipping requests in the window.",
+                                      "scales": {
+                                        "y": {
+                                          "label": "Requests"
+                                        }
+                                      },
+                                      "title": "Quotes vs shipments",
+                                      "description": "GetQuote runs on every cart view; ShipOrder only when checkout completes. The two bands normally move together at roughly 12:1 — shipments collapsing while quotes hold means checkout is failing downstream of the cart, usually at payment."
+                                    }
+                                  }
+                                },
+                                {
+                                  "cols": 5,
+                                  "@block/plot": {
+                                    "line_y": {
+                                      "id": "shipping_quote_backend",
+                                      "from": {
+                                        "@expr/timeseries_query": {
+                                          "from": "shipping_outbound",
+                                          "select": ["DurationP95"]
+                                        }
+                                      },
+                                      "y": "DurationP95",
+                                      "empty": "No outbound calls from shipping in the window.",
+                                      "scales": {
+                                        "y": {
+                                          "label": "p95",
+                                          "format": {
+                                            "duration": {
+                                              "input": "milliseconds"
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "title": "Quote calculation call p95",
+                                      "description": "Shipping delegates price calculation to the PHP quote service over HTTP — this is that call's p95 from shipping's side. If GetQuote is slow, this line says whether the time went over the wire or stayed in the Rust service."
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "@block/grid": {
+                              "cols": 12,
+                              "default_rows": 4,
+                              "items": [
+                                {
+                                  "cols": 6,
+                                  "@block/plot": {
+                                    "bar_x": {
+                                      "id": "shipping_cost_distribution",
+                                      "from": {
+                                        "@expr/query": {
+                                          "from": "ship_quotes",
+                                          "select": [
+                                            {
+                                              "as": {
+                                                "CostBucket": "roundDown(QuoteCost, [0, 5, 10, 25, 50, 100, 250, 500, 1000])"
+                                              }
+                                            },
+                                            {
+                                              "as": {
+                                                "Quotes": "toUInt32(count())"
+                                              }
+                                            }
+                                          ],
+                                          "where": "QuoteCost IS NOT NULL",
+                                          "group_by": "CostBucket",
+                                          "order_by": {
+                                            "by": {
+                                              "CostBucket": "asc"
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "x": "Quotes",
+                                      "y": "CostBucket",
+                                      "empty": "No quotes carried a cost in the window.",
+                                      "scales": {
+                                        "x": {
+                                          "label": "Quotes",
+                                          "zero": true
+                                        },
+                                        "y": {
+                                          "label": "Quoted cost",
+                                          "format": {
+                                            "currency": "USD"
+                                          }
+                                        }
+                                      },
+                                      "title": "Quoted cost distribution",
+                                      "description": "Shipping cost scales with item count in the demo, so this histogram is the cart-size distribution wearing dollar signs."
+                                    }
+                                  }
+                                },
+                                {
+                                  "cols": 6,
+                                  "@block/plot": {
+                                    "bar_y": {
+                                      "id": "shipping_items_distribution",
+                                      "from": {
+                                        "@expr/query": {
+                                          "from": "ship_quotes",
+                                          "select": [
+                                            "QuoteItemCount",
+                                            {
+                                              "as": {
+                                                "Quotes": "toUInt32(count())"
+                                              }
+                                            }
+                                          ],
+                                          "where": "QuoteItemCount IS NOT NULL",
+                                          "group_by": "QuoteItemCount",
+                                          "order_by": {
+                                            "by": {
+                                              "QuoteItemCount": "asc"
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "x": "QuoteItemCount",
+                                      "y": "Quotes",
+                                      "empty": "No quotes carried an item count in the window.",
+                                      "scales": {
+                                        "x": {
+                                          "label": "Items"
+                                        },
+                                        "y": {
+                                          "label": "Quotes",
+                                          "zero": true
+                                        }
+                                      },
+                                      "title": "Items per quote",
+                                      "description": "Basket size at the moment a shipping quote is requested — every cart view counts, not just completed orders."
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "@block/grid": {
+                              "cols": 12,
+                              "default_rows": 4,
+                              "items": [
+                                {
+                                  "cols": 5,
+                                  "@block/table": {
+                                    "id": "shipping_destinations",
+                                    "from": {
+                                      "@expr/query": {
+                                        "from": "ship_quotes",
+                                        "select": [
+                                          "DestinationZip",
+                                          {
+                                            "as": {
+                                              "Quotes": "toUInt32(count())"
+                                            }
+                                          },
+                                          {
+                                            "as": {
+                                              "AvgCost": "avgOrNull(QuoteCost)"
+                                            }
+                                          },
+                                          {
+                                            "as": {
+                                              "LastSeen": "maxOrNull(Timestamp)"
+                                            }
+                                          }
+                                        ],
+                                        "where": "DestinationZip != ''",
+                                        "group_by": "DestinationZip",
+                                        "order_by": {
+                                          "by": {
+                                            "Quotes": "desc"
+                                          }
+                                        },
+                                        "limit": 15
+                                      }
+                                    },
+                                    "columns": [
+                                      {
+                                        "title": "ZIP",
+                                        "value": "DestinationZip"
+                                      },
+                                      {
+                                        "title": "Quotes",
+                                        "value": "Quotes"
+                                      },
+                                      {
+                                        "title": "Avg cost",
+                                        "value": "AvgCost",
+                                        "format": {
+                                          "currency": "USD"
+                                        }
+                                      },
+                                      {
+                                        "title": "Last seen",
+                                        "value": "LastSeen",
+                                        "format": "relative"
+                                      }
+                                    ],
+                                    "compact": true,
+                                    "empty": "No quotes carried a destination ZIP in the window.",
+                                    "overflow": {
+                                      "pagination": {
+                                        "page_size": 6
+                                      }
+                                    },
+                                    "title": "Destinations",
+                                    "description": "Where quotes ship to. The load generator always ships to Mountain View (94043); everything else is a real browser session filling in its own address."
+                                  }
+                                },
+                                {
+                                  "cols": 7,
+                                  "@block/table": {
+                                    "id": "shipping_recent_shipments",
+                                    "from": {
+                                      "@expr/query": {
+                                        "from": "shipments",
+                                        "select": [
+                                          "Timestamp",
+                                          "TrackingId",
+                                          "DurationMs",
+                                          "StatusCode",
+                                          "TraceId"
+                                        ],
+                                        "order_by": {
+                                          "by": {
+                                            "Timestamp": "desc"
+                                          }
+                                        },
+                                        "limit": 25
+                                      }
+                                    },
+                                    "columns": [
+                                      {
+                                        "title": "Shipped",
+                                        "value": "Timestamp",
+                                        "format": "relative"
+                                      },
+                                      {
+                                        "title": "Tracking id",
+                                        "value": "TrackingId"
+                                      },
+                                      {
+                                        "title": "Took",
+                                        "value": "DurationMs"
+                                      },
+                                      {
+                                        "title": "Status",
+                                        "value": "StatusCode"
+                                      },
+                                      {
+                                        "title": "",
+                                        "@block/use": {
+                                          "ref": "@frames/@opentelemetry/opentelemetry.templates.json#/block/trace_waterfall_hop",
+                                          "params": {
+                                            "trace_id": {
+                                              "@expr/get": "TraceId"
+                                            }
+                                          }
+                                        }
+                                      }
+                                    ],
+                                    "compact": true,
+                                    "empty": "No orders were shipped in the window.",
+                                    "title": "Recent shipments",
+                                    "description": "Each row is a real order leaving the warehouse — the tracking id here also appears on the order confirmation email and the checkout page. The waterfall shows the parent checkout."
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "operations": {
+                    "title": "Operations",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_operations"
+                  },
+                  "traces": {
+                    "title": "Traces",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_traces"
+                  },
+                  "logs": {
+                    "title": "Logs",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_logs"
+                  },
+                  "infrastructure": {
+                    "title": "Infrastructure",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_infrastructure"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

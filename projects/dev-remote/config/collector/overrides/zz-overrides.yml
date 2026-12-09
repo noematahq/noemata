@@ -1,0 +1,20 @@
+# Tag file_log-sourced telemetry with the collector instance — the worktree's
+# file-store database name (`noemata_wt_<name>`), `main` in the primary checkout
+# — so duplicate rows written by parallel collectors against this shared remote
+# ClickHouse can be purged per instance. The tag equals the database name so
+# `worktree:clean --prune` can purge by the orphan database it enumerates.
+# `pnpm worktree:clean` / `worktree:remove` delete a worktree's tagged rows
+# along with its database when it is torn down.
+#
+# Only file_log data is tagged — OTLP telemetry is pushed by a single app
+# instance and never duplicates. The merge is by-key, so this adds the tag to
+# the receiver's `resource` map without restating its other settings.
+#
+# The key must match COLLECTOR_INSTANCE_ATTRIBUTE in
+# apps/noemata-cli/src/worktree/worktree_db.ts. The
+# value is set by `noemata compose up` (services/collector/start.ts); the `:-` default
+# keeps the collector booting if the env var is somehow unset.
+receivers:
+  file_log/claude_code:
+    resource:
+      noemata.collector.instance: ${env:NOEMATA_COLLECTOR_INSTANCE:-unknown}

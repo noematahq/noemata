@@ -1,0 +1,27 @@
+# The k3d cluster `noemata demo start` creates: records name the local cluster
+# and carry no cloud attributes, and the shop frontend is reachable through a
+# NodePort that k3d maps onto the host. `noemata demo start` sets
+# K8S_CLUSTER_NAME to the project's cluster name when it applies the manifest.
+opentelemetry-collector:
+  extraEnvs:
+    - name: K8S_CLUSTER_NAME
+      value: noemata-demo
+  config:
+    processors:
+      transform/cluster_identity:
+        error_mode: ignore
+        trace_statements: &cluster_identity
+          - context: resource
+            conditions:
+              - resource.attributes["k8s.cluster.name"] == nil and (resource.attributes["k8s.namespace.name"] != nil or resource.attributes["k8s.node.name"] != nil)
+            statements:
+              - set(resource.attributes["k8s.cluster.name"], "${env:K8S_CLUSTER_NAME}")
+        log_statements: *cluster_identity
+        metric_statements: *cluster_identity
+
+components:
+  frontend-proxy:
+    service:
+      type: NodePort
+      port: 8080
+      nodePort: 30080

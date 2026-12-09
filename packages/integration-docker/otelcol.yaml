@@ -1,0 +1,138 @@
+receivers:
+  docker_stats:
+    endpoint: unix:///var/run/docker.sock
+    api_version: '1.44'
+    collection_interval: 5s
+    # Mirrors the opt-in metrics `docker.ts` enables with no project overrides,
+    # so the E2E capture covers what a default install collects. Regenerate with
+    # the integration rather than editing by hand.
+    metrics:
+      container.cpu.limit:
+        enabled: true
+      container.cpu.logical.count:
+        enabled: true
+      container.cpu.shares:
+        enabled: true
+      container.cpu.throttling_data.periods:
+        enabled: true
+      container.cpu.throttling_data.throttled_periods:
+        enabled: true
+      container.cpu.throttling_data.throttled_time:
+        enabled: true
+      container.cpu.usage.system:
+        enabled: true
+      container.memory.fails:
+        enabled: true
+      container.memory.hierarchical_memory_limit:
+        enabled: true
+      container.memory.hierarchical_memsw_limit:
+        enabled: true
+      container.memory.usage.max:
+        enabled: true
+      container.pids.count:
+        enabled: true
+      container.pids.limit:
+        enabled: true
+      container.restarts:
+        enabled: true
+      container.uptime:
+        enabled: true
+      container.network.io.usage.rx_errors:
+        enabled: true
+      container.network.io.usage.rx_packets:
+        enabled: true
+      container.network.io.usage.tx_errors:
+        enabled: true
+      container.network.io.usage.tx_packets:
+        enabled: true
+      container.memory.active_anon:
+        enabled: true
+      container.memory.active_file:
+        enabled: true
+      container.memory.anon:
+        enabled: true
+      container.memory.cache:
+        enabled: true
+      container.memory.dirty:
+        enabled: true
+      container.memory.inactive_anon:
+        enabled: true
+      container.memory.inactive_file:
+        enabled: true
+      container.memory.mapped_file:
+        enabled: true
+      container.memory.pgfault:
+        enabled: true
+      container.memory.pgmajfault:
+        enabled: true
+      container.memory.pgpgin:
+        enabled: true
+      container.memory.pgpgout:
+        enabled: true
+      container.memory.rss:
+        enabled: true
+      container.memory.rss_huge:
+        enabled: true
+      container.memory.total_active_anon:
+        enabled: true
+      container.memory.total_active_file:
+        enabled: true
+      container.memory.total_cache:
+        enabled: true
+      container.memory.total_dirty:
+        enabled: true
+      container.memory.total_inactive_anon:
+        enabled: true
+      container.memory.total_inactive_file:
+        enabled: true
+      container.memory.total_mapped_file:
+        enabled: true
+      container.memory.total_pgfault:
+        enabled: true
+      container.memory.total_pgmajfault:
+        enabled: true
+      container.memory.total_pgpgin:
+        enabled: true
+      container.memory.total_pgpgout:
+        enabled: true
+      container.memory.total_rss:
+        enabled: true
+      container.memory.total_rss_huge:
+        enabled: true
+      container.memory.total_unevictable:
+        enabled: true
+      container.memory.total_writeback:
+        enabled: true
+      container.memory.unevictable:
+        enabled: true
+      container.memory.writeback:
+        enabled: true
+      container.blockio.io_merged_recursive:
+        enabled: true
+      container.blockio.io_queued_recursive:
+        enabled: true
+      container.blockio.io_service_time_recursive:
+        enabled: true
+      container.blockio.io_serviced_recursive:
+        enabled: true
+      container.blockio.io_time_recursive:
+        enabled: true
+      container.blockio.io_wait_time_recursive:
+        enabled: true
+      container.blockio.sectors_recursive:
+        enabled: true
+
+extensions:
+  health_check:
+    endpoint: 0.0.0.0:13133
+
+exporters:
+  file/sink:
+    path: /out/telemetry.jsonl
+
+service:
+  extensions: [health_check]
+  pipelines:
+    metrics:
+      receivers: [docker_stats]
+      exporters: [file/sink]

@@ -1,0 +1,466 @@
+{
+  "$id": "templates.json",
+  "$defs": {
+    "TemplatesFile": {
+      "required": ["templates"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "provenance": {
+          "required": ["integration"],
+          "additionalProperties": false,
+          "description": "The integration whose pack installed this file. A file without the field was written by a user.",
+          "type": "object",
+          "properties": {
+            "integration": {
+              "required": ["id"],
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "suggestSortText": "0_id"
+                }
+              },
+              "suggestSortText": "0_integration"
+            }
+          }
+        },
+        "templates": {
+          "$ref": "#/$defs/TemplatesDefinition",
+          "suggestSortText": "0_templates"
+        }
+      }
+    },
+    "TemplatesDefinition": {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "blocks": {
+          "additionalProperties": {
+            "$ref": "#/$defs/TemplateDefinitionBlock"
+          },
+          "type": "object"
+        },
+        "expressions": {
+          "additionalProperties": {
+            "$ref": "#/$defs/TemplateDefinitionExpression"
+          },
+          "type": "object"
+        },
+        "workflows": {
+          "additionalProperties": {
+            "$ref": "#/$defs/TemplateDefinitionWorkflow"
+          },
+          "type": "object"
+        },
+        "resources": {
+          "additionalProperties": {
+            "$ref": "#/$defs/TemplateDefinitionResource"
+          },
+          "type": "object"
+        },
+        "connectors": {
+          "additionalProperties": {
+            "$ref": "#/$defs/TemplateDefinitionConnector"
+          },
+          "type": "object"
+        }
+      }
+    },
+    "TemplateDefinitionBlock": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "enum": ["reference", "partial"]
+      },
+      "dependentSchemas": {
+        "reference": {
+          "additionalProperties": false,
+          "required": ["reference"],
+          "type": "object",
+          "properties": {
+            "reference": {
+              "$ref": "blocks.json#/$defs/Block",
+              "suggestSortText": "0_reference"
+            }
+          }
+        },
+        "partial": {
+          "additionalProperties": false,
+          "required": ["partial"],
+          "type": "object",
+          "properties": {
+            "partial": {
+              "required": ["parameters", "template"],
+              "additionalProperties": false,
+              "type": "object",
+              "properties": {
+                "parameters": {
+                  "required": ["type", "properties"],
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "const": "object",
+                      "type": "string",
+                      "suggestSortText": "0_type"
+                    },
+                    "properties": {
+                      "type": "object",
+                      "suggestSortText": "0_properties"
+                    }
+                  },
+                  "suggestSortText": "0_parameters"
+                },
+                "configure": {
+                  "$ref": "blocks.json#/$defs/FormConfigure"
+                },
+                "template": {
+                  "$ref": "blocks.json#/$defs/Block",
+                  "suggestSortText": "0_template"
+                }
+              },
+              "suggestSortText": "0_partial"
+            }
+          }
+        }
+      }
+    },
+    "TemplateDefinitionExpression": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "enum": ["reference", "partial"]
+      },
+      "dependentSchemas": {
+        "reference": {
+          "additionalProperties": false,
+          "required": ["reference"],
+          "type": "object",
+          "properties": {
+            "reference": {
+              "anyOf": [
+                {
+                  "$ref": "workflows.json#/$defs/TemplateExpression"
+                },
+                {
+                  "$ref": "workflows.json#/$defs/InvocationStep"
+                }
+              ],
+              "suggestSortText": "0_reference"
+            }
+          }
+        },
+        "partial": {
+          "additionalProperties": false,
+          "required": ["partial"],
+          "type": "object",
+          "properties": {
+            "partial": {
+              "required": ["parameters", "template"],
+              "additionalProperties": false,
+              "type": "object",
+              "properties": {
+                "parameters": {
+                  "required": ["type", "properties"],
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "const": "object",
+                      "type": "string",
+                      "suggestSortText": "0_type"
+                    },
+                    "properties": {
+                      "type": "object",
+                      "suggestSortText": "0_properties"
+                    }
+                  },
+                  "suggestSortText": "0_parameters"
+                },
+                "configure": {
+                  "$ref": "blocks.json#/$defs/FormConfigure"
+                },
+                "template": {
+                  "anyOf": [
+                    {
+                      "$ref": "workflows.json#/$defs/TemplateExpression"
+                    },
+                    {
+                      "$ref": "workflows.json#/$defs/InvocationStep"
+                    }
+                  ],
+                  "suggestSortText": "0_template"
+                }
+              },
+              "suggestSortText": "0_partial"
+            }
+          }
+        }
+      }
+    },
+    "TemplateDefinitionWorkflow": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "enum": ["reference", "partial"]
+      },
+      "dependentSchemas": {
+        "reference": {
+          "additionalProperties": false,
+          "required": ["reference"],
+          "type": "object",
+          "properties": {
+            "reference": {
+              "$ref": "#/$defs/WorkflowTemplate",
+              "suggestSortText": "0_reference"
+            }
+          }
+        },
+        "partial": {
+          "additionalProperties": false,
+          "required": ["partial"],
+          "type": "object",
+          "properties": {
+            "partial": {
+              "required": ["parameters", "template"],
+              "additionalProperties": false,
+              "type": "object",
+              "properties": {
+                "parameters": {
+                  "required": ["type", "properties"],
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "const": "object",
+                      "type": "string",
+                      "suggestSortText": "0_type"
+                    },
+                    "properties": {
+                      "type": "object",
+                      "suggestSortText": "0_properties"
+                    }
+                  },
+                  "suggestSortText": "0_parameters"
+                },
+                "configure": {
+                  "$ref": "blocks.json#/$defs/FormConfigure"
+                },
+                "template": {
+                  "$ref": "#/$defs/WorkflowTemplate",
+                  "suggestSortText": "0_template"
+                }
+              },
+              "suggestSortText": "0_partial"
+            }
+          }
+        }
+      }
+    },
+    "WorkflowTemplate": {
+      "required": ["execute"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "execute": {
+          "$ref": "workflows.json#/$defs/WorkflowExecute",
+          "suggestSortText": "0_execute"
+        }
+      }
+    },
+    "TemplateDefinitionResource": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "enum": ["reference", "partial"]
+      },
+      "dependentSchemas": {
+        "reference": {
+          "additionalProperties": false,
+          "required": ["reference"],
+          "type": "object",
+          "properties": {
+            "reference": {
+              "$ref": "resources.json#/$defs/ResourceKindEntry",
+              "suggestSortText": "0_reference"
+            }
+          }
+        },
+        "partial": {
+          "additionalProperties": false,
+          "required": ["partial"],
+          "type": "object",
+          "properties": {
+            "partial": {
+              "required": ["parameters", "template"],
+              "additionalProperties": false,
+              "type": "object",
+              "properties": {
+                "parameters": {
+                  "required": ["type", "properties"],
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "const": "object",
+                      "type": "string",
+                      "suggestSortText": "0_type"
+                    },
+                    "properties": {
+                      "type": "object",
+                      "suggestSortText": "0_properties"
+                    }
+                  },
+                  "suggestSortText": "0_parameters"
+                },
+                "configure": {
+                  "$ref": "blocks.json#/$defs/FormConfigure"
+                },
+                "template": {
+                  "$ref": "resources.json#/$defs/ResourceKindEntry",
+                  "suggestSortText": "0_template"
+                }
+              },
+              "suggestSortText": "0_partial"
+            }
+          }
+        }
+      }
+    },
+    "TemplateDefinitionConnector": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "enum": ["reference", "partial"]
+      },
+      "dependentSchemas": {
+        "reference": {
+          "additionalProperties": false,
+          "required": ["reference"],
+          "type": "object",
+          "properties": {
+            "reference": {
+              "$ref": "connectors.json#/$defs/ConnectorDefinition",
+              "suggestSortText": "0_reference"
+            }
+          }
+        },
+        "partial": {
+          "additionalProperties": false,
+          "required": ["partial"],
+          "type": "object",
+          "properties": {
+            "partial": {
+              "required": ["parameters", "template"],
+              "additionalProperties": false,
+              "type": "object",
+              "properties": {
+                "parameters": {
+                  "required": ["type", "properties"],
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "const": "object",
+                      "type": "string",
+                      "suggestSortText": "0_type"
+                    },
+                    "properties": {
+                      "type": "object",
+                      "suggestSortText": "0_properties"
+                    }
+                  },
+                  "suggestSortText": "0_parameters"
+                },
+                "configure": {
+                  "$ref": "blocks.json#/$defs/FormConfigure"
+                },
+                "template": {
+                  "$ref": "connectors.json#/$defs/ConnectorDefinition",
+                  "suggestSortText": "0_template"
+                }
+              },
+              "suggestSortText": "0_partial"
+            }
+          }
+        }
+      }
+    },
+    "PageTemplatesDefinition": {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "blocks": {
+          "additionalProperties": {
+            "$ref": "#/$defs/TemplateDefinitionBlock"
+          },
+          "type": "object"
+        },
+        "expressions": {
+          "additionalProperties": {
+            "$ref": "#/$defs/TemplateDefinitionExpression"
+          },
+          "type": "object"
+        }
+      }
+    },
+    "ResourceTemplatesDefinition": {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "resources": {
+          "additionalProperties": {
+            "$ref": "#/$defs/TemplateDefinitionResource"
+          },
+          "type": "object"
+        }
+      }
+    },
+    "ConnectorTemplatesDefinition": {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "connectors": {
+          "additionalProperties": {
+            "$ref": "#/$defs/TemplateDefinitionConnector"
+          },
+          "type": "object"
+        }
+      }
+    },
+    "WorkflowTemplatesDefinition": {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "blocks": {
+          "additionalProperties": {
+            "$ref": "#/$defs/TemplateDefinitionBlock"
+          },
+          "type": "object"
+        },
+        "expressions": {
+          "additionalProperties": {
+            "$ref": "#/$defs/TemplateDefinitionExpression"
+          },
+          "type": "object"
+        },
+        "workflows": {
+          "additionalProperties": {
+            "$ref": "#/$defs/TemplateDefinitionWorkflow"
+          },
+          "type": "object"
+        }
+      }
+    }
+  },
+  "$ref": "#/$defs/TemplatesFile"
+}

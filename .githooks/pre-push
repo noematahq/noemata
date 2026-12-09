@@ -1,0 +1,11 @@
+#!/bin/sh
+#
+# Pre-push gate: runs `pnpm pre-push` (checks + unit tests + ClickHouse
+# integration tests). Auto-installed by `pnpm install` via
+# apps/dev-cli/checks/install_git_hooks.mts, which sets core.hooksPath here.
+# `--hook` tells the gate that git runs it for a push and writes the pushed
+# refs to stdin; git passes the remote name and URL as arguments.
+#
+# Bypass for a one-off push with `git push --no-verify`.
+
+exec pnpm pre-push --hook "$@"

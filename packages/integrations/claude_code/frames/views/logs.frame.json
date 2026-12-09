@@ -1,0 +1,882 @@
+{
+  "view": {
+    "imports": {
+      "@opentelemetry/views/logs": {
+        "tables": ["logs", "app_logs", "k8s_events"],
+        "where": "ServiceName = 'claude-code'",
+        "with": {
+          "IsEvent": "ScopeName = 'com.anthropic.claude_code.events'",
+          "IsTranscript": "ScopeName = 'com.anthropic.claude_code.transcript'",
+          "SessionId": "LogAttributes['session.id']",
+          "InstallationId": "LogAttributes['user.id']",
+          "UserEmail": "LogAttributes['user.email']",
+          "UserAccountId": "LogAttributes['user.account_id']",
+          "UserLabel": {
+            "value": {
+              "expression": "coalesce(nullif(UserEmail, ''), 'unknown')",
+              "title": "User"
+            }
+          },
+          "OrganizationId": "LogAttributes['organization.id']",
+          "Model": "LogAttributes['model']",
+          "ModelFamily": {
+            "value": {
+              "expression": "replaceRegexpOne(replaceRegexpOne(replaceAll(Model, '[1m]', ''), '^claude-', ''), '-[0-9]{8}$', '')",
+              "title": "Model family"
+            }
+          },
+          "ModelLabel": {
+            "value": {
+              "expression": "replaceRegexpOne(coalesce(nullif(Model, ''), 'unknown'), '^claude-', '')",
+              "title": "Model"
+            }
+          },
+          "PromptId": "LogAttributes['prompt.id']",
+          "RequestId": "LogAttributes['request_id']",
+          "AppVersion": "LogAttributes['app.version']",
+          "TerminalType": "LogAttributes['terminal.type']",
+          "Entrypoint": "LogAttributes['app.entrypoint']",
+          "EntrypointLabel": {
+            "value": {
+              "expression": "coalesce(nullif(Entrypoint, ''), 'unknown')",
+              "title": "Entrypoint"
+            }
+          },
+          "Surface": "coalesce(nullif(ResourceAttributes['claude.surface'], ''), 'cli')",
+          "SurfaceVersion": {
+            "value": {
+              "expression": "ResourceAttributes['claude.app.version']",
+              "title": "Surface version"
+            }
+          },
+          "DeploymentMode": {
+            "value": {
+              "expression": "ResourceAttributes['claude.deployment_mode']",
+              "title": "Deployment mode"
+            }
+          },
+          "LastActive": {
+            "value": {
+              "expression": "maxOrNull(Timestamp)",
+              "title": "Last active",
+              "format": "relative"
+            }
+          },
+          "OpenSeconds": {
+            "value": {
+              "expression": "toUnixTimestamp(maxOrNull(Timestamp)) - toUnixTimestamp(minOrNull(Timestamp))",
+              "title": "Open time",
+              "format": {
+                "duration": {
+                  "input": "seconds"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "tables": {
+      "events": {
+        "table": {
+          "from": "logs",
+          "where": "ScopeName = 'com.anthropic.claude_code.events'",
+          "with": {
+            "EventSequence": "toInt64OrNull(LogAttributes['event.sequence'])",
+            "EventTimestamp": "parseDateTime64BestEffortOrNull(LogAttributes['event.timestamp'])",
+            "SessionOrder": "(EventTimestamp, EventSequence)",
+            "EventCount": "toUInt32(count())",
+            "EventSessionCount": {
+              "value": {
+                "expression": "toUInt32(uniqIf(SessionId, SessionId != ''))",
+                "title": "Sessions"
+              }
+            },
+            "ApiErrorCount": {
+              "value": {
+                "expression": "toUInt32(countIf(EventName IN ('api_error', 'api_retries_exhausted')))",
+                "title": "API errors"
+              }
+            },
+            "EventToolCallCount": {
+              "value": {
+                "expression": "toUInt32(countIf(EventName = 'tool_result'))",
+                "title": "Tool calls"
+              }
+            },
+            "EventToolFailureCount": {
+              "value": {
+                "expression": "toUInt32(countIf(EventName = 'tool_result' AND LogAttributes['success'] != 'true'))",
+                "title": "Tool failures"
+              }
+            },
+            "EventToolFailureRate": {
+              "value": {
+                "expression": "EventToolFailureCount / nullif(EventToolCallCount, 0)",
+                "title": "Tool failure rate",
+                "format": "percent"
+              }
+            },
+            "HookErrorCount": {
+              "value": {
+                "expression": "toUInt32(sumIf(toInt64OrZero(LogAttributes['num_non_blocking_error']), EventName = 'hook_execution_complete'))",
+                "title": "Hook errors"
+              }
+            },
+            "McpConnectionFailureCount": {
+              "value": {
+                "expression": "toUInt32(countIf(EventName = 'mcp_server_connection' AND LogAttributes['status'] = 'failed'))",
+                "title": "MCP connection failures"
+              }
+            }
+          }
+        }
+      },
+      "transcripts": {
+        "table": {
+          "from": "logs",
+          "where": "ScopeName = 'com.anthropic.claude_code.transcript'",
+          "with": {
+            "TranscriptType": "LogAttributes['type']",
+            "Cwd": "LogAttributes['cwd']",
+            "Worktree": "extract(LogAttributes['cwd'], '/worktrees/([^/]+)')",
+            "Workspace": "if(Worktree != '', Worktree, arrayStringConcat(arraySlice(splitByChar('/', LogAttributes['cwd']), -2), '/'))",
+            "GitBranch": "LogAttributes['gitBranch']",
+            "IsSidechain": "LogAttributes['isSidechain'] = 'true'",
+            "Slug": "LogAttributes['slug']",
+            "OriginalTimestamp": "parseDateTime64BestEffortOrNull(LogAttributes['timestamp'])",
+            "SessionTitle": {
+              "value": {
+                "expression": "coalesce(nullif(anyIf(LogAttributes['customTitle'], EventName = 'transcript.custom-title'), ''), nullif(anyIf(LogAttributes['aiTitle'], EventName = 'transcript.ai-title'), ''), '')",
+                "title": "Session title"
+              }
+            },
+            "SessionLabel": {
+              "value": {
+                "expression": "coalesce(nullif(SessionTitle, ''), 'Untitled session')",
+                "title": "Session"
+              }
+            },
+            "SessionWorkspace": {
+              "value": {
+                "expression": "anyIf(Workspace, Workspace != '')",
+                "title": "Workspace"
+              }
+            },
+            "SessionBranch": {
+              "value": {
+                "expression": "anyIf(GitBranch, GitBranch != '')",
+                "title": "Branch"
+              }
+            },
+            "SessionEntrypoint": {
+              "value": {
+                "expression": "anyIf(Entrypoint, Entrypoint != '')",
+                "title": "Entrypoint"
+              }
+            },
+            "MessageCount": "toUInt32(uniqIf(LogAttributes['uuid'], EventName IN ('transcript.user', 'transcript.assistant')))",
+            "TranscriptSessionCount": "toUInt32(uniqIf(SessionId, SessionId != ''))"
+          }
+        }
+      },
+      "llm_requests": {
+        "table": {
+          "from": "events",
+          "where": "EventName = 'api_request'",
+          "with": {
+            "ApiCost": {
+              "value": {
+                "expression": "toFloat64OrNull(LogAttributes['cost_usd'])",
+                "title": "API request cost",
+                "format": {
+                  "currency": "USD"
+                }
+              }
+            },
+            "CostUsdMicros": "toInt64OrNull(LogAttributes['cost_usd_micros'])",
+            "ApiInputTokens": "toInt64OrNull(LogAttributes['input_tokens'])",
+            "ApiOutputTokens": "toInt64OrNull(LogAttributes['output_tokens'])",
+            "ApiCacheReadTokens": "toInt64OrNull(LogAttributes['cache_read_tokens'])",
+            "ApiCacheCreationTokens": "toInt64OrNull(LogAttributes['cache_creation_tokens'])",
+            "Effort": "LogAttributes['effort']",
+            "QuerySource": "LogAttributes['query_source']",
+            "Speed": "LogAttributes['speed']",
+            "DurationMs": "toFloat64OrNull(LogAttributes['duration_ms'])",
+            "ClientRequestId": "LogAttributes['client_request_id']",
+            "AgentName": "LogAttributes['agent.name']",
+            "SkillName": "LogAttributes['skill.name']",
+            "McpServerName": "LogAttributes['mcp_server.name']",
+            "McpToolName": "LogAttributes['mcp_tool.name']",
+            "RequestClass": {
+              "value": {
+                "expression": "multiIf(QuerySource IN ('main', 'sdk'), 'main', QuerySource LIKE 'agent:%' OR QuerySource = 'subagent' OR AgentName != '', 'agent', QuerySource != '', 'auxiliary', '')",
+                "title": "Request class"
+              }
+            },
+            "RequestClassLabel": {
+              "value": {
+                "expression": "coalesce(nullif(RequestClass, ''), 'unattributed')",
+                "title": "Request class"
+              }
+            },
+            "EffortLabel": {
+              "value": {
+                "expression": "coalesce(nullif(Effort, ''), 'unset')",
+                "title": "Effort"
+              }
+            },
+            "SkillLabel": {
+              "value": {
+                "expression": "coalesce(nullif(SkillName, ''), 'direct')",
+                "title": "Skill"
+              }
+            },
+            "AgentLabel": {
+              "value": {
+                "expression": "coalesce(nullif(AgentName, ''), 'main loop')",
+                "title": "Agent"
+              }
+            },
+            "McpServerLabel": {
+              "value": {
+                "expression": "coalesce(nullif(McpServerName, ''), 'none')",
+                "title": "MCP server"
+              }
+            },
+            "ApiRequestCount": "toUInt32(count())",
+            "ApiCostTotal": {
+              "value": {
+                "expression": "sum(ApiCost)",
+                "title": "API cost",
+                "format": {
+                  "currency": "USD"
+                }
+              }
+            },
+            "ApiDurationP50": {
+              "value": {
+                "expression": "quantileOrNull(0.5)(DurationMs)",
+                "title": "API duration p50",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ApiDurationP95": {
+              "value": {
+                "expression": "quantileOrNull(0.95)(DurationMs)",
+                "title": "API duration p95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "OutputTokensPerSecond": {
+              "value": {
+                "expression": "sum(ApiOutputTokens) / nullif(sum(DurationMs) / 1000.0, 0)",
+                "title": "Output tokens / s"
+              }
+            },
+            "ApiSeconds": {
+              "value": {
+                "expression": "nullif(sum(DurationMs) / 1000.0, 0)",
+                "title": "API time"
+              }
+            },
+            "PeakContextTokens": {
+              "value": {
+                "expression": "max(ApiInputTokens + ApiCacheReadTokens + coalesce(ApiCacheCreationTokens, 0))",
+                "title": "Peak context tokens"
+              }
+            }
+          }
+        }
+      },
+      "api_errors": {
+        "table": {
+          "from": "events",
+          "where": "EventName IN ('api_error', 'api_retries_exhausted')",
+          "with": {
+            "ErrorKind": "EventName",
+            "ApiStatusCode": "LogAttributes['status_code']",
+            "QuerySource": "LogAttributes['query_source']",
+            "ErrorMessage": "LogAttributes['error']",
+            "Attempt": "toInt64OrNull(LogAttributes['attempt'])",
+            "TotalAttempts": "toInt64OrNull(LogAttributes['total_attempts'])",
+            "TotalRetryDurationMs": {
+              "value": {
+                "expression": "toFloat64OrNull(LogAttributes['total_retry_duration_ms'])",
+                "title": "Total retry duration",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "DurationMs": "toFloat64OrNull(LogAttributes['duration_ms'])"
+          }
+        }
+      },
+      "tool_executions": {
+        "table": {
+          "from": "events",
+          "where": "EventName = 'tool_result'",
+          "with": {
+            "ToolName": "if(LogAttributes['tool_name'] = 'mcp_tool' AND McpToolName != '', concat('mcp__', McpServerName, '__', McpToolName), LogAttributes['tool_name'])",
+            "McpServerName": "replaceRegexpAll(JSONExtractString(LogAttributes['tool_parameters'], 'mcp_server_name'), '[^a-zA-Z0-9_-]', '_')",
+            "McpToolName": "JSONExtractString(LogAttributes['tool_parameters'], 'mcp_tool_name')",
+            "ToolUseId": "LogAttributes['tool_use_id']",
+            "ToolSuccess": "LogAttributes['success'] = 'true'",
+            "DurationMs": "toFloat64OrNull(LogAttributes['duration_ms'])",
+            "ToolInput": "LogAttributes['tool_input']",
+            "ToolParameters": "LogAttributes['tool_parameters']",
+            "ToolInputBytes": "toInt64OrNull(LogAttributes['tool_input_size_bytes'])",
+            "ToolResultBytes": "toInt64OrNull(LogAttributes['tool_result_size_bytes'])",
+            "ErrorMessage": "LogAttributes['error']",
+            "ErrorType": "LogAttributes['error_type']",
+            "McpServerScope": "LogAttributes['mcp_server_scope']",
+            "IsMcpToolCall": "ToolName = 'mcp_tool' OR ToolName LIKE 'mcp\\_\\_%'",
+            "ToolCallCount": "toUInt32(count())",
+            "ToolFailureCount": "toUInt32(countIf(NOT ToolSuccess))",
+            "ToolFailureRate": {
+              "value": {
+                "expression": "ToolFailureCount / nullif(ToolCallCount, 0)",
+                "title": "Tool failure rate",
+                "format": "percent"
+              }
+            },
+            "ToolDurationP50": {
+              "value": {
+                "expression": "quantileOrNull(0.5)(DurationMs)",
+                "title": "p50 tool duration",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ToolDurationP95": {
+              "value": {
+                "expression": "quantileOrNull(0.95)(DurationMs)",
+                "title": "p95 tool duration",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "tool_decisions": {
+        "table": {
+          "from": "events",
+          "where": "EventName = 'tool_decision'",
+          "with": {
+            "Decision": "LogAttributes['decision']",
+            "DecisionSource": "LogAttributes['source']",
+            "ToolName": "if(LogAttributes['tool_name'] = 'mcp_tool' AND McpToolName != '', concat('mcp__', McpServerName, '__', McpToolName), LogAttributes['tool_name'])",
+            "McpServerName": "replaceRegexpAll(JSONExtractString(LogAttributes['tool_parameters'], 'mcp_server_name'), '[^a-zA-Z0-9_-]', '_')",
+            "McpToolName": "JSONExtractString(LogAttributes['tool_parameters'], 'mcp_tool_name')",
+            "ToolUseId": "LogAttributes['tool_use_id']",
+            "ToolParameters": "LogAttributes['tool_parameters']",
+            "ToolSource": "LogAttributes['tool_source']",
+            "IsHumanDecision": "DecisionSource LIKE 'user\\_%'",
+            "ToolDecisionCount": "toUInt32(count())",
+            "AcceptedDecisionCount": "toUInt32(countIf(Decision = 'accept'))",
+            "RejectedDecisionCount": "toUInt32(countIf(Decision IN ('reject', 'deny')))",
+            "HumanDecisionCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsHumanDecision))",
+                "title": "Human decisions"
+              }
+            },
+            "HumanRejectionCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsHumanDecision AND Decision IN ('reject', 'deny')))",
+                "title": "Human rejections"
+              }
+            },
+            "AutoAcceptShare": {
+              "value": {
+                "expression": "countIf(DecisionSource = 'config' AND Decision = 'accept') / nullif(ToolDecisionCount, 0)",
+                "title": "Auto-accepted by config",
+                "format": "percent"
+              }
+            }
+          }
+        }
+      },
+      "prompts": {
+        "table": {
+          "from": "events",
+          "where": "EventName = 'user_prompt'",
+          "with": {
+            "PromptText": "LogAttributes['prompt']",
+            "PromptLength": "toInt64OrNull(LogAttributes['prompt_length'])",
+            "MessageUuid": "LogAttributes['message.uuid']",
+            "CommandName": "LogAttributes['command_name']",
+            "CommandSource": "LogAttributes['command_source']"
+          }
+        }
+      },
+      "responses": {
+        "table": {
+          "from": "events",
+          "where": "EventName = 'assistant_response'",
+          "with": {
+            "ResponseText": "LogAttributes['response']",
+            "ResponseLength": "toInt64OrNull(LogAttributes['response_length'])",
+            "MessageUuid": "LogAttributes['message.uuid']",
+            "QuerySource": "LogAttributes['query_source']"
+          }
+        }
+      },
+      "hook_executions": {
+        "table": {
+          "from": "events",
+          "where": "EventName = 'hook_execution_complete'",
+          "with": {
+            "HookName": "LogAttributes['hook_name']",
+            "HookLabel": {
+              "value": {
+                "expression": "coalesce(nullif(LogAttributes['hook_name'], ''), '(unnamed)')",
+                "title": "Hook"
+              }
+            },
+            "HookEvent": "LogAttributes['hook_event']",
+            "HookSource": "LogAttributes['hook_source']",
+            "HookDefinitions": {
+              "value": {
+                "expression": "LogAttributes['hook_definitions']",
+                "title": "Hook definitions"
+              }
+            },
+            "HookCommands": {
+              "value": {
+                "expression": "arrayStringConcat(arrayFilter(command -> command != '', arrayMap(definition -> JSONExtractString(definition, 'command'), JSONExtractArrayRaw(LogAttributes['hook_definitions']))), ' ; ')",
+                "title": "Hook commands"
+              }
+            },
+            "HookDurationMs": "toFloat64OrNull(LogAttributes['total_duration_ms'])",
+            "HookCount": "toInt64OrNull(LogAttributes['num_hooks'])",
+            "HookBlockingCount": "toInt64OrNull(LogAttributes['num_blocking'])",
+            "NumSuccess": "toInt64OrNull(LogAttributes['num_success'])",
+            "NumCancelled": "toInt64OrNull(LogAttributes['num_cancelled'])",
+            "NumNonBlockingError": "toInt64OrNull(LogAttributes['num_non_blocking_error'])",
+            "ManagedOnly": "LogAttributes['managed_only'] = 'true'",
+            "SafeMode": "LogAttributes['safe_mode'] = 'true'",
+            "HookRunCount": "toUInt32(count())",
+            "BlockedHookCount": {
+              "value": {
+                "expression": "toUInt32(sum(ifNull(HookBlockingCount, 0)))",
+                "title": "Blocked"
+              }
+            },
+            "HookDurationTotal": {
+              "value": {
+                "expression": "sum(HookDurationMs)",
+                "title": "Total hook time",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "HookDurationP95": {
+              "value": {
+                "expression": "quantileOrNull(0.95)(HookDurationMs)",
+                "title": "Hook duration p95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "system_prompts": {
+        "table": {
+          "from": "events",
+          "where": "EventName = 'system_prompt'",
+          "with": {
+            "SystemPrompt": {
+              "value": {
+                "expression": "LogAttributes['system_prompt']",
+                "title": "System prompt"
+              }
+            },
+            "SystemPromptBody": {
+              "value": {
+                "expression": "substring(LogAttributes['system_prompt'], position(LogAttributes['system_prompt'], '\\n') + 1)",
+                "title": "System prompt (billing header stripped)"
+              }
+            },
+            "SystemPromptHash": "LogAttributes['system_prompt_hash']",
+            "SystemPromptLength": "toInt64OrNull(LogAttributes['system_prompt_length'])",
+            "SystemPromptTruncated": "LogAttributes['system_prompt_truncated'] = 'true'",
+            "SystemPromptCount": "toUInt32(count())",
+            "UniqueSystemPromptCount": {
+              "value": {
+                "expression": "toUInt32(uniqIf(SystemPromptBody, SystemPromptBody != ''))",
+                "title": "Distinct system prompts"
+              }
+            }
+          }
+        }
+      },
+      "tool_definitions": {
+        "table": {
+          "from": "events",
+          "where": "EventName = 'tool'",
+          "with": {
+            "ToolName": "if(LogAttributes['tool_name'] = 'mcp_tool', coalesce(nullif(JSONExtractString(LogAttributes['tool'], 'name'), ''), 'mcp_tool'), LogAttributes['tool_name'])",
+            "ToolHash": "LogAttributes['tool_hash']",
+            "ToolSchema": {
+              "value": {
+                "expression": "LogAttributes['tool']",
+                "title": "Tool definition"
+              }
+            },
+            "ToolSchemaTruncated": "LogAttributes['tool_truncated'] = 'true'",
+            "ToolDescription": "JSONExtractString(LogAttributes['tool'], 'description')",
+            "ToolSchemaBytes": {
+              "value": {
+                "expression": "length(LogAttributes['tool'])",
+                "title": "Definition size",
+                "format": "bytes"
+              }
+            },
+            "ToolDefinitionCount": "toUInt32(count())",
+            "UniqueToolDefinitionCount": "toUInt32(uniqIf(ToolHash, ToolHash != ''))",
+            "ToolSchemaMaxBytes": {
+              "value": {
+                "expression": "max(ToolSchemaBytes)",
+                "title": "Largest definition",
+                "format": "bytes"
+              }
+            }
+          }
+        }
+      },
+      "hook_registrations": {
+        "table": {
+          "from": "events",
+          "where": "EventName = 'hook_registered'",
+          "with": {
+            "HookName": "LogAttributes['hook_name']",
+            "HookEvent": "LogAttributes['hook_event']",
+            "HookSource": "LogAttributes['hook_source']",
+            "HookType": "LogAttributes['hook_type']",
+            "HookMatcher": "LogAttributes['hook_matcher']",
+            "HookRegistrationCount": {
+              "value": {
+                "expression": "toUInt32(count())",
+                "title": "Registrations"
+              }
+            }
+          }
+        }
+      },
+      "subagent_runs": {
+        "table": {
+          "from": "events",
+          "where": "EventName = 'subagent_completed'",
+          "with": {
+            "AgentName": "LogAttributes['agent.name']",
+            "AgentSource": "LogAttributes['agent.source']",
+            "AgentTotalTokens": "toInt64OrNull(LogAttributes['total_tokens'])",
+            "AgentToolUses": "toInt64OrNull(LogAttributes['total_tool_uses'])",
+            "IsAsyncAgent": "LogAttributes['is_async'] = 'true'",
+            "IsBuiltIn": "LogAttributes['is_built_in'] = 'true'",
+            "FinalModel": "LogAttributes['final_model']",
+            "WorkerFamily": {
+              "value": {
+                "expression": "replaceRegexpOne(replaceRegexpOne(replaceAll(LogAttributes['final_model'], '[1m]', ''), '^claude-', ''), '-[0-9]{8}$', '')",
+                "title": "Worker family"
+              }
+            },
+            "ModelSwapped": "LogAttributes['model_swapped'] = 'true'",
+            "DurationMs": "toFloat64OrNull(LogAttributes['duration_ms'])",
+            "SubagentLabel": {
+              "value": {
+                "expression": "coalesce(nullif(AgentName, ''), 'unknown')",
+                "title": "Agent"
+              }
+            },
+            "AgentTokens": {
+              "value": {
+                "expression": "sum(AgentTotalTokens)",
+                "title": "Agent tokens"
+              }
+            },
+            "AgentDurationP50": {
+              "value": {
+                "expression": "quantileOrNull(0.5)(DurationMs)",
+                "title": "p50 agent duration",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "AgentDurationP95": {
+              "value": {
+                "expression": "quantileOrNull(0.95)(DurationMs)",
+                "title": "p95 agent duration",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "SubagentCount": "toUInt32(count())",
+            "AgentToolUseTotal": {
+              "value": {
+                "expression": "sum(AgentToolUses)",
+                "title": "Tool uses"
+              }
+            }
+          }
+        }
+      },
+      "skill_activations": {
+        "table": {
+          "from": "events",
+          "where": "EventName = 'skill_activated'",
+          "with": {
+            "SkillName": "LogAttributes['skill.name']",
+            "SkillSource": "LogAttributes['skill.source']",
+            "SkillTrigger": "LogAttributes['invocation_trigger']",
+            "ActivationCount": "toUInt32(count())"
+          }
+        }
+      },
+      "mcp_connections": {
+        "table": {
+          "from": "events",
+          "where": "EventName = 'mcp_server_connection'",
+          "with": {
+            "McpServerName": "LogAttributes['mcp_server.name']",
+            "McpConnectionStatus": "LogAttributes['status']",
+            "McpTransport": "LogAttributes['transport_type']",
+            "McpServerScope": "LogAttributes['server_scope']",
+            "IsMcpPlugin": "LogAttributes['is_plugin'] = 'true'",
+            "ErrorMessage": "LogAttributes['error']",
+            "ErrorCode": "LogAttributes['error_code']",
+            "DurationMs": "toFloat64OrNull(LogAttributes['duration_ms'])",
+            "ConnectionCount": "toUInt32(count())",
+            "McpConnectDurationP95": {
+              "value": {
+                "expression": "quantileOrNullIf(0.95)(DurationMs, McpConnectionStatus IN ('connected', 'failed'))",
+                "title": "Connect duration p95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "McpServerFallbackName": "LogAttributes['server_name']"
+          }
+        }
+      },
+      "plugin_loads": {
+        "table": {
+          "from": "events",
+          "where": "EventName = 'plugin_loaded'",
+          "with": {
+            "PluginName": "LogAttributes['plugin.name']",
+            "PluginVersion": "LogAttributes['plugin.version']",
+            "PluginScope": "LogAttributes['plugin.scope']",
+            "MarketplaceName": "LogAttributes['marketplace.name']",
+            "EnabledVia": "LogAttributes['enabled_via']",
+            "HasMcp": "LogAttributes['has_mcp'] = 'true'",
+            "HasHooks": "LogAttributes['has_hooks'] = 'true'",
+            "HostOwnedMcp": "LogAttributes['host_owned_mcp'] = 'true'",
+            "AgentPathCount": "toInt64OrNull(LogAttributes['agent_path_count'])",
+            "CommandPathCount": "toInt64OrNull(LogAttributes['command_path_count'])",
+            "SkillPathCount": "toInt64OrNull(LogAttributes['skill_path_count'])",
+            "SafeMode": "LogAttributes['safe_mode'] = 'true'"
+          }
+        }
+      },
+      "compactions": {
+        "table": {
+          "from": "events",
+          "where": "EventName = 'compaction'",
+          "with": {
+            "Trigger": "LogAttributes['trigger']",
+            "PreTokens": "toInt64OrNull(LogAttributes['pre_tokens'])",
+            "PostTokens": "toInt64OrNull(LogAttributes['post_tokens'])",
+            "Success": "LogAttributes['success'] = 'true'",
+            "DurationMs": "toFloat64OrNull(LogAttributes['duration_ms'])"
+          }
+        }
+      },
+      "retention_sweeps": {
+        "table": {
+          "from": "events",
+          "where": "EventName = 'retention_sweep'",
+          "with": {
+            "SweepResult": "LogAttributes['result']",
+            "RetentionDays": "toInt64OrNull(LogAttributes['period_days'])",
+            "UsedDefaultRetention": "LogAttributes['used_default'] = 'true'",
+            "FilesPastCutoff": "toInt64OrNull(LogAttributes['files_past_cutoff'])",
+            "FilesRetainedFresh": "toInt64OrNull(LogAttributes['files_retained_fresh'])",
+            "SessionFilesDeleted": "toInt64OrNull(LogAttributes['session_files_deleted'])",
+            "TranscriptsDeleted": "toInt64OrNull(LogAttributes['transcripts_deleted'])",
+            "ArtifactsDeleted": "toInt64OrNull(LogAttributes['artifacts_deleted'])",
+            "SweepErrors": "toInt64OrNull(LogAttributes['error_count'])",
+            "SweepCount": "toUInt32(count())",
+            "TranscriptsSwept": {
+              "value": {
+                "expression": "sum(TranscriptsDeleted)",
+                "title": "Transcripts deleted"
+              }
+            },
+            "SweepErrorTotal": {
+              "value": {
+                "expression": "sum(SweepErrors)",
+                "title": "Sweep errors"
+              }
+            }
+          }
+        }
+      },
+      "lifecycle_events": {
+        "table": {
+          "from": "events",
+          "where": "EventName IN ('at_mention', 'permission_mode_changed', 'auth', 'internal_error')",
+          "with": {
+            "MentionType": "LogAttributes['mention_type']",
+            "Success": "LogAttributes['success'] = 'true'",
+            "FromMode": "LogAttributes['from_mode']",
+            "ToMode": "LogAttributes['to_mode']"
+          }
+        }
+      },
+      "messages": {
+        "table": {
+          "from": "transcripts",
+          "where": "EventName IN ('transcript.user', 'transcript.assistant')",
+          "with": {
+            "MessageUuid": "LogAttributes['uuid']",
+            "ParentUuid": "LogAttributes['parentUuid']",
+            "MessageRole": "JSONExtractString(LogAttributes['message'], 'role')",
+            "MessageContent": "JSONExtractRaw(LogAttributes['message'], 'content')",
+            "StopReason": "JSONExtractString(LogAttributes['message'], 'stop_reason')",
+            "MessageInputTokens": "JSONExtractInt(LogAttributes['message'], 'usage', 'input_tokens')",
+            "MessageOutputTokens": "JSONExtractInt(LogAttributes['message'], 'usage', 'output_tokens')",
+            "MessageCacheReadTokens": "JSONExtractInt(LogAttributes['message'], 'usage', 'cache_read_input_tokens')",
+            "Effort": "LogAttributes['effort']",
+            "AttributionSkill": "LogAttributes['attributionSkill']",
+            "AttributionMcpServer": "LogAttributes['attributionMcpServer']",
+            "AttributionMcpTool": "LogAttributes['attributionMcpTool']",
+            "ToolUseResult": "LogAttributes['toolUseResult']",
+            "SourceToolAssistantUuid": "LogAttributes['sourceToolAssistantUUID']",
+            "PromptSource": "LogAttributes['promptSource']",
+            "Origin": "LogAttributes['origin']",
+            "IsMeta": "LogAttributes['isMeta'] = 'true'",
+            "PermissionMode": "LogAttributes['permissionMode']",
+            "IsApiErrorMessage": "LogAttributes['isApiErrorMessage'] = 'true'",
+            "IsCompactSummary": "LogAttributes['isCompactSummary'] = 'true'",
+            "ToolDenialKind": "LogAttributes['toolDenialKind']"
+          }
+        }
+      },
+      "session_titles": {
+        "table": {
+          "from": "transcripts",
+          "where": "EventName IN ('transcript.ai-title', 'transcript.custom-title')",
+          "with": {
+            "AiTitle": "LogAttributes['aiTitle']",
+            "CustomTitle": "LogAttributes['customTitle']"
+          }
+        }
+      },
+      "session_prs": {
+        "table": {
+          "from": "transcripts",
+          "where": "EventName = 'transcript.pr-link'",
+          "with": {
+            "PrNumber": "toInt64OrNull(LogAttributes['prNumber'])",
+            "PrUrl": "LogAttributes['prUrl']",
+            "PrRepository": "LogAttributes['prRepository']"
+          }
+        }
+      },
+      "system_notices": {
+        "table": {
+          "from": "transcripts",
+          "where": "EventName = 'transcript.system'",
+          "with": {
+            "Subtype": "LogAttributes['subtype']",
+            "Level": "LogAttributes['level']",
+            "NoticeHookCount": "toInt64OrNull(LogAttributes['hookCount'])",
+            "HookErrors": "LogAttributes['hookErrors']",
+            "HookInfos": "LogAttributes['hookInfos']",
+            "HookAdditionalContext": "LogAttributes['hookAdditionalContext']",
+            "PreventedContinuation": "LogAttributes['preventedContinuation'] = 'true'",
+            "HasOutput": "LogAttributes['hasOutput'] = 'true'",
+            "ToolUseId": "LogAttributes['tool_use_id']",
+            "NoticeStopReason": "LogAttributes['stopReason']",
+            "RetrySource": "LogAttributes['source']",
+            "RetryAttempt": "toInt64OrNull(LogAttributes['attempt'])",
+            "MaxRetries": "toInt64OrNull(LogAttributes['maxRetries'])",
+            "RetryInMs": {
+              "value": {
+                "expression": "toFloat64OrNull(LogAttributes['retryInMs'])",
+                "title": "Retry in",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ErrorMessage": "LogAttributes['error']"
+          }
+        }
+      },
+      "attachments": {
+        "table": {
+          "from": "transcripts",
+          "where": "EventName = 'transcript.attachment'",
+          "with": {
+            "Attachment": "LogAttributes['attachment']"
+          }
+        }
+      },
+      "session_markers": {
+        "table": {
+          "from": "transcripts",
+          "where": "EventName IN ('transcript.last-prompt', 'transcript.mode', 'transcript.queue-operation', 'transcript.file-history-snapshot', 'transcript.frame-link', 'transcript.teleported-from', 'transcript.worktree-state', 'transcript.summary')",
+          "with": {
+            "LastPrompt": "LogAttributes['lastPrompt']",
+            "LeafUuid": "LogAttributes['leafUuid']",
+            "Mode": "LogAttributes['mode']",
+            "Operation": "LogAttributes['operation']",
+            "Content": "LogAttributes['content']",
+            "FrameUrl": "LogAttributes['frameUrl']",
+            "FrameLinkPath": "LogAttributes['path']",
+            "FrameLinkTitle": "LogAttributes['title']"
+          }
+        }
+      }
+    }
+  }
+}

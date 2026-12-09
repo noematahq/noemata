@@ -1,0 +1,460 @@
+{
+  "view": {
+    "imports": {
+      "@noemata/views/spans": {
+        "tables": [
+          "traces",
+          "entry_requests",
+          "outbound_calls",
+          "db_calls",
+          "web_vitals",
+          "browser_errors"
+        ]
+      },
+      "@noemata/views/metrics_sum": {
+        "tables": ["metrics_sum"]
+      },
+      "@noemata/views/logs": {
+        "tables": ["logs"]
+      }
+    },
+    "tables": {
+      "plan_demands": {
+        "table": {
+          "from": "logs",
+          "where": "EventName = 'noemata.db.plan_demand' AND ScopeName = '@noemata/frames'",
+          "with": {
+            "Plan": {
+              "value": {
+                "expression": "LogAttributes['noemata.db.plan_id']",
+                "title": "Plan"
+              }
+            },
+            "Demand": {
+              "value": {
+                "expression": "Body",
+                "title": "Demand"
+              }
+            },
+            "DemandLevelCount": {
+              "value": {
+                "expression": "length(JSONExtractArrayRaw(Body, 'levels'))",
+                "title": "Levels"
+              }
+            },
+            "RefusedLevelCount": {
+              "value": {
+                "expression": "arrayCount(l -> JSONHas(l, 'refused'), JSONExtractArrayRaw(Body, 'levels'))",
+                "title": "Refused levels"
+              }
+            },
+            "DemandTables": {
+              "value": {
+                "expression": "arrayDistinct(arrayMap(l -> JSONExtractString(l, 'table'), JSONExtractArrayRaw(Body, 'levels')))",
+                "title": "Tables"
+              }
+            },
+            "DemandViewTables": {
+              "value": {
+                "expression": "arrayDistinct(arrayFilter(t -> t != '', arrayMap(l -> JSONExtractString(l, 'view_table'), JSONExtractArrayRaw(Body, 'levels'))))",
+                "title": "View tables"
+              }
+            },
+            "LatestDemand": {
+              "value": {
+                "expression": "argMax(Body, Timestamp)",
+                "title": "Latest demand"
+              }
+            }
+          }
+        }
+      },
+      "db_statements": {
+        "table": {
+          "from": "traces",
+          "where": "IsDbCall AND (SpanAttributes['db.query.text'] != '' OR mapContains(SpanAttributes, 'noemata.db.format'))",
+          "with": {
+            "DbOperation": {
+              "value": {
+                "expression": "SpanAttributes['db.operation.name']",
+                "title": "Operation"
+              }
+            },
+            "QueryId": {
+              "value": {
+                "expression": "SpanAttributes['noemata.db.query_id']",
+                "title": "Query id"
+              }
+            },
+            "QueryText": {
+              "value": {
+                "expression": "SpanAttributes['db.query.text']",
+                "title": "Statement"
+              }
+            },
+            "ExecutedSql": "SpanAttributes['noemata.db.executed_sql']",
+            "PlanKey": {
+              "value": {
+                "expression": "SpanAttributes['noemata.db.plan_key']",
+                "title": "Plan key"
+              }
+            },
+            "SemanticSql": {
+              "value": {
+                "expression": "SpanAttributes['noemata.db.semantic_sql']",
+                "title": "Semantic statement"
+              }
+            },
+            "SemanticStatement": "SpanAttributes['noemata.db.semantic_sql.parameterized']",
+            "SemanticParameters": "SpanAttributes['noemata.db.semantic_sql.parameters']",
+            "SemanticLevels": "SpanAttributes['noemata.db.semantic_sql.levels']",
+            "Filters": "SpanAttributes['noemata.db.filters']",
+            "FilterCount": "toUInt32OrZero(SpanAttributes['noemata.db.filter_count'])",
+            "TimerangeStart": "toInt64OrNull(SpanAttributes['noemata.db.timerange.start'])",
+            "TimerangeEnd": "toInt64OrNull(SpanAttributes['noemata.db.timerange.end'])",
+            "SelectedEnd": "toInt64OrNull(SpanAttributes['noemata.db.selected_end'])",
+            "Resolution": "SpanAttributes['noemata.db.resolution']",
+            "Timezone": "SpanAttributes['noemata.db.timezone']",
+            "Transform": "SpanAttributes['noemata.db.transform']",
+            "Interval": "SpanAttributes['noemata.db.interval']",
+            "Plan": "lower(substring(hex(SHA256(SpanAttributes['noemata.db.plan_key'])), 1, 32))",
+            "IsReplannable": "mapContains(SpanAttributes, 'noemata.db.semantic_sql.parameterized')",
+            "DeploymentName": "ResourceAttributes['noemata.deployment.name']",
+            "WorkflowRef": {
+              "value": {
+                "expression": "SpanAttributes['noemata.workflow.ref']",
+                "title": "Workflow"
+              }
+            },
+            "BucketSeconds": "toUInt32OrZero(SpanAttributes['noemata.db.bucket_seconds'])",
+            "WindowSeconds": "toUInt32OrZero(SpanAttributes['noemata.db.window_seconds'])",
+            "ResourceRefs": {
+              "value": {
+                "expression": "arrayDistinct(arrayFilter(d -> d != '', arrayMap(r -> if(JSONHas(r, 'rollup'), replaceRegexpOne(JSONExtractString(r, 'rollup', 'owner', 'declaration'), '/[^/#]*$', ''), JSONExtractString(r, 'stored_column', 'owner', 'declaration')), JSONExtractArrayRaw(SpanAttributes['noemata.db.resources']))))",
+                "title": "Resources read"
+              }
+            },
+            "ReadRows": {
+              "value": {
+                "expression": "toUInt64OrNull(SpanAttributes['noemata.db.read_rows'])",
+                "title": "Rows read"
+              }
+            },
+            "ReadBytes": {
+              "value": {
+                "expression": "toUInt64OrNull(SpanAttributes['noemata.db.read_bytes'])",
+                "title": "Bytes read",
+                "format": "bytes"
+              }
+            },
+            "TotalRowsToRead": "toUInt64OrNull(SpanAttributes['noemata.db.total_rows_to_read'])",
+            "WrittenRows": {
+              "value": {
+                "expression": "toUInt64OrNull(SpanAttributes['noemata.db.written_rows'])",
+                "title": "Rows written"
+              }
+            },
+            "WrittenBytes": {
+              "value": {
+                "expression": "toUInt64OrNull(SpanAttributes['noemata.db.written_bytes'])",
+                "title": "Bytes written",
+                "format": "bytes"
+              }
+            },
+            "ResultRows": {
+              "value": {
+                "expression": "toUInt64OrNull(SpanAttributes['noemata.db.result_rows'])",
+                "title": "Result rows"
+              }
+            },
+            "ResultBytes": {
+              "value": {
+                "expression": "toUInt64OrNull(SpanAttributes['noemata.db.result_bytes'])",
+                "title": "Result bytes",
+                "format": "bytes"
+              }
+            },
+            "RequestBytes": {
+              "value": {
+                "expression": "toUInt64OrNull(SpanAttributes['noemata.db.request.bytes'])",
+                "title": "Request size",
+                "format": "bytes"
+              }
+            },
+            "ServerElapsedS": {
+              "value": {
+                "expression": "toFloat64OrNull(SpanAttributes['noemata.db.server_elapsed_s'])",
+                "title": "Server time",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "ServerMs": {
+              "value": {
+                "expression": "ServerElapsedS * 1000",
+                "title": "Server time",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "MemoryUsage": {
+              "value": {
+                "expression": "toUInt64OrNull(SpanAttributes['noemata.db.memory_usage'])",
+                "title": "Peak memory",
+                "format": "bytes"
+              }
+            },
+            "SocketWaitS": {
+              "value": {
+                "expression": "toFloat64OrNull(SpanAttributes['noemata.http.socket_wait_s'])",
+                "title": "Socket wait",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "SocketReused": "SpanAttributes['noemata.http.socket_reused'] = 'true'",
+            "IsFileStoreStatement": "QueryKind = 'file_store'",
+            "IsCoordinationStatement": "QueryKind = 'coordination'",
+            "IsEngineStatement": "QueryKind NOT IN ('file_store', 'coordination', 'admin')",
+            "IsExecuted": "DbCacheStatus IN ('miss', 'bypass', '')",
+            "StatementCount": {
+              "value": {
+                "expression": "toUInt32(count())",
+                "title": "Statements"
+              }
+            },
+            "FailedStatementCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsError))",
+                "title": "Failed"
+              }
+            },
+            "CancelledStatementCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsCancelled))",
+                "title": "Cancelled"
+              }
+            },
+            "ReadRowsTotal": {
+              "value": {
+                "expression": "sum(ReadRows)",
+                "title": "Rows read"
+              }
+            },
+            "ReadBytesTotal": {
+              "value": {
+                "expression": "sum(ReadBytes)",
+                "title": "Bytes read",
+                "format": "bytes"
+              }
+            },
+            "ServerMsTotal": {
+              "value": {
+                "expression": "sum(ServerMs)",
+                "title": "Server time",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "MemoryTotal": {
+              "value": {
+                "expression": "sum(MemoryUsage)",
+                "title": "Summed peak memory",
+                "format": "bytes"
+              }
+            },
+            "LastAt": {
+              "value": {
+                "expression": "max(Timestamp)",
+                "title": "Last statement"
+              }
+            },
+            "WrittenBytesTotal": {
+              "value": {
+                "expression": "sum(WrittenBytes)",
+                "title": "Bytes written",
+                "format": "bytes"
+              }
+            },
+            "ResultBytesTotal": {
+              "value": {
+                "expression": "sum(ResultBytes)",
+                "title": "Result bytes",
+                "format": "bytes"
+              }
+            },
+            "RequestBytesTotal": {
+              "value": {
+                "expression": "sum(RequestBytes)",
+                "title": "Sent",
+                "format": "bytes"
+              }
+            },
+            "ResponseBytesTotal": {
+              "value": {
+                "expression": "sum(DbResponseBytes)",
+                "title": "Received",
+                "format": "bytes"
+              }
+            },
+            "ServerTimeTotal": {
+              "value": {
+                "expression": "sum(ServerElapsedS)",
+                "title": "Server time",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "ClientTimeTotal": {
+              "value": {
+                "expression": "sum(DurationMs)",
+                "title": "Client time",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "CancelledTimeTotal": {
+              "value": {
+                "expression": "sumIf(DurationMs, IsCancelled)",
+                "title": "Cancelled time",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ServerElapsedTotal": {
+              "value": {
+                "expression": "sum(ifNull(ServerElapsedS, 0))",
+                "title": "Server time",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "ProxyQueueWaitTotal": {
+              "value": {
+                "expression": "sum(ProxyQueueWaitS)",
+                "title": "Proxy queue wait",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "ReadBytesOrZeroTotal": {
+              "value": {
+                "expression": "sum(ifNull(ReadBytes, 0))",
+                "title": "Bytes read",
+                "format": "bytes"
+              }
+            },
+            "PeakMemory": {
+              "value": {
+                "expression": "maxOrNull(MemoryUsage)",
+                "title": "Peak memory",
+                "format": "bytes"
+              }
+            },
+            "StatementP50": {
+              "value": {
+                "expression": "quantileOrNull(0.5)(DurationMs)",
+                "title": "p50",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "StatementP95": {
+              "value": {
+                "expression": "quantileOrNull(0.95)(DurationMs)",
+                "title": "p95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "statement_costs": {
+        "table": {
+          "from": "db_statements",
+          "where": "PlanKey != '' AND IsEngineStatement AND IsExecuted AND NOT coalesce(IsError, false) AND NOT IsCancelled AND ReadBytes IS NOT NULL"
+        }
+      },
+      "db_query_plans": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_sum"
+          },
+          "with": {
+            "QueryPlanCount": {
+              "counter": {
+                "value": "Value",
+                "temporality": "cumulative",
+                "nullable": false,
+                "monotonic": true,
+                "where": "MetricName = 'noemata.db.query_plan.count'",
+                "title": "Queries"
+              }
+            },
+            "InMemoryPlanCount": {
+              "counter": {
+                "value": "Value",
+                "temporality": "cumulative",
+                "nullable": false,
+                "monotonic": true,
+                "where": "MetricName = 'noemata.db.query_plan.count' AND DbPlan = 'in_memory'",
+                "title": "In memory"
+              }
+            },
+            "UnsupportedPlanCount": {
+              "counter": {
+                "value": "Value",
+                "temporality": "cumulative",
+                "nullable": false,
+                "monotonic": true,
+                "where": "MetricName = 'noemata.db.query_plan.count' AND DbPlan = 'unsupported'",
+                "title": "Unsupported in memory"
+              }
+            },
+            "InMemoryCoverage": {
+              "value": {
+                "expression": "InMemoryPlanCount / nullif(InMemoryPlanCount + UnsupportedPlanCount, 0)",
+                "title": "In-memory coverage",
+                "format": "percent"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

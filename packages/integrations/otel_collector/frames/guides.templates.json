@@ -1,0 +1,594 @@
+{
+  "templates": {
+    "blocks": {
+      "instance_failures": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "metrics_sum",
+                  "select": ["FailedItemsDelta"],
+                  "where": "MetricName LIKE 'otelcol_%' AND HostName = {HostName:String} AND CollectorInstance = {CollectorInstance:String}"
+                }
+              },
+              "y": "FailedItemsDelta",
+              "height": "56r",
+              "title": "Failed items",
+              "description": "Items this collector refused, failed in the pipeline, failed to export, failed to enqueue, or errored while scraping, per bucket. Shaded spans are the detection's firing windows; dotted rules its change records.",
+              "scales": {
+                "y": {
+                  "label": "Items",
+                  "format": {
+                    "number": {
+                      "compact": true
+                    }
+                  }
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "instance_exporters": {
+        "reference": {
+          "@block/table": {
+            "from": {
+              "@expr/query": {
+                "from": "metrics_sum",
+                "where": "MetricName LIKE 'otelcol_exporter_%' AND HostName = {HostName:String} AND CollectorInstance = {CollectorInstance:String}",
+                "select": [
+                  "Exporter",
+                  "Signal",
+                  "SentDelta",
+                  "SendFailedDelta",
+                  "EnqueueFailedDelta",
+                  "LastSeen"
+                ],
+                "group_by": ["Exporter", "Signal"],
+                "order_by": {
+                  "by": {
+                    "SendFailedDelta": "desc"
+                  }
+                }
+              }
+            },
+            "title": "Exporters",
+            "description": "This collector's exporters over the selected range, with their sent items and send and enqueue failures.",
+            "empty": "No exporter reported from this collector in the selected range.",
+            "content_height": "auto",
+            "columns": [
+              {
+                "title": "Exporter",
+                "value": "Exporter"
+              },
+              {
+                "title": "Signal",
+                "value": "Signal"
+              },
+              {
+                "title": "Sent",
+                "value": "SentDelta",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
+                "title": "Send failed",
+                "value": "SendFailedDelta"
+              },
+              {
+                "title": "Enqueue failed",
+                "value": "EnqueueFailedDelta"
+              },
+              {
+                "title": "Last seen",
+                "value": "LastSeen",
+                "format": "relative"
+              }
+            ]
+          }
+        }
+      },
+      "instance_receivers": {
+        "reference": {
+          "@block/table": {
+            "from": {
+              "@expr/query": {
+                "from": "metrics_sum",
+                "where": "MetricName LIKE 'otelcol_receiver_%' AND HostName = {HostName:String} AND CollectorInstance = {CollectorInstance:String}",
+                "select": [
+                  "Receiver",
+                  "Transport",
+                  "Signal",
+                  "AcceptedDelta",
+                  "RefusedDelta",
+                  "ReceiverFailedDelta",
+                  "LastSeen"
+                ],
+                "group_by": ["Receiver", "Transport", "Signal"],
+                "order_by": {
+                  "by": {
+                    "AcceptedDelta": "desc"
+                  }
+                }
+              }
+            },
+            "title": "Receivers",
+            "description": "This collector's receivers over the selected range, with their accepted, refused, and failed items.",
+            "empty": "No receiver reported from this collector in the selected range.",
+            "content_height": "auto",
+            "columns": [
+              {
+                "title": "Receiver",
+                "value": "Receiver"
+              },
+              {
+                "title": "Transport",
+                "value": "Transport"
+              },
+              {
+                "title": "Signal",
+                "value": "Signal"
+              },
+              {
+                "title": "Accepted",
+                "value": "AcceptedDelta",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
+                "title": "Refused",
+                "value": "RefusedDelta"
+              },
+              {
+                "title": "Failed",
+                "value": "ReceiverFailedDelta"
+              },
+              {
+                "title": "Last seen",
+                "value": "LastSeen",
+                "format": "relative"
+              }
+            ]
+          }
+        }
+      },
+      "queue_utilization": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "metrics_gauge",
+                  "select": ["QueueUtilizationPeak"],
+                  "where": "MetricName LIKE 'otelcol_exporter_queue_%' AND HostName = {HostName:String} AND CollectorInstance = {CollectorInstance:String} AND Exporter = {Exporter:String} AND QueueSignal = {QueueSignal:String}"
+                }
+              },
+              "y": "QueueUtilizationPeak",
+              "height": "56r",
+              "title": "Queue utilization",
+              "description": "The peak fill of this exporter's sending queue as a share of its capacity, per bucket. Shaded spans are the detection's firing windows; dotted rules its change records.",
+              "scales": {
+                "y": {
+                  "label": "Utilization",
+                  "format": "percent",
+                  "domain": [0, 1]
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "instance_throughput": {
+        "reference": {
+          "@block/plot": {
+            "area_y": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "metrics_sum",
+                  "select": ["AcceptedRate"],
+                  "where": "MetricName LIKE 'otelcol_receiver_accepted_%' AND HostName = {HostName:String} AND CollectorInstance = {CollectorInstance:String} AND Signal = {Signal:String}"
+                }
+              },
+              "y": "AcceptedRate",
+              "height": "56r",
+              "title": "Accepted items",
+              "description": "Items of this signal that this collector's receivers accepted per second. Shaded spans are the detection's firing windows; dotted rules its change records.",
+              "scales": {
+                "y": {
+                  "label": "Items / s"
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "instance_memory": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "metrics_gauge",
+                  "select": ["MemoryRssBytes"],
+                  "where": "MetricName = 'otelcol_process_memory_rss' AND HostName = {HostName:String} AND CollectorInstance = {CollectorInstance:String}"
+                }
+              },
+              "y": "MemoryRssBytes",
+              "height": "56r",
+              "title": "Memory",
+              "description": "This collector's resident memory per bucket. Shaded spans are the detection's firing windows; dotted rules its change records.",
+              "scales": {
+                "y": {
+                  "label": "RSS",
+                  "format": "bytes"
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "instance_uptime": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "metrics_sum",
+                  "select": ["UptimeSeconds"],
+                  "where": "MetricName = 'otelcol_process_uptime' AND HostName = {HostName:String} AND CollectorInstance = {CollectorInstance:String}"
+                }
+              },
+              "y": "UptimeSeconds",
+              "height": "56r",
+              "title": "Uptime",
+              "description": "This collector's process uptime per bucket. A drop to zero is a restart. Shaded spans are the detection's firing windows; dotted rules its change records.",
+              "scales": {
+                "y": {
+                  "label": "Uptime",
+                  "format": {
+                    "duration": {
+                      "input": "seconds"
+                    }
+                  }
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "memory_limiter_refusals": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "metrics_sum",
+                  "select": ["MemoryLimiterRefusedDelta"],
+                  "where": "MetricName LIKE 'otelcol_processor_memory_limiter_refused_%' AND HostName = {HostName:String} AND CollectorInstance = {CollectorInstance:String}"
+                }
+              },
+              "y": "MemoryLimiterRefusedDelta",
+              "height": "56r",
+              "title": "Memory limiter refusals",
+              "description": "Items the memory limiter refused per bucket. Shaded spans are the detection's firing windows; dotted rules its change records.",
+              "scales": {
+                "y": {
+                  "label": "Items",
+                  "format": {
+                    "number": {
+                      "compact": true
+                    }
+                  }
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "instance_logs": {
+        "reference": {
+          "@block/table": {
+            "from": {
+              "@expr/query": {
+                "from": "logs",
+                "where": "(IsError OR IsWarn) AND HostName = {HostName:String} AND CollectorInstance = {CollectorInstance:String}",
+                "select": [
+                  "Timestamp",
+                  "SeverityText",
+                  "LogComponent",
+                  {
+                    "as": {
+                      "Message": "leftUTF8(Body, 200)"
+                    }
+                  }
+                ],
+                "order_by": {
+                  "by": {
+                    "Timestamp": "desc"
+                  }
+                },
+                "limit": 20
+              }
+            },
+            "title": "Errors and warnings",
+            "description": "This collector's error and warning log lines over the selected range, newest first.",
+            "empty": "No error or warning from this collector in the selected range.",
+            "content_height": "auto",
+            "columns": [
+              {
+                "title": "Time",
+                "value": "Timestamp",
+                "format": "relative"
+              },
+              {
+                "title": "Severity",
+                "value": "SeverityText"
+              },
+              {
+                "title": "Component",
+                "value": "LogComponent"
+              },
+              {
+                "title": "Message",
+                "value": "Message"
+              }
+            ]
+          }
+        }
+      },
+      "instance_processes": {
+        "reference": {
+          "@block/table": {
+            "from": {
+              "@expr/query": {
+                "from": "metrics_sum",
+                "where": "MetricName = 'otelcol_process_uptime' AND HostName = {HostName:String} AND CollectorInstance = {CollectorInstance:String}",
+                "select": ["ServiceInstanceId", "InstanceVersion", "UptimeSeconds", "LastSeen"],
+                "group_by": "ServiceInstanceId",
+                "order_by": {
+                  "by": {
+                    "LastSeen": "desc"
+                  }
+                },
+                "limit": 20
+              }
+            },
+            "title": "Processes",
+            "description": "The collector processes (one `service.instance.id` per boot) this instance ran over the selected range, newest first, with their version and uptime.",
+            "empty": "No process of this collector reported in the selected range.",
+            "content_height": "auto",
+            "columns": [
+              {
+                "title": "Process",
+                "value": "ServiceInstanceId"
+              },
+              {
+                "title": "Version",
+                "value": "InstanceVersion"
+              },
+              {
+                "title": "Uptime",
+                "value": "UptimeSeconds",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              },
+              {
+                "title": "Last seen",
+                "value": "LastSeen",
+                "format": "relative"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

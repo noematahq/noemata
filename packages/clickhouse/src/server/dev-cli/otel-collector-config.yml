@@ -1,0 +1,44 @@
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: 0.0.0.0:4317
+      http:
+        endpoint: 0.0.0.0:4318
+        cors:
+          allowed_origins:
+            - '*'
+
+exporters:
+  debug:
+    verbosity: detailed
+  clickhouse:
+    endpoint: tcp://${env:CLICKHOUSE_SERVER_ENDPOINT}?compress=lz4
+    database: otel
+    async_insert: true
+    # A failing materialized view skips the batch. ClickHouse records skipped
+    # batches in system.query_views_log.
+    connection_params:
+      materialized_views_ignore_errors: '1'
+    sending_queue:
+      num_consumers: 10
+      batch:
+        min_size: 5000
+        flush_timeout: 5s
+
+service:
+  telemetry:
+    logs:
+      level: debug
+  pipelines:
+    traces:
+      receivers: [otlp]
+      exporters: [clickhouse, debug]
+
+    metrics:
+      receivers: [otlp]
+      exporters: [clickhouse, debug]
+
+    logs:
+      receivers: [otlp]
+      exporters: [clickhouse, debug]

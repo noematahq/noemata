@@ -1,0 +1,158 @@
+{
+  "view": {
+    "imports": {
+      "@otel_collector/views/metrics_sum": {
+        "tables": ["metrics_sum"]
+      },
+      "@otel_collector/views/metrics_gauge": {
+        "tables": [
+          "metrics_gauge",
+          "k8s_pod_usage",
+          "k8s_node_usage",
+          "k8s_node_status",
+          "k8s_pod_phase",
+          "k8s_workloads",
+          "k8s_service_endpoints",
+          "k8s_hpa",
+          "k8s_volumes",
+          "k8s_resource_quota",
+          "k8s_cronjobs"
+        ]
+      },
+      "@otel_collector/views/metrics_histogram": {
+        "tables": ["metrics_histogram"]
+      },
+      "@otel_collector/views/logs": {
+        "tables": ["logs", "app_logs", "k8s_events"]
+      }
+    },
+    "tables": {
+      "k8s_metrics_gauge": {
+        "table": {
+          "from": "otel_metrics_gauge",
+          "where": "MetricName LIKE 'k8s.%'",
+          "timestamp": "TimeUnix"
+        }
+      },
+      "host_process_metrics": {
+        "timeseries": {
+          "from": "otel_metrics_sum",
+          "where": "ServiceName = '' AND ResourceAttributes['process.executable.name'] IN ('otelcol-contrib', 'otelcol', 'otelcol-k8s')",
+          "timestamp": "TimeUnix",
+          "identity": ["ServiceName", "ResourceAttributes", "MetricName", "Attributes"],
+          "accumulation_start": "StartTimeUnix",
+          "with": {
+            "HostName": "coalesce(nullif(ResourceAttributes['k8s.node.name'], ''), ResourceAttributes['host.name'])",
+            "HostProcessPid": {
+              "value": {
+                "expression": "ResourceAttributes['process.pid']",
+                "title": "PID"
+              }
+            },
+            "HostProcessOwner": {
+              "value": {
+                "expression": "ResourceAttributes['process.owner']",
+                "title": "Owner"
+              }
+            },
+            "HostProcessCommand": {
+              "value": {
+                "expression": "ResourceAttributes['process.command_line']",
+                "title": "Command"
+              }
+            },
+            "HostCpuSecsDelta": {
+              "counter": {
+                "value": "Value",
+                "where": "MetricName = 'process.cpu.time'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "CPU seconds"
+              }
+            },
+            "HostCpuCores": {
+              "rate": {
+                "of": "HostCpuSecsDelta",
+                "title": "CPU (cores)",
+                "format": {
+                  "number": {
+                    "decimals": 2
+                  }
+                }
+              }
+            },
+            "HostRssBytes": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'process.memory.usage'",
+                "reduce": "max",
+                "combine": "sum",
+                "title": "Memory",
+                "format": "bytes"
+              }
+            },
+            "HostVirtualBytes": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'process.memory.virtual'",
+                "reduce": "max",
+                "combine": "sum",
+                "title": "Virtual memory",
+                "format": "bytes"
+              }
+            },
+            "HostThreadsPeak": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'process.threads'",
+                "reduce": "max",
+                "combine": "sum",
+                "title": "Threads"
+              }
+            },
+            "HostThreads": {
+              "value": {
+                "expression": "toUInt32(HostThreadsPeak)",
+                "title": "Threads"
+              }
+            },
+            "HostOpenFdsPeak": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'process.open_file_descriptors'",
+                "reduce": "max",
+                "combine": "sum",
+                "title": "Open FDs"
+              }
+            },
+            "HostOpenFds": {
+              "value": {
+                "expression": "toUInt32(HostOpenFdsPeak)",
+                "title": "Open FDs"
+              }
+            },
+            "HostLastSeen": {
+              "value": {
+                "expression": "toDateTime64(maxOrNull(TimeUnix), 3)",
+                "title": "Last seen",
+                "format": "relative"
+              }
+            },
+            "HostOwner": {
+              "value": {
+                "expression": "any(HostProcessOwner)",
+                "title": "Owner"
+              }
+            },
+            "HostCommand": {
+              "value": {
+                "expression": "anyIf(HostProcessCommand, HostProcessCommand != '')",
+                "title": "Command"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

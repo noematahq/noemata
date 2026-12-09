@@ -1,0 +1,2211 @@
+{
+  "workflows": {
+    "disk_free": {
+      "version": 2,
+      "title": "Low disk space",
+      "description": "Free space per disk and server: warning below 15% (clears above 20%) and critical below 5%.",
+      "guide": "Every 15 minutes, the rule reads `system.disks` on every replica when `db.clickhouse.cluster` is set. Otherwise, it reads the connected server. The rule calculates free space as a share of total space and alerts separately for each disk on each server.\n\n**Levels.** A warning starts below 15% free and ends above 20%. This gap prevents a disk near 15% from opening and closing an alert on every run. A critical alert starts below 5% free.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/tabs/storage.templates.json#/block/disks\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/largest_tables_all\"}}}}}}}\n```\n\n**Next steps.** The Disks table shows each disk's free share. Largest tables lists tables to trim. Drop old partitions, add a TTL, or move data to another disk. The [Storage tab](frame:@clickhouse/storage) also shows the on-disk treemap. Writes to a full disk fail with `NOT_ENOUGH_SPACE`.",
+      "enabled": true,
+      "schedule": {
+        "every": "15m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "disks",
+          "group_by": ["Host", "DiskName"],
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "any(FreeRatio)",
+          "alert": {
+            "levels": {
+              "critical": {
+                "below": 0.05
+              },
+              "warning": {
+                "enter": {
+                  "below": 0.15
+                },
+                "leave": {
+                  "above": 0.2
+                }
+              }
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "disk"
+            }
+          }
+        }
+      }
+    },
+    "stuck_mutations": {
+      "title": "Stuck mutations",
+      "description": "Mutations the server marks as stuck on a failing part.",
+      "guide": "Reads `system.mutations` every 15 minutes and counts, per table, the mutations that have a failed part and are neither done nor killed. Each table has its own alert. The alert resolves when the stuck mutations finish or are killed.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{\"database_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Database\"}}},\"Database\":{\"@expr/get\":\"database_row.Value\"},\"table_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Table\"}}},\"Table\":{\"@expr/get\":\"table_row.Value\"}},\"@block/use_lazy\":\"@frames/@clickhouse/clickhouse.templates.json#/block/table_detail_frame\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"database_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Database\"}}},\"Database\":{\"@expr/get\":\"database_row.Value\"},\"table_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Table\"}}},\"Table\":{\"@expr/get\":\"table_row.Value\"}},\"@block/frame\":{\"route\":\"@clickhouse/tables/{Database}/{Table}\",\"params\":{\"Database\":{\"@expr/get\":\"Database\"},\"Table\":{\"@expr/get\":\"Table\"}},\"block\":{\"@block/use_lazy\":\"@frames/@clickhouse/tabs/storage.templates.json#/block/pending_mutations\"}}}}}}}\n```\n\n**Next steps.** The Pending mutations table shows the failed part and the fail reason. ClickHouse retries the failed part, and mutations created later on the same table wait behind the stuck one. Fix the cause named in the fail reason, for example an `ALTER UPDATE` expression that fails on existing values. Cancel a mutation that can't succeed with `KILL MUTATION WHERE database = '…' AND table = '…' AND mutation_id = '…'`. The [Merges tab](frame:@clickhouse/merges) lists the pending mutations of every table.",
+      "enabled": true,
+      "schedule": {
+        "every": "15m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "mutations",
+          "group_by": ["Database", "Table"],
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "toFloat64(StuckMutationCount)",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 0
+              }
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "table"
+            }
+          }
+        }
+      }
+    },
+    "insert_pressure": {
+      "title": "Insert pressure",
+      "description": "Delayed or rejected inserts persist for two consecutive runs.",
+      "guide": "Reads `system.metric_log` and sums the `DelayedInserts` and `RejectedInserts` profile events over the five minutes before each run, for the whole server. ClickHouse delays an insert into a partition that has more active parts than `parts_to_delay_insert`. It rejects the insert with `TOO_MANY_PARTS` once the partition has more than `parts_to_throw_insert`.\n\n**Levels.** One server-wide warning opens after two consecutive runs with a non-zero sum. It resolves on the first run without delayed or rejected inserts.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/tabs/ingestion.templates.json#/block/throttling\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/hottest_partitions_all\"}}}}}}}\n```\n\n**Next steps.** The Throttling chart shows when inserts were delayed or rejected, and Hottest partitions by part count the partitions near the thresholds. Send fewer, larger inserts, or enable `async_insert` so the server buffers small inserts. When merges fall behind, the [Merges tab](frame:@clickhouse/merges) shows the merge pool and the running merges.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "server_metrics",
+          "value": "DelayedInsertCount + RejectedInsertCount",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 0
+              }
+            },
+            "for": 2
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "database"
+            }
+          },
+          "observed_route": "@opentelemetry/services/clickhouse"
+        }
+      }
+    },
+    "replica_readonly": {
+      "title": "Read-only replicas",
+      "description": "Replicated tables with a read-only replica.",
+      "guide": "Reads `is_readonly` from `system.replicas` every five minutes and counts the read-only replicas of each replicated table on every replica of `db.clickhouse.cluster`, or on the connected server when the cluster is `false`. A read-only replica rejects inserts with `TABLE_IS_READ_ONLY`. Each table has its own critical alert, which resolves when the replica accepts writes again.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"database_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Database\"}}},\"Database\":{\"@expr/get\":\"database_row.Value\"},\"table_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Table\"}}},\"Table\":{\"@expr/get\":\"table_row.Value\"}},\"@block/frame\":{\"route\":\"@clickhouse/tables/{Database}/{Table}\",\"params\":{\"Database\":{\"@expr/get\":\"Database\"},\"Table\":{\"@expr/get\":\"Table\"}},\"block\":{\"@block/use_lazy\":\"@frames/@clickhouse/tabs/server.templates.json#/block/replicas\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/tabs/server.templates.json#/block/keeper_health\"}}}}}}}\n```\n\n**Next steps.** The Replicas table shows the table's read-only state and queue, and Keeper health the sessions and hardware exceptions. A replica becomes read-only when it loses its Keeper session, when the server has no Keeper configured, or when the table's metadata in Keeper is missing. When the Keeper metadata was lost, `SYSTEM RESTORE REPLICA` recreates it from the local parts. The [Server tab](frame:@clickhouse/server) shows every replicated table.\n\n**Limits.** `system.replicas` is empty on a server without replicated tables, and the rule then records nothing.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "replicas",
+          "group_by": ["Database", "Table"],
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "toFloat64(ReadonlyReplicaCount)",
+          "alert": {
+            "levels": {
+              "critical": {
+                "above": 0
+              }
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "table"
+            }
+          }
+        }
+      }
+    },
+    "query_error_rate": {
+      "title": "Query failure rate",
+      "description": "Per-database query failure rate above 5% for two runs with at least 100 queries. The rate excludes client cancellations and clears below 2%.",
+      "guide": "Computes the share of failed queries in each database (`current_database` in `system.query_log`) over the five minutes before each run. Queries cancelled by the client (`QUERY_WAS_CANCELLED`) don't count as failures. A database is evaluated only when it ran at least 100 queries in the window.\n\n**Levels.** A warning starts when the rate stays above 5% for two consecutive runs, and ends when the rate falls below 2%.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/database_failures\"}}}}}}}\n```\n\n**Next steps.** The chart shows which error names account for the failures, and the Failing query shapes table the shapes and how many users ran them. One client retrying a broken query can raise the rate on its own. The [Errors tab](frame:@clickhouse/errors) lists the recent failed queries with their text.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "queries",
+          "group_by": "CurrentDatabase",
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "FailureRate",
+          "require": "QueryCount >= 100",
+          "alert": {
+            "levels": {
+              "warning": {
+                "enter": {
+                  "above": 0.05
+                },
+                "leave": {
+                  "below": 0.02
+                }
+              }
+            },
+            "for": 2
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "database"
+            }
+          }
+        }
+      }
+    },
+    "error_watchlist": {
+      "title": "Engine-fault errors",
+      "description": "Engine-fault errors in the last five minutes, including memory limits, too many parts, read-only tables, lost Keeper connections, disk-space, and corruption errors.",
+      "guide": "Reads `system.error_log` and sums the occurrences of each listed error name over the five minutes before each run. Each error name has its own alert. The names are `MEMORY_LIMIT_EXCEEDED`, `TOO_MANY_PARTS`, `TABLE_IS_READ_ONLY`, `NO_ZOOKEEPER`, `NOT_ENOUGH_SPACE`, `CANNOT_WRITE_TO_FILE`, `CHECKSUM_DOESNT_MATCH`, and `CORRUPTED_DATA`. `KEEPER_EXCEPTION` isn't listed because a failed compare-and-set on a KeeperMap table raises it, and Noemata's scheduler coordination produces those conflicts during normal operation. `system.error_log` includes errors in merges and other background work that no query reports.\n\n**Levels.** One occurrence opens a critical alert. The alert resolves on the first run in which the error doesn't occur.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/error_series\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/tabs/errors.templates.json#/block/cumulative_error_counters\"}}}}}}}\n```\n\n**Next steps.** The Cumulative error counters table shows the last message and the last query for each error on each host. For `TOO_MANY_PARTS`, open Hottest partitions by part count on the [Storage tab](frame:@clickhouse/storage). For Keeper errors and `TABLE_IS_READ_ONLY`, check Keeper health and Replicas on the [Server tab](frame:@clickhouse/server). For `NOT_ENOUGH_SPACE` and `CANNOT_WRITE_TO_FILE`, check Disks on the Storage tab. Checksum and corruption errors point to a damaged part on disk.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "error_events",
+          "where": "ErrorName IN ('MEMORY_LIMIT_EXCEEDED', 'TOO_MANY_PARTS', 'TABLE_IS_READ_ONLY', 'NO_ZOOKEEPER', 'NOT_ENOUGH_SPACE', 'CANNOT_WRITE_TO_FILE', 'CHECKSUM_DOESNT_MATCH', 'CORRUPTED_DATA')",
+          "group_by": "ErrorName",
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "toFloat64(ErrorCount)",
+          "alert": {
+            "levels": {
+              "critical": {
+                "above": 0
+              }
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "database"
+            }
+          }
+        }
+      }
+    },
+    "new_error_name": {
+      "title": "New error names",
+      "description": "Error-log names absent from the previous 28 days, excluding network and cancellation errors.",
+      "guide": "Reads the error names in `system.error_log` every 15 minutes. An error name that didn't occur during the previous 28 days records one warning, which doesn't resolve. The rule ignores network, end-of-file, abort, cancellation, and timeout errors: `NETWORK_ERROR`, `ATTEMPT_TO_READ_AFTER_EOF`, `ABORTED`, `QUERY_WAS_CANCELLED`, `QUERY_WAS_CANCELLED_BY_CLIENT`, and `TIMEOUT_EXCEEDED`.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":{\"ref\":\"@frames/@clickhouse/guides.templates.json#/block/error_series\",\"params\":{\"group\":\"Name\"}}}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/tabs/errors.templates.json#/block/cumulative_error_counters\"}}}}}}}\n```\n\n**Next steps.** Find the error name in the Cumulative error counters table, which shows the host, its last message on that host, and the last query that raised it there. When queries raised the error, Top exception codes and Recent failed queries on the [Errors tab](frame:@clickhouse/errors) show the users and query text. An error without a failed query often comes from background work such as merges, mutations, or replication.\n\n**Limits.** The first run registers the names already in the log without recording them. That first lookback reaches back only as far as `system.error_log` retains rows.",
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "delay": "1m"
+      },
+      "execute": {
+        "appears": {
+          "from": {
+            "from": "error_events",
+            "select": [
+              {
+                "as": {
+                  "Name": "ErrorName"
+                }
+              },
+              {
+                "as": {
+                  "_ts": "event_time"
+                }
+              }
+            ],
+            "where": "ErrorName NOT IN ('NETWORK_ERROR', 'ATTEMPT_TO_READ_AFTER_EOF', 'ABORTED', 'QUERY_WAS_CANCELLED', 'QUERY_WAS_CANCELLED_BY_CLIENT', 'TIMEOUT_EXCEEDED')"
+          },
+          "group_by": "Name",
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "remember": "28d",
+          "alert": {
+            "levels": {
+              "warning": "1"
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "database"
+            }
+          }
+        }
+      }
+    },
+    "new_db_user": {
+      "title": "New database users",
+      "description": "Database users absent from the previous 30 days of query history.",
+      "guide": "Reads the `user` of each query in `system.query_log` every 15 minutes. A user that ran no query during the previous 30 days records one warning, which doesn't resolve.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/user_queries\"}}}}}}}\n```\n\n**Next steps.** Confirm that the user is expected, for example a new service account or a new team member. The table shows what the user ran and from which client and database. When the user is unexpected, review its grants with `SHOW GRANTS FOR <user>`, then lock or drop the account.\n\n**Limits.** The first run registers the users already in the log without recording them, and reaches back only as far as `system.query_log` retains rows. A user whose queries aren't logged, for example with `log_queries = 0` in its profile, doesn't appear.",
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "delay": "1m"
+      },
+      "execute": {
+        "appears": {
+          "from": "queries",
+          "where": "User != ''",
+          "group_by": "User",
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "remember": "30d",
+          "alert": {
+            "levels": {
+              "warning": "1"
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "database"
+            }
+          }
+        }
+      }
+    },
+    "new_table": {
+      "title": "New tables",
+      "version": 2,
+      "description": "Tables in non-system databases that are new within the 30-day history window.",
+      "guide": "Reads the current table list from `system.tables` every hour, outside the `system` and `INFORMATION_SCHEMA` databases. A table that wasn't in the list during the previous 30 days records one event at the run that first lists it. The rule records events without opening alerts.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{\"database_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Database\"}}},\"Database\":{\"@expr/get\":\"database_row.Value\"},\"table_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Table\"}}},\"Table\":{\"@expr/get\":\"table_row.Value\"}},\"@block/use_lazy\":\"@frames/@clickhouse/clickhouse.templates.json#/block/table_detail_frame\"}}}}}}}\n```\n\n**Next steps.** The table card shows the engine, partition key, sort key, and size, and opens the table page. Check that a new table has a TTL and a partition key that suits how much data it receives. The Tables without TTL and Too many partitions rules report those problems once the table grows.\n\n**Limits.** The first run registers the existing tables without records. A table created and dropped between two runs doesn't appear. A renamed table appears as a new table, and the Table dropped rule reports its old name.",
+      "enabled": true,
+      "schedule": {
+        "every": "1h"
+      },
+      "execute": {
+        "appears": {
+          "initialization": {
+            "batch": false
+          },
+          "from": {
+            "from": "tables",
+            "select": [
+              "Database",
+              "Table",
+              {
+                "as": {
+                  "_ts": "now()"
+                }
+              }
+            ],
+            "where": "NOT IsSystemTable"
+          },
+          "group_by": ["Database", "Table"],
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "remember": "30d",
+          "attributes": {
+            "subject.type": {
+              "literal": "table"
+            }
+          }
+        }
+      }
+    },
+    "ingest_rate_change": {
+      "title": "Ingest rate step",
+      "description": "A downward step in server-wide ingested rows per second over a 24-hour window.",
+      "guide": "Reads `InsertedRows` from `system.metric_log` as rows per second in five-minute buckets over the last 24 hours. The rule looks for step changes in that one server-wide series. The series counts rows written into every table, including materialized-view targets and the `system` log tables.\n\n**Levels.** A downward step records one critical alert, which doesn't resolve. An upward step records a change event without an alert. A step is confirmed when five complete buckets follow it, about 25 minutes after the step.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/tabs/overview.templates.json#/block/ingestion\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/tabs/ingestion.templates.json#/block/ingest_by_table\"}}}}}}}\n```\n\n**Next steps.** The Ingestion chart shows the step, and Ingestion by table which tables' writes changed. Check the producers and collectors that write to those tables, and the [Errors tab](frame:@clickhouse/errors) for failing inserts. The end of a planned bulk load also produces a downward step.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "changes": {
+          "from": "server_metrics",
+          "value": "InsertedRowsRate",
+          "interval": "5m",
+          "window": "24h",
+          "kinds": ["step"],
+          "alert": {
+            "levels": {
+              "critical": "change_direction = 'down'"
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "database"
+            }
+          },
+          "observed_route": "@opentelemetry/services/clickhouse"
+        }
+      }
+    },
+    "parts_per_partition": {
+      "title": "Parts per partition",
+      "description": "Active parts per table partition: warning above 700 (clears below 500) and critical above 900.",
+      "guide": "Reads `system.parts` every 15 minutes and counts the active parts in each partition of each table. Each partition has its own alert, and at most 50 partitions are tracked at once. ClickHouse delays inserts into a partition above `parts_to_delay_insert` active parts (1,000 by default). It rejects inserts with `TOO_MANY_PARTS` above `parts_to_throw_insert` (3,000 by default).\n\n**Levels.** A warning starts above 700 parts and ends below 500. A critical alert starts above 900, below the default delay threshold. The template parameters `warning_threshold`, `warning_recovery_threshold`, and `critical_threshold` set these values.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{\"database_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Database\"}}},\"Database\":{\"@expr/get\":\"database_row.Value\"},\"table_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Table\"}}},\"Table\":{\"@expr/get\":\"table_row.Value\"}},\"@block/use_lazy\":\"@frames/@clickhouse/clickhouse.templates.json#/block/table_detail_frame\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"database_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Database\"}}},\"Database\":{\"@expr/get\":\"database_row.Value\"},\"table_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Table\"}}},\"Table\":{\"@expr/get\":\"table_row.Value\"}},\"@block/frame\":{\"route\":\"@clickhouse/tables/{Database}/{Table}\",\"params\":{\"Database\":{\"@expr/get\":\"Database\"},\"Table\":{\"@expr/get\":\"Table\"}},\"block\":{\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/hottest_partitions_all\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"database_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Database\"}}},\"Database\":{\"@expr/get\":\"database_row.Value\"},\"table_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Table\"}}},\"Table\":{\"@expr/get\":\"table_row.Value\"}},\"@block/frame\":{\"route\":\"@clickhouse/tables/{Database}/{Table}\",\"params\":{\"Database\":{\"@expr/get\":\"Database\"},\"Table\":{\"@expr/get\":\"Table\"}},\"block\":{\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/table_part_churn\"}}}}}}}\n```\n\n**Next steps.** Hottest partitions by part count shows the table's partitions against the delay threshold, and the Parts created and Parts merged away charts whether inserts outpace merges. Send fewer, larger inserts or enable `async_insert`, and check the [Merges tab](frame:@clickhouse/merges) for a full merge pool.",
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "delay": "1m"
+      },
+      "use": {
+        "ref": "./workflows.templates.json#/workflow/parts_per_partition",
+        "params": {}
+      }
+    },
+    "replication_lag": {
+      "title": "Replication lag",
+      "description": "Maximum replica delay per table above 300 seconds; clears below 60 seconds.",
+      "guide": "Reads `absolute_delay` from `system.replicas` every five minutes and takes the largest value per replicated table across every replica of `db.clickhouse.cluster`, or on the connected server when the cluster is `false`. The delay is the number of seconds by which this replica's data trails the newest data of the table. Each table has its own alert.\n\n**Levels.** A warning starts above 300 seconds and ends below 60 seconds. The gap between the two thresholds keeps a delay near 300 seconds from opening and closing the alert on every run. The template parameters `threshold` and `recovery_threshold` set these values.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"database_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Database\"}}},\"Database\":{\"@expr/get\":\"database_row.Value\"},\"table_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Table\"}}},\"Table\":{\"@expr/get\":\"table_row.Value\"}},\"@block/frame\":{\"route\":\"@clickhouse/tables/{Database}/{Table}\",\"params\":{\"Database\":{\"@expr/get\":\"Database\"},\"Table\":{\"@expr/get\":\"Table\"}},\"block\":{\"@block/use_lazy\":\"@frames/@clickhouse/tabs/server.templates.json#/block/replicas\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/tabs/server.templates.json#/block/keeper_health\"}}}}}}}\n```\n\n**Next steps.** The Replicas table compares the queue size, queued inserts and merges, and read-only state. In `system.replication_queue`, entries with a high `num_tries` and a `last_exception` show the operations that keep failing. Keeper problems, slow fetches between replicas, and large merges commonly cause lag; Keeper health shows the sessions and exceptions.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "use": {
+        "ref": "./workflows.templates.json#/workflow/replication_lag",
+        "params": {}
+      }
+    },
+    "saturation_watchlist": {
+      "title": "Saturation errors",
+      "description": "More than four occurrences in five minutes of `TOO_MANY_SIMULTANEOUS_QUERIES`, `CANNOT_SCHEDULE_TASK`, or `AUTHENTICATION_FAILED`.",
+      "guide": "Reads `system.error_log` and sums the occurrences of `TOO_MANY_SIMULTANEOUS_QUERIES`, `CANNOT_SCHEDULE_TASK`, and `AUTHENTICATION_FAILED` over the five minutes before each run. Each error name has its own warning, which resolves on the first run with four or fewer occurrences. The `threshold` template parameter sets the count.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/error_series\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/tabs/server.templates.json#/block/concurrency\"}}}}}}}\n```\n\n**Next steps.** Each error has its own cause:\n\n- `TOO_MANY_SIMULTANEOUS_QUERIES`: the server reached `max_concurrent_queries` or a per-user limit such as `max_concurrent_queries_for_user`. The Concurrent queries chart shows the peaks.\n- `CANNOT_SCHEDULE_TASK`: a thread pool had no free thread. The Thread pool saturation rule compares active threads with `max_thread_pool_size`.\n- `AUTHENTICATION_FAILED`: a client sent wrong credentials. A misconfigured client that retries raises the count quickly. Cumulative error counters on the [Errors tab](frame:@clickhouse/errors) shows the last message.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "use": {
+        "ref": "./workflows.templates.json#/workflow/saturation_watchlist",
+        "params": {}
+      }
+    },
+    "slow_selects": {
+      "title": "Slow selects",
+      "description": "SELECT p95 per user above 2,000 ms for two runs with at least 50 SELECTs.",
+      "guide": "Reads finished SELECT queries from `system.query_log` every 15 minutes and computes each user's 95th-percentile duration over that window. A user is evaluated only when it ran at least 50 SELECTs in the window, and at most 20 users are tracked at once.\n\n**Levels.** A warning starts when the p95 stays above 2,000 ms for two consecutive runs. It ends on the first run at or below 2,000 ms.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/user_select_latency\"}}}}}}}\n```\n\n**Next steps.** The chart shows the user's p95 over time, and Slowest shapes by this user the shapes behind it. A query shape page shows its executions with their resource profile and server-side trace. Filters on the leading sort-key columns, projections, and smaller result sets are the usual fixes.\n\n**Limits.** The rule ships disabled because a useful latency threshold depends on the workload. Enable it in `detectors.workflows.local.json` and set the `threshold` parameter in milliseconds.",
+      "enabled": false,
+      "schedule": {
+        "every": "15m",
+        "delay": "1m"
+      },
+      "use": {
+        "ref": "./workflows.templates.json#/workflow/slow_selects",
+        "params": {}
+      }
+    },
+    "disk_filling_up": {
+      "version": 2,
+      "title": "Disk filling up",
+      "description": "Estimated time to fill a server's main disk, based on its free-space trend below 30% free; reports estimates under seven days.",
+      "guide": "Runs once a day over the previous day of `system.asynchronous_metric_log`. The rule fits a linear trend to `FilesystemMainPathAvailableBytes`, the free space of the server's main data path. It divides the latest free space by the rate of decline, and the value is the estimated number of days until the disk is full. Each server has its own estimate.\n\n**Levels.** A warning opens when the estimate is below seven days while free space is shrinking and below 30% of the disk. The 30% condition applies only to opening the alert. The alert resolves when the estimate reaches seven days or more, or when free space stops shrinking.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/main_path_free\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/largest_tables_all\"}}}}}}}\n```\n\n**Next steps.** The Main path free space chart shows the trend the estimate extends, and Largest tables the tables to trim. Add or shorten TTLs, drop old partitions, or add capacity before the estimate runs out. Ingestion by table on the [Ingestion tab](frame:@clickhouse/ingestion) shows which tables grow fastest.\n\n**Limits.** The Low disk space rule covers disks other than the main data path.",
+      "enabled": true,
+      "schedule": {
+        "every": "1d",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "from": "host_metrics",
+              "select": [
+                "Host",
+                {
+                  "as": {
+                    "FreeNow": "FsAvailableBytes",
+                    "Total": "FsTotalBytes",
+                    "Slope": "tupleElement(simpleLinearRegressionIf(toFloat64(toUnixTimestamp(event_time)), MetricValue, MetricName = 'FilesystemMainPathAvailableBytes'), 1)"
+                  }
+                }
+              ],
+              "where": "MetricName IN ('FilesystemMainPathAvailableBytes', 'FilesystemMainPathTotalBytes')",
+              "group_by": "Host"
+            }
+          },
+          "group_by": "Host",
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "any(FreeNow) / nullif(greatest(-any(Slope), 0), 0) / 86400",
+          "require": "any(Slope) < 0 AND any(FreeNow) / nullif(any(Total), 0) < 0.3",
+          "alert": {
+            "levels": {
+              "warning": {
+                "below": 7
+              }
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "disk"
+            }
+          }
+        }
+      }
+    },
+    "merge_backlog": {
+      "title": "Merge pool saturation",
+      "description": "More than 15 active merges for three consecutive runs.",
+      "guide": "Reads `CurrentMetric_Merge` from `system.metric_log` and takes the peak number of running background merges in the five minutes before each run, for the whole server.\n\n**Levels.** One server-wide warning opens after three consecutive runs with a peak above 15 merges. It resolves on the first run at or below 15.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/tabs/storage.templates.json#/block/merge_backlog\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/tabs/storage.templates.json#/block/running_merges\"}}}}}}}\n```\n\n**Next steps.** The Merge pool backlog chart shows pending merge and mutation tasks, and Running merges & mutations the tables the merges belong to. The number of concurrent merges and mutations is `background_pool_size` multiplied by `background_merges_mutations_concurrency_ratio`. A sustained high count usually follows many small inserts or large mutations. Batch inserts and reduce mutations before you raise the pool size.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "server_metrics",
+          "value": "ActiveMergesMax",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 15
+              }
+            },
+            "for": 3
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "database"
+            }
+          },
+          "observed_route": "@opentelemetry/services/clickhouse"
+        }
+      }
+    },
+    "merge_backlog_growth": {
+      "version": 2,
+      "title": "Merge backlog growth",
+      "description": "Estimated hours until a table partition reaches `parts_to_delay_insert`, based on net part growth over six hours. Warns below 24 hours and raises a critical alert below 6 hours.",
+      "guide": {
+        "use": {
+          "ref": "./guides.templates.json#/block/merge_backlog_growth"
+        }
+      },
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "window": "6h",
+        "delay": "1m"
+      },
+      "use": {
+        "ref": "./workflows.templates.json#/workflow/merge_backlog_growth",
+        "params": {}
+      }
+    },
+    "detached_parts": {
+      "title": "Detached parts",
+      "description": "Detached parts on any replica, grouped by table.",
+      "guide": "Every 15 minutes, the rule reads `system.detached_parts` on every replica when `db.clickhouse.cluster` is set. Otherwise, it reads the connected server. The rule counts detached parts by table across the servers it reads. Queries don't read detached parts, and detached parts continue to use disk space. Each table has its own alert, and at most 50 tables are tracked at once. The alert resolves when the table has no detached parts.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{\"database_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Database\"}}},\"Database\":{\"@expr/get\":\"database_row.Value\"},\"table_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Table\"}}},\"Table\":{\"@expr/get\":\"table_row.Value\"}},\"@block/use_lazy\":\"@frames/@clickhouse/clickhouse.templates.json#/block/table_detail_frame\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"database_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Database\"}}},\"Database\":{\"@expr/get\":\"database_row.Value\"},\"table_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Table\"}}},\"Table\":{\"@expr/get\":\"table_row.Value\"}},\"@block/frame\":{\"route\":\"@clickhouse/tables/{Database}/{Table}\",\"params\":{\"Database\":{\"@expr/get\":\"Database\"},\"Table\":{\"@expr/get\":\"Table\"}},\"block\":{\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/table_detached_parts\"}}}}}}}\n```\n\n**Next steps.** The Detached parts table shows each part's server and reason. A part detached with `ALTER TABLE … DETACH PART` has an empty reason and returns with `ALTER TABLE … ATTACH PART`. A reason such as `broken` means ClickHouse found the part damaged. Before you remove such a part, confirm that another replica or a backup holds its data. `ALTER TABLE … DROP DETACHED PART '<name>'` removes a part and requires the `allow_drop_detached` setting.",
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "detached_parts",
+          "group_by": ["Database", "Table"],
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "DetachedPartCount",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 0
+              }
+            },
+            "limit": 50
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "table"
+            }
+          }
+        }
+      }
+    },
+    "long_running_query": {
+      "title": "Long-running queries",
+      "description": "The longest running query per user exceeds 1,800 seconds.",
+      "guide": "Reads `system.processes` every five minutes and takes, for each user, the elapsed time of the user's longest running query on any replica of `db.clickhouse.cluster`. Each user has its own alert, and at most 20 users are tracked at once. The alert resolves when the user has no query running longer than 1,800 seconds.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/tabs/queries.templates.json#/block/running_now\"}}}}}}}\n```\n\n**Next steps.** The Running right now table shows the longest queries with their elapsed time and scan progress. Decide whether the query is expected, such as a backfill. Stop a runaway query with `KILL QUERY WHERE query_id = '…'`. Set `max_execution_time` in the user's settings profile to cap query duration.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "running_queries",
+          "group_by": "User",
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "LongestRunningSec",
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 1800
+              }
+            },
+            "limit": 20
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "database"
+            }
+          }
+        }
+      }
+    },
+    "table_dropped": {
+      "title": "Table dropped",
+      "description": "A non-system table is absent for three consecutive hourly runs. The alert resolves when the table returns or after one day.",
+      "guide": "Reads the current table list from `system.tables` every hour, outside the system databases. Each run that doesn't list a previously seen table counts one miss for that table. Each table has its own alert.\n\n**Levels.** An info alert opens at the third consecutive miss, about three hours after the table disappeared. After one day of misses the table is forgotten, and the alert resolves.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{\"database_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Database\"}}},\"Database\":{\"@expr/get\":\"database_row.Value\"},\"table_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Table\"}}},\"Table\":{\"@expr/get\":\"table_row.Value\"}},\"@block/use_lazy\":{\"ref\":\"@frames/@clickhouse/guides.templates.json#/block/table_ddl_queries\",\"params\":{\"kinds\":\"^(Drop|Rename)$\",\"title\":\"Drop and rename statements\"}}}}}}}}}\n```\n\n**Next steps.** The table shows the `DROP` and `RENAME` statements that named the table, with who sent them and when. A renamed table also appears in the New tables rule under its new name. A dropped database removes all its tables at once.",
+      "enabled": true,
+      "schedule": {
+        "every": "1h"
+      },
+      "execute": {
+        "disappears": {
+          "initialization": {
+            "batch": false
+          },
+          "from": {
+            "from": "tables",
+            "select": [
+              "Database",
+              "Table",
+              {
+                "as": {
+                  "_ts": "now()"
+                }
+              }
+            ],
+            "where": "NOT IsSystemTable"
+          },
+          "group_by": ["Database", "Table"],
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "forget": "1d",
+          "alert": {
+            "levels": {
+              "info": "misses >= 3"
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "table"
+            }
+          }
+        }
+      }
+    },
+    "schema_changed": {
+      "version": 2,
+      "title": "Table schema changed",
+      "description": "A table column hash differs from the value recorded during the previous 30 days.",
+      "guide": {
+        "use": {
+          "ref": "./guides.templates.json#/block/schema_changed"
+        }
+      },
+      "enabled": true,
+      "schedule": {
+        "every": "1h"
+      },
+      "execute": {
+        "value_change": {
+          "initialization": {
+            "batch": false
+          },
+          "from": {
+            "from": "columns",
+            "select": [
+              "Database",
+              "Table",
+              "ColumnsHash",
+              {
+                "as": {
+                  "_ts": "fromUnixTimestamp64Milli(_time_end)"
+                }
+              }
+            ],
+            "where": "NOT IsSystemTable",
+            "group_by": ["Database", "Table"]
+          },
+          "group_by": ["Database", "Table"],
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "remember": "30d",
+          "alert": {
+            "levels": {
+              "info": "1"
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "table"
+            }
+          },
+          "change": {
+            "of": {
+              "literal": "schema"
+            }
+          },
+          "value": "ColumnsHash"
+        }
+      }
+    },
+    "server_revision_changed": {
+      "title": "Server revision change",
+      "description": "Server revisions first seen in query history during the previous 30 days.",
+      "guide": "Reads the server `revision` of each query in `system.query_log` every hour. A revision that no query reported during the previous 30 days records one info alert, which doesn't resolve. The record carries the new revision. An upgrade or downgrade of ClickHouse changes the revision. The first run registers the revisions already in the log without records.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/revisions_series\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/tabs/server.templates.json#/block/warnings\"}}}}}}}\n```\n\n**Next steps.** Confirm that the upgrade was planned; the chart shows when the revisions switched. Read the ClickHouse changelog for the new release, especially its backward-incompatible changes. After the change, check the Server warnings table and the [Errors tab](frame:@clickhouse/errors) for new errors. New error names records from the same period often relate to the upgrade.",
+      "enabled": true,
+      "schedule": {
+        "every": "1h"
+      },
+      "execute": {
+        "appears": {
+          "from": {
+            "from": "queries",
+            "select": [
+              "ServerRevision",
+              {
+                "as": {
+                  "_ts": "event_time"
+                }
+              }
+            ],
+            "where": "ServerRevision > 0"
+          },
+          "group_by": "ServerRevision",
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "remember": "30d",
+          "alert": {
+            "levels": {
+              "info": "1"
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "database"
+            }
+          },
+          "change": {
+            "of": {
+              "literal": "version"
+            },
+            "to": {
+              "sql": "toString(ServerRevision)"
+            }
+          }
+        }
+      }
+    },
+    "replica_count_changed": {
+      "version": 2,
+      "title": "Replica count changed",
+      "description": "A table total replica count differs from the value recorded during the previous 30 days.",
+      "guide": "Reads `total_replicas` from `system.replicas` every hour for each replicated table and takes the largest count across every replica of `db.clickhouse.cluster`, or on the connected server when the cluster is `false`. When a table's replica count differs from the count at its previous sighting, the rule records one info alert with the previous and new counts. The alert doesn't resolve. A table unseen for 30 days starts again without a record.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"database_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Database\"}}},\"Database\":{\"@expr/get\":\"database_row.Value\"},\"table_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Table\"}}},\"Table\":{\"@expr/get\":\"table_row.Value\"}},\"@block/frame\":{\"route\":\"@clickhouse/tables/{Database}/{Table}\",\"params\":{\"Database\":{\"@expr/get\":\"Database\"},\"Table\":{\"@expr/get\":\"Table\"}},\"block\":{\"@block/use_lazy\":\"@frames/@clickhouse/tabs/server.templates.json#/block/replicas\"}}}}}}}\n```\n\n**Next steps.** The Replicas table compares active and total replicas. An increase follows an added replica, and a decrease follows a removed replica or `SYSTEM DROP REPLICA`. A replica that is down still counts toward the total; the Read-only replicas and Replication lag rules report unhealthy replicas.\n\n**Limits.** `system.replicas` is empty on a server without replicated tables, and the rule then records nothing.",
+      "enabled": true,
+      "schedule": {
+        "every": "1h"
+      },
+      "execute": {
+        "value_change": {
+          "initialization": {
+            "batch": false
+          },
+          "from": {
+            "from": "replicas",
+            "select": [
+              "Database",
+              "Table",
+              {
+                "as": {
+                  "ReplicaTotal": "max(TotalReplicas)"
+                }
+              },
+              {
+                "as": {
+                  "_ts": "fromUnixTimestamp64Milli(_time_end)"
+                }
+              }
+            ],
+            "group_by": ["Database", "Table"]
+          },
+          "group_by": ["Database", "Table"],
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "remember": "30d",
+          "alert": {
+            "levels": {
+              "info": "1"
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "table"
+            }
+          },
+          "value": "ReplicaTotal"
+        }
+      }
+    },
+    "server_restarted": {
+      "title": "Server restarts",
+      "description": "Server boot times derived from uptime, first seen during the previous 30 days.",
+      "guide": "Reads the `Uptime` metric from `system.asynchronous_metric_log` every five minutes and subtracts it from the sample time. The result, rounded to the minute, is the server's boot time. A boot time that wasn't seen during the previous 30 days records one info alert, which doesn't resolve. Each restart therefore records once.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/uptime_series\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/tabs/server.templates.json#/block/memory\"}}}}}}}\n```\n\n**Next steps.** Check whether the restart was planned; the Uptime chart shows when it happened. A Server revision change record at the same time indicates an upgrade. For an unplanned restart, check the server log and `system.crash_log` for a fatal signal, and the host or container for an out-of-memory kill. The Memory chart shows whether memory was high before the restart.\n\n**Limits.** The rule reads the connected server only.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "appears": {
+          "from": {
+            "from": "host_metrics",
+            "select": [
+              {
+                "as": {
+                  "Server": "'local'"
+                }
+              },
+              {
+                "as": {
+                  "Boot": "toString(toStartOfMinute(event_time - toIntervalSecond(toUInt64(MetricValue))))"
+                }
+              },
+              {
+                "as": {
+                  "_ts": "event_time"
+                }
+              }
+            ],
+            "where": "MetricName = 'Uptime'"
+          },
+          "group_by": ["Server", "Boot"],
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "remember": "30d",
+          "alert": {
+            "levels": {
+              "info": "1"
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "database"
+            }
+          }
+        }
+      }
+    },
+    "settings_changed": {
+      "version": 3,
+      "title": "Settings changed",
+      "description": "A server's hash of changed server settings differs from the value recorded for that server during the previous 30 days.",
+      "guide": "Reads `system.server_settings` every hour on every replica of `db.clickhouse.cluster`, or on the connected server when the cluster is `false`. For each server, the rule hashes the names and values of the settings that differ from their defaults. When a server's hash differs from the hash recorded at its previous sighting, the rule records one info alert, which doesn't resolve. The record holds the previous and new hashes, which don't name the changed setting.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"server_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Server\"}}},\"server_host\":{\"@expr/get\":\"server_row.Value\"}},\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/changed_server_settings\"}}}}}}}\n```\n\n**Next steps.** The table lists this server's current non-default settings; compare them with the server configuration in version control. Some server settings take effect only after a restart. A Server restarts record near the same time shows when a change took effect.\n\n**Limits.** The hash covers server settings only. Session and profile settings in `system.settings` and MergeTree settings in `system.merge_tree_settings` are excluded. A server's first sighting records nothing, and a server unseen for 30 days starts again without a record.",
+      "enabled": true,
+      "schedule": {
+        "every": "1h"
+      },
+      "execute": {
+        "value_change": {
+          "initialization": {
+            "batch": false
+          },
+          "from": {
+            "from": "host_server_settings",
+            "select": [
+              {
+                "as": {
+                  "Server": "Host"
+                }
+              },
+              {
+                "as": {
+                  "SettingsHash": "cityHash64(arraySort(groupArrayIf(tuple(SettingName, SettingValue), IsChanged)))"
+                }
+              },
+              {
+                "as": {
+                  "_ts": "fromUnixTimestamp64Milli(_time_end)"
+                }
+              }
+            ],
+            "group_by": "Server"
+          },
+          "group_by": "Server",
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "remember": "30d",
+          "alert": {
+            "levels": {
+              "info": "1"
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "database"
+            }
+          },
+          "change": {
+            "of": {
+              "literal": "settings"
+            }
+          },
+          "value": "SettingsHash"
+        }
+      }
+    },
+    "server_warnings": {
+      "title": "Server warnings",
+      "description": "Warnings from `system.warnings` not recorded during the previous seven days; each warning creates a recommendation.",
+      "guide": "Reads `system.warnings` every hour. Each warning message that was not present during the previous seven days records a recommendation with the message as its body. A warning that stays present does not record again.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/tabs/server.templates.json#/block/warnings\"}}}}}}}\n```\n\n**Next steps.** The warning text names the setting or condition to fix, such as a deprecated setting, a missing log table, or too many tables. The Server warnings table lists the warnings that are currently active.",
+      "enabled": true,
+      "schedule": {
+        "every": "1h"
+      },
+      "execute": {
+        "appears": {
+          "initialization": {
+            "batch": false
+          },
+          "from": {
+            "from": "warnings",
+            "select": [
+              "WarningMessage",
+              {
+                "as": {
+                  "_ts": "now()"
+                }
+              }
+            ]
+          },
+          "group_by": "WarningMessage",
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "remember": "7d",
+          "attributes": {
+            "subject.type": {
+              "literal": "database"
+            }
+          },
+          "alert": {
+            "levels": {
+              "info": "1"
+            }
+          },
+          "recommend": {
+            "title": {
+              "literal": "Resolve the server warning"
+            },
+            "body": {
+              "sql": "WarningMessage"
+            }
+          }
+        }
+      }
+    },
+    "tables_without_ttl": {
+      "title": "Tables without TTL",
+      "description": "Active size of MergeTree tables without a TTL above 10 GiB.",
+      "guide": "Runs once a day. The rule joins `system.tables` with the active parts in `system.parts`. It reports MergeTree tables outside the system databases whose `engine_full` has no `TTL` clause and whose active parts use more than 10 GiB. Each table has its own recommendation, with its size in bytes as the estimated impact.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{\"database_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Database\"}}},\"Database\":{\"@expr/get\":\"database_row.Value\"},\"table_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Table\"}}},\"Table\":{\"@expr/get\":\"table_row.Value\"}},\"@block/use_lazy\":\"@frames/@clickhouse/clickhouse.templates.json#/block/table_detail_frame\"}}}}}}}\n```\n\n**Next steps.** Decide how long the table's data is needed, then add a TTL with `ALTER TABLE … MODIFY TTL <time column> + INTERVAL <n> DAY`. Applying a new TTL to existing parts runs a mutation over them, which on a large table is best scheduled for a quiet period. When the partition key is time-based, the `ttl_only_drop_parts` setting lets ClickHouse drop expired parts whole.\n\n**Limits.** A table whose retention relies on scheduled partition drops is reported too.",
+      "enabled": true,
+      "schedule": {
+        "every": "1d",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "from": "tables",
+              "as": "tables",
+              "left_join": {
+                "from": {
+                  "query": {
+                    "from": "parts",
+                    "select": ["Database", "Table", "BytesOnDiskTotal"],
+                    "where": "IsActive",
+                    "group_by": ["Database", "Table"]
+                  }
+                },
+                "as": "parts",
+                "on": "tables.Database = parts.Database AND tables.Table = parts.Table"
+              },
+              "select": [
+                {
+                  "as": {
+                    "Database": "tables.Database",
+                    "Table": "tables.Table"
+                  }
+                },
+                "HasTtl",
+                "Engine",
+                "BytesOnDiskTotal"
+              ],
+              "where": "NOT IsSystemTable"
+            }
+          },
+          "group_by": ["Database", "Table"],
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "any(BytesOnDiskTotal)",
+          "require": "any(Engine) LIKE '%MergeTree%' AND NOT any(HasTtl)",
+          "attributes": {
+            "subject.type": {
+              "literal": "table"
+            }
+          },
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 10737418240
+              }
+            }
+          },
+          "recommend": {
+            "title": {
+              "literal": "Add a retention TTL"
+            },
+            "body": {
+              "literal": "Add a retention TTL to this large MergeTree table."
+            },
+            "attributes": {
+              "estimated_impact": {
+                "sql": "any(BytesOnDiskTotal)"
+              },
+              "estimated_impact_unit": {
+                "literal": "bytes"
+              }
+            }
+          }
+        }
+      }
+    },
+    "too_many_partitions": {
+      "title": "Too many partitions",
+      "description": "More than 1,000 active partitions per table.",
+      "guide": "Runs once a day and counts the partitions with active parts in each table outside the system databases. A table with more than 1,000 partitions records a recommendation. Each partition holds at least one part, and merges never combine parts from different partitions. Many partitions therefore mean many parts, more files on disk, and slower startup and queries.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{\"database_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Database\"}}},\"Database\":{\"@expr/get\":\"database_row.Value\"},\"table_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Table\"}}},\"Table\":{\"@expr/get\":\"table_row.Value\"}},\"@block/use_lazy\":\"@frames/@clickhouse/clickhouse.templates.json#/block/table_detail_frame\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"database_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Database\"}}},\"Database\":{\"@expr/get\":\"database_row.Value\"},\"table_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Table\"}}},\"Table\":{\"@expr/get\":\"table_row.Value\"}},\"@block/frame\":{\"route\":\"@clickhouse/tables/{Database}/{Table}\",\"params\":{\"Database\":{\"@expr/get\":\"Database\"},\"Table\":{\"@expr/get\":\"Table\"}},\"block\":{\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/table_partitions\"}}}}}}}\n```\n\n**Next steps.** The table card shows the partition key, and the Partitions table the partitions with their parts and sizes. ClickHouse recommends a partition key no finer than one month for most tables. ClickHouse can't change the partition key of an existing table. Create a table with a coarser key, copy the data with `INSERT … SELECT`, and swap the tables with `EXCHANGE TABLES`.",
+      "enabled": true,
+      "schedule": {
+        "every": "1d",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "parts",
+          "where": "IsActive AND NOT IsSystemTable",
+          "group_by": ["Database", "Table"],
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "PartitionCount",
+          "attributes": {
+            "subject.type": {
+              "literal": "table"
+            }
+          },
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 1000
+              }
+            }
+          },
+          "recommend": {
+            "title": {
+              "literal": "Coarsen the partition key"
+            },
+            "body": {
+              "literal": "Coarsen this table's partition key."
+            }
+          }
+        }
+      }
+    },
+    "tiny_inserts": {
+      "title": "Tiny inserts",
+      "version": 2,
+      "description": "Per non-system table, more than two new parts per second over the last hour with fewer than 1,000 average rows per new part. Materialized-view targets are reported as their own tables.",
+      "guide": "Runs every hour over the previous hour of `system.part_log`. For each table outside the system databases, the rule divides the number of new parts written by 3,600. A table with more than two new parts per second and fewer than 1,000 rows per new part on average records a recommendation, and at most 50 tables are tracked at once. ClickHouse recommends about one insert per second per table; the threshold of two leaves room for a table and its materialized-view targets, which each receive a part per insert.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{\"database_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Database\"}}},\"Database\":{\"@expr/get\":\"database_row.Value\"},\"table_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Table\"}}},\"Table\":{\"@expr/get\":\"table_row.Value\"}},\"@block/use_lazy\":\"@frames/@clickhouse/clickhouse.templates.json#/block/table_detail_frame\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"database_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Database\"}}},\"Database\":{\"@expr/get\":\"database_row.Value\"},\"table_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Table\"}}},\"Table\":{\"@expr/get\":\"table_row.Value\"}},\"@block/frame\":{\"route\":\"@clickhouse/tables/{Database}/{Table}\",\"params\":{\"Database\":{\"@expr/get\":\"Database\"},\"Table\":{\"@expr/get\":\"Table\"}},\"block\":{\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/table_insert_sizes\"}}}}}}}\n```\n\n**Next steps.** The Rows per new part chart shows the insert sizes, and New parts how many parts they create. Batch inserts to at least 1,000 rows, or enable `async_insert` with `wait_for_async_insert = 1` so the server batches for the client. Ingestion by table on the [Ingestion tab](frame:@clickhouse/ingestion) compares the tables.\n\n**Limits.** A materialized-view target is reported as its own table, because each insert into the source table writes one part into each target. Reduce a target's small parts by batching the inserts into its source table. `merge_backlog_growth` reports tables whose part count grows. `tiny_inserts` can fire while merges keep up, because merging small parts still costs CPU and disk writes.",
+      "enabled": true,
+      "schedule": {
+        "every": "1h",
+        "window": "1h",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "part_events",
+          "where": "IsNewPart AND NOT IsSystemTable",
+          "group_by": ["Database", "Table"],
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "round(toFloat64(NewPartCount) / 3600, 2)",
+          "require": "NewPartRowsAvg < 1000",
+          "attributes": {
+            "subject.type": {
+              "literal": "table"
+            }
+          },
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 2
+              }
+            },
+            "limit": 50
+          },
+          "recommend": {
+            "title": {
+              "literal": "Batch small inserts"
+            },
+            "body": {
+              "handlebars": "Batch the inserts that write to {{Database}}.{{Table}}: it received {{value}} new parts per second in the last hour, with fewer than 1,000 rows per part on average. Each insert writes a new part, and background merges rewrite every small part. Batch rows on the client or enable async_insert. If async inserts are already enabled, raise async_insert_busy_timeout_ms or async_insert_max_data_size. If this table is a materialized-view target, each insert into the source table writes one part here, so batch the inserts into the source table."
+            },
+            "attributes": {
+              "estimated_impact": {
+                "sql": "round(toFloat64(NewPartCount) / 3600, 2)"
+              },
+              "estimated_impact_unit": {
+                "literal": "parts/s"
+              }
+            }
+          }
+        }
+      }
+    },
+    "wide_reads": {
+      "title": "Wide reads",
+      "description": "Single-table query shapes executed at least 100 times with p95 rows read above half the row count of the table.",
+      "guide": {
+        "text": "Runs once a day over the previous day of `system.query_log`. For each SELECT query shape that ran at least 100 times, the rule divides the 95th percentile of rows read by the table's current row count. A value above 0.5 means at least 5% of the executions read more than half of the table. At most 20 query shapes are tracked at once.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse/queries/{QueryHash}\",\"params\":{\"QueryHash\":{\"@expr/get\":\"QueryHash\"}},\"block\":{\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/shape_profile\"}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse/queries/{QueryHash}\",\"params\":{\"QueryHash\":{\"@expr/get\":\"QueryHash\"}},\"block\":{\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/shape_read_series\"}}}}}}\n```\n\n**Next steps.** The shape card shows the query text and its totals, and the Bytes read chart when the reads happened. Add a filter on the leading columns of the sort key, or a projection or materialized view that pre-aggregates the data. The [query shape page](frame:@clickhouse/queries/{QueryHash}) lists the executions with their profile.\n\n**Limits.** The rule matches only query shapes that read exactly one table, because the join compares the query's `TableList` with a single table name.",
+        "extend": {
+          "hash_row": {
+            "@expr/use_lazy": {
+              "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+              "params": {
+                "name": "QueryHash"
+              }
+            }
+          },
+          "QueryHash": {
+            "@expr/get": "hash_row.Value"
+          }
+        }
+      },
+      "enabled": true,
+      "schedule": {
+        "every": "1d",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "from": {
+                "query": {
+                  "from": "selects",
+                  "select": [
+                    "QueryHash",
+                    "TableList",
+                    {
+                      "as": {
+                        "ReadP95": "ReadRowsP95"
+                      }
+                    },
+                    {
+                      "as": {
+                        "ExecutionCount": "QueryCount"
+                      }
+                    }
+                  ],
+                  "where": "IsFinished AND QueryHash != '' AND TableList != ''",
+                  "group_by": ["QueryHash", "TableList"]
+                }
+              },
+              "as": "usage",
+              "left_join": {
+                "from": {
+                  "query": {
+                    "from": "parts",
+                    "select": [
+                      {
+                        "as": {
+                          "TableId": "concat(Database, '.', Table)"
+                        }
+                      },
+                      {
+                        "as": {
+                          "TableRows": "PartRowsTotal"
+                        }
+                      }
+                    ],
+                    "where": "IsActive AND NOT IsSystemTable",
+                    "group_by": "TableId"
+                  }
+                },
+                "as": "tables",
+                "on": "usage.TableList = tables.TableId"
+              },
+              "select": ["QueryHash", "ReadP95", "ExecutionCount", "TableRows"]
+            }
+          },
+          "group_by": "QueryHash",
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "any(ReadP95) / nullif(toFloat64(any(TableRows)), 0)",
+          "require": "any(ExecutionCount) >= 100 AND any(TableRows) > 0",
+          "attributes": {
+            "subject.type": {
+              "literal": "query"
+            }
+          },
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 0.5
+              }
+            },
+            "limit": 20
+          },
+          "recommend": {
+            "title": {
+              "literal": "Narrow the query's reads"
+            },
+            "body": {
+              "literal": "Prune this query shape with the sort key or add a projection."
+            }
+          }
+        }
+      }
+    },
+    "server_version_skew": {
+      "title": "Server revision skew",
+      "description": "A server revision trails the newest revision in the deployment for seven days.",
+      "guide": "Runs once a day. The rule takes each host's latest `revision` from `system.query_log` and subtracts it from the newest revision among all hosts. A positive difference means the host runs an older ClickHouse build.\n\n**Levels.** A recommendation opens after the difference has been positive for seven days, which leaves time for a rolling upgrade to finish.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/revisions_table\"}}}}}}}\n```\n\n**Next steps.** The table shows which hosts run which revision. Finish the rolling upgrade, or roll the upgraded hosts back. Mixed revisions can fail distributed queries and replication between the hosts.\n\n**Limits.** The views read only the connected server's `system.query_log`. With one host the difference is always 0, and the rule can't detect skew.",
+      "enabled": true,
+      "schedule": {
+        "every": "1d",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "from": {
+                "query": {
+                  "from": "queries",
+                  "select": [
+                    {
+                      "as": {
+                        "Server": "Host"
+                      }
+                    },
+                    {
+                      "as": {
+                        "CurrentRevision": "argMax(ServerRevision, event_time)"
+                      }
+                    }
+                  ],
+                  "where": "ServerRevision > 0",
+                  "group_by": "Server"
+                }
+              },
+              "select": [
+                "Server",
+                "CurrentRevision",
+                {
+                  "as": {
+                    "Newest": "max(CurrentRevision) OVER ()"
+                  }
+                }
+              ]
+            }
+          },
+          "group_by": "Server",
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "toFloat64(any(Newest) - any(CurrentRevision))",
+          "attributes": {
+            "subject.type": {
+              "literal": "database"
+            }
+          },
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 0
+              }
+            },
+            "for": "7d"
+          },
+          "recommend": {
+            "title": {
+              "literal": "Upgrade the lagging server"
+            },
+            "body": {
+              "literal": "Upgrade this ClickHouse server to the deployment's newest revision."
+            }
+          }
+        }
+      }
+    },
+    "slo_select_success": {
+      "version": 2,
+      "title": "SELECT success SLO",
+      "description": "SELECT success per server against a 99.9% objective over seven days. Cancellations are excluded. Warning and critical burn rates are 6 and 14.4.",
+      "guide": "The rule compares failed SELECTs with all SELECTs from `system.query_log` for each server. Cancelled queries are left out of both counts. The 99.9% objective leaves a budget of 0.1% of SELECTs over seven days. The burn rate is the failure share divided by that budget.\n\n**Levels.** A critical alert starts when the burn rate is at least 14.4 over both the last 14 minutes and the last 70 seconds, which spends the budget in about 12 hours. A warning starts at a burn rate of at least 6 over both the last 84 minutes and the last 7 minutes. A level ends when either of its windows falls below its rate.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/select_failure_rate\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/tabs/errors.templates.json#/block/recent_failures\"}}}}}}}\n```\n\n**Next steps.** The chart shows the failure rate over time, and Recent failed queries the exceptions and users behind it. The [Errors tab](frame:@clickhouse/errors) groups the failures by exception code.\n\n**Limits.** Each run requests seven days of history, using matching rollups where available and raw `system.query_log` rows elsewhere. Retain seven days in the log or a matching rollup for a complete budget; evaluation continues with available data when history is incomplete.",
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "delay": "2m"
+      },
+      "use": {
+        "ref": "./workflows.templates.json#/workflow/slo_select_success",
+        "params": {}
+      }
+    },
+    "slo_insert_success": {
+      "version": 2,
+      "title": "INSERT success SLO",
+      "description": "Insert and async-insert flush success per server against a 99.9% objective over seven days. Warning and critical burn rates are 6 and 14.4.",
+      "guide": "Every 15 minutes, the rule compares failed queries with all queries in `system.query_log` for each server, counting `INSERT` queries and async insert flushes. The 99.9% objective leaves an error budget of 0.1% over seven days. The burn rate is the failure share divided by that budget.\n\n**Levels.** A critical alert starts when the burn rate is at least 14.4 over both the last 14 minutes and the last 70 seconds. A warning starts at a burn rate of at least 6 over both the last 84 minutes and the last 7 minutes. A level ends when either of its windows falls below its rate.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/insert_failure_rate\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/tabs/errors.templates.json#/block/recent_failures\"}}}}}}}\n```\n\n**Next steps.** The chart shows the failure rate over time, and Recent failed queries the exceptions behind it. A failed flush means that data clients sent with `async_insert` wasn't written. The [Errors tab](frame:@clickhouse/errors) groups the failures by exception code.\n\n**Limits.** Each run requests seven days of history, using matching rollups where available and raw `system.query_log` rows elsewhere. Retain seven days in the log or a matching rollup for a complete budget; evaluation continues with available data when history is incomplete.",
+      "enabled": true,
+      "schedule": {
+        "every": "15m",
+        "delay": "2m"
+      },
+      "use": {
+        "ref": "./workflows.templates.json#/workflow/slo_insert_success",
+        "params": {}
+      }
+    },
+    "memory_pressure": {
+      "title": "Memory pressure",
+      "description": "Peak resident memory as a share of cgroup memory or host memory when no cgroup limit is set, above 85% (warning) or 95% (critical) for two runs. Clears below 80%.",
+      "guide": "Reads the `MemoryResident` metric from `system.asynchronous_metric_log` and takes the server process's peak resident memory in the five minutes before each run. The rule divides the peak by the cgroup memory limit. It uses the host's total memory when no cgroup limit is set or when the limit exceeds host memory. Each host has its own alert.\n\n**Levels.** An alert opens after two consecutive runs above 85%, at warning level, or above 95%, at critical level. The two-run requirement applies to both levels. An open alert changes level on each run and resolves below 80%.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/tabs/server.templates.json#/block/memory\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/tabs/server.templates.json#/block/memory_tracked\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/tabs/queries.templates.json#/block/top_query_shapes\"}}}}}}}\n```\n\n**Next steps.** The Memory and Tracked memory charts show the process against the host, and the Query shapes table sorted by memory the heavy shapes. The server rejects allocations above `max_server_memory_usage` with `MEMORY_LIMIT_EXCEEDED`. The operating system or container runtime can kill a process that exceeds its memory limit. Lower `max_memory_usage` for heavy queries or add memory.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "host_metrics",
+          "group_by": "Host",
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "MemoryResidentMax / nullif(if(CGroupMemoryLimit > 0, least(CGroupMemoryLimit, HostMemoryTotal), HostMemoryTotal), 0)",
+          "attributes": {
+            "subject.type": {
+              "literal": "database"
+            }
+          },
+          "alert": {
+            "levels": {
+              "critical": {
+                "above": 0.95
+              },
+              "warning": {
+                "enter": {
+                  "above": 0.85
+                },
+                "leave": {
+                  "below": 0.8
+                }
+              }
+            },
+            "for": 2
+          }
+        }
+      }
+    },
+    "failed_part_operations": {
+      "title": "Failed part operations",
+      "description": "Failed merges, mutations, part writes, and moves per table in the last five minutes. Deduplicated inserts are excluded.",
+      "guide": "Reads `system.part_log` and counts, per table, the part events with an error in the five minutes before each run. The events cover new parts, merges, mutations, downloads, and moves. Each table has its own alert, and at most 50 tables are tracked at once. The alert resolves on the first run without failed part events for the table.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{\"database_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Database\"}}},\"Database\":{\"@expr/get\":\"database_row.Value\"},\"table_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Table\"}}},\"Table\":{\"@expr/get\":\"table_row.Value\"}},\"@block/use_lazy\":\"@frames/@clickhouse/clickhouse.templates.json#/block/table_detail_frame\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"database_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Database\"}}},\"Database\":{\"@expr/get\":\"database_row.Value\"},\"table_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Table\"}}},\"Table\":{\"@expr/get\":\"table_row.Value\"}},\"@block/frame\":{\"route\":\"@clickhouse/tables/{Database}/{Table}\",\"params\":{\"Database\":{\"@expr/get\":\"Database\"},\"Table\":{\"@expr/get\":\"Table\"}},\"block\":{\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/table_part_errors\"}}}}}}}\n```\n\n**Next steps.** The Failed part operations table shows each event's type, error name, and exception. Memory-limit errors in merges point to large merges or a low memory limit. Disk-space errors point to Disks on the [Storage tab](frame:@clickhouse/storage). A mutation that keeps failing on the same part also appears in the Stuck mutations rule.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "part_events",
+          "where": "HasError",
+          "group_by": ["Database", "Table"],
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "toFloat64(PartErrorCount)",
+          "attributes": {
+            "subject.type": {
+              "literal": "table"
+            }
+          },
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 0
+              }
+            },
+            "limit": 50
+          }
+        }
+      }
+    },
+    "view_failures": {
+      "title": "Materialized view failures",
+      "description": "Failed materialized view executions per view in the last five minutes.",
+      "guide": "Reads `system.query_views_log` and counts the failed executions of each materialized view in the five minutes before each run. Cancelled executions are excluded. Each view has its own alert, and at most 50 views are tracked at once.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/view_failures_table\"}}}}}}}\n```\n\n**Next steps.** The Failed executions table shows the exception code and message of each failure and the insert that triggered it. Unless `materialized_views_ignore_errors` is set, a failing view also fails the insert into its source table, and the same errors appear as failed inserts on the [Errors tab](frame:@clickhouse/errors). A change to the target table that the view's SELECT no longer matches is a common cause.\n\n**Limits.** The rule ships disabled because `system.query_views_log` exists only when the server configuration enables it. `noemata compose up` enables it. On other servers, enable the log before you enable the rule.",
+      "enabled": false,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "view_executions",
+          "where": "IsFailed",
+          "group_by": "ViewName",
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "toFloat64(FailedViewExecutionCount)",
+          "attributes": {
+            "subject.type": {
+              "literal": "table"
+            }
+          },
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 0
+              }
+            },
+            "limit": 50
+          }
+        }
+      }
+    },
+    "async_insert_failures": {
+      "title": "Async insert failures",
+      "description": "Async inserts per table that failed to parse or flush in the last five minutes.",
+      "guide": "Reads `system.asynchronous_insert_log` and counts, per table, the async inserts whose status isn't `Ok` in the five minutes before each run. `ParsingError` means the server couldn't parse the inserted data, and `FlushError` means the buffered data failed to write. Each table has its own alert, and at most 50 tables are tracked at once.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{\"database_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Database\"}}},\"Database\":{\"@expr/get\":\"database_row.Value\"},\"table_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Table\"}}},\"Table\":{\"@expr/get\":\"table_row.Value\"}},\"@block/use_lazy\":\"@frames/@clickhouse/clickhouse.templates.json#/block/table_detail_frame\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"database_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Database\"}}},\"Database\":{\"@expr/get\":\"database_row.Value\"},\"table_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Table\"}}},\"Table\":{\"@expr/get\":\"table_row.Value\"}},\"@block/frame\":{\"route\":\"@clickhouse/tables/{Database}/{Table}\",\"params\":{\"Database\":{\"@expr/get\":\"Database\"},\"Table\":{\"@expr/get\":\"Table\"}},\"block\":{\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/table_async_insert_failures\"}}}}}}}\n```\n\n**Next steps.** The Failed async inserts table shows each failure's status, format, and exception. A client that sets `wait_for_async_insert = 0` receives no error when a flush fails, and its data is lost. Use `wait_for_async_insert = 1` for data that must not be lost.\n\n**Limits.** The rule ships disabled because `system.asynchronous_insert_log` exists only when the server configuration enables it. `noemata compose up` enables it. On other servers, enable the log before you enable the rule.",
+      "enabled": false,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "async_inserts",
+          "where": "IsFailed",
+          "group_by": ["Database", "Table"],
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "toFloat64(FailedAsyncInsertCount)",
+          "attributes": {
+            "subject.type": {
+              "literal": "table"
+            }
+          },
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 0
+              }
+            },
+            "limit": 50
+          }
+        }
+      }
+    },
+    "insert_timeouts": {
+      "title": "Insert timeouts",
+      "description": "More than two client inserts per user failed with `TIMEOUT_EXCEEDED` in the last five minutes.",
+      "guide": "Reads `system.query_log` every five minutes and counts, per user, the client inserts that failed with `TIMEOUT_EXCEEDED` (code 159) in the five minutes before each run. The client sets the limit with `max_execution_time` or its own timeout. Each user has its own alert, and at most 20 users are tracked at once. The alert resolves on the first run with at most two timed-out inserts for the user.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/tabs/ingestion.templates.json#/block/view_costs\"}}}}}}}\n```\n\n**Next steps.** The tables show how much of each insert ran in materialized views and which views take the most time. Every insert into a table runs each of its views, one after another unless `parallel_view_processing` is set, so an extra view adds its time to every insert. Drop views that nothing reads, and check for views that another database or deployment installed on a shared table. A client that retries a timed-out insert can write the same rows twice: an async insert's flush can still complete after the client gave up, and a sync insert keeps the blocks it wrote before the timeout.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "inserts",
+          "where": "ExceptionCode = 159",
+          "group_by": "User",
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "toFloat64(QueryCount)",
+          "attributes": {
+            "subject.type": {
+              "literal": "database"
+            }
+          },
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 2
+              }
+            },
+            "limit": 20
+          }
+        }
+      }
+    },
+    "system_log_size": {
+      "title": "Large system log tables",
+      "description": "Active system tables larger than 5 GiB.",
+      "guide": "Runs once a day and sums the active part sizes of each table in the `system` database. A table above 5 GiB records a recommendation, with its size in bytes as the estimated impact. The large tables are usually history logs such as `query_log`, `metric_log`, `part_log`, and `trace_log`.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{\"database_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Database\"}}},\"Database\":{\"@expr/get\":\"database_row.Value\"},\"table_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Table\"}}},\"Table\":{\"@expr/get\":\"table_row.Value\"}},\"@block/use_lazy\":\"@frames/@clickhouse/clickhouse.templates.json#/block/table_detail_frame\"}}}}}}}\n```\n\n**Next steps.** The table card shows the table's size and parts, and the table page its engine definition with the current TTL. Set a shorter retention in the log's section of the server configuration with the `ttl` element, for example `<ttl>event_date + INTERVAL 7 DAY DELETE</ttl>`. Disable logs that nothing reads. `noemata compose up` sets a 7-day TTL on the logs it enables.",
+      "enabled": true,
+      "schedule": {
+        "every": "1d",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "parts",
+          "where": "IsActive AND Database = 'system'",
+          "group_by": ["Database", "Table"],
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "toFloat64(BytesOnDiskTotal)",
+          "attributes": {
+            "subject.type": {
+              "literal": "table"
+            }
+          },
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 5368709120
+              }
+            }
+          },
+          "recommend": {
+            "title": {
+              "literal": "Shorten the system log TTL"
+            },
+            "body": {
+              "literal": "Shorten the TTL of this system log table."
+            },
+            "attributes": {
+              "estimated_impact": {
+                "sql": "BytesOnDiskTotal"
+              },
+              "estimated_impact_unit": {
+                "literal": "bytes"
+              }
+            }
+          }
+        }
+      }
+    },
+    "unread_tables": {
+      "title": "Unread tables",
+      "description": "Non-system MergeTree tables larger than 1 GiB with no finished SELECT in the previous seven days.",
+      "guide": "Runs once a day over the previous seven days of `system.query_log`. The rule reports MergeTree tables outside the system databases that hold more than 1 GiB (`total_bytes` in `system.tables`) and that no finished SELECT read. Each table records a recommendation with its size as the estimated impact, and at most 50 tables are tracked at once.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{\"database_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Database\"}}},\"Database\":{\"@expr/get\":\"database_row.Value\"},\"table_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Table\"}}},\"Table\":{\"@expr/get\":\"table_row.Value\"}},\"@block/use_lazy\":\"@frames/@clickhouse/clickhouse.templates.json#/block/table_detail_frame\"}}}}}}}\n```\n\n**Next steps.** The table card shows the table's size and recent writes. Check whether anything reads the table outside SELECT queries, such as `INSERT … SELECT` jobs, dictionaries, or exports. If nothing does, drop the table or shorten its TTL.\n\n**Limits.** A SELECT through a view records the view's source tables, which therefore count as read. `INSERT … SELECT` queries don't count as reads. A table that only a materialized view writes to is reported when no SELECT reads it. When `system.query_log` keeps less than seven days, a table read only before that is reported.",
+      "enabled": true,
+      "schedule": {
+        "every": "1d",
+        "window": "7d",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "from": "tables",
+              "as": "tables",
+              "left_join": {
+                "from": {
+                  "query": {
+                    "from": "selects",
+                    "select": [
+                      {
+                        "as": {
+                          "TableId": "arrayJoin(Tables)"
+                        }
+                      },
+                      {
+                        "as": {
+                          "SelectCount": "QueryCount"
+                        }
+                      }
+                    ],
+                    "where": "IsFinished",
+                    "group_by": "TableId"
+                  }
+                },
+                "as": "reads",
+                "on": "concat(tables.Database, '.', tables.Table) = reads.TableId"
+              },
+              "select": [
+                {
+                  "as": {
+                    "Database": "tables.Database",
+                    "Table": "tables.Table"
+                  }
+                },
+                "Engine",
+                "TableBytes",
+                "SelectCount"
+              ],
+              "where": "NOT IsSystemTable"
+            }
+          },
+          "group_by": ["Database", "Table"],
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "toFloat64(any(TableBytes))",
+          "require": "any(Engine) LIKE '%MergeTree%' AND any(SelectCount) = 0",
+          "attributes": {
+            "subject.type": {
+              "literal": "table"
+            }
+          },
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 1073741824
+              }
+            },
+            "limit": 50
+          },
+          "recommend": {
+            "title": {
+              "literal": "Drop or expire the unread table"
+            },
+            "body": {
+              "literal": "Drop this table or shorten its retention: no SELECT read it in the last seven days."
+            },
+            "attributes": {
+              "estimated_impact": {
+                "sql": "any(TableBytes)"
+              },
+              "estimated_impact_unit": {
+                "literal": "bytes"
+              }
+            }
+          }
+        }
+      }
+    },
+    "failing_query_shapes": {
+      "title": "Failing query shapes",
+      "description": "Query shapes with more than 20 failed executions in the previous day. Client cancellations are excluded.",
+      "guide": {
+        "text": "Runs once a day over the previous day of `system.query_log`. The rule counts the failed executions of each query shape, excluding client cancellations. A query shape groups executions that differ only in literals. A shape with more than 20 failures records a recommendation, and at most 20 shapes are tracked at once.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse/queries/{QueryHash}\",\"params\":{\"QueryHash\":{\"@expr/get\":\"QueryHash\"}},\"block\":{\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/shape_profile\"}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse/queries/{QueryHash}\",\"params\":{\"QueryHash\":{\"@expr/get\":\"QueryHash\"}},\"block\":{\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/shape_failures_series\"}}}}}}\n```\n\n**Next steps.** The shape card shows the query text and totals, and the Failed calls chart when the failures happened. The [query shape page](frame:@clickhouse/queries/{QueryHash}) lists recent executions, and Recent failed queries on the [Errors tab](frame:@clickhouse/errors) shows the user and error code of each failure. Fix the query, or the permission or quota that rejects it. One client that retries a broken query can account for most of the failures.",
+        "extend": {
+          "hash_row": {
+            "@expr/use_lazy": {
+              "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+              "params": {
+                "name": "QueryHash"
+              }
+            }
+          },
+          "QueryHash": {
+            "@expr/get": "hash_row.Value"
+          }
+        }
+      },
+      "enabled": true,
+      "schedule": {
+        "every": "1d",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "queries",
+          "where": "IsFailed AND QueryHash != ''",
+          "group_by": "QueryHash",
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "toFloat64(FailedQueryCount)",
+          "attributes": {
+            "subject.type": {
+              "literal": "query"
+            }
+          },
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 20
+              }
+            },
+            "limit": 20
+          },
+          "recommend": {
+            "title": {
+              "literal": "Fix the failing query shape"
+            },
+            "body": {
+              "handlebars": "Fix this query shape: it failed {{value}} times in the last day."
+            }
+          }
+        }
+      }
+    },
+    "server_not_reporting": {
+      "title": "Server stopped reporting",
+      "description": "No new `metric_log` rows for a host during three consecutive five-minute runs. The alert resolves when rows return or after one day.",
+      "guide": "Reads `system.metric_log` every five minutes and tracks each host that wrote rows. Each run without new rows from a previously seen host counts one miss for that host.\n\n**Levels.** A critical alert opens at the third consecutive miss, about 15 minutes after the last rows. It resolves when rows return. After one day without rows the host is forgotten, and the alert resolves.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/tabs/server.templates.json#/block/concurrency\"}}}}}}}\n```\n\n**Next steps.** The rule queries the server itself. A firing alert therefore means the server answers queries while `metric_log` receives no rows, which shows as a gap in the Concurrent queries chart. Check that `metric_log` is still enabled in the server configuration. Look in the server log for errors while flushing system logs, such as a full disk.\n\n**Limits.** The rule can't run while the server is offline. The `@noemata` workflow failure rules report those failed runs.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "disappears": {
+          "from": {
+            "from": "server_metrics",
+            "select": [
+              "Host",
+              {
+                "as": {
+                  "_ts": "event_time"
+                }
+              }
+            ]
+          },
+          "group_by": "Host",
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "forget": "1d",
+          "alert": {
+            "levels": {
+              "critical": "misses >= 3"
+            }
+          },
+          "attributes": {
+            "subject.type": {
+              "literal": "database"
+            }
+          }
+        }
+      }
+    },
+    "connection_saturation": {
+      "title": "Connection saturation",
+      "description": "Peak client connections above 80% of `max_connections` (warning) or 95% (critical). Clears below 70%.",
+      "guide": "Reads `max_connections` from `system.server_settings` and the peak of TCP, HTTP, MySQL, and PostgreSQL connections in `system.metric_log` over the five minutes before each run. The value is the peak divided by the limit. Each host has its own alert.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/tabs/server.templates.json#/block/connections\"}}}}}}}\n```\n\n**Next steps.** The Connections chart shows TCP and HTTP connections over time. The server refuses new connections at `max_connections`. Many open connections usually come from client connection pools that are too large or that don't close idle connections. Reduce pool sizes or reuse connections, or raise `max_connections` when the server has capacity for more clients.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "from": "host_server_settings",
+              "as": "limits",
+              "left_join": {
+                "from": {
+                  "query": {
+                    "from": "server_metrics",
+                    "select": [
+                      "Host",
+                      {
+                        "as": {
+                          "Peak": "ConnectionsMax"
+                        }
+                      }
+                    ],
+                    "group_by": "Host"
+                  }
+                },
+                "as": "peak",
+                "on": "limits.Host = peak.Host"
+              },
+              "select": [
+                {
+                  "as": {
+                    "Host": "limits.Host"
+                  }
+                },
+                {
+                  "as": {
+                    "Limit": "toFloat64OrZero(limits.SettingValue)"
+                  }
+                },
+                "Peak"
+              ],
+              "where": "SettingName = 'max_connections'"
+            }
+          },
+          "group_by": "Host",
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "any(Peak) / nullif(any(Limit), 0)",
+          "attributes": {
+            "subject.type": {
+              "literal": "database"
+            }
+          },
+          "alert": {
+            "levels": {
+              "critical": {
+                "above": 0.95
+              },
+              "warning": {
+                "enter": {
+                  "above": 0.8
+                },
+                "leave": {
+                  "below": 0.7
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "query_concurrency_saturation": {
+      "title": "Query concurrency saturation",
+      "description": "Peak running queries above 80% of `max_concurrent_queries` (warning) or 95% (critical). Clears below 70%. A limit of 0 is unlimited.",
+      "guide": "Reads `max_concurrent_queries` from `system.server_settings` and the peak number of running queries in `system.metric_log` over the five minutes before each run. The value is the peak divided by the limit. A limit of 0 produces no value. Each host has its own alert.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/tabs/server.templates.json#/block/concurrency\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/tabs/queries.templates.json#/block/running_now\"}}}}}}}\n```\n\n**Next steps.** The Concurrent queries chart shows the peaks, and Running right now which users and queries run at once. At the limit, new queries fail with `TOO_MANY_SIMULTANEOUS_QUERIES`, which the Saturation errors rule reports. Reduce client concurrency, set `max_concurrent_queries_for_user`, speed up the slowest query shapes, or raise the limit when the server has spare CPU and memory.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "from": "host_server_settings",
+              "as": "limits",
+              "left_join": {
+                "from": {
+                  "query": {
+                    "from": "server_metrics",
+                    "select": [
+                      "Host",
+                      {
+                        "as": {
+                          "Peak": "ActiveQueriesMax"
+                        }
+                      }
+                    ],
+                    "group_by": "Host"
+                  }
+                },
+                "as": "peak",
+                "on": "limits.Host = peak.Host"
+              },
+              "select": [
+                {
+                  "as": {
+                    "Host": "limits.Host"
+                  }
+                },
+                {
+                  "as": {
+                    "Limit": "toFloat64OrZero(limits.SettingValue)"
+                  }
+                },
+                "Peak"
+              ],
+              "where": "SettingName = 'max_concurrent_queries'"
+            }
+          },
+          "group_by": "Host",
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "any(Peak) / nullif(any(Limit), 0)",
+          "attributes": {
+            "subject.type": {
+              "literal": "database"
+            }
+          },
+          "alert": {
+            "levels": {
+              "critical": {
+                "above": 0.95
+              },
+              "warning": {
+                "enter": {
+                  "above": 0.8
+                },
+                "leave": {
+                  "below": 0.7
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "server_crashed": {
+      "title": "Server crashed",
+      "description": "Fatal signals recorded in `system.crash_log` during the last five minutes.",
+      "guide": "Reads `system.crash_log` every five minutes and counts the fatal signals per host in the five minutes before each run. Each row of `system.crash_log` is one crash. Each host has its own critical alert, which resolves on the first run without a new crash.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/crashes_table\"}}}}}}}\n```\n\n**Next steps.** The Crashes table shows the signal, the query that was running, and the server version. The `trace_full` column of `system.crash_log` and the server log hold the stack trace. Search the ClickHouse issue tracker for the trace, and upgrade when a release fixes it.\n\n**Limits.** The rule ships disabled because `system.crash_log` may not exist on a server that Noemata didn't provision. Without `prepare_system_log_tables_on_startup`, ClickHouse creates the table at the first crash, and the rule fails until then.",
+      "enabled": false,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "crash_events",
+          "group_by": "Host",
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "toFloat64(CrashCount)",
+          "attributes": {
+            "subject.type": {
+              "literal": "database"
+            }
+          },
+          "alert": {
+            "levels": {
+              "critical": {
+                "above": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "pending_mutations": {
+      "title": "Pending mutations",
+      "description": "Mutations unfinished 15 minutes after creation, excluding mutations stuck on a failing part.",
+      "guide": "Reads `system.mutations` every 15 minutes and counts, per table, the mutations created more than 15 minutes ago that are not done, killed, or stuck on a failed part. Each table has its own alert, and at most 50 tables are tracked at once. The Stuck mutations rule reports mutations with a failed part.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{\"database_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Database\"}}},\"Database\":{\"@expr/get\":\"database_row.Value\"},\"table_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Table\"}}},\"Table\":{\"@expr/get\":\"table_row.Value\"}},\"@block/use_lazy\":\"@frames/@clickhouse/clickhouse.templates.json#/block/table_detail_frame\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"database_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Database\"}}},\"Database\":{\"@expr/get\":\"database_row.Value\"},\"table_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Table\"}}},\"Table\":{\"@expr/get\":\"table_row.Value\"}},\"@block/frame\":{\"route\":\"@clickhouse/tables/{Database}/{Table}\",\"params\":{\"Database\":{\"@expr/get\":\"Database\"},\"Table\":{\"@expr/get\":\"Table\"}},\"block\":{\"@block/use_lazy\":\"@frames/@clickhouse/tabs/storage.templates.json#/block/pending_mutations\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/tabs/storage.templates.json#/block/merge_backlog\"}}}}}}}\n```\n\n**Next steps.** The Pending mutations table shows each mutation's command and the parts left, and Merge pool backlog whether the pool is full. A mutation rewrites every part it affects and waits for the mutations created before it. A large table or a full merge pool slows progress. Cancel a mutation that is no longer needed with `KILL MUTATION`. For frequent changes, the Frequent mutations rule suggests alternatives.",
+      "enabled": true,
+      "schedule": {
+        "every": "15m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "mutations",
+          "where": "NOT IsDone AND NOT IsKilled AND NOT IsStuck AND CreateTime < now() - INTERVAL 15 MINUTE",
+          "group_by": ["Database", "Table"],
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "toFloat64(count())",
+          "attributes": {
+            "subject.type": {
+              "literal": "table"
+            }
+          },
+          "alert": {
+            "levels": {
+              "warning": {
+                "above": 0
+              }
+            },
+            "limit": 50
+          }
+        }
+      }
+    },
+    "thread_pool_saturation": {
+      "title": "Thread pool saturation",
+      "description": "Peak active threads above 80% of `max_thread_pool_size` (warning) or 95% (critical). Clears below 70%.",
+      "guide": "Reads `max_thread_pool_size` from `system.server_settings` and the peak number of active threads in the global thread pool in `system.metric_log` over the five minutes before each run. The value is the peak divided by the limit. Each host has its own alert.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/thread_pool_series\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/tabs/server.templates.json#/block/concurrency\"}}}}}}}\n```\n\n**Next steps.** The Active threads chart shows the pool against its limit, and Concurrent queries the concurrency at the same time. When the pool has no free thread, queries fail with `CANNOT_SCHEDULE_TASK`, which the Saturation errors rule reports. Many concurrent queries that each use up to `max_threads` threads fill the pool fastest. Reduce query concurrency or `max_threads` for heavy users, or raise `max_thread_pool_size` when the host has spare capacity.",
+      "enabled": true,
+      "schedule": {
+        "every": "5m",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "from": "host_server_settings",
+              "as": "limits",
+              "left_join": {
+                "from": {
+                  "query": {
+                    "from": "server_metrics",
+                    "select": [
+                      "Host",
+                      {
+                        "as": {
+                          "Peak": "ActiveThreadsMax"
+                        }
+                      }
+                    ],
+                    "group_by": "Host"
+                  }
+                },
+                "as": "peak",
+                "on": "limits.Host = peak.Host"
+              },
+              "select": [
+                {
+                  "as": {
+                    "Host": "limits.Host"
+                  }
+                },
+                {
+                  "as": {
+                    "Limit": "toFloat64OrZero(limits.SettingValue)"
+                  }
+                },
+                "Peak"
+              ],
+              "where": "SettingName = 'max_thread_pool_size'"
+            }
+          },
+          "group_by": "Host",
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "any(Peak) / nullif(any(Limit), 0)",
+          "attributes": {
+            "subject.type": {
+              "literal": "database"
+            }
+          },
+          "alert": {
+            "levels": {
+              "critical": {
+                "above": 0.95
+              },
+              "warning": {
+                "enter": {
+                  "above": 0.8
+                },
+                "leave": {
+                  "below": 0.7
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "object_count_limits": {
+      "title": "Object counts near the server limits",
+      "description": "Attached database, table, and active-part counts above 80% of `max_database_num_to_warn`, `max_table_num_to_warn`, and `max_part_num_to_warn`, respectively.",
+      "guide": "Runs once a day. The rule divides the peak counts of attached databases, attached tables, and active parts in `system.metric_log` by the server settings `max_database_num_to_warn`, `max_table_num_to_warn`, and `max_part_num_to_warn`. Each object kind records its own recommendation above 80% of its limit. Above a limit, ClickHouse adds a warning to `system.warnings` and still accepts new objects.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/object_counts\"}}}}}}}\n```\n\n**Next steps.** The charts show the peak counts against their limits. For databases and tables, drop the unused ones; the Unread tables rule lists large tables that no SELECT reads. For parts, find the tables with the most parts on the [Storage tab](frame:@clickhouse/storage), then batch inserts or coarsen partition keys. Raise a limit in the server configuration when the count is expected.",
+      "enabled": true,
+      "schedule": {
+        "every": "1d",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "from": "host_server_settings",
+              "as": "limits",
+              "left_join": {
+                "from": {
+                  "query": {
+                    "from": "server_metrics",
+                    "select": [
+                      "Host",
+                      {
+                        "as": {
+                          "Tables": "AttachedTablesMax",
+                          "Databases": "AttachedDatabasesMax",
+                          "Parts": "ActivePartsMax"
+                        }
+                      }
+                    ],
+                    "group_by": "Host"
+                  }
+                },
+                "as": "peak",
+                "on": "limits.Host = peak.Host"
+              },
+              "select": [
+                {
+                  "as": {
+                    "ObjectKind": "multiIf(limits.SettingName = 'max_database_num_to_warn', 'databases', limits.SettingName = 'max_table_num_to_warn', 'tables', 'parts')"
+                  }
+                },
+                {
+                  "as": {
+                    "Limit": "toFloat64OrZero(limits.SettingValue)"
+                  }
+                },
+                {
+                  "as": {
+                    "Peak": "multiIf(limits.SettingName = 'max_database_num_to_warn', Databases, limits.SettingName = 'max_table_num_to_warn', Tables, Parts)"
+                  }
+                }
+              ],
+              "where": "SettingName IN ('max_database_num_to_warn', 'max_table_num_to_warn', 'max_part_num_to_warn')"
+            }
+          },
+          "group_by": "ObjectKind",
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "max(Peak / nullif(Limit, 0))",
+          "attributes": {
+            "subject.type": {
+              "literal": "database"
+            }
+          },
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 0.8
+              }
+            }
+          },
+          "recommend": {
+            "title": {
+              "literal": "Reduce the object count"
+            },
+            "body": {
+              "literal": "Reduce the number of these objects: drop unused ones, or coarsen partition keys when the count is of parts. The server adds a warning at the limit."
+            }
+          }
+        }
+      }
+    },
+    "optimize_final_usage": {
+      "title": "Repeated OPTIMIZE FINAL",
+      "description": "More than three finished `OPTIMIZE … FINAL` statements per table in the previous day.",
+      "guide": "Runs once a day over the previous day of `system.query_log`. The rule counts finished `OPTIMIZE` queries whose text contains the word `FINAL`, attributed to the first table in each query's table list. A table with more than three such queries records a recommendation, and at most 50 tables are tracked at once.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{\"database_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Database\"}}},\"Database\":{\"@expr/get\":\"database_row.Value\"},\"table_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Table\"}}},\"Table\":{\"@expr/get\":\"table_row.Value\"}},\"@block/use_lazy\":{\"ref\":\"@frames/@clickhouse/guides.templates.json#/block/table_ddl_queries\",\"params\":{\"kinds\":\"^Optimize$\",\"title\":\"OPTIMIZE statements\"}}}}}}}}}\n```\n\n**Next steps.** The table shows the `OPTIMIZE` statements with the user and client that send them. `OPTIMIZE … FINAL` merges the parts of each partition into one part and rewrites data that background merges would leave alone. For ReplacingMergeTree deduplication, read with the `FINAL` modifier in the SELECT instead.\n\n**Limits.** The word match also counts a query on a table or partition named `final`.",
+      "enabled": true,
+      "schedule": {
+        "every": "1d",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "from": "queries",
+              "where": "QueryKind = 'Optimize' AND IsFinished AND match(QueryText, '(?i)\\\\bFINAL\\\\b') AND length(Tables) > 0",
+              "select": [
+                {
+                  "as": {
+                    "Database": "splitByChar('.', Tables[1])[1]",
+                    "Table": "substring(Tables[1], position(Tables[1], '.') + 1)"
+                  }
+                }
+              ]
+            }
+          },
+          "group_by": ["Database", "Table"],
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "toFloat64(count())",
+          "attributes": {
+            "subject.type": {
+              "literal": "table"
+            }
+          },
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 3
+              }
+            },
+            "limit": 50
+          },
+          "recommend": {
+            "title": {
+              "literal": "Stop scheduled OPTIMIZE FINAL"
+            },
+            "body": {
+              "handlebars": "Stop running OPTIMIZE FINAL on this table on a schedule: it ran {{value}} times in the last day. Background merges do this work, and a forced merge rewrites every part."
+            }
+          }
+        }
+      }
+    },
+    "frequent_mutations": {
+      "title": "Frequent mutations",
+      "version": 2,
+      "description": "More than 20 mutations executed per table in the previous day, counted from MutatePart events in system.part_log. The count includes MATERIALIZE and lightweight DELETE mutations.",
+      "guide": "Runs once a day over the previous day of `system.part_log`. For each table, the rule counts the distinct mutations that rewrote at least one part (`MutatePart` events). A table with more than 20 mutations records a recommendation, and at most 50 tables are tracked at once. The recommendation's estimated impact is the number of parts the mutations rewrote. Each `ALTER UPDATE` or `ALTER DELETE` statement creates a mutation, which rewrites the parts it affects.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"database_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Database\"}}},\"Database\":{\"@expr/get\":\"database_row.Value\"},\"table_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Table\"}}},\"Table\":{\"@expr/get\":\"table_row.Value\"}},\"@block/frame\":{\"route\":\"@clickhouse/tables/{Database}/{Table}\",\"params\":{\"Database\":{\"@expr/get\":\"Database\"},\"Table\":{\"@expr/get\":\"Table\"}},\"block\":{\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/table_mutation_series\"}}}}}}}\n```\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{\"database_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Database\"}}},\"Database\":{\"@expr/get\":\"database_row.Value\"},\"table_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Table\"}}},\"Table\":{\"@expr/get\":\"table_row.Value\"}},\"@block/use_lazy\":{\"ref\":\"@frames/@clickhouse/guides.templates.json#/block/table_ddl_queries\",\"params\":{\"kinds\":\"^Alter$\",\"title\":\"ALTER statements\"}}}}}}}}}\n```\n\n**Next steps.** The charts show the mutations and the parts they rewrote, and the ALTER statements table the job that sends them. Model updates as inserts into a ReplacingMergeTree, or drop whole partitions when data expires by time.\n\n**Limits.** The count includes every mutation that rewrote parts: `MATERIALIZE COLUMN`, `MATERIALIZE INDEX`, `MATERIALIZE PROJECTION`, and `MATERIALIZE TTL` operations, and lightweight `DELETE` statements. Noemata runs `MATERIALIZE` mutations when a pack adds extracted columns or projections to a table. A mutation that rewrites parts on two days counts on both days.",
+      "enabled": true,
+      "schedule": {
+        "every": "1d",
+        "window": "1d",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "part_events",
+          "where": "IsMutatePart",
+          "group_by": ["Database", "Table"],
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "toFloat64(MutationCount)",
+          "attributes": {
+            "subject.type": {
+              "literal": "table"
+            }
+          },
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 20
+              }
+            },
+            "limit": 50
+          },
+          "recommend": {
+            "title": {
+              "literal": "Replace frequent mutations"
+            },
+            "body": {
+              "handlebars": "Replace the ALTER UPDATE and ALTER DELETE statements on {{Database}}.{{Table}}: {{value}} mutations ran in the last day. Each mutation rewrites every part it applies to. Use partition drops, a TTL, or a ReplacingMergeTree or CollapsingMergeTree table. The count also includes MATERIALIZE operations and lightweight DELETE statements, which run as mutations."
+            },
+            "attributes": {
+              "estimated_impact": {
+                "sql": "MutatedPartCount"
+              },
+              "estimated_impact_unit": {
+                "literal": "parts rewritten"
+              }
+            }
+          }
+        }
+      }
+    },
+    "too_many_views_on_table": {
+      "title": "Too many materialized views on a table",
+      "description": "More than 50 materialized views read from one table.",
+      "guide": "Runs once a day and counts, for each table outside the system databases, the materialized views that read from it (`dependencies_table` in `system.tables`). A table with more than 50 views records a recommendation.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{\"database_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Database\"}}},\"Database\":{\"@expr/get\":\"database_row.Value\"},\"table_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Table\"}}},\"Table\":{\"@expr/get\":\"table_row.Value\"}},\"@block/use_lazy\":\"@frames/@clickhouse/clickhouse.templates.json#/block/table_detail_frame\"}}}}}}}\n```\n\n**Next steps.** Every insert into the table runs each of its views. Insert latency and memory therefore grow with the number of views, and a failing view can fail the insert. Drop unused views, and combine views that compute similar results from the same columns. The `parallel_view_processing` setting runs the views of one insert in parallel, which uses more threads and memory.",
+      "enabled": true,
+      "schedule": {
+        "every": "1d",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "tables",
+          "where": "NOT IsSystemTable",
+          "group_by": ["Database", "Table"],
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "toFloat64(max(DependentViewCount))",
+          "attributes": {
+            "subject.type": {
+              "literal": "table"
+            }
+          },
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 50
+              }
+            }
+          },
+          "recommend": {
+            "title": {
+              "literal": "Reduce the table's materialized views"
+            },
+            "body": {
+              "handlebars": "Reduce the {{value}} materialized views on this table. Every insert runs each of them."
+            }
+          }
+        }
+      }
+    },
+    "experimental_settings": {
+      "title": "Experimental settings enabled",
+      "description": "Changed settings whose names begin with `allow_experimental` and whose values are enabled.",
+      "guide": "Runs once a day over `system.settings` and lists the changed settings whose names start with `allow_experimental` and whose value isn't `0` or `false`. Each setting records its own recommendation.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/frame\":{\"route\":\"@clickhouse\",\"block\":{\"@block/context\":{\"extend\":{},\"@block/use_lazy\":\"@frames/@clickhouse/guides.templates.json#/block/setting_row\"}}}}}}}\n```\n\n**Next steps.** The table shows the setting's current value and default. Find out which feature the setting enables and whether a production workload depends on it. Experimental features can change behavior or be removed in a later release. Check the ClickHouse changelog before each upgrade, and turn the setting off where nothing uses the feature.\n\n**Limits.** `system.settings` shows the settings of the session that reads it. The rule therefore sees the settings profile of Noemata's workflow user, and other users' profiles can differ.",
+      "enabled": true,
+      "schedule": {
+        "every": "1d",
+        "delay": "5m"
+      },
+      "execute": {
+        "threshold": {
+          "from": "settings",
+          "where": "IsChanged AND startsWith(SettingName, 'allow_experimental') AND SettingValue NOT IN ('0', 'false')",
+          "group_by": "SettingName",
+          "observed_route": "@opentelemetry/services/clickhouse",
+          "value": "toFloat64(count())",
+          "attributes": {
+            "subject.type": {
+              "literal": "database"
+            }
+          },
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 0
+              }
+            }
+          },
+          "recommend": {
+            "title": {
+              "literal": "Review the experimental setting"
+            },
+            "body": {
+              "literal": "Review this experimental setting before relying on it in production. Experimental features can change or be removed between releases."
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,828 @@
+{
+  "templates": {
+    "expressions": {
+      "pod_inventory": {
+        "reference": {
+          "@expr/query": {
+            "from": {
+              "query": {
+                "from": {
+                  "query": {
+                    "from": "k8s_pod_usage",
+                    "select": [
+                      "K8sClusterName",
+                      "K8sNamespaceName",
+                      "K8sPodName",
+                      {
+                        "as": {
+                          "K8sWorkloadName": "anyIf(K8sWorkloadName, K8sWorkloadName != '')",
+                          "Node": "anyIf(K8sNodeName, K8sNodeName != '')"
+                        }
+                      },
+                      "PodCpuUsageAvg",
+                      "PodMemoryWorkingSet"
+                    ],
+                    "where": "ServiceName = '' AND K8sNamespaceName != '' AND K8sPodName != '' AND MetricName IN ('k8s.pod.cpu.usage', 'k8s.pod.memory.working_set')",
+                    "group_by": ["K8sClusterName", "K8sNamespaceName", "K8sPodName"]
+                  }
+                },
+                "as": "usage",
+                "left_join": {
+                  "from": {
+                    "query": {
+                      "from": {
+                        "query": {
+                          "from": "k8s_container_status",
+                          "select": [
+                            "K8sClusterName",
+                            "K8sNamespaceName",
+                            "K8sPodName",
+                            "K8sContainerName",
+                            {
+                              "as": {
+                                "CpuLimit": "nullIf(ContainerCpuLimitCores, 0)",
+                                "MemoryLimit": "nullIf(ContainerMemoryLimitBytes, 0)",
+                                "Restarts": "WindowRestartCount"
+                              }
+                            }
+                          ],
+                          "where": "ServiceName = '' AND K8sNamespaceName != '' AND K8sPodName != '' AND MetricName IN ('k8s.container.cpu_limit', 'k8s.container.memory_limit', 'k8s.container.restarts')",
+                          "group_by": [
+                            "K8sClusterName",
+                            "K8sNamespaceName",
+                            "K8sPodName",
+                            "K8sContainerName"
+                          ]
+                        }
+                      },
+                      "select": [
+                        "K8sClusterName",
+                        "K8sNamespaceName",
+                        "K8sPodName",
+                        {
+                          "as": {
+                            "PodCpuLimit": "if(countIf(CpuLimit IS NOT NULL) = count(), nullif(sum(CpuLimit), 0), NULL)",
+                            "PodMemoryLimit": "if(countIf(MemoryLimit IS NOT NULL) = count(), nullif(sum(MemoryLimit), 0), NULL)",
+                            "WindowRestarts": "toUInt32(sum(Restarts))"
+                          }
+                        }
+                      ],
+                      "group_by": ["K8sClusterName", "K8sNamespaceName", "K8sPodName"]
+                    }
+                  },
+                  "as": "limits",
+                  "using": ["K8sClusterName", "K8sNamespaceName", "K8sPodName"]
+                },
+                "select": [
+                  "K8sClusterName",
+                  "K8sNamespaceName",
+                  "K8sPodName",
+                  {
+                    "as": {
+                      "K8sWorkloadName": "usage.K8sWorkloadName",
+                      "Node": "usage.Node",
+                      "PodCpu": "usage.PodCpuUsageAvg",
+                      "PodMemory": "usage.PodMemoryWorkingSet",
+                      "CpuSaturation": "usage.PodCpuUsageAvg / limits.PodCpuLimit",
+                      "MemorySaturation": "usage.PodMemoryWorkingSet / limits.PodMemoryLimit",
+                      "WindowRestarts": "ifNull(limits.WindowRestarts, 0)"
+                    }
+                  }
+                ]
+              }
+            },
+            "as": "pods",
+            "left_join": {
+              "from": {
+                "query": {
+                  "from": "k8s_pod_phase",
+                  "select": ["K8sClusterName", "K8sNamespaceName", "K8sPodName", "PodPhaseCode"],
+                  "where": "ServiceName = '' AND K8sNamespaceName != '' AND K8sPodName != ''",
+                  "group_by": ["K8sClusterName", "K8sNamespaceName", "K8sPodName"]
+                }
+              },
+              "as": "phase",
+              "using": ["K8sClusterName", "K8sNamespaceName", "K8sPodName"]
+            },
+            "select": [
+              "K8sClusterName",
+              "K8sNamespaceName",
+              "K8sPodName",
+              {
+                "as": {
+                  "K8sWorkloadName": "pods.K8sWorkloadName",
+                  "Node": "pods.Node",
+                  "PodCpu": "pods.PodCpu",
+                  "PodMemory": "pods.PodMemory",
+                  "CpuSaturation": "pods.CpuSaturation",
+                  "MemorySaturation": "pods.MemorySaturation",
+                  "WindowRestarts": "pods.WindowRestarts",
+                  "Phase": "multiIf(phase.PodPhaseCode = 1, 'Pending', phase.PodPhaseCode = 2, 'Running', phase.PodPhaseCode = 3, 'Succeeded', phase.PodPhaseCode = 4, 'Failed', phase.PodPhaseCode IS NULL, '', 'Unknown')"
+                }
+              }
+            ],
+            "limit": 500
+          }
+        }
+      },
+      "node_totals": {
+        "reference": {
+          "@expr/query": {
+            "from": "k8s_node_status",
+            "select": {
+              "as": {
+                "NodeCount": "toUInt32(uniqOrNullIf(K8sNodeName, K8sNodeName != ''))"
+              }
+            },
+            "where": "ServiceName = '' AND MetricName = 'k8s.node.condition_ready'"
+          }
+        }
+      },
+      "pod_totals": {
+        "reference": {
+          "@expr/query": {
+            "from": {
+              "query": {
+                "from": "k8s_pod_phase",
+                "select": [
+                  "K8sClusterName",
+                  "K8sNamespaceName",
+                  "K8sPodName",
+                  "PodPhaseCode",
+                  {
+                    "as": {
+                      "IsReporting": "max(TimeUnix) >= max(max(TimeUnix)) OVER (PARTITION BY K8sClusterName) - INTERVAL 5 MINUTE"
+                    }
+                  }
+                ],
+                "where": "ServiceName = '' AND K8sPodName != ''",
+                "group_by": ["K8sClusterName", "K8sNamespaceName", "K8sPodName"]
+              }
+            },
+            "select": {
+              "as": {
+                "Namespaces": "toUInt32(uniqIf((K8sClusterName, K8sNamespaceName), K8sNamespaceName != '' AND IsReporting))",
+                "Running": "toUInt32(countIf(PodPhaseCode = 2 AND IsReporting))",
+                "NotRunning": "toUInt32(countIf(PodPhaseCode != 2 AND IsReporting))"
+              }
+            }
+          }
+        }
+      },
+      "restart_totals": {
+        "reference": {
+          "@expr/query": {
+            "from": {
+              "query": {
+                "from": "k8s_container_status",
+                "where": "ServiceName = '' AND MetricName = 'k8s.container.restarts'",
+                "select": {
+                  "as": {
+                    "RestartCount": "toUInt32(WindowRestartCount)"
+                  }
+                }
+              }
+            },
+            "as": "cur",
+            "cross_join": {
+              "from": {
+                "query": {
+                  "from": "k8s_container_status",
+                  "where": "ServiceName = '' AND MetricName = 'k8s.container.restarts'",
+                  "select": {
+                    "as": {
+                      "RestartCount": "toUInt32(WindowRestartCount)"
+                    }
+                  },
+                  "timerange": {
+                    "transform": {
+                      "shift": "previous_period"
+                    }
+                  }
+                }
+              },
+              "as": "prev"
+            },
+            "select": {
+              "as": {
+                "RestartCount": "CAST((cur.RestartCount, prev.RestartCount), 'Tuple(foreground UInt32, background UInt32)')"
+              }
+            }
+          }
+        }
+      }
+    },
+    "blocks": {
+      "filters": {
+        "reference": {
+          "@block/row": [
+            {
+              "@block/field_filter": {
+                "placeholder": "Namespace",
+                "field": "K8sNamespaceName"
+              }
+            },
+            {
+              "@block/field_filter": {
+                "placeholder": "Node",
+                "field": "K8sNodeName"
+              }
+            }
+          ]
+        }
+      },
+      "rail": {
+        "reference": {
+          "@block/use": {
+            "ref": "@frames/@core/detections.templates.json#/block/frame_rail",
+            "params": {
+              "frame": "@opentelemetry",
+              "where": "startsWith(subject_frame_id, '@opentelemetry/hosts') OR startsWith(subject_frame_id, '@opentelemetry/k8s')",
+              "description": "When a rule fired, resolved, or recorded a change for a host, namespace, workload, or pod. A bar spans the time an alert was firing; a marker is a recorded change such as a restart or a step in a rate. Bars come from the `noemata.alert.level` gauge, so an alert that was already firing when the window starts draws from the left edge. A grey bar is a stale alert: its rule stopped evaluating while the alert was firing. Select a marker to open its record.",
+              "empty": "No alert or change was recorded for a host or Kubernetes object in this time range."
+            }
+          }
+        }
+      },
+      "kpis": {
+        "reference": {
+          "@block/grid": {
+            "cols": 5,
+            "default_rows": 1,
+            "items": [
+              {
+                "@block/stat": {
+                  "id": "infra_kpi_nodes",
+                  "title": "Nodes",
+                  "from": "node_totals",
+                  "value": "NodeCount",
+                  "empty": "No cluster-receiver node metrics in the window.",
+                  "link": {
+                    "route": "@opentelemetry/hosts"
+                  }
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "infra_kpi_namespaces",
+                  "title": "Namespaces",
+                  "from": "pod_totals",
+                  "value": "Namespaces",
+                  "empty": "No cluster-receiver pod metrics in the window.",
+                  "link": {
+                    "route": "@opentelemetry/k8s"
+                  }
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "infra_kpi_pods_running",
+                  "title": "Pods running",
+                  "from": "pod_totals",
+                  "value": "Running",
+                  "label": "of the pods still reporting",
+                  "empty": "No cluster-receiver pod metrics in the window."
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "infra_kpi_pods_not_running",
+                  "title": "Pods not running",
+                  "from": "pod_totals",
+                  "value": "NotRunning",
+                  "label": "pending, failed, succeeded, or unknown",
+                  "empty": "No cluster-receiver pod metrics in the window."
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "infra_kpi_restarts",
+                  "title": "Container restarts",
+                  "from": "restart_totals",
+                  "value": "RestartCount",
+                  "polarity": "negative",
+                  "delta": "absolute",
+                  "empty": "No container-restart metric in the window."
+                }
+              }
+            ]
+          }
+        }
+      },
+      "restart_bars": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "id": "infra_restart_bars",
+              "from": "restart_buckets",
+              "x": "_time_bucket",
+              "y": "RestartCount",
+              "color": "K8sNamespaceName",
+              "scales": {
+                "y": {
+                  "label": "Restarts / bucket"
+                }
+              },
+              "empty": "No container restarted in the window.",
+              "title": "Container restarts",
+              "description": "Restarts per bucket, stacked by namespace: each container's restart counter stepped against its previous bucket, so a crash loop reads as a run of bars and a single restart as one bar. A restart in the first bucket has no previous bucket to step against and is not counted."
+            }
+          }
+        }
+      },
+      "phase_lines": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "id": "infra_pod_phases",
+              "from": "pod_phase_series",
+              "y": "Pods",
+              "color": "K8sPodPhase",
+              "curve": "step",
+              "scales": {
+                "y": {
+                  "label": "Pods",
+                  "zero": true
+                },
+                "color": {
+                  "domain": ["Running", "Pending", "Succeeded", "Failed", "Unknown"]
+                }
+              },
+              "empty": "No cluster-receiver pod metrics in the window.",
+              "title": "Pods by phase",
+              "description": "Pods the cluster receiver saw in each phase per bucket. A pod that changed phase inside a bucket counts in both. Steps mark where the count changed between samples; a bucket with no sample leaves a gap."
+            }
+          }
+        }
+      },
+      "pod_map": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "color": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "resource": {
+                "type": "string"
+              },
+              "usage_metric": {
+                "type": "string"
+              },
+              "limit_metric": {
+                "type": "string"
+              },
+              "with_switch": {
+                "type": "boolean",
+                "default": false
+              }
+            },
+            "required": ["color", "title", "resource", "usage_metric", "limit_metric"]
+          },
+          "template": {
+            "@block/waffle": {
+              "from": "pod_inventory",
+              "entity": "K8sPodName",
+              "group": "K8sNamespaceName",
+              "cell_gap": 2,
+              "color": {
+                "@expr/get_context": "color"
+              },
+              "scales": {
+                "color": {
+                  "type": "threshold",
+                  "domain": [0.5, 0.8, 1],
+                  "scheme": "YlOrRd",
+                  "format": "percent"
+                }
+              },
+              "empty": "No kubeletstats pod metrics in the window.",
+              "cell_trigger": {
+                "link": {
+                  "route": {
+                    "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/pods/{K8sPodName}",
+                    "params": {
+                      "K8sClusterName": {
+                        "@expr/get": "K8sClusterName"
+                      },
+                      "K8sNamespaceName": {
+                        "@expr/get": "K8sNamespaceName"
+                      },
+                      "K8sPodName": {
+                        "@expr/get": "K8sPodName"
+                      }
+                    }
+                  }
+                }
+              },
+              "title": {
+                "@expr/get_context": "title"
+              },
+              "description": {
+                "@expr/handlebars": "One cell per pod, grouped by namespace, coloured by the share of its declared {{resource}} limit it uses: `{{usage_metric}}` from kubeletstats over `{{limit_metric}}` from the cluster receiver. A grey cell is a pod without a limit on every container, so it has no ceiling to measure against. {{#if with_switch}}The switch picks CPU or memory; both share one scale.{{else}}CPU and memory share one scale.{{/if}} Hover a cell for the pod and its share; click it for the pod's page."
+              },
+              "aside": {
+                "@block/case": {
+                  "lookup": {
+                    "from": { "@expr/get": "with_switch" },
+                    "cases": { "false": { "@block/fragment": null } },
+                    "default": {
+                      "@block/switch": { "pod_map_resource": { "cpu": "CPU", "memory": "Memory" } }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "pod_phase_badge": {
+        "reference": {
+          "@block/case": {
+            "lookup": {
+              "from": { "@expr/get": "Phase" },
+              "cases": {
+                "Running": {
+                  "@block/badge": { "color": "default", "title": "Running", "variant": "outline" }
+                },
+                "Pending": {
+                  "@block/badge": { "color": "warning", "title": "Pending", "variant": "outline" }
+                },
+                "Succeeded": {
+                  "@block/badge": { "color": "info", "title": "Succeeded", "variant": "outline" }
+                },
+                "Failed": {
+                  "@block/badge": { "color": "error", "title": "Failed", "variant": "outline" }
+                },
+                "Unknown": {
+                  "@block/badge": { "color": "muted", "title": "Unknown", "variant": "outline" }
+                }
+              },
+              "default": {
+                "@block/badge": { "color": "muted", "title": "—", "variant": "outline" }
+              }
+            }
+          }
+        }
+      },
+      "pods": {
+        "reference": {
+          "@block/table": {
+            "id": "infra_pods",
+            "from": {
+              "@expr/query": {
+                "from": "pod_inventory",
+                "select": [
+                  "K8sClusterName",
+                  "K8sNamespaceName",
+                  "K8sPodName",
+                  "K8sWorkloadName",
+                  "Node",
+                  "PodCpu",
+                  "PodMemory",
+                  "CpuSaturation",
+                  "MemorySaturation",
+                  "WindowRestarts",
+                  "Phase",
+                  {
+                    "as": {
+                      "PodDetail": "concat(if(K8sWorkloadName = '', '(no workload)', K8sWorkloadName), ' · ', if(Node = '', '(no node)', Node))",
+                      "CpuTone": "multiIf(CpuSaturation >= 1, 'error', CpuSaturation >= 0.8, 'warning', 'default')",
+                      "MemoryTone": "multiIf(MemorySaturation >= 1, 'error', MemorySaturation >= 0.8, 'warning', 'default')"
+                    }
+                  }
+                ],
+                "order_by": {
+                  "by": {
+                    "PodCpu": "desc"
+                  }
+                },
+                "limit": 300
+              }
+            },
+            "sort": {},
+            "content_height": "auto",
+            "overflow": {
+              "pagination": {
+                "page_size": 5
+              }
+            },
+            "empty": "No kubeletstats pod metrics in the window.",
+            "columns": [
+              {
+                "title": "Pod",
+                "value": "K8sPodName",
+                "subtitle": "PodDetail"
+              },
+              {
+                "title": "Namespace",
+                "value": "K8sNamespaceName"
+              },
+              {
+                "title": "Phase",
+                "column": "Phase",
+                "@block/use": "@frames/@opentelemetry/tabs/infrastructure.templates.json#/block/pod_phase_badge"
+              },
+              {
+                "title": "CPU (cores)",
+                "value": "PodCpu",
+                "format": {
+                  "number": {
+                    "decimals": 2
+                  }
+                }
+              },
+              {
+                "title": "Memory",
+                "value": "PodMemory",
+                "format": "bytes"
+              },
+              {
+                "title": "CPU vs limit",
+                "value": "CpuSaturation",
+                "format": "percent",
+                "background_color": {
+                  "@expr/get": "CpuTone"
+                }
+              },
+              {
+                "title": "Memory vs limit",
+                "value": "MemorySaturation",
+                "format": "percent",
+                "background_color": {
+                  "@expr/get": "MemoryTone"
+                }
+              },
+              {
+                "title": "Restarts",
+                "value": "WindowRestarts"
+              },
+              {
+                "title": "",
+                "@block/link": {
+                  "route": {
+                    "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/pods/{K8sPodName}",
+                    "params": {
+                      "K8sClusterName": {
+                        "@expr/get": "K8sClusterName"
+                      },
+                      "K8sNamespaceName": {
+                        "@expr/get": "K8sNamespaceName"
+                      },
+                      "K8sPodName": {
+                        "@expr/get": "K8sPodName"
+                      }
+                    },
+                    "size": "xs",
+                    "text": "Pod"
+                  }
+                }
+              },
+              {
+                "title": "",
+                "@block/link": {
+                  "route": {
+                    "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}",
+                    "params": {
+                      "K8sClusterName": {
+                        "@expr/get": "K8sClusterName"
+                      },
+                      "K8sNamespaceName": {
+                        "@expr/get": "K8sNamespaceName"
+                      }
+                    },
+                    "size": "xs",
+                    "text": "Namespace"
+                  }
+                }
+              },
+              {
+                "title": "",
+                "@block/link": {
+                  "route": {
+                    "route": "@opentelemetry/k8s/{K8sClusterName}/nodes/{K8sNodeName}",
+                    "params": {
+                      "K8sClusterName": {
+                        "@expr/get": "K8sClusterName"
+                      },
+                      "K8sNodeName": {
+                        "@expr/get": "Node"
+                      }
+                    },
+                    "size": "xs",
+                    "text": "Node"
+                  }
+                }
+              }
+            ],
+            "title": "Pods",
+            "description": "Live usage from kubeletstats, hottest CPU first, with the phase, limits, and restarts the cluster receiver reports for the same pod. CPU and memory vs limit tint amber from 80 % and red from 100 % of the declared limit; a pod without a limit on every container shows no share. Restarts are each container’s restart-counter increase inside the window."
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "node_totals": {
+                "@expr/use": "#/expr/node_totals"
+              },
+              "pod_totals": {
+                "@expr/use": "#/expr/pod_totals"
+              },
+              "restart_totals": {
+                "@expr/use": "#/expr/restart_totals"
+              },
+              "restart_buckets": {
+                "@expr/timeseries_query": {
+                  "from": "k8s_container_status",
+                  "select": [
+                    "K8sNamespaceName",
+                    {
+                      "as": {
+                        "RestartCount": "toUInt32(WindowRestartCount)"
+                      }
+                    }
+                  ],
+                  "where": "ServiceName = '' AND K8sNamespaceName != '' AND MetricName = 'k8s.container.restarts'",
+                  "group_by": "K8sNamespaceName",
+                  "resolution": "high"
+                }
+              },
+              "pod_phase_series": {
+                "@expr/timeseries_query": {
+                  "from": "k8s_pod_phase",
+                  "select": [
+                    "K8sPodPhase",
+                    {
+                      "as": {
+                        "Pods": "toUInt32(uniq(K8sPodName))"
+                      }
+                    }
+                  ],
+                  "where": "ServiceName = '' AND K8sPodName != ''",
+                  "group_by": "K8sPodPhase"
+                }
+              },
+              "pod_inventory": {
+                "@expr/use": "@frames/@opentelemetry/tabs/infrastructure.templates.json#/expr/pod_inventory"
+              }
+            },
+            "block": {
+              "@block/column": {
+                "items": [
+                  {
+                    "@block/use": "@frames/@opentelemetry/tabs/infrastructure.templates.json#/block/filters"
+                  },
+                  {
+                    "@block/use": "@frames/@opentelemetry/tabs/infrastructure.templates.json#/block/rail"
+                  },
+                  {
+                    "@block/use": "@frames/@opentelemetry/tabs/infrastructure.templates.json#/block/kpis"
+                  },
+                  {
+                    "@block/grid": {
+                      "cols": 2,
+                      "default_rows": 1,
+                      "row_height": "56r",
+                      "items": [
+                        {
+                          "@block/use": "@frames/@opentelemetry/tabs/infrastructure.templates.json#/block/restart_bars"
+                        },
+                        {
+                          "@block/use": "@frames/@opentelemetry/tabs/infrastructure.templates.json#/block/phase_lines"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "@block/grid": {
+                      "cols": 1,
+                      "default_rows": 1,
+                      "row_height": "56r",
+                      "items": [
+                        {
+                          "@block/use": "@frames/@opentelemetry/tabs/infrastructure.templates.json#/block/pod_map_switch"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "@block/use": "@frames/@opentelemetry/tabs/infrastructure.templates.json#/block/pods"
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "pod_map_switch": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "pod_map_resource": {
+                "@expr/url_state": {
+                  "key": "pods",
+                  "schema": {
+                    "type": "string"
+                  },
+                  "defaults": "cpu"
+                }
+              }
+            },
+            "@block/case": {
+              "lookup": {
+                "from": { "@expr/get": "pod_map_resource" },
+                "cases": {
+                  "memory": {
+                    "@block/use": {
+                      "ref": "@frames/@opentelemetry/tabs/infrastructure.templates.json#/block/pod_map_memory",
+                      "params": { "title": "Pods", "with_switch": true }
+                    }
+                  }
+                },
+                "default": {
+                  "@block/use": {
+                    "ref": "@frames/@opentelemetry/tabs/infrastructure.templates.json#/block/pod_map_cpu",
+                    "params": { "title": "Pods", "with_switch": true }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "pod_map_cpu": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "with_switch": {
+                "type": "boolean",
+                "default": false
+              }
+            },
+            "required": ["title"]
+          },
+          "template": {
+            "@block/use": {
+              "ref": "@frames/@opentelemetry/tabs/infrastructure.templates.json#/block/pod_map",
+              "params": {
+                "color": "CpuSaturation",
+                "title": {
+                  "@expr/get_context": "title"
+                },
+                "resource": "CPU",
+                "usage_metric": "k8s.pod.cpu.usage",
+                "limit_metric": "k8s.container.cpu_limit",
+                "with_switch": {
+                  "@expr/get_context": "with_switch"
+                }
+              }
+            }
+          }
+        }
+      },
+      "pod_map_memory": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "title": {
+                "type": "string"
+              },
+              "with_switch": {
+                "type": "boolean",
+                "default": false
+              }
+            },
+            "required": ["title"]
+          },
+          "template": {
+            "@block/use": {
+              "ref": "@frames/@opentelemetry/tabs/infrastructure.templates.json#/block/pod_map",
+              "params": {
+                "color": "MemorySaturation",
+                "title": {
+                  "@expr/get_context": "title"
+                },
+                "resource": "memory",
+                "usage_metric": "k8s.pod.memory.working_set",
+                "limit_metric": "k8s.container.memory_limit",
+                "with_switch": {
+                  "@expr/get_context": "with_switch"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

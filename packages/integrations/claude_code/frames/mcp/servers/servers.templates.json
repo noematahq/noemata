@@ -1,0 +1,196 @@
+{
+  "templates": {
+    "blocks": {
+      "mcp_servers_table": {
+        "reference": {
+          "@block/table": {
+            "id": "mcp_servers_table",
+            "empty": "No MCP tool spans in the window — per-server traffic is span-derived, so it needs the traces beta (CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1 with OTEL_TRACES_EXPORTER=otlp).",
+            "from": {
+              "query": {
+                "from": "tool_spans",
+                "select": [
+                  "McpServerName",
+                  "ToolCallCount",
+                  {
+                    "as": {
+                      "ToolCount": "toUInt32(uniq(McpToolName))"
+                    }
+                  },
+                  "SpanSessionCount",
+                  "DurationP95",
+                  "LastActive"
+                ],
+                "where": "IsMcpTool",
+                "group_by": "McpServerName",
+                "order_by": {
+                  "by": {
+                    "ToolCallCount": "desc"
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Server",
+                "column": "McpServerName",
+                "@block/link": {
+                  "route": {
+                    "route": "@claude_code/mcp/servers/{McpServerName}",
+                    "params": {
+                      "McpServerName": {
+                        "@expr/get": "McpServerName"
+                      }
+                    },
+                    "text": {
+                      "@expr/get": "McpServerName"
+                    }
+                  }
+                }
+              },
+              {
+                "title": "Calls",
+                "value": "ToolCallCount",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
+                "title": "Tools",
+                "value": "ToolCount"
+              },
+              {
+                "title": "Sessions",
+                "value": "SpanSessionCount"
+              },
+              {
+                "title": "p95",
+                "value": "DurationP95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              },
+              {
+                "title": "Last used",
+                "value": "LastActive",
+                "format": "relative"
+              }
+            ],
+            "title": "MCP servers",
+            "description": "Tool traffic per connected server, parsed from mcp__<server>__<tool> names."
+          }
+        }
+      },
+      "mcp_connections_over_time": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "connections_by": {
+                "@expr/url_state": {
+                  "key": "connections_by",
+                  "schema": {
+                    "type": "string"
+                  },
+                  "defaults": "By status"
+                }
+              }
+            },
+            "block": {
+              "@block/plot": {
+                "bar_y": {
+                  "id": "mcp_connections_over_time",
+                  "from": {
+                    "@expr/timeseries_query": {
+                      "from": "mcp_connections",
+                      "select": {
+                        "@expr/case": {
+                          "lookup": {
+                            "from": { "@expr/get": "connections_by" },
+                            "cases": {
+                              "By server": [
+                                "ConnectionCount",
+                                { "as": { "Key": "coalesce(nullif(ServerName, ''), 'unknown')" } }
+                              ],
+                              "By transport": [
+                                "ConnectionCount",
+                                { "as": { "Key": "coalesce(nullif(McpTransport, ''), 'unknown')" } }
+                              ],
+                              "By scope": [
+                                "ConnectionCount",
+                                {
+                                  "as": { "Key": "coalesce(nullif(McpServerScope, ''), 'unknown')" }
+                                }
+                              ],
+                              "None": ["ConnectionCount", { "as": { "Key": "'all connections'" } }]
+                            },
+                            "default": [
+                              "ConnectionCount",
+                              {
+                                "as": {
+                                  "Key": "coalesce(nullif(McpConnectionStatus, ''), 'unknown')"
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "group_by": {
+                        "@expr/case": {
+                          "lookup": {
+                            "from": { "@expr/get": "connections_by" },
+                            "cases": { "None": "" },
+                            "default": "Key"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "y": "ConnectionCount",
+                  "color": "Key",
+                  "scales": {
+                    "y": {
+                      "label": "Connections"
+                    }
+                  },
+                  "title": "Server connections",
+                  "description": "MCP handshakes stacked by the selected breakdown. Failures mean a configured server didn't come up.",
+                  "aside": {
+                    "@block/option": {
+                      "single": {
+                        "placeholder": "Breakdown",
+                        "options": [
+                          {
+                            "value": "By status"
+                          },
+                          {
+                            "value": "By server"
+                          },
+                          {
+                            "value": "By transport"
+                          },
+                          {
+                            "value": "By scope"
+                          },
+                          {
+                            "value": "None"
+                          }
+                        ],
+                        "selected": {
+                          "@expr/context_state": "connections_by"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,89 @@
+{
+  "$id": "connectors.overrides.json",
+  "$defs": {
+    "ConnectorsFileOverride": {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "connectors": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ConnectorEntryOverride"
+          },
+          "propertyNames": {
+            "pattern": "^[a-zA-Z_][a-zA-Z0-9_-]*$",
+            "type": "string"
+          },
+          "type": "object"
+        },
+        "templates": {
+          "$ref": "templates.json#/$defs/ConnectorTemplatesDefinition"
+        }
+      }
+    },
+    "ConnectorEntryOverride": {
+      "additionalProperties": false,
+      "minProperties": 1,
+      "dependentSchemas": {
+        "execute": {
+          "type": "object",
+          "properties": {
+            "use": {
+              "not": {}
+            }
+          }
+        },
+        "use": {
+          "type": "object",
+          "properties": {
+            "execute": {
+              "not": {}
+            }
+          }
+        }
+      },
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "input": {
+          "description": "JSON Schema object for the values an invocation supplies.",
+          "required": ["type", "properties"],
+          "type": "object",
+          "properties": {
+            "type": {
+              "const": "object",
+              "type": "string",
+              "suggestSortText": "0_type"
+            },
+            "properties": {
+              "type": "object",
+              "suggestSortText": "0_properties"
+            }
+          }
+        },
+        "execute": {
+          "anyOf": [
+            {
+              "$ref": "workflows.json#/$defs/TemplateExpression"
+            },
+            {
+              "$ref": "workflows.json#/$defs/InvocationStep"
+            }
+          ]
+        },
+        "use": {
+          "$ref": "blocks.json#/$defs/TemplateUseInput"
+        },
+        "enabled": {
+          "description": "Whether workflows may invoke the connector. A disabled entry is validated only.",
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "$ref": "#/$defs/ConnectorsFileOverride"
+}

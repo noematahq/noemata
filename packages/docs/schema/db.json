@@ -1,0 +1,803 @@
+{
+  "$id": "db.json",
+  "$defs": {
+    "QueryFragmentText": {
+      "type": "string"
+    },
+    "QueryFragmentObject": {
+      "required": ["sql"],
+      "type": "object",
+      "properties": {
+        "sql": {
+          "$ref": "#/$defs/QueryFragmentText",
+          "suggestSortText": "0_sql"
+        },
+        "parameters": {
+          "additionalProperties": {},
+          "type": "object"
+        }
+      }
+    },
+    "QueryFragment": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/QueryFragmentObject"
+        },
+        {
+          "$ref": "#/$defs/QueryFragmentText"
+        }
+      ]
+    },
+    "QueryColumnIdentifierText": {
+      "$ref": "#/$defs/QueryFragmentText"
+    },
+    "QueryIdentifierObject": {
+      "required": ["identifier"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "identifier": {
+          "$ref": "#/$defs/QueryColumnIdentifierText",
+          "suggestSortText": "0_identifier"
+        }
+      }
+    },
+    "QueryValueExpressionObject": {
+      "$ref": "#/$defs/QueryFragmentObject"
+    },
+    "QueryDataTypeText": {
+      "type": "string"
+    },
+    "QueryValueExpression": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/QueryValueExpressionObject"
+        },
+        {
+          "$ref": "#/$defs/QueryIdentifierObject"
+        },
+        {
+          "$ref": "#/$defs/QueryFragmentText"
+        }
+      ]
+    },
+    "Query": {
+      "$ref": "#/$defs/QueryFragment"
+    },
+    "QueryText": {
+      "$ref": "#/$defs/QueryFragmentText"
+    },
+    "QueryObject": {
+      "$ref": "#/$defs/QueryFragmentObject"
+    },
+    "QueryValueExpressionText": {
+      "$ref": "#/$defs/QueryFragmentText"
+    },
+    "QueryTableFunction": {
+      "required": ["table_function"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "table_function": {
+          "required": ["name", "arguments"],
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "name": {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+              "description": "The table function name, such as `merge` or `clusterAllReplicas`.",
+              "type": "string",
+              "suggestSortText": "0_name"
+            },
+            "arguments": {
+              "description": "The arguments: value expressions, such as `system.query_log` or `'^query_log$'`, or nested calls.",
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/QueryValueExpression"
+                  },
+                  {
+                    "$ref": "#/$defs/QueryTableFunction"
+                  }
+                ]
+              },
+              "suggestSortText": "0_arguments"
+            }
+          },
+          "suggestSortText": "0_table_function"
+        }
+      }
+    },
+    "QueryTableExpression": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/QueryFragmentText"
+        },
+        {
+          "$ref": "#/$defs/QueryTableFunction"
+        }
+      ]
+    },
+    "QueryTableExpressionText": {
+      "$ref": "#/$defs/QueryFragmentText"
+    },
+    "QueryWhereExpressionText": {
+      "$ref": "#/$defs/QueryFragmentText"
+    },
+    "QueryGroupByExpression": {
+      "$ref": "#/$defs/QueryValueExpression"
+    },
+    "QueryOrderByExpression": {
+      "$ref": "#/$defs/QueryValueExpression"
+    },
+    "QueryWhereExpression": {
+      "$ref": "#/$defs/QueryFragment"
+    },
+    "QueryResultColumn": {
+      "$ref": "#/$defs/QueryValueExpression"
+    },
+    "QueryWindowSpec": {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "partition_by": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/QueryValueExpression"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/QueryValueExpression"
+              }
+            }
+          ]
+        },
+        "order_by": {
+          "$ref": "#/$defs/QueryOrderByClause"
+        }
+      }
+    },
+    "QueryOrderByClause": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/QueryOrderByExpression"
+        },
+        {
+          "$ref": "#/$defs/QueryOrderByValue"
+        },
+        {
+          "$ref": "#/$defs/QueryOrderByAll"
+        },
+        {
+          "$ref": "#/$defs/QueryOrderByNames"
+        }
+      ]
+    },
+    "QueryOrderByValue": {
+      "type": "array",
+      "minItems": 2,
+      "items": [
+        {
+          "$ref": "#/$defs/QueryOrderByExpression"
+        },
+        {
+          "$ref": "#/$defs/QueryOrderDirection"
+        }
+      ],
+      "additionalItems": false
+    },
+    "QueryOrderDirection": {
+      "oneOf": [
+        {
+          "required": ["asc"],
+          "type": "object",
+          "properties": {
+            "asc": {
+              "additionalProperties": false,
+              "required": [],
+              "type": "object",
+              "properties": {},
+              "suggestSortText": "0_asc"
+            }
+          }
+        },
+        {
+          "required": ["desc"],
+          "type": "object",
+          "properties": {
+            "desc": {
+              "additionalProperties": false,
+              "required": [],
+              "type": "object",
+              "properties": {},
+              "suggestSortText": "0_desc"
+            }
+          }
+        }
+      ]
+    },
+    "QueryOrderByAll": {
+      "additionalProperties": false,
+      "required": ["all"],
+      "type": "object",
+      "properties": {
+        "all": {
+          "additionalProperties": false,
+          "required": [],
+          "type": "object",
+          "properties": {},
+          "suggestSortText": "0_all"
+        }
+      }
+    },
+    "QueryOrderByNames": {
+      "additionalProperties": false,
+      "required": ["by"],
+      "type": "object",
+      "properties": {
+        "by": {
+          "additionalProperties": {
+            "enum": ["ASC", "DESC", "asc", "desc"],
+            "type": "string"
+          },
+          "type": "object",
+          "suggestSortText": "0_by"
+        }
+      }
+    },
+    "QueryWindowedSelectValue": {
+      "type": "array",
+      "minItems": 2,
+      "items": [
+        {
+          "$ref": "#/$defs/QueryValueExpression"
+        },
+        {
+          "additionalProperties": false,
+          "required": ["over"],
+          "type": "object",
+          "properties": {
+            "over": {
+              "$ref": "#/$defs/QueryWindowSpec",
+              "suggestSortText": "0_over"
+            }
+          }
+        }
+      ],
+      "additionalItems": false
+    },
+    "QueryGroupingLabel": {
+      "additionalProperties": false,
+      "required": ["grouping"],
+      "type": "object",
+      "properties": {
+        "grouping": {
+          "additionalProperties": false,
+          "required": [],
+          "type": "object",
+          "properties": {},
+          "suggestSortText": "0_grouping"
+        }
+      }
+    },
+    "QuerySelectValue": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/QueryValueExpression"
+        },
+        {
+          "$ref": "#/$defs/QueryWindowedSelectValue"
+        },
+        {
+          "$ref": "#/$defs/QueryGroupingLabel"
+        }
+      ]
+    },
+    "QueryAliasMap": {
+      "additionalProperties": false,
+      "required": ["as"],
+      "type": "object",
+      "properties": {
+        "as": {
+          "additionalProperties": {
+            "$ref": "#/$defs/QuerySelectValue"
+          },
+          "minProperties": 1,
+          "type": "object",
+          "suggestSortText": "0_as"
+        }
+      }
+    },
+    "QuerySelectItem": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/QueryAliasMap"
+        },
+        {
+          "$ref": "#/$defs/QueryResultColumn"
+        },
+        {
+          "$ref": "#/$defs/QueryGroupingLabel"
+        }
+      ]
+    },
+    "QuerySelectClause": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/QuerySelectItem"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/QuerySelectItem"
+          }
+        }
+      ]
+    },
+    "QueryGroupingSetsClause": {
+      "additionalProperties": false,
+      "required": ["grouping_sets"],
+      "type": "object",
+      "properties": {
+        "grouping_sets": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/QueryGroupByExpression"
+                }
+              }
+            },
+            {
+              "additionalProperties": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/QueryGroupByExpression"
+                }
+              },
+              "type": "object"
+            }
+          ],
+          "suggestSortText": "0_grouping_sets"
+        }
+      }
+    },
+    "QueryFlatGroupByClause": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/QueryGroupByExpression"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/QueryGroupByExpression"
+          }
+        }
+      ]
+    },
+    "QueryGroupByClause": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/QueryGroupByExpression"
+        },
+        {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/QueryGroupByExpression"
+          }
+        },
+        {
+          "$ref": "#/$defs/QueryGroupingSetsClause"
+        }
+      ]
+    },
+    "QueryLimitClause": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/QueryFragment"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "array",
+          "minItems": 2,
+          "items": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "additionalItems": false
+        },
+        {
+          "additionalProperties": false,
+          "required": ["limit", "offset"],
+          "type": "object",
+          "properties": {
+            "limit": {
+              "type": "number",
+              "suggestSortText": "0_limit"
+            },
+            "offset": {
+              "type": "number",
+              "suggestSortText": "0_offset"
+            }
+          }
+        }
+      ]
+    },
+    "QueryCSE": {
+      "additionalProperties": false,
+      "required": ["cse"],
+      "type": "object",
+      "properties": {
+        "cse": {
+          "$ref": "#/$defs/QueryValueExpression",
+          "suggestSortText": "0_cse"
+        }
+      }
+    },
+    "StructuredQuery": {
+      "oneOf": [
+        {
+          "allOf": [
+            {
+              "required": ["from"],
+              "type": "object",
+              "properties": {
+                "with": {
+                  "$ref": "#/$defs/QueryWithClause"
+                },
+                "select": {
+                  "$ref": "#/$defs/QuerySelectClause"
+                },
+                "where": {
+                  "$ref": "#/$defs/QueryWhereExpression"
+                },
+                "from": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/QueryTableExpression"
+                    },
+                    {
+                      "$ref": "#/$defs/StructuredQuery"
+                    }
+                  ],
+                  "suggestSortText": "0_from"
+                },
+                "as": {
+                  "type": "string"
+                },
+                "inner_join": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/QueryJoinTarget"
+                    },
+                    {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/QueryJoinTarget"
+                      }
+                    }
+                  ]
+                },
+                "left_join": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/QueryJoinTarget"
+                    },
+                    {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/QueryJoinTarget"
+                      }
+                    }
+                  ]
+                },
+                "right_join": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/QueryJoinTarget"
+                    },
+                    {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/QueryJoinTarget"
+                      }
+                    }
+                  ]
+                },
+                "full_join": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/QueryJoinTarget"
+                    },
+                    {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/QueryJoinTarget"
+                      }
+                    }
+                  ]
+                },
+                "cross_join": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/QueryCrossJoinTarget"
+                    },
+                    {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/QueryCrossJoinTarget"
+                      }
+                    }
+                  ]
+                },
+                "group_by": {
+                  "$ref": "#/$defs/QueryGroupByClause"
+                },
+                "order_by": {
+                  "$ref": "#/$defs/QueryOrderByClause"
+                },
+                "limit": {
+                  "$ref": "#/$defs/QueryLimitClause"
+                }
+              }
+            },
+            {
+              "dependentSchemas": {
+                "from": {
+                  "type": "object",
+                  "properties": {
+                    "union_all": {
+                      "not": {}
+                    }
+                  }
+                }
+              },
+              "type": "object"
+            },
+            {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "not": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {},
+                        "required": ["inner_join"]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {},
+                        "required": ["left_join"]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {},
+                        "required": ["right_join"]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {},
+                        "required": ["full_join"]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {},
+                        "required": ["cross_join"]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {},
+                        "required": ["as"]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {},
+                  "required": ["inner_join"]
+                },
+                {
+                  "type": "object",
+                  "properties": {},
+                  "required": ["left_join"]
+                },
+                {
+                  "type": "object",
+                  "properties": {},
+                  "required": ["right_join"]
+                },
+                {
+                  "type": "object",
+                  "properties": {},
+                  "required": ["full_join"]
+                },
+                {
+                  "type": "object",
+                  "properties": {},
+                  "required": ["cross_join"]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "required": ["union_all"],
+          "dependentSchemas": {
+            "union_all": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "not": {}
+                },
+                "as": {
+                  "not": {}
+                },
+                "select": {
+                  "not": {}
+                },
+                "where": {
+                  "not": {}
+                },
+                "group_by": {
+                  "not": {}
+                },
+                "inner_join": {
+                  "not": {}
+                },
+                "left_join": {
+                  "not": {}
+                },
+                "right_join": {
+                  "not": {}
+                },
+                "full_join": {
+                  "not": {}
+                },
+                "cross_join": {
+                  "not": {}
+                }
+              }
+            }
+          },
+          "type": "object",
+          "properties": {
+            "union_all": {
+              "minItems": 2,
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "$ref": "#/$defs/QueryTableExpression"
+                  },
+                  {
+                    "$ref": "#/$defs/StructuredQuery"
+                  }
+                ]
+              },
+              "suggestSortText": "0_union_all"
+            },
+            "with": {
+              "$ref": "#/$defs/QueryWithClause"
+            },
+            "order_by": {
+              "$ref": "#/$defs/QueryOrderByClause"
+            },
+            "limit": {
+              "$ref": "#/$defs/QueryLimitClause"
+            }
+          }
+        }
+      ]
+    },
+    "QueryWithClause": {
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/QueryCTE"
+          },
+          {
+            "$ref": "#/$defs/QueryCSE"
+          }
+        ]
+      },
+      "type": "object"
+    },
+    "QueryCTE": {
+      "required": ["cte"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "cte": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Query"
+            },
+            {
+              "$ref": "#/$defs/StructuredQuery"
+            }
+          ],
+          "suggestSortText": "0_cte"
+        },
+        "materialized": {
+          "const": true,
+          "type": "boolean"
+        }
+      }
+    },
+    "QueryJoinTarget": {
+      "required": ["from"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "from": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/QueryTableExpression"
+            },
+            {
+              "$ref": "#/$defs/StructuredQuery"
+            }
+          ],
+          "suggestSortText": "0_from"
+        },
+        "as": {
+          "type": "string"
+        },
+        "on": {
+          "$ref": "#/$defs/QueryWhereExpression"
+        },
+        "using": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "QueryCrossJoinTarget": {
+      "required": ["from"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "from": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/QueryTableExpression"
+            },
+            {
+              "$ref": "#/$defs/StructuredQuery"
+            }
+          ],
+          "suggestSortText": "0_from"
+        },
+        "as": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}

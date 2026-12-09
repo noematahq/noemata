@@ -1,0 +1,383 @@
+{
+  "view": {
+    "tables": {
+      "logs": {
+        "table": {
+          "from": "otel_logs",
+          "timestamp": "Timestamp",
+          "with": {
+            "ServiceNamespace": "ResourceAttributes['service.namespace']",
+            "ServiceInstanceId": "ResourceAttributes['service.instance.id']",
+            "InstanceId": {
+              "value": {
+                "expression": "coalesce(nullif(ResourceAttributes['service.instance.id'], ''), nullif(ResourceAttributes['k8s.pod.name'], ''), ResourceAttributes['host.name'])",
+                "title": "Instance"
+              }
+            },
+            "ServiceVersion": "ResourceAttributes['service.version']",
+            "DeploymentEnvironment": "coalesce(nullif(ResourceAttributes['deployment.environment.name'], ''), ResourceAttributes['deployment.environment'])",
+            "TelemetrySdkLanguage": "ResourceAttributes['telemetry.sdk.language']",
+            "TelemetrySdkVersion": "ResourceAttributes['telemetry.sdk.version']",
+            "ProcessRuntimeName": "ResourceAttributes['process.runtime.name']",
+            "ProcessRuntimeVersion": "ResourceAttributes['process.runtime.version']",
+            "HostName": {
+              "value": {
+                "expression": "coalesce(nullif(ResourceAttributes['k8s.node.name'], ''), ResourceAttributes['host.name'])",
+                "title": "Host"
+              }
+            },
+            "HostId": "ResourceAttributes['host.id']",
+            "HostArch": "ResourceAttributes['host.arch']",
+            "OsType": "ResourceAttributes['os.type']",
+            "K8sClusterName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.cluster.name']",
+                "title": "Cluster"
+              }
+            },
+            "K8sClusterUid": "ResourceAttributes['k8s.cluster.uid']",
+            "K8sNamespaceName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.namespace.name']",
+                "title": "Namespace"
+              }
+            },
+            "K8sNodeName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.node.name']",
+                "title": "Node"
+              }
+            },
+            "K8sNodeUid": "ResourceAttributes['k8s.node.uid']",
+            "K8sPodName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.pod.name']",
+                "title": "Pod"
+              }
+            },
+            "K8sPodUid": "ResourceAttributes['k8s.pod.uid']",
+            "K8sPodIp": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.pod.ip']",
+                "title": "Pod IP"
+              }
+            },
+            "K8sContainerName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.container.name']",
+                "title": "Container"
+              }
+            },
+            "K8sWorkloadKind": {
+              "value": {
+                "expression": "multiIf(ResourceAttributes['k8s.deployment.name'] != '', 'Deployment', ResourceAttributes['k8s.statefulset.name'] != '', 'StatefulSet', ResourceAttributes['k8s.daemonset.name'] != '', 'DaemonSet', ResourceAttributes['k8s.cronjob.name'] != '', 'CronJob', ResourceAttributes['k8s.job.name'] != '', 'Job', ResourceAttributes['k8s.replicaset.name'] != '', 'ReplicaSet', '')",
+                "title": "Workload kind"
+              }
+            },
+            "K8sWorkloadName": {
+              "value": {
+                "expression": "coalesce(nullif(ResourceAttributes['k8s.deployment.name'], ''), nullif(ResourceAttributes['k8s.statefulset.name'], ''), nullif(ResourceAttributes['k8s.daemonset.name'], ''), nullif(ResourceAttributes['k8s.cronjob.name'], ''), nullif(ResourceAttributes['k8s.job.name'], ''), nullif(ResourceAttributes['k8s.replicaset.name'], ''), '')",
+                "title": "Workload"
+              }
+            },
+            "K8sWorkloadUid": "coalesce(nullif(ResourceAttributes['k8s.deployment.uid'], ''), nullif(ResourceAttributes['k8s.statefulset.uid'], ''), nullif(ResourceAttributes['k8s.daemonset.uid'], ''), nullif(ResourceAttributes['k8s.cronjob.uid'], ''), nullif(ResourceAttributes['k8s.job.uid'], ''), nullif(ResourceAttributes['k8s.replicaset.uid'], ''), '')",
+            "K8sDeploymentName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.deployment.name']",
+                "title": "Deployment"
+              }
+            },
+            "K8sDeploymentUid": "ResourceAttributes['k8s.deployment.uid']",
+            "K8sStatefulSetName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.statefulset.name']",
+                "title": "StatefulSet"
+              }
+            },
+            "K8sStatefulSetUid": "ResourceAttributes['k8s.statefulset.uid']",
+            "K8sDaemonSetName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.daemonset.name']",
+                "title": "DaemonSet"
+              }
+            },
+            "K8sDaemonSetUid": "ResourceAttributes['k8s.daemonset.uid']",
+            "K8sCronJobName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.cronjob.name']",
+                "title": "CronJob"
+              }
+            },
+            "K8sCronJobUid": "ResourceAttributes['k8s.cronjob.uid']",
+            "K8sJobName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.job.name']",
+                "title": "Job"
+              }
+            },
+            "K8sJobUid": "ResourceAttributes['k8s.job.uid']",
+            "K8sReplicaSetName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.replicaset.name']",
+                "title": "ReplicaSet"
+              }
+            },
+            "K8sReplicaSetUid": "ResourceAttributes['k8s.replicaset.uid']",
+            "CloudProvider": {
+              "value": {
+                "expression": "ResourceAttributes['cloud.provider']",
+                "title": "Cloud provider"
+              }
+            },
+            "CloudRegion": {
+              "value": {
+                "expression": "ResourceAttributes['cloud.region']",
+                "title": "Region"
+              }
+            },
+            "CloudAvailabilityZone": {
+              "value": {
+                "expression": "ResourceAttributes['cloud.availability_zone']",
+                "title": "Zone"
+              }
+            },
+            "CloudAccountId": "ResourceAttributes['cloud.account.id']",
+            "HostType": {
+              "value": {
+                "expression": "ResourceAttributes['host.type']",
+                "title": "Instance type"
+              }
+            },
+            "HostFamily": {
+              "value": {
+                "expression": "if(startsWith(HostType, 'Standard_'), concat(extract(HostType, '^Standard_([A-Z]+)'), extract(HostType, '^Standard_[A-Z]+[0-9]+([a-z]*)_'), extract(HostType, '_(v[0-9]+)$')), splitByRegexp('[-.]', HostType)[1])",
+                "title": "Instance family"
+              }
+            },
+            "LogSource": "LogAttributes['log.file.name']",
+            "LogStream": "LogAttributes['log.iostream']",
+            "SubjectService": {
+              "value": {
+                "expression": "ServiceName",
+                "title": "Service"
+              }
+            },
+            "SubjectNamespace": {
+              "value": {
+                "expression": "K8sNamespaceName",
+                "title": "Namespace"
+              }
+            },
+            "SubjectHost": {
+              "value": {
+                "expression": "HostName",
+                "title": "Host"
+              }
+            },
+            "SubjectSession": {
+              "value": {
+                "expression": "ResourceAttributes['session.id']",
+                "title": "Session"
+              }
+            },
+            "SubjectUser": {
+              "value": {
+                "expression": "ResourceAttributes['user.id']",
+                "title": "User"
+              }
+            },
+            "EventLabel": "coalesce(nullif(EventName, ''), nullif(LogAttributes['event.name'], ''), ScopeName)",
+            "SeverityLevel": "if(SeverityNumber > 0, SeverityNumber, multiIf(lower(SeverityText) IN ('fatal', 'crit', 'critical', 'emerg', 'alert'), 21, lower(SeverityText) IN ('error', 'err', 'severe'), 17, lower(SeverityText) IN ('warn', 'warning'), 13, lower(SeverityText) = 'info', 9, lower(SeverityText) IN ('debug', 'fine'), 5, lower(SeverityText) = 'trace', 1, 0))",
+            "SeverityRank": {
+              "value": {
+                "expression": "if(SeverityLevel >= 21, 'fatal', if(SeverityLevel >= 17, 'error', if(SeverityLevel >= 13, 'warn', if(SeverityLevel >= 9, 'info', if(SeverityLevel >= 5, 'debug', if(SeverityLevel >= 1, 'trace', 'unspecified'))))))",
+                "title": "Severity"
+              }
+            },
+            "SeverityOrder": "if(SeverityLevel >= 21, 6, if(SeverityLevel >= 17, 5, if(SeverityLevel >= 13, 4, if(SeverityLevel >= 9, 3, if(SeverityLevel >= 5, 2, if(SeverityLevel >= 1, 1, 0))))))",
+            "IsError": "SeverityLevel >= 17",
+            "IsWarn": "SeverityLevel BETWEEN 13 AND 16",
+            "IsTraceLinked": "TraceId != ''",
+            "IsContainerLog": "mapContains(LogAttributes, 'log.iostream')",
+            "LogRecordCount": {
+              "value": {
+                "expression": "toUInt32(count())",
+                "title": "Log records"
+              }
+            },
+            "LogRecordRate": {
+              "value": {
+                "expression": "count() / nullif(_time_grain / 1000.0, 0)",
+                "title": "Log rate",
+                "format": {
+                  "rate": {
+                    "output": "seconds"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "app_logs": {
+        "table": {
+          "from": "logs",
+          "where": "NOT IsContainerLog AND NOT startsWith(EventName, 'noemata.')",
+          "with": {
+            "LogCount": {
+              "value": {
+                "expression": "toUInt32(count())",
+                "title": "Logs"
+              }
+            },
+            "LogErrorCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsError))",
+                "title": "Errors"
+              }
+            },
+            "WarnCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsWarn))",
+                "title": "Warnings"
+              }
+            },
+            "LogRate": {
+              "value": {
+                "expression": "count() / nullif(_time_grain / 1000.0, 0)",
+                "title": "Log rate",
+                "format": {
+                  "rate": {
+                    "output": "seconds"
+                  }
+                }
+              }
+            },
+            "LogErrorRate": {
+              "value": {
+                "expression": "countIf(IsError) / nullif(count(), 0)",
+                "title": "Error share",
+                "format": "percent"
+              }
+            }
+          }
+        }
+      },
+      "container_logs": {
+        "table": {
+          "from": "logs",
+          "where": "IsContainerLog",
+          "with": {
+            "ContainerLogPath": {
+              "value": {
+                "expression": "LogAttributes['log.file.path']",
+                "title": "Log file"
+              }
+            },
+            "IsStderr": "LogStream = 'stderr'",
+            "ContainerLogCount": {
+              "value": {
+                "expression": "toUInt32(count())",
+                "title": "Container logs"
+              }
+            },
+            "StderrCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsStderr))",
+                "title": "stderr lines"
+              }
+            },
+            "ContainerLogRate": {
+              "value": {
+                "expression": "count() / nullif(_time_grain / 1000.0, 0)",
+                "title": "Container log rate",
+                "format": {
+                  "rate": {
+                    "output": "seconds"
+                  }
+                }
+              }
+            },
+            "LoggingContainerCount": {
+              "value": {
+                "expression": "toUInt32(uniq((K8sPodName, K8sContainerName)))",
+                "title": "Containers logging"
+              }
+            }
+          }
+        }
+      },
+      "k8s_events": {
+        "table": {
+          "from": "logs",
+          "where": "ScopeName = 'github.com/open-telemetry/opentelemetry-collector-contrib/receiver/k8seventsreceiver'",
+          "with": {
+            "EventReason": {
+              "value": {
+                "expression": "LogAttributes['k8s.event.reason']",
+                "title": "Reason"
+              }
+            },
+            "EventAction": "LogAttributes['k8s.event.action']",
+            "EventOccurrences": {
+              "value": {
+                "expression": "toUInt32OrNull(LogAttributes['k8s.event.count'])",
+                "title": "Occurrences"
+              }
+            },
+            "EventReportingController": {
+              "value": {
+                "expression": "LogAttributes['k8s.event.reporting_controller']",
+                "title": "Reported by"
+              }
+            },
+            "ObjectKind": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.object.kind']",
+                "title": "Kind"
+              }
+            },
+            "ObjectName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.object.name']",
+                "title": "Object"
+              }
+            },
+            "ObjectUid": "ResourceAttributes['k8s.object.uid']",
+            "ObjectFieldPath": "ResourceAttributes['k8s.object.fieldpath']",
+            "ObjectNamespace": {
+              "value": {
+                "expression": "LogAttributes['k8s.namespace.name']",
+                "title": "Namespace"
+              }
+            },
+            "EventNodeName": {
+              "value": {
+                "expression": "nullif(K8sNodeName, '')",
+                "title": "Node"
+              }
+            },
+            "K8sEventCount": {
+              "value": {
+                "expression": "toUInt32(count())",
+                "title": "Events"
+              }
+            },
+            "K8sWarningEventCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsWarn))",
+                "title": "Warning events"
+              }
+            },
+            "AffectedObjectCount": {
+              "value": {
+                "expression": "toUInt32(uniq(ObjectUid))",
+                "title": "Objects"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

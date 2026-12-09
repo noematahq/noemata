@@ -1,0 +1,642 @@
+{
+  "templates": {
+    "blocks": {
+      "filters": {
+        "reference": {
+          "@block/row": [
+            {
+              "@block/field_filter": {
+                "placeholder": "Collector",
+                "field": "CollectorInstance",
+                "table": "metrics_sum"
+              }
+            },
+            {
+              "@block/field_filter": {
+                "placeholder": "Collector instance",
+                "field": "ServiceInstanceId",
+                "table": "metrics_sum"
+              }
+            }
+          ]
+        }
+      },
+      "charts": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "process_by": {
+                "@expr/url_state": {
+                  "key": "process_by",
+                  "schema": {
+                    "type": "string"
+                  },
+                  "defaults": "All collectors"
+                }
+              }
+            },
+            "@block/crosshair": {
+              "top_n": 8,
+              "block": {
+                "@block/grid": {
+                  "cols": 2,
+                  "default_rows": 3,
+                  "items": [
+                    {
+                      "@block/plot": {
+                        "multi": {
+                          "id": "process_memory",
+                          "scales": {
+                            "y": {
+                              "label": "Memory",
+                              "format": "bytes"
+                            }
+                          },
+                          "marks": [
+                            {
+                              "line_y": {
+                                "from": {
+                                  "@expr/timeseries_query": {
+                                    "from": "metrics_gauge",
+                                    "select": ["MemoryRssBytes"],
+                                    "where": "MetricName = 'otelcol_process_memory_rss'"
+                                  }
+                                },
+                                "y": "MemoryRssBytes",
+                                "label": "rss"
+                              }
+                            },
+                            {
+                              "line_y": {
+                                "from": {
+                                  "@expr/timeseries_query": {
+                                    "from": "metrics_gauge",
+                                    "select": ["HeapAllocBytes"],
+                                    "where": "MetricName = 'otelcol_process_runtime_heap_alloc_bytes'"
+                                  }
+                                },
+                                "y": "HeapAllocBytes",
+                                "label": "heap in use"
+                              }
+                            },
+                            {
+                              "line_y": {
+                                "from": {
+                                  "@expr/timeseries_query": {
+                                    "from": "metrics_gauge",
+                                    "select": ["SysMemoryBytes"],
+                                    "where": "MetricName = 'otelcol_process_runtime_total_sys_memory_bytes'"
+                                  }
+                                },
+                                "y": "SysMemoryBytes",
+                                "label": "from OS"
+                              }
+                            }
+                          ],
+                          "title": "Memory",
+                          "description": "Resident set, live Go heap, and memory obtained from the OS, averaged across collectors."
+                        }
+                      }
+                    },
+                    {
+                      "@block/plot": {
+                        "line_y": {
+                          "id": "process_cpu",
+                          "from": {
+                            "@expr/timeseries_query": {
+                              "from": "metrics_sum",
+                              "select": {
+                                "@expr/case": {
+                                  "lookup": {
+                                    "from": { "@expr/get": "process_by" },
+                                    "cases": {
+                                      "Per collector": [
+                                        "CpuUtilization",
+                                        { "as": { "Key": "ServiceInstanceId" } }
+                                      ],
+                                      "Per workspace": [
+                                        "CpuUtilization",
+                                        {
+                                          "as": {
+                                            "Key": "coalesce(nullif(CollectorInstance, ''), 'unknown')"
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    "default": [
+                                      "CpuUtilization",
+                                      { "as": { "Key": "'all collectors'" } }
+                                    ]
+                                  }
+                                }
+                              },
+                              "where": "MetricName = 'otelcol_process_cpu_seconds'",
+                              "group_by": "Key"
+                            }
+                          },
+                          "y": "CpuUtilization",
+                          "color": "Key",
+                          "scales": {
+                            "y": {
+                              "label": "CPU",
+                              "format": "percent"
+                            }
+                          },
+                          "title": "CPU",
+                          "description": "Share of one core the collector process is using — summed across collectors, or one line per collector.",
+                          "aside": {
+                            "@block/option": {
+                              "single": {
+                                "placeholder": "Break down by",
+                                "options": [
+                                  {
+                                    "value": "All collectors"
+                                  },
+                                  {
+                                    "value": "Per collector"
+                                  },
+                                  {
+                                    "value": "Per workspace"
+                                  }
+                                ],
+                                "selected": {
+                                  "@expr/context_state": "process_by"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "@block/plot": {
+                        "line_y": {
+                          "id": "process_alloc",
+                          "from": {
+                            "@expr/timeseries_query": {
+                              "from": "metrics_sum",
+                              "select": {
+                                "@expr/case": {
+                                  "lookup": {
+                                    "from": { "@expr/get": "process_by" },
+                                    "cases": {
+                                      "Per collector": [
+                                        "AllocRate",
+                                        { "as": { "Key": "ServiceInstanceId" } }
+                                      ],
+                                      "Per workspace": [
+                                        "AllocRate",
+                                        {
+                                          "as": {
+                                            "Key": "coalesce(nullif(CollectorInstance, ''), 'unknown')"
+                                          }
+                                        }
+                                      ]
+                                    },
+                                    "default": [
+                                      "AllocRate",
+                                      { "as": { "Key": "'all collectors'" } }
+                                    ]
+                                  }
+                                }
+                              },
+                              "where": "MetricName = 'otelcol_process_runtime_total_alloc_bytes'",
+                              "group_by": "Key"
+                            }
+                          },
+                          "y": "AllocRate",
+                          "color": "Key",
+                          "scales": {
+                            "y": {
+                              "label": "Bytes / s",
+                              "format": "bytes"
+                            }
+                          },
+                          "title": "Allocation rate",
+                          "description": "Bytes the Go runtime allocates per second — a proxy for processing churn and GC pressure.",
+                          "aside": {
+                            "@block/option": {
+                              "single": {
+                                "placeholder": "Break down by",
+                                "options": [
+                                  {
+                                    "value": "All collectors"
+                                  },
+                                  {
+                                    "value": "Per collector"
+                                  },
+                                  {
+                                    "value": "Per workspace"
+                                  }
+                                ],
+                                "selected": {
+                                  "@expr/context_state": "process_by"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "@block/plot": {
+                        "line_y": {
+                          "id": "process_open_files",
+                          "from": {
+                            "@expr/timeseries_query": {
+                              "from": "metrics_sum",
+                              "select": ["OpenFiles"],
+                              "where": "MetricName = 'otelcol_fileconsumer_open_files'"
+                            }
+                          },
+                          "y": "OpenFiles",
+                          "empty": "No filelog receiver is running — install an integration that tails files (Claude Code, Codex) for this to fill in.",
+                          "scales": {
+                            "y": {
+                              "label": "Files"
+                            }
+                          },
+                          "title": "Open files",
+                          "description": "Files the filelog receivers hold open."
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "instances": {
+        "reference": {
+          "@block/table": {
+            "id": "process_instances",
+            "from": {
+              "query": {
+                "from": "metrics_sum",
+                "select": [
+                  "ServiceInstanceId",
+                  "InstanceCollector",
+                  "InstanceHostName",
+                  "InstanceVersion",
+                  "UptimeSeconds",
+                  "CpuUtilization",
+                  "LastSeen"
+                ],
+                "where": "MetricName LIKE 'otelcol_%'",
+                "group_by": "ServiceInstanceId",
+                "order_by": {
+                  "by": {
+                    "LastSeen": "desc"
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Instance",
+                "value": "ServiceInstanceId",
+                "column": "ServiceInstanceId"
+              },
+              {
+                "title": "Collector",
+                "value": "InstanceCollector",
+                "column": "CollectorInstance"
+              },
+              {
+                "title": "Host",
+                "value": "InstanceHostName",
+                "column": "HostName"
+              },
+              {
+                "title": "Version",
+                "value": "InstanceVersion",
+                "column": "ServiceVersion"
+              },
+              {
+                "title": "Uptime",
+                "value": "UptimeSeconds",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              },
+              {
+                "title": "CPU",
+                "value": "CpuUtilization",
+                "format": "percent"
+              },
+              {
+                "title": "Last seen",
+                "value": "LastSeen"
+              }
+            ],
+            "compact": true,
+            "content_height": "auto",
+            "sort": {},
+            "as": {
+              "selected": "row"
+            },
+            "empty": "No collector reported in this window.",
+            "row_trigger": {
+              "click": {
+                "@block/drawer": {
+                  "title": {
+                    "@expr/handlebars": "{{InstanceCollector}} · {{ServiceInstanceId}}"
+                  },
+                  "description": "This collector process over the selected window.",
+                  "size": "xl",
+                  "@block/column": [
+                    {
+                      "@block/kv": {
+                        "from": "row",
+                        "direction": "row",
+                        "columns": [
+                          {
+                            "title": "Instance",
+                            "value": "ServiceInstanceId"
+                          },
+                          {
+                            "title": "Collector",
+                            "value": "InstanceCollector"
+                          },
+                          {
+                            "title": "Host",
+                            "value": "InstanceHostName"
+                          },
+                          {
+                            "title": "Version",
+                            "value": "InstanceVersion"
+                          },
+                          {
+                            "title": "Uptime",
+                            "value": "UptimeSeconds"
+                          },
+                          {
+                            "title": "Last seen",
+                            "value": "LastSeen"
+                          }
+                        ],
+                        "chrome": false
+                      }
+                    },
+                    {
+                      "@block/plot": {
+                        "multi": {
+                          "from": {
+                            "@expr/timeseries_query": {
+                              "from": "metrics_sum",
+                              "select": ["AcceptedRate", "SentRate"],
+                              "where": "MetricName LIKE 'otelcol_%' AND ServiceInstanceId = {ServiceInstanceId:String}",
+                              "resolution": "low"
+                            }
+                          },
+                          "scales": {
+                            "y": {
+                              "label": "Items / s"
+                            }
+                          },
+                          "marks": [
+                            {
+                              "line_y": {
+                                "y": "AcceptedRate",
+                                "label": "in"
+                              }
+                            },
+                            {
+                              "line_y": {
+                                "y": "SentRate",
+                                "label": "out"
+                              }
+                            }
+                          ],
+                          "title": "Throughput"
+                        }
+                      }
+                    },
+                    {
+                      "@block/context": {
+                        "extend": {
+                          "CollectorInstanceId": {
+                            "@expr/handlebars": "{{ServiceInstanceId}}"
+                          }
+                        },
+                        "@block/use": "@frames/@otel_collector/tabs/logs.templates.json#/block/instance_logs"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "title": "Collector instances",
+            "description": "Every collector process that reported in the window. A new instance id means a restart; the workspace column is the worktree the collector belongs to."
+          }
+        }
+      },
+      "host_view": {
+        "reference": {
+          "@block/table": {
+            "id": "process_host_view",
+            "from": {
+              "query": {
+                "from": "host_process_metrics",
+                "select": [
+                  "HostProcessPid",
+                  "HostOwner",
+                  "HostCommand",
+                  "HostCpuCores",
+                  "HostRssBytes",
+                  "HostVirtualBytes",
+                  "HostThreads",
+                  "HostOpenFds",
+                  "HostLastSeen"
+                ],
+                "group_by": "HostProcessPid",
+                "order_by": {
+                  "by": {
+                    "HostLastSeen": "desc"
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "PID",
+                "value": "HostProcessPid",
+                "column": "HostProcessPid"
+              },
+              {
+                "title": "Owner",
+                "value": "HostOwner",
+                "column": "HostProcessOwner"
+              },
+              {
+                "title": "CPU (cores)",
+                "value": "HostCpuCores",
+                "format": {
+                  "number": {
+                    "decimals": 2
+                  }
+                }
+              },
+              {
+                "title": "Memory",
+                "value": "HostRssBytes",
+                "format": "bytes"
+              },
+              {
+                "title": "Virtual",
+                "value": "HostVirtualBytes",
+                "format": "bytes"
+              },
+              {
+                "title": "Threads",
+                "value": "HostThreads"
+              },
+              {
+                "title": "Open FDs",
+                "value": "HostOpenFds"
+              },
+              {
+                "title": "Last seen",
+                "value": "HostLastSeen"
+              }
+            ],
+            "compact": true,
+            "content_height": "auto",
+            "sort": {},
+            "as": {
+              "selected": "row"
+            },
+            "empty": "Nothing is watching the collector from outside. Enable the Host Metrics integration for the host's own view of the process.",
+            "row_trigger": {
+              "click": {
+                "@block/drawer": {
+                  "title": {
+                    "@expr/handlebars": "PID {{HostProcessPid}}"
+                  },
+                  "description": "The collector process as the host sees it.",
+                  "size": "lg",
+                  "@block/column": [
+                    {
+                      "@block/kv": {
+                        "from": "row",
+                        "columns": [
+                          {
+                            "title": "PID",
+                            "value": "HostProcessPid"
+                          },
+                          {
+                            "title": "Owner",
+                            "value": "HostOwner"
+                          },
+                          {
+                            "title": "Command",
+                            "value": "HostCommand"
+                          },
+                          {
+                            "title": "Threads",
+                            "value": "HostThreads"
+                          },
+                          {
+                            "title": "Open FDs",
+                            "value": "HostOpenFds"
+                          },
+                          {
+                            "title": "Last seen",
+                            "value": "HostLastSeen"
+                          }
+                        ],
+                        "chrome": false
+                      }
+                    },
+                    {
+                      "@block/plot": {
+                        "multi": {
+                          "from": {
+                            "@expr/timeseries_query": {
+                              "from": "host_process_metrics",
+                              "select": ["HostRssBytes", "HostVirtualBytes"],
+                              "where": "HostProcessPid = {HostProcessPid:String}",
+                              "resolution": "low"
+                            }
+                          },
+                          "scales": {
+                            "y": {
+                              "label": "Memory",
+                              "format": "bytes"
+                            }
+                          },
+                          "marks": [
+                            {
+                              "line_y": {
+                                "y": "HostRssBytes",
+                                "label": "resident"
+                              }
+                            },
+                            {
+                              "line_y": {
+                                "y": "HostVirtualBytes",
+                                "label": "virtual"
+                              }
+                            }
+                          ],
+                          "title": "Memory"
+                        }
+                      }
+                    },
+                    {
+                      "@block/plot": {
+                        "line_y": {
+                          "from": {
+                            "@expr/timeseries_query": {
+                              "from": "host_process_metrics",
+                              "select": ["HostCpuCores"],
+                              "where": "HostProcessPid = {HostProcessPid:String}",
+                              "resolution": "low"
+                            }
+                          },
+                          "y": "HostCpuCores",
+                          "scales": {
+                            "y": {
+                              "label": "Cores"
+                            }
+                          },
+                          "title": "CPU"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "title": "Seen from the host",
+            "description": "The collector process as the hostmetrics process scraper observes it — an outside witness with threads, virtual memory, and true file-descriptor counts."
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": "@frames/@otel_collector/tabs/process.templates.json#/block/filters"
+              },
+              {
+                "@block/use": "@frames/@otel_collector/tabs/process.templates.json#/block/charts"
+              },
+              {
+                "@block/use": "@frames/@otel_collector/tabs/process.templates.json#/block/instances"
+              },
+              {
+                "@block/use": "@frames/@otel_collector/tabs/process.templates.json#/block/host_view"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

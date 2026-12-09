@@ -1,0 +1,201 @@
+# Helm values for the upstream OpenTelemetry demo 3.1.0, the source of the shop
+# telemetry the demo renders. This file holds what every cluster shares;
+# `values.gke.yaml` and `values.local.yaml` add the cluster identity and the
+# environment's scheduling and service exposure, and `values.profile.*.yaml`
+# selects the components. `chart.json` pins the chart.
+
+# ── The bundled observability stack ──────────────────────────────────────────
+# The chart ships its own backends. We have ClickHouse and Noemata, so all four
+# are off — they are the bulk of the chart's footprint, and the demo's collector
+# is repointed at ClickHouse below.
+#
+# Disabling them does NOT rewrite the collector config that targets them: the
+# rendered pipelines still export to `opensearch:9200`, `jaeger:4317` and
+# `prometheus:9090`. Those exporters are removed explicitly further down, or the
+# collector fails on startup against hosts that were never deployed.
+# frontend-proxy keeps its Envoy routes to the Jaeger, Grafana and firepit UIs,
+# which now resolve to nothing: `/jaeger` and friends answer 503. The shop
+# itself is unaffected, and the load generator drives it directly.
+jaeger:
+  enabled: false
+prometheus:
+  enabled: false
+grafana:
+  enabled: false
+opensearch:
+  enabled: false
+
+opentelemetry-collector:
+  # Left as the chart default on purpose. Services address the collector through
+  # `OTEL_COLLECTOR_NAME` in the chart's `default.env` list, and Helm replaces
+  # lists wholesale rather than merging them — renaming the collector would mean
+  # restating that entire list here and re-checking it on every chart bump. The
+  # Service is namespaced, so `otel-collector` in this namespace does not collide
+  # with the `otel-collector` Service in the `otel-demo` namespace.
+  fullnameOverride: otel-collector
+
+  # ClusterRoles are *not* namespaced. The noemata-owned central collector in
+  # `otel-demo` (`k8s/base/collector.yaml`) already owns a
+  # ClusterRole called `otel-collector`. Helm refuses to adopt a cluster-scoped
+  # object it does not own, and forcing it would hand the running collector's
+  # RBAC to this release — to be deleted on `helm uninstall`. The subchart
+  # exposes these names precisely so a preset-created ClusterRole can be renamed
+  # without touching anything else.
+  clusterRole:
+    name: otel-collector-v3
+    clusterRoleBinding:
+      name: otel-collector-v3
+    # Added to the rules the kubernetesAttributes preset creates (pods,
+    # namespaces, replicasets): `nodes` for k8s.node.uid and `jobs` for
+    # k8s.cronjob.uid in the `k8s_attributes` list below.
+    rules:
+      - apiGroups: ['']
+        resources: ['nodes']
+        verbs: ['get', 'list', 'watch']
+      - apiGroups: ['batch']
+        resources: ['jobs']
+        verbs: ['get', 'list', 'watch']
+
+  config:
+    processors:
+      # This collector writes this stack's spans, logs and metrics to ClickHouse
+      # itself, so the noemata-owned central collector never sees them. The
+      # chart's default list is restated (Helm replaces lists wholesale) with
+      # the identity the noemata collectors add in k8s/base/agent.yaml:
+      # k8s.node.uid, k8s.deployment.uid, k8s.cronjob.uid and k8s.pod.ip.
+      k8s_attributes:
+        extract:
+          metadata:
+            - k8s.cluster.uid
+            - k8s.namespace.name
+            - k8s.pod.name
+            - k8s.pod.uid
+            - k8s.pod.ip
+            - k8s.pod.start_time
+            - k8s.node.name
+            - k8s.node.uid
+            - k8s.deployment.name
+            - k8s.deployment.uid
+            - k8s.replicaset.name
+            - k8s.replicaset.uid
+            - k8s.daemonset.name
+            - k8s.daemonset.uid
+            - k8s.statefulset.name
+            - k8s.statefulset.uid
+            - k8s.job.name
+            - k8s.job.uid
+            - k8s.cronjob.name
+            - k8s.cronjob.uid
+            - k8s.container.name
+            - container.image.tag
+            - container.image.name
+            - service.namespace
+            - service.name
+            - service.version
+            - service.instance.id
+      # `transform/cluster_identity`, which the pipelines below list, is
+      # defined by the environment values file (`values.gke.yaml`,
+      # `values.local.yaml`): spans, logs and metrics from this stack carry
+      # k8s.pod.name and k8s.node.name from k8s_attributes but no
+      # k8s.cluster.name, which the Kubernetes routes in the frames need. The
+      # noemata-owned central collector stamps the same identity on everything
+      # it receives (k8s/base/collector.yaml); this stack bypasses that
+      # collector, so the environment file repeats the statements.
+    exporters:
+      # Null removes the key during Helm's coalescing. Each of these targets a
+      # backend disabled above.
+      opensearch: null
+      otlp_grpc/jaeger: null
+      otlp_http/prometheus: null
+      otlp_grpc/firepit: null
+      debug: null
+
+      clickhouse:
+        # ClickHouse lives in the neighbouring `otel-demo` namespace; reach it
+        # over in-cluster DNS. Same `default` database and connection settings
+        # (lz4, no credentials — ClickHouse's `default` user) as the
+        # noemata-owned central collector in that namespace uses.
+        endpoint: tcp://clickhouse.otel-demo.svc.cluster.local:9000?compress=lz4
+        database: default
+        # The exporter only inserts, as the central collector's exporter does.
+        # A publication of the Noemata deployment that owns the otel_* tables
+        # creates them and sets their retention.
+        create_schema: false
+        sending_queue:
+          enabled: true
+          num_consumers: 10
+          batch:
+            min_size: 5000
+            flush_timeout: 5s
+
+    service:
+      pipelines:
+        # ClickHouse has no profiles table and the chart's profiles pipeline
+        # exported to firepit, which this deployment does not run.
+        profiles: null
+        # Each processor list includes the chart defaults and
+        # transform/cluster_identity because Helm replaces lists wholesale.
+        # The traces list omits transform/sanitize_spans, which renames spans
+        # to semantic-convention names that the frames don't query. For
+        # example, `orders publish` becomes `publish orders`, Valkey commands
+        # become `valkey-cart:6379`, and Envoy's `ingress` becomes `GET`.
+        traces:
+          exporters: [clickhouse, span_metrics]
+          processors:
+            - k8s_attributes
+            - memory_limiter
+            - resource_detection
+            - resource
+            - gen_ai_normalizer
+            - transform/redact_sensitive_data
+            - redaction
+            - transform/cluster_identity
+        metrics:
+          exporters: [clickhouse]
+          processors:
+            - k8s_attributes
+            - memory_limiter
+            - resource_detection
+            - resource
+            - transform/cluster_identity
+        logs:
+          exporters: [clickhouse]
+          processors:
+            - k8s_attributes
+            - memory_limiter
+            - resource_detection
+            - resource
+            - transform/sanitize_logs
+            - transform/cluster_identity
+
+  # Infrastructure collection is left to the noemata-owned collectors in the
+  # `otel-demo` namespace (`otel-agent` DaemonSet, `otel-k8s-cluster` singleton
+  # — `k8s/base/agent.yaml` and `k8s/base/cluster-collector.yaml`). Turning the presets off
+  # here avoids scraping every node twice.
+  #
+  # `kubernetesAttributes` is the exception and stays on: it is what stamps
+  # `k8s.pod.name`, `k8s.namespace.name` and friends onto this stack's own spans
+  # and logs, which the service→pod navigation in the frames reads.
+  presets:
+    kubernetesAttributes:
+      enabled: true
+    hostMetrics:
+      enabled: false
+    kubeletMetrics:
+      enabled: false
+    clusterMetrics:
+      enabled: false
+    annotationDiscovery:
+      metrics:
+        enabled: false
+
+components:
+  load-generator:
+    # Locust uses OTLP gRPC exporters, so the chart's OTLP HTTP endpoint does
+    # not receive load-generator telemetry. `envOverrides` replaces entries
+    # in the component's `env` list by name. Profiles that define their own
+    # `envOverrides` must also include this endpoint because Helm replaces
+    # lists.
+    envOverrides:
+      - name: OTEL_EXPORTER_OTLP_ENDPOINT
+        value: http://$(OTEL_COLLECTOR_NAME):4317

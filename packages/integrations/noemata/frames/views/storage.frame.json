@@ -1,0 +1,149 @@
+{
+  "view": {
+    "tables": {
+      "file_store_parts": {
+        "table": {
+          "from": "system.parts",
+          "where": "table IN ('noemata_file_blobs', 'noemata_file_versions')",
+          "with": {
+            "Database": "database",
+            "Table": "table",
+            "PartName": "name",
+            "IsActive": "active",
+            "PartRows": "rows",
+            "BytesOnDisk": {
+              "value": {
+                "expression": "bytes_on_disk",
+                "format": "bytes"
+              }
+            },
+            "StoredBytes": {
+              "value": {
+                "expression": "sumIf(BytesOnDisk, IsActive)",
+                "title": "Stored",
+                "format": "bytes"
+              }
+            },
+            "StoredRows": {
+              "value": {
+                "expression": "sumIf(PartRows, IsActive)",
+                "title": "Rows",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              }
+            },
+            "ActivePartCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsActive))",
+                "title": "Active parts"
+              }
+            },
+            "StoreCount": {
+              "value": {
+                "expression": "toUInt32(uniqExactIf(Database, IsActive))",
+                "title": "File stores"
+              }
+            }
+          }
+        }
+      },
+      "disks": {
+        "table": {
+          "from": "system.disks",
+          "with": {
+            "DiskName": {
+              "value": {
+                "expression": "name",
+                "title": "Disk"
+              }
+            },
+            "FreeBytes": {
+              "value": {
+                "expression": "free_space",
+                "format": "bytes"
+              }
+            },
+            "TotalSpaceBytes": {
+              "value": {
+                "expression": "total_space",
+                "format": "bytes"
+              }
+            },
+            "FreeRatio": {
+              "value": {
+                "expression": "free_space / nullif(total_space, 0)",
+                "title": "Free",
+                "format": "percent"
+              }
+            },
+            "UsedShare": {
+              "value": {
+                "expression": "1 - minOrNull(free_space / nullif(total_space, 0))",
+                "title": "Disk used",
+                "format": "percent"
+              }
+            },
+            "UsedPct": {
+              "value": {
+                "expression": "toUInt8(round(100 * (1 - minOrNull(free_space / nullif(total_space, 0)))))",
+                "title": "Disk used"
+              }
+            },
+            "FullestDisk": {
+              "value": {
+                "expression": "argMinOrNull(name, free_space / nullif(total_space, 0))",
+                "title": "Fullest disk"
+              }
+            },
+            "FullestDiskFreeBytes": {
+              "value": {
+                "expression": "argMinOrNull(free_space, free_space / nullif(total_space, 0))",
+                "title": "Free",
+                "format": "bytes"
+              }
+            },
+            "DiskFreeLabel": {
+              "value": {
+                "expression": "concat(formatReadableSize(argMinOrNull(free_space, free_space / nullif(total_space, 0))), ' free')",
+                "title": "Free"
+              }
+            }
+          }
+        }
+      },
+      "table_parts": {
+        "table": {
+          "from": "system.parts",
+          "where": "active AND database = currentDatabase()",
+          "with": {
+            "TableName": {
+              "value": {
+                "expression": "table",
+                "title": "Table"
+              }
+            },
+            "PartBytes": {
+              "value": {
+                "expression": "bytes_on_disk",
+                "format": "bytes"
+              }
+            },
+            "PartUncompressedBytes": {
+              "value": {
+                "expression": "data_uncompressed_bytes",
+                "format": "bytes"
+              }
+            },
+            "PartRowCount": "rows",
+            "PartDay": "toDate(parseDateTimeBestEffortOrNull(extract(partition, '[0-9]{4}-[0-9]{2}-[0-9]{2}')))",
+            "PartModifiedAt": "modification_time",
+            "IsFileStoreTable": "startsWith(table, 'noemata_file_')"
+          }
+        }
+      }
+    }
+  }
+}

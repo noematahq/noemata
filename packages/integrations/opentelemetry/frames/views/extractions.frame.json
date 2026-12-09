@@ -1,0 +1,33 @@
+{
+  "view": {
+    "imports": {
+      "@opentelemetry/views/logs": {
+        "tables": ["logs", "app_logs", "k8s_events"]
+      }
+    },
+    "tables": {
+      "extractions": {
+        "table": {
+          "from": "logs",
+          "where": "EventName IN ('noemata.detection.extract', 'noemata.extract', 'noemata.brief', 'noemata.report')",
+          "with": {
+            "ReportKind": "LogAttributes['report.kind']",
+            "BriefFor": "LogAttributes['brief.for']",
+            "ExtractionName": {
+              "value": {
+                "expression": "coalesce(nullif(LogAttributes['noemata.detection.name'], ''), ScopeAttributes['noemata.workflow.ref'])",
+                "title": "Extraction"
+              }
+            },
+            "Level": "SeverityText",
+            "SourceEventName": "LogAttributes['noemata.extract.source.event_name']",
+            "EventId": "LogAttributes['noemata.event.id']",
+            "WorkflowRef": "ScopeAttributes['noemata.workflow.ref']",
+            "WorkflowRunId": "LogAttributes['noemata.workflow.run_id']",
+            "WorkflowHash": "ScopeAttributes['noemata.workflow.hash']"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,420 @@
+{
+  "title": "Workload {{K8sWorkloadName}}",
+  "page": {
+    "@block/page": {
+      "title": {
+        "@expr/handlebars": "{{K8sWorkloadName}}"
+      },
+      "@block/context": {
+        "extend": {
+          "workload_series": {
+            "@expr/timeseries_query": {
+              "from": "k8s_workloads",
+              "select": ["K8sWorkloadKind", "WorkloadDesired", "WorkloadAvailable"],
+              "where": "ServiceName = '' AND K8sWorkloadKind != 'ReplicaSet' AND MetricName IN ('k8s.deployment.desired', 'k8s.statefulset.desired_pods', 'k8s.daemonset.desired_scheduled_nodes', 'k8s.deployment.available', 'k8s.statefulset.ready_pods', 'k8s.daemonset.ready_nodes')",
+              "group_by": "K8sWorkloadKind"
+            }
+          },
+          "workload_facts": {
+            "@expr/query": {
+              "from": "workload_series",
+              "select": [
+                "K8sWorkloadKind",
+                {
+                  "as": {
+                    "Desired": "argMaxIfOrNull(WorkloadDesired, _time_bucket, WorkloadDesired IS NOT NULL)",
+                    "Available": "argMaxIfOrNull(WorkloadAvailable, _time_bucket, WorkloadAvailable IS NOT NULL)"
+                  }
+                }
+              ],
+              "group_by": "K8sWorkloadKind"
+            }
+          },
+          "workload_pods": {
+            "@expr/query": {
+              "from": "k8s_pod_usage",
+              "select": {
+                "as": {
+                  "PodCount": "toUInt32(uniq(K8sPodName))",
+                  "AppName": "anyIf(K8sPodAppName, K8sPodAppName != '')",
+                  "Layout": "if(uniq(K8sPodName) <= 5, 'color', 'facet')"
+                }
+              },
+              "where": "ServiceName = '' AND K8sPodName != '' AND MetricName = 'k8s.pod.cpu.usage'"
+            }
+          },
+          "cronjob_runs": {
+            "@expr/query": {
+              "from": "owned_pod_phase",
+              "select": [
+                "K8sJobName",
+                {
+                  "as": {
+                    "JobKind": "'Job'",
+                    "PodCount": "toUInt32(uniq(K8sPodName))",
+                    "K8sPodPhase": "multiIf(PodPhaseCode = 1, 'Pending', PodPhaseCode = 2, 'Running', PodPhaseCode = 3, 'Succeeded', PodPhaseCode = 4, 'Failed', 'Unknown')",
+                    "K8sNodeName": "anyIf(K8sNodeName, K8sNodeName != '')",
+                    "StartedAt": "minOrNull(K8sPodStartTime)",
+                    "LastSeen": "toDateTime64(maxOrNull(TimeUnix), 9)"
+                  }
+                }
+              ],
+              "where": "ServiceName = '' AND K8sJobName != ''",
+              "group_by": "K8sJobName",
+              "order_by": {
+                "by": {
+                  "StartedAt": "desc"
+                }
+              },
+              "limit": 100
+            }
+          },
+          "cronjob_facts": {
+            "@expr/query": {
+              "from": "cronjob_runs",
+              "select": {
+                "as": {
+                  "Runs": "toUInt32(count())",
+                  "Succeeded": "toUInt32(countIf(K8sPodPhase = 'Succeeded'))",
+                  "Failed": "toUInt32(countIf(K8sPodPhase = 'Failed'))",
+                  "Active": "toUInt32(countIf(K8sPodPhase IN ('Pending', 'Running')))"
+                }
+              }
+            }
+          },
+          "cronjob_state": {
+            "@expr/query": {
+              "from": "k8s_cronjobs",
+              "select": ["CronJobActiveJobs"],
+              "where": "ServiceName = ''"
+            }
+          },
+          "job_state": {
+            "@expr/query": {
+              "from": "k8s_jobs",
+              "select": [
+                "JobActivePods",
+                "JobSuccessfulPods",
+                "JobFailedPods",
+                "JobDesiredSuccessfulPods",
+                "JobMaxParallelPods"
+              ],
+              "where": "ServiceName = ''"
+            }
+          },
+          "job_owner": {
+            "@expr/query": {
+              "from": "owned_pod_phase",
+              "select": {
+                "as": {
+                  "CronJobKind": "'CronJob'",
+                  "K8sCronJobName": "anyIf(K8sCronJobName, K8sCronJobName != '')",
+                  "PodCount": "toUInt32(uniq(K8sPodName))"
+                }
+              },
+              "where": "ServiceName = '' AND K8sPodName != ''"
+            }
+          }
+        },
+        "@block/column": {
+          "items": [
+            {
+              "@block/row": [
+                {
+                  "@block/query_bar": { "comparison": true }
+                }
+              ]
+            },
+            {
+              "@block/row": {
+                "gap": "md",
+                "items": [
+                  {
+                    "@block/box": {
+                      "width": "fill",
+                      "@block/column": {
+                        "items": [
+                          {
+                            "@block/context": {
+                              "extend": {
+                                "entity_frame": {
+                                  "@expr/handlebars": "@opentelemetry/k8s/{{K8sClusterName}}/namespaces/{{K8sNamespaceName}}/workloads/{{K8sWorkloadKind}}/{{K8sWorkloadName}}"
+                                }
+                              },
+                              "@block/use": {
+                                "ref": "@frames/@opentelemetry/detections.templates.json#/block/k8s_entity_detections",
+                                "params": {
+                                  "subject_pattern": {
+                                    "@expr/handlebars": "^@opentelemetry/k8s/{{K8sClusterName}}/namespaces/{{K8sNamespaceName}}/pods/{{K8sWorkloadName}}-[a-z0-9]+(-[a-z0-9]+)?$"
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "@block/case": {
+                              "lookup": {
+                                "from": { "@expr/get": "K8sWorkloadKind" },
+                                "cases": {
+                                  "CronJob": {
+                                    "@block/column": {
+                                      "items": [
+                                        {
+                                          "@block/use": "@frames/@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/workloads/{K8sWorkloadKind}/{K8sWorkloadName}/workload.templates.json#/block/cronjob_runs"
+                                        },
+                                        {
+                                          "@block/use": "@frames/@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/workloads/{K8sWorkloadKind}/{K8sWorkloadName}/workload.templates.json#/block/job_pods"
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "Job": {
+                                    "@block/column": {
+                                      "items": [
+                                        {
+                                          "@block/use": "@frames/@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/workloads/{K8sWorkloadKind}/{K8sWorkloadName}/workload.templates.json#/block/job_pods"
+                                        }
+                                      ]
+                                    }
+                                  }
+                                },
+                                "default": {
+                                  "@block/column": {
+                                    "items": [
+                                      {
+                                        "@block/grid": {
+                                          "cols": 2,
+                                          "default_rows": 1,
+                                          "row_height": "56r",
+                                          "items": [
+                                            {
+                                              "@block/use": "@frames/@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/workloads/{K8sWorkloadKind}/{K8sWorkloadName}/workload.templates.json#/block/workload_replicas"
+                                            },
+                                            {
+                                              "@block/use": "@frames/@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/workloads/{K8sWorkloadKind}/{K8sWorkloadName}/workload.templates.json#/block/workload_restarts"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      {
+                                        "@block/grid": {
+                                          "cols": 2,
+                                          "default_rows": 1,
+                                          "row_height": "56r",
+                                          "items": [
+                                            {
+                                              "@block/use": "@frames/@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/workloads/{K8sWorkloadKind}/{K8sWorkloadName}/workload.templates.json#/block/workload_cpu_by_pod"
+                                            },
+                                            {
+                                              "@block/use": "@frames/@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/workloads/{K8sWorkloadKind}/{K8sWorkloadName}/workload.templates.json#/block/workload_memory_by_pod"
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      {
+                                        "@block/use": "@frames/@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/workloads/{K8sWorkloadKind}/{K8sWorkloadName}/workload.templates.json#/block/workload_pods"
+                                      }
+                                    ]
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "@block/use": "@frames/@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/workloads/{K8sWorkloadKind}/{K8sWorkloadName}/workload.templates.json#/block/workload_services"
+                          },
+                          {
+                            "@block/use": "@frames/@opentelemetry/k8s/network.templates.json#/block/workload_peers_section"
+                          },
+                          {
+                            "@block/use": "@frames/@opentelemetry/k8s/events.templates.json#/block/object_events"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "@block/box": {
+                      "width": "56c",
+                      "@block/case": {
+                        "lookup": {
+                          "from": { "@expr/get": "K8sWorkloadKind" },
+                          "cases": {
+                            "CronJob": {
+                              "@block/kv": {
+                                "id": "cronjob_kv",
+                                "direction": "column",
+                                "chrome": true,
+                                "empty": "No cluster-receiver samples for this CronJob in the window.",
+                                "from": "cronjob_facts",
+                                "columns": [
+                                  {
+                                    "title": "Kind",
+                                    "value": { "@expr/get": "K8sWorkloadKind" },
+                                    "@block/use": "@frames/@opentelemetry/badges.templates.json#/block/workload_kind_badge"
+                                  },
+                                  {
+                                    "title": "Active jobs",
+                                    "value": { "@expr/get": "cronjob_state.CronJobActiveJobs" }
+                                  },
+                                  { "title": "Runs", "value": "Runs" },
+                                  { "title": "Succeeded", "value": "Succeeded" },
+                                  { "title": "Failed", "value": "Failed" },
+                                  { "title": "Running", "value": "Active" },
+                                  {
+                                    "title": "Namespace",
+                                    "@block/link": {
+                                      "route": {
+                                        "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}",
+                                        "params": {
+                                          "K8sClusterName": { "@expr/get": "K8sClusterName" },
+                                          "K8sNamespaceName": { "@expr/get": "K8sNamespaceName" }
+                                        },
+                                        "text": { "@expr/get": "K8sNamespaceName" }
+                                      }
+                                    }
+                                  }
+                                ],
+                                "title": "CronJob"
+                              }
+                            },
+                            "Job": {
+                              "@block/kv": {
+                                "id": "job_kv",
+                                "direction": "column",
+                                "chrome": true,
+                                "empty": "No cluster-receiver samples for this Job in the window.",
+                                "from": "job_state",
+                                "columns": [
+                                  {
+                                    "title": "Kind",
+                                    "value": { "@expr/get": "K8sWorkloadKind" },
+                                    "@block/use": "@frames/@opentelemetry/badges.templates.json#/block/workload_kind_badge"
+                                  },
+                                  { "title": "Active pods", "value": "JobActivePods" },
+                                  { "title": "Succeeded", "value": "JobSuccessfulPods" },
+                                  { "title": "Failed", "value": "JobFailedPods" },
+                                  { "title": "Completions", "value": "JobDesiredSuccessfulPods" },
+                                  { "title": "Parallelism", "value": "JobMaxParallelPods" },
+                                  {
+                                    "title": "Pods seen",
+                                    "value": { "@expr/get": "job_owner.PodCount" }
+                                  },
+                                  {
+                                    "title": "CronJob",
+                                    "@block/case": {
+                                      "lookup": {
+                                        "from": { "@expr/get": "job_owner.K8sCronJobName" },
+                                        "cases": { "": { "@block/text": "—" } },
+                                        "default": {
+                                          "@block/link": {
+                                            "route": {
+                                              "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/workloads/{K8sWorkloadKind}/{K8sWorkloadName}",
+                                              "params": {
+                                                "K8sClusterName": { "@expr/get": "K8sClusterName" },
+                                                "K8sNamespaceName": {
+                                                  "@expr/get": "K8sNamespaceName"
+                                                },
+                                                "K8sWorkloadKind": {
+                                                  "@expr/get": "job_owner.CronJobKind"
+                                                },
+                                                "K8sWorkloadName": {
+                                                  "@expr/get": "job_owner.K8sCronJobName"
+                                                }
+                                              },
+                                              "text": { "@expr/get": "job_owner.K8sCronJobName" }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "title": "Namespace",
+                                    "@block/link": {
+                                      "route": {
+                                        "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}",
+                                        "params": {
+                                          "K8sClusterName": { "@expr/get": "K8sClusterName" },
+                                          "K8sNamespaceName": { "@expr/get": "K8sNamespaceName" }
+                                        },
+                                        "text": { "@expr/get": "K8sNamespaceName" }
+                                      }
+                                    }
+                                  }
+                                ],
+                                "title": "Job"
+                              }
+                            }
+                          },
+                          "default": {
+                            "@block/kv": {
+                              "id": "workload_kv",
+                              "from": "workload_facts",
+                              "direction": "column",
+                              "empty": "No cluster-receiver samples for this workload in the window.",
+                              "columns": [
+                                {
+                                  "title": "Kind",
+                                  "column": "K8sWorkloadKind",
+                                  "@block/use": "@frames/@opentelemetry/badges.templates.json#/block/workload_kind_badge"
+                                },
+                                { "title": "Desired", "value": "Desired" },
+                                { "title": "Available", "value": "Available" },
+                                {
+                                  "title": "Pods seen",
+                                  "value": { "@expr/get": "workload_pods.PodCount" }
+                                },
+                                {
+                                  "title": "Namespace",
+                                  "@block/link": {
+                                    "route": {
+                                      "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}",
+                                      "params": {
+                                        "K8sClusterName": { "@expr/get": "K8sClusterName" },
+                                        "K8sNamespaceName": { "@expr/get": "K8sNamespaceName" }
+                                      },
+                                      "text": { "@expr/get": "K8sNamespaceName" }
+                                    }
+                                  }
+                                },
+                                {
+                                  "title": "Service",
+                                  "@block/case": {
+                                    "lookup": {
+                                      "from": { "@expr/get": "workload_pods.AppName" },
+                                      "cases": { "": { "@block/text": "—" } },
+                                      "default": {
+                                        "@block/link": {
+                                          "route": {
+                                            "route": "@opentelemetry/services/{ServiceName}",
+                                            "params": {
+                                              "ServiceName": {
+                                                "@expr/get": "workload_pods.AppName"
+                                              }
+                                            },
+                                            "text": { "@expr/get": "workload_pods.AppName" }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              ],
+                              "chrome": true,
+                              "title": "Workload"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

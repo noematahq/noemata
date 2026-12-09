@@ -1,0 +1,168 @@
+{
+  "templates": {
+    "workflows": {
+      "node_disk_forecast": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "critical_threshold": {
+                "type": "number",
+                "default": 24
+              },
+              "warning_threshold": {
+                "type": "number",
+                "default": 96
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "execute": {
+              "threshold": {
+                "from": {
+                  "@expr/query": {
+                    "sql": "SELECT K8sClusterName, K8sNodeName, K8sNodeUid, argMax(Used, T) AS UsedNow, argMax(Capacity, T) AS Capacity, tupleElement(simpleLinearRegression(T, Used), 1) AS BytesPerSec FROM (SELECT K8sClusterName, K8sNodeName, K8sNodeUid, toFloat64(toUnixTimestamp(toStartOfHour(TimeUnix))) AS T, avgIf(Value, MetricName = 'k8s.node.filesystem.usage') AS Used, maxIf(Value, MetricName = 'k8s.node.filesystem.capacity') AS Capacity FROM metrics_gauge WHERE MetricName IN ('k8s.node.filesystem.usage', 'k8s.node.filesystem.capacity') AND K8sNodeName != '' GROUP BY K8sClusterName, K8sNodeName, K8sNodeUid, T) GROUP BY K8sClusterName, K8sNodeName, K8sNodeUid",
+                    "timerange": {
+                      "transform": {
+                        "window": {
+                          "value": 6,
+                          "unit": "hours"
+                        }
+                      }
+                    }
+                  }
+                },
+                "group_by": ["K8sClusterName", "K8sNodeName"],
+                "value": "(any(Capacity) - any(UsedNow)) / greatest(any(BytesPerSec), 1e-9) / 3600",
+                "require": "any(BytesPerSec) > 0 AND (any(Capacity) - any(UsedNow)) / nullif(any(Capacity), 0) < 0.15",
+                "alert": {
+                  "levels": {
+                    "critical": {
+                      "below": {
+                        "@expr/get_context": "critical_threshold"
+                      }
+                    },
+                    "warning": {
+                      "below": {
+                        "@expr/get_context": "warning_threshold"
+                      }
+                    }
+                  },
+                  "for": 2
+                },
+                "resource_attributes": {
+                  "k8s.node.uid": {
+                    "sql": "any(nullIf(K8sNodeUid, ''))"
+                  },
+                  "k8s.cluster.name": {
+                    "sql": "K8sClusterName"
+                  },
+                  "k8s.node.name": {
+                    "sql": "K8sNodeName"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "failed_scheduling": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "threshold": {
+                "type": "number",
+                "default": 0
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "execute": {
+              "threshold": {
+                "from": "k8s_events",
+                "where": "EventReason IN ('FailedScheduling', 'NotTriggerScaleUp')",
+                "group_by": ["K8sClusterName", "ObjectNamespace", "ObjectName"],
+                "observed_route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{ObjectNamespace}/pods/{ObjectName}",
+                "value": "toFloat64(count())",
+                "alert": {
+                  "levels": {
+                    "warning": {
+                      "above": {
+                        "@expr/get_context": "threshold"
+                      }
+                    }
+                  }
+                },
+                "resource_attributes": {
+                  "k8s.pod.uid": {
+                    "sql": "any(nullIf(ObjectUid, ''))"
+                  },
+                  "k8s.cluster.name": {
+                    "sql": "K8sClusterName"
+                  },
+                  "k8s.namespace.name": {
+                    "sql": "ObjectNamespace"
+                  },
+                  "k8s.pod.name": {
+                    "sql": "ObjectName"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "probe_failures": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "threshold": {
+                "type": "number",
+                "default": 2
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "execute": {
+              "threshold": {
+                "from": "k8s_events",
+                "where": "EventReason = 'Unhealthy'",
+                "group_by": ["K8sClusterName", "ObjectNamespace", "ObjectName"],
+                "observed_route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{ObjectNamespace}/pods/{ObjectName}",
+                "value": "toFloat64(count())",
+                "alert": {
+                  "levels": {
+                    "warning": {
+                      "above": {
+                        "@expr/get_context": "threshold"
+                      }
+                    }
+                  }
+                },
+                "resource_attributes": {
+                  "k8s.pod.uid": {
+                    "sql": "any(nullIf(ObjectUid, ''))"
+                  },
+                  "k8s.cluster.name": {
+                    "sql": "K8sClusterName"
+                  },
+                  "k8s.namespace.name": {
+                    "sql": "ObjectNamespace"
+                  },
+                  "k8s.pod.name": {
+                    "sql": "ObjectName"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

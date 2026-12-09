@@ -1,0 +1,68 @@
+{
+  "title": "{{McpServerName}}",
+  "page": {
+    "@block/page": {
+      "title": {
+        "@expr/handlebars": "{{McpServerName}}"
+      },
+      "@block/context": {
+        "extend": {
+          "facts": {
+            "@expr/query": {
+              "from": "tool_spans",
+              "select": [
+                {
+                  "as": {
+                    "CallCount": "toUInt32(count())",
+                    "ToolCount": "toUInt32(uniqIf(McpToolName, McpToolName != ''))"
+                  }
+                },
+                "SpanSessionCount",
+                "DurationP95"
+              ],
+              "where": "IsMcpTool"
+            }
+          }
+        },
+        "@block/column": {
+          "items": [
+            {
+              "@block/query_bar": { "comparison": true }
+            },
+            {
+              "@block/use": {
+                "ref": "@frames/@claude_code/mcp/servers/server.templates.json#/block/kpis",
+                "id": "server_kpis"
+              }
+            },
+            {
+              "@block/grid": {
+                "cols": 2,
+                "default_rows": 3,
+                "items": [
+                  {
+                    "@block/use": "@frames/@claude_code/mcp/servers/server.templates.json#/block/mcp_calls_ts"
+                  },
+                  {
+                    "@block/use": "@frames/@claude_code/mcp/servers/server.templates.json#/block/mcp_connections_ts"
+                  }
+                ]
+              }
+            },
+            {
+              "@block/grid": {
+                "cols": 1,
+                "items": [
+                  {
+                    "rows": 6,
+                    "@block/use": "@frames/@claude_code/mcp/servers/server.templates.json#/block/mcp_server_tools"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

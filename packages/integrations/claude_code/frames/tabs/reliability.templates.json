@@ -1,0 +1,681 @@
+{
+  "templates": {
+    "blocks": {
+      "kpis": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "event_totals": {
+                "@expr/paired_query": {
+                  "from": "events",
+                  "select": [
+                    "ApiErrorCount",
+                    "EventToolFailureRate",
+                    "HookErrorCount",
+                    "McpConnectionFailureCount"
+                  ],
+                  "resolution": "none",
+                  "background": {
+                    "timerange": {
+                      "transform": {
+                        "shift": "previous_period"
+                      }
+                    }
+                  }
+                }
+              },
+              "span_totals": {
+                "@expr/paired_query": {
+                  "from": "llm_request_spans",
+                  "select": ["LlmRequestCount", "RetryRate"],
+                  "resolution": "none",
+                  "background": {
+                    "timerange": {
+                      "transform": {
+                        "shift": "previous_period"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 6,
+              "default_rows": 1,
+              "items": [
+                {
+                  "@block/stat": {
+                    "id": "stat_api_requests",
+                    "title": "API requests",
+                    "from": "span_totals",
+                    "value": "LlmRequestCount",
+                    "format": {
+                      "number": {
+                        "compact": true
+                      }
+                    }
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_api_errors",
+                    "title": "API errors",
+                    "from": "event_totals",
+                    "value": "ApiErrorCount",
+                    "format": {
+                      "number": {}
+                    },
+                    "polarity": "negative"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_retry_rate",
+                    "title": "Retry rate",
+                    "from": "span_totals",
+                    "value": "RetryRate",
+                    "format": "percent",
+                    "polarity": "negative"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_tool_failure_rate",
+                    "title": "Tool failure rate",
+                    "from": "event_totals",
+                    "value": "EventToolFailureRate",
+                    "format": "percent",
+                    "polarity": "negative",
+                    "description": "Share of tool calls the agent was told failed. Events under-report — 13% of failures appear only on the inner execution span."
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_hook_errors",
+                    "title": "Hook errors",
+                    "from": "event_totals",
+                    "value": "HookErrorCount",
+                    "format": {
+                      "number": {}
+                    },
+                    "polarity": "negative",
+                    "description": "Non-blocking hook errors. A hook that errors does not stop the tool it guards, so this is silent unless something reports it."
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_mcp_failures",
+                    "title": "MCP conn. failures",
+                    "from": "event_totals",
+                    "value": "McpConnectionFailureCount",
+                    "format": {
+                      "number": {}
+                    },
+                    "polarity": "negative",
+                    "description": "Connection attempts that ended in `failed`. Disconnects are ordinary lifecycle and are not counted here."
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "api_duration": {
+        "reference": {
+          "@block/plot": {
+            "multi": {
+              "id": "api_duration_percentiles",
+              "scales": {
+                "y": {
+                  "label": "Duration",
+                  "format": {
+                    "duration": {
+                      "input": "milliseconds"
+                    }
+                  }
+                }
+              },
+              "marks": [
+                {
+                  "line_y": {
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "llm_requests",
+                        "select": ["ApiDurationP50", "ApiDurationP95"]
+                      }
+                    },
+                    "y": "ApiDurationP50",
+                    "label": "p50"
+                  }
+                },
+                {
+                  "line_y": {
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "llm_requests",
+                        "select": ["ApiDurationP50", "ApiDurationP95"]
+                      }
+                    },
+                    "y": "ApiDurationP95",
+                    "label": "p95"
+                  }
+                }
+              ],
+              "title": "API request duration",
+              "description": "Total request duration tracks output length, not service speed — use TTFT for latency and tokens/s for throughput."
+            }
+          }
+        }
+      },
+      "ttft": {
+        "reference": {
+          "@block/plot": {
+            "multi": {
+              "id": "ttft_percentiles",
+              "empty": "No llm_request spans in the window — enable the traces beta (CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1 with OTEL_TRACES_EXPORTER=otlp) to record them.",
+              "scales": {
+                "y": {
+                  "label": "TTFT",
+                  "format": {
+                    "duration": {
+                      "input": "milliseconds"
+                    }
+                  }
+                }
+              },
+              "marks": [
+                {
+                  "line_y": {
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "llm_request_spans",
+                        "select": ["TtftP50", "TtftP95"]
+                      }
+                    },
+                    "y": "TtftP50",
+                    "label": "p50"
+                  }
+                },
+                {
+                  "line_y": {
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "llm_request_spans",
+                        "select": ["TtftP50", "TtftP95"]
+                      }
+                    },
+                    "y": "TtftP95",
+                    "label": "p95"
+                  }
+                }
+              ],
+              "title": "Time to first token",
+              "description": "How long until the model starts answering, from llm_request spans (requires the traces beta)."
+            }
+          }
+        }
+      },
+      "generation_speed": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "speed_by": {
+                "@expr/url_state": {
+                  "key": "speed_by",
+                  "schema": {
+                    "type": "string"
+                  },
+                  "defaults": "By model"
+                }
+              }
+            },
+            "@block/plot": {
+              "line_y": {
+                "id": "generation_speed_by_breakdown",
+                "from": {
+                  "@expr/timeseries_query": {
+                    "from": "llm_requests",
+                    "select": {
+                      "@expr/case": {
+                        "lookup": {
+                          "from": { "@expr/get": "speed_by" },
+                          "cases": {
+                            "By effort": [
+                              "OutputTokensPerSecond",
+                              { "as": { "Key": "EffortLabel" } }
+                            ],
+                            "By source": [
+                              "OutputTokensPerSecond",
+                              { "as": { "Key": "coalesce(nullif(QuerySource, ''), 'unknown')" } }
+                            ],
+                            "None": ["OutputTokensPerSecond", { "as": { "Key": "'all requests'" } }]
+                          },
+                          "default": ["OutputTokensPerSecond", { "as": { "Key": "ModelLabel" } }]
+                        }
+                      }
+                    },
+                    "group_by": {
+                      "@expr/case": {
+                        "lookup": {
+                          "from": { "@expr/get": "speed_by" },
+                          "cases": { "None": "" },
+                          "default": "Key"
+                        }
+                      }
+                    }
+                  }
+                },
+                "y": "OutputTokensPerSecond",
+                "color": "Key",
+                "scales": {
+                  "y": {
+                    "label": "Tokens / s"
+                  },
+                  "color": {
+                    "domain": {
+                      "@expr/case": {
+                        "lookup": {
+                          "from": { "@expr/get": "speed_by" },
+                          "cases": {
+                            "By effort": ["low", "medium", "high", "xhigh", "max", "unknown"]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "title": "Generation speed",
+                "description": "Output tokens per second of API wall time, split by the selected breakdown.",
+                "aside": {
+                  "@block/option": {
+                    "single": {
+                      "placeholder": "Breakdown",
+                      "options": [
+                        {
+                          "value": "By model"
+                        },
+                        {
+                          "value": "By effort"
+                        },
+                        {
+                          "value": "By source"
+                        },
+                        {
+                          "value": "None"
+                        }
+                      ],
+                      "selected": {
+                        "@expr/context_state": "speed_by"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "api_requests": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "requests_by": {
+                "@expr/url_state": {
+                  "key": "requests_by",
+                  "schema": {
+                    "type": "string"
+                  },
+                  "defaults": "By model"
+                }
+              }
+            },
+            "@block/plot": {
+              "bar_y": {
+                "id": "api_requests_by_breakdown",
+                "from": {
+                  "@expr/timeseries_query": {
+                    "from": "llm_requests",
+                    "select": {
+                      "@expr/case": {
+                        "lookup": {
+                          "from": { "@expr/get": "requests_by" },
+                          "cases": {
+                            "By effort": [
+                              { "as": { "RequestCount": "ApiRequestCount" } },
+                              { "as": { "Key": "EffortLabel" } }
+                            ],
+                            "By source": [
+                              { "as": { "RequestCount": "ApiRequestCount" } },
+                              { "as": { "Key": "coalesce(nullif(QuerySource, ''), 'unknown')" } }
+                            ],
+                            "None": [
+                              { "as": { "RequestCount": "ApiRequestCount" } },
+                              { "as": { "Key": "'all requests'" } }
+                            ]
+                          },
+                          "default": [
+                            { "as": { "RequestCount": "ApiRequestCount" } },
+                            { "as": { "Key": "ModelLabel" } }
+                          ]
+                        }
+                      }
+                    },
+                    "group_by": {
+                      "@expr/case": {
+                        "lookup": {
+                          "from": { "@expr/get": "requests_by" },
+                          "cases": { "None": "" },
+                          "default": "Key"
+                        }
+                      }
+                    }
+                  }
+                },
+                "y": "RequestCount",
+                "color": "Key",
+                "scales": {
+                  "y": {
+                    "label": "Requests"
+                  },
+                  "color": {
+                    "domain": {
+                      "@expr/case": {
+                        "lookup": {
+                          "from": { "@expr/get": "requests_by" },
+                          "cases": {
+                            "By effort": ["low", "medium", "high", "xhigh", "max", "unknown"]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "title": "API requests",
+                "description": "Request volume split by the selected breakdown — auxiliary calls (titles, summaries) ride on the small models.",
+                "aside": {
+                  "@block/option": {
+                    "single": {
+                      "placeholder": "Breakdown",
+                      "options": [
+                        {
+                          "value": "By model"
+                        },
+                        {
+                          "value": "By effort"
+                        },
+                        {
+                          "value": "By source"
+                        },
+                        {
+                          "value": "None"
+                        }
+                      ],
+                      "selected": {
+                        "@expr/context_state": "requests_by"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "api_errors": {
+        "reference": {
+          "@block/table": {
+            "id": "api_errors_table",
+            "from": {
+              "query": {
+                "from": "api_errors",
+                "select": [
+                  "Timestamp",
+                  "ModelLabel",
+                  {
+                    "as": {
+                      "Status": "if(ErrorKind = 'api_retries_exhausted', 'retries exhausted', ApiStatusCode)"
+                    }
+                  },
+                  "Attempt",
+                  "ErrorMessage",
+                  "SessionId"
+                ],
+                "order_by": {
+                  "by": {
+                    "Timestamp": "desc"
+                  }
+                },
+                "limit": 50
+              }
+            },
+            "defer": {
+              "session": {
+                "from": {
+                  "@expr/query": {
+                    "from": "session_titles",
+                    "select": ["SessionId", "SessionLabel"],
+                    "where": "SessionId IN (SELECT SessionId FROM visible)",
+                    "group_by": "SessionId"
+                  }
+                },
+                "on": "SessionId"
+              }
+            },
+            "row_trigger": {
+              "click": {
+                "@block/drawer": {
+                  "title": "Session",
+                  "size": "md",
+                  "@block/use": {
+                    "ref": "@frames/@claude_code/claude_code.templates.json#/block/session_peek",
+                    "id": "api_errors_peek"
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Time",
+                "value": "Timestamp",
+                "format": "relative"
+              },
+              {
+                "title": "Model",
+                "value": "ModelLabel"
+              },
+              {
+                "title": "Status",
+                "value": "Status"
+              },
+              {
+                "title": "Attempt",
+                "value": "Attempt"
+              },
+              {
+                "title": "Error",
+                "value": "ErrorMessage"
+              },
+              {
+                "title": "Session",
+                "value": "SessionLabel",
+                "column": "SessionId"
+              }
+            ],
+            "compact": true,
+            "title": "API errors",
+            "description": "Failed Messages API calls with status and attempt count. Calls that exhausted their retries appear as status “retries exhausted”."
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": {
+                  "ref": "@frames/@claude_code/tabs/reliability.templates.json#/block/kpis",
+                  "id": "reliability_kpis"
+                }
+              },
+              {
+                "@block/grid": {
+                  "cols": 2,
+                  "default_rows": 3,
+                  "items": [
+                    {
+                      "@block/use": {
+                        "ref": "@frames/@claude_code/tabs/reliability.templates.json#/block/api_duration",
+                        "id": "api_duration"
+                      }
+                    },
+                    {
+                      "@block/use": {
+                        "ref": "@frames/@claude_code/tabs/reliability.templates.json#/block/ttft",
+                        "id": "reliability_ttft"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "@block/grid": {
+                  "cols": 2,
+                  "default_rows": 3,
+                  "items": [
+                    {
+                      "@block/use": {
+                        "ref": "@frames/@claude_code/tabs/reliability.templates.json#/block/generation_speed",
+                        "id": "generation_speed"
+                      }
+                    },
+                    {
+                      "@block/use": {
+                        "ref": "@frames/@claude_code/tabs/reliability.templates.json#/block/api_requests",
+                        "id": "api_requests"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "@block/grid": {
+                  "cols": 2,
+                  "default_rows": 3,
+                  "items": [
+                    {
+                      "@block/use": {
+                        "ref": "@frames/@claude_code/tabs/reliability.templates.json#/block/tool_failures",
+                        "id": "tool_failures"
+                      }
+                    },
+                    {
+                      "@block/use": {
+                        "ref": "@frames/@claude_code/tabs/reliability.templates.json#/block/mcp_connections",
+                        "id": "mcp_connections"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "@block/grid": {
+                  "cols": 1,
+                  "default_rows": 3,
+                  "items": [
+                    {
+                      "@block/use": {
+                        "ref": "@frames/@claude_code/tabs/reliability.templates.json#/block/api_errors",
+                        "id": "reliability_api_errors"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "tool_failures": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "id": "tool_failures_over_time",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "tool_executions",
+                  "select": [
+                    "ToolFailureCount",
+                    {
+                      "as": {
+                        "Tool": "coalesce(nullif(ToolName, ''), 'unknown')"
+                      }
+                    }
+                  ],
+                  "where": "NOT ToolSuccess",
+                  "group_by": "Tool"
+                }
+              },
+              "y": "ToolFailureCount",
+              "color": "Tool",
+              "scales": {
+                "y": {
+                  "label": "Failures"
+                }
+              },
+              "title": "Tool failures",
+              "description": "Tool calls that came back as failures, by tool. MCP tools carry their `mcp__<server>__<tool>` name when `OTEL_LOG_TOOL_DETAILS=1` is set and report as `mcp_tool` otherwise.",
+              "link": { "route": "@claude_code/tools" }
+            }
+          }
+        }
+      },
+      "mcp_connections": {
+        "reference": {
+          "@block/plot": {
+            "bar_x": {
+              "id": "mcp_connection_outcomes",
+              "from": {
+                "@expr/query": {
+                  "from": "mcp_connections",
+                  "select": [
+                    {
+                      "as": {
+                        "Server": "coalesce(nullif(McpServerName, ''), nullif(McpServerFallbackName, ''), 'unknown')"
+                      }
+                    },
+                    "ConnectionCount"
+                  ],
+                  "where": "McpConnectionStatus = 'failed'",
+                  "group_by": "Server",
+                  "order_by": {
+                    "by": {
+                      "ConnectionCount": "desc"
+                    }
+                  },
+                  "limit": 8
+                }
+              },
+              "x": "ConnectionCount",
+              "y": "Server",
+              "color": "Server",
+              "scales": {
+                "x": {
+                  "label": "Failed connections"
+                },
+                "y": {
+                  "axis": "bars"
+                },
+                "color": {
+                  "legend": false
+                }
+              },
+              "title": "MCP connection failures",
+              "description": "Connection attempts that ended in `failed`, by server. A server that reconnects all day still works — this counts only the attempts that did not. Server names read through both the aliased and the original attribute, since the collector's alias only applies to rows ingested after it shipped.",
+              "link": { "route": "@claude_code/mcp/servers" }
+            }
+          }
+        }
+      }
+    }
+  }
+}

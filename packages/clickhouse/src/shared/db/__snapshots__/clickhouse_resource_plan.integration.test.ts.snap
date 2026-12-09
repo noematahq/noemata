@@ -1,0 +1,73 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the ClickHouse resource plan > indexes and projects the exporter's column instead of adding one 1`] = `
+{
+  "columns": [
+    {
+      "default_expression": "ResourceAttributes['k8s.pod.name']",
+      "default_kind": "MATERIALIZED",
+      "name": "__otel_materialized_k8s.pod.name",
+      "type": "LowCardinality(String)",
+    },
+  ],
+  "indexes": [
+    {
+      "expr": "\`__otel_materialized_k8s.pod.name\`",
+      "name": "__nm_0",
+      "type_full": "bloom_filter(0.01)",
+    },
+  ],
+  "projections": [
+    {
+      "name": "__nm_1",
+      "query": "SELECT *, \`__otel_materialized_k8s.pod.name\` ORDER BY \`__otel_materialized_k8s.pod.name\`, Timestamp",
+    },
+  ],
+}
+`;
+
+exports[`the ClickHouse resource plan > installs columns, indexes and projections that serve reads, and removes them in reverse 1`] = `
+{
+  "columns": [
+    {
+      "default_expression": "ResourceAttributes['k8s.pod.name']",
+      "default_kind": "MATERIALIZED",
+      "name": "__nm_0",
+      "type": "LowCardinality(String)",
+    },
+    {
+      "default_expression": "toStartOfHour(Timestamp, 'UTC')",
+      "default_kind": "MATERIALIZED",
+      "name": "__nm_1",
+      "type": "DateTime",
+    },
+  ],
+  "indexes": [
+    {
+      "expr": "Body",
+      "name": "__nm_2",
+      "type_full": "text(tokenizer = 'splitByNonAlpha')",
+    },
+    {
+      "expr": "__nm_0",
+      "name": "__nm_3",
+      "type_full": "bloom_filter(0.01)",
+    },
+    {
+      "expr": "__nm_1",
+      "name": "__nm_4",
+      "type_full": "minmax",
+    },
+  ],
+  "projections": [
+    {
+      "name": "__nm_5",
+      "query": "SELECT Body, __nm_0, __nm_1 ORDER BY (__nm_1)",
+    },
+    {
+      "name": "__nm_6",
+      "query": "SELECT *, __nm_0 ORDER BY __nm_0, Timestamp",
+    },
+  ],
+}
+`;

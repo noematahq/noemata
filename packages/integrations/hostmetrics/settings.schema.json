@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "receiver": {
+      "description": "Whether and how the hostmetrics receiver scrapes the host. Without this entry, the receiver runs every scraper every 30 seconds.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled"],
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "description": "Whether the collector runs the receiver. Set to false to disable host collection, including when an integration that requires hostmetrics, such as `claude_code` or `codex`, is installed."
+        },
+        "collection_interval": {
+          "description": "Time between scrapes: an integer count with a unit (ms|s|m|h|d), e.g. \"30s\" or \"5m\". Defaults to \"30s\".",
+          "type": "string",
+          "pattern": "^[1-9][0-9]*(ms|s|m|h|d)$"
+        },
+        "scrapers": {
+          "description": "Scrapers to run. Each defaults to true; set one to false to stop collecting its metrics. With every scraper off, the receiver is omitted.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "cpu": { "type": "boolean", "description": "CPU time and core counts (system.cpu.*)." },
+            "memory": {
+              "type": "boolean",
+              "description": "Memory usage (system.memory.*, system.linux.memory.*)."
+            },
+            "disk": { "type": "boolean", "description": "Disk I/O (system.disk.*)." },
+            "filesystem": {
+              "type": "boolean",
+              "description": "Filesystem usage and inodes (system.filesystem.*)."
+            },
+            "network": {
+              "type": "boolean",
+              "description": "Network traffic, errors and connections (system.network.*)."
+            },
+            "load": {
+              "type": "boolean",
+              "description": "Load averages (system.cpu.load_average.*)."
+            },
+            "paging": {
+              "type": "boolean",
+              "description": "Swap usage, paging operations and page faults (system.paging.*)."
+            },
+            "processes": {
+              "type": "boolean",
+              "description": "Process counts by status (system.processes.*)."
+            },
+            "system": { "type": "boolean", "description": "Uptime (system.uptime)." },
+            "process": {
+              "type": "boolean",
+              "description": "Per-process CPU, memory, threads and open files (process.*), one series per PID."
+            }
+          }
+        }
+      }
+    },
+    "metrics": {
+      "description": "Metric groups to collect beyond the receiver's defaults, each named for what it observes.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "cpu_frequency": {
+          "type": "boolean",
+          "description": "Per-core clock speed (system.cpu.frequency), one reading per logical CPU per scrape. Defaults to true."
+        },
+        "hugepages": {
+          "type": "boolean",
+          "description": "Linux huge-page limits, reservations, surplus and usage (system.memory.linux.hugepages.*). Defaults to true; emits nothing off Linux."
+        },
+        "conntrack": {
+          "type": "boolean",
+          "description": "Linux connection-tracking table size and maximum (system.network.conntrack.*). Defaults to true; emits nothing off Linux."
+        },
+        "process_details": {
+          "type": "boolean",
+          "description": "Per-process uptime, context switches, page faults, disk operations, pending signals and (Windows) handles. Defaults to false: these are per-PID and one such metric costs roughly 100k rows an hour on a busy machine."
+        }
+      }
+    }
+  }
+}

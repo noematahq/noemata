@@ -1,0 +1,174 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`aggregates stored as their own state > stores state aggregates and marks any inexact 1`] = `
+{
+  "FirstKind": {
+    "columns": [
+      "FirstKind__0 = argMinState(Kind, tuple(TimeUnix, EventId))",
+    ],
+    "exact": true,
+    "read": [
+      "argMinMerge(FirstKind__0)",
+    ],
+  },
+  "Increase": {
+    "columns": [
+      "Increase__0 = maxMapState(map(SeriesKey, Value))",
+      "Increase__1 = minMapState(map(SeriesKey, Value))",
+    ],
+    "exact": true,
+    "read": [
+      "arraySum(mapValues(maxMapMerge(Increase__0))) - arraySum(mapValues(minMapMerge(Increase__1)))",
+    ],
+  },
+  "Last": {
+    "columns": [
+      "Last__0 = argMaxState(Value, TimeUnix)",
+    ],
+    "exact": true,
+    "read": [
+      "argMaxMerge(Last__0)",
+    ],
+  },
+  "LastIf": {
+    "columns": [
+      "LastIf__0 = argMaxStateIf(Value, TimeUnix, MetricName = 'up')",
+    ],
+    "exact": true,
+    "read": [
+      "argMaxMerge(LastIf__0)",
+    ],
+  },
+  "LastIfOrNull": {
+    "columns": [
+      "LastIfOrNull__0 = argMaxStateIf(Value, TimeUnix, MetricName = 'up')",
+      "LastIfOrNull__0_count = sumSimpleStateIf(toUInt64(1), Value IS NOT NULL AND TimeUnix IS NOT NULL AND MetricName = 'up')",
+    ],
+    "exact": true,
+    "read": [
+      "CASE WHEN sum(LastIfOrNull__0_count) = 0 THEN NULL ELSE argMaxMerge(LastIfOrNull__0) END",
+    ],
+  },
+  "LastOrNull": {
+    "columns": [
+      "LastOrNull__0 = argMaxState(Value, TimeUnix)",
+      "LastOrNull__0_count = sumSimpleStateIf(toUInt64(1), Value IS NOT NULL AND TimeUnix IS NOT NULL)",
+    ],
+    "exact": true,
+    "read": [
+      "CASE WHEN sum(LastOrNull__0_count) = 0 THEN NULL ELSE argMaxMerge(LastOrNull__0) END",
+    ],
+  },
+  "MaxMapOrNull": "MaxMapOrNull: maxMapOrNull has no rollup state",
+  "Workspace": {
+    "columns": [
+      "Workspace__0 = anyStateIf(Workspace, Workspace != '')",
+    ],
+    "exact": false,
+    "read": [
+      "anyMerge(Workspace__0)",
+    ],
+  },
+}
+`;
+
+exports[`the OrNull combinator > reads NULL, or [] for quantiles, when a leaf aggregated no value, and refuses the IfOrNull spellings that return NULL only for a group without rows 1`] = `
+{
+  "Callers": {
+    "columns": [
+      "Callers__0 = uniqCombinedState(Caller)",
+    ],
+    "read": [
+      "nullIf(uniqCombinedMerge(Callers__0), 0)",
+    ],
+  },
+  "Count": {
+    "columns": [
+      "Count__0 = sumSimpleState(toUInt64(1))",
+    ],
+    "read": [
+      "nullIf(sum(Count__0), 0)",
+    ],
+  },
+  "CountIf": {
+    "columns": [
+      "CountIf__0 = sumSimpleStateIf(toUInt64(1), StatusCode = 'Error')",
+    ],
+    "read": [
+      "nullIf(sum(CountIf__0), 0)",
+    ],
+  },
+  "CountIfOrNull": "CountIfOrNull: countIfOrNull returns NULL only for a group without rows; write countOrNullIf",
+  "Latencies": {
+    "columns": [
+      "Latencies__0 = quantileDDState(0.01)(Duration)",
+      "Latencies__0_count = sumSimpleStateIf(toUInt64(1), Duration IS NOT NULL)",
+    ],
+    "read": [
+      "CASE WHEN sum(Latencies__0_count) = 0 THEN [] ELSE quantilesDDMerge(0.01, 0.5, 0.9)(Latencies__0) END",
+    ],
+  },
+  "LatenciesIfOrNull": "LatenciesIfOrNull: quantilesIfOrNull returns NULL only for a group without rows; write quantilesOrNullIf",
+  "Latency": {
+    "columns": [
+      "Latency__0 = quantileDDState(0.01)(Duration)",
+      "Latency__0_count = sumSimpleStateIf(toUInt64(1), Duration IS NOT NULL)",
+    ],
+    "read": [
+      "CASE WHEN sum(Latency__0_count) = 0 THEN NULL ELSE quantileDDMerge(0.01, 0.9)(Latency__0) END",
+    ],
+  },
+  "Mean": {
+    "columns": [
+      "Mean__0_sum = sumSimpleStateIf(Duration, StatusCode = 'Error')",
+      "Mean__0_count = sumSimpleStateIf(toUInt64(1), Duration IS NOT NULL AND StatusCode = 'Error')",
+    ],
+    "read": [
+      "CASE WHEN sum(Mean__0_count) = 0 THEN NULL ELSE sum(Mean__0_sum) / sum(Mean__0_count) END",
+    ],
+  },
+  "PlainLatencies": {
+    "columns": [
+      "PlainLatencies__0 = quantileDDState(0.01)(Duration)",
+    ],
+    "read": [
+      "quantilesDDMerge(0.01, 0.5, 0.9)(PlainLatencies__0)",
+    ],
+  },
+  "Slowest": {
+    "columns": [
+      "Slowest__0 = maxSimpleState(Duration)",
+    ],
+    "read": [
+      "maxOrNull(Slowest__0)",
+    ],
+  },
+  "SlowestIf": {
+    "columns": [
+      "SlowestIf__0 = maxSimpleState(CASE WHEN StatusCode = 'Error' THEN (1, Duration) ELSE (0, Duration) END)",
+    ],
+    "read": [
+      "maxOrNullIf(tupleElement(SlowestIf__0, 2), tupleElement(SlowestIf__0, 1) = 1)",
+    ],
+  },
+  "Sum": {
+    "columns": [
+      "Sum__0 = sumSimpleState(Duration)",
+      "Sum__0_count = sumSimpleStateIf(toUInt64(1), Duration IS NOT NULL)",
+    ],
+    "read": [
+      "CASE WHEN sum(Sum__0_count) = 0 THEN NULL ELSE sum(Sum__0) END",
+    ],
+  },
+  "SumIf": {
+    "columns": [
+      "SumIf__0 = sumSimpleStateIf(Duration, StatusCode = 'Error')",
+      "SumIf__0_count = sumSimpleStateIf(toUInt64(1), Duration IS NOT NULL AND StatusCode = 'Error')",
+    ],
+    "read": [
+      "CASE WHEN sum(SumIf__0_count) = 0 THEN NULL ELSE sum(SumIf__0) END",
+    ],
+  },
+  "UniqIfOrNull": "UniqIfOrNull: uniqIfOrNull returns NULL only for a group without rows; write uniqOrNullIf",
+}
+`;

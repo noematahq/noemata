@@ -1,0 +1,690 @@
+{
+  "view": {
+    "imports": {
+      "@opentelemetry/views/logs": {
+        "tables": ["logs"],
+        "with": {
+          "FrameId": {
+            "value": {
+              "expression": "LogAttributes['noemata.frame_id']",
+              "title": "Frame"
+            }
+          },
+          "Route": "LogAttributes['noemata.route']",
+          "WorkflowFrameId": {
+            "value": {
+              "expression": "LogAttributes['noemata.workflow.frame_id']",
+              "title": "Workflow frame"
+            }
+          },
+          "WorkflowRoute": "LogAttributes['noemata.workflow.route']",
+          "OwnerFrameId": {
+            "value": {
+              "expression": "if(startsWith(WorkflowFrameId, '+/') OR WorkflowFrameId = '+', '', splitByString('/+/', WorkflowFrameId)[1])",
+              "title": "Owner frame"
+            }
+          },
+          "SubjectFrameId": {
+            "value": {
+              "expression": "if(FrameId != '', FrameId, WorkflowFrameId)",
+              "title": "Subject"
+            }
+          },
+          "WorkflowRef": {
+            "value": {
+              "expression": "if(mapContains(ScopeAttributes, 'noemata.workflow.ref'), ScopeAttributes['noemata.workflow.ref'], LogAttributes['noemata.workflow.ref'])",
+              "title": "Workflow"
+            }
+          },
+          "WorkflowName": {
+            "value": {
+              "expression": "arrayElement(splitByChar('#', WorkflowRef), -1)",
+              "title": "Name"
+            }
+          }
+        }
+      },
+      "@core/views/detections": {
+        "tables": ["frame_detections"]
+      },
+      "@opentelemetry/views/metrics_gauge": {
+        "tables": ["metrics_gauge"],
+        "with": {
+          "FrameId": {
+            "value": {
+              "expression": "Attributes['noemata.frame_id']",
+              "title": "Frame"
+            }
+          },
+          "Route": "Attributes['noemata.route']",
+          "WorkflowFrameId": {
+            "value": {
+              "expression": "Attributes['noemata.workflow.frame_id']",
+              "title": "Workflow frame"
+            }
+          },
+          "WorkflowRoute": "Attributes['noemata.workflow.route']",
+          "OwnerFrameId": {
+            "value": {
+              "expression": "if(startsWith(WorkflowFrameId, '+/') OR WorkflowFrameId = '+', '', splitByString('/+/', WorkflowFrameId)[1])",
+              "title": "Owner frame"
+            }
+          },
+          "SubjectFrameId": {
+            "value": {
+              "expression": "if(FrameId != '', FrameId, WorkflowFrameId)",
+              "title": "Subject"
+            }
+          },
+          "WorkflowRef": {
+            "value": {
+              "expression": "ScopeAttributes['noemata.workflow.ref']",
+              "title": "Workflow"
+            }
+          },
+          "WorkflowName": {
+            "value": {
+              "expression": "arrayElement(splitByChar('#', WorkflowRef), -1)",
+              "title": "Name"
+            }
+          }
+        }
+      },
+      "@opentelemetry/views/traces": {
+        "tables": ["traces"],
+        "with": {
+          "FrameId": {
+            "value": {
+              "expression": "SpanAttributes['noemata.frame_id']",
+              "title": "Frame"
+            }
+          },
+          "Route": "SpanAttributes['noemata.route']",
+          "WorkflowFrameId": {
+            "value": {
+              "expression": "SpanAttributes['noemata.workflow.frame_id']",
+              "title": "Workflow frame"
+            }
+          },
+          "WorkflowRoute": "SpanAttributes['noemata.workflow.route']",
+          "OwnerFrameId": {
+            "value": {
+              "expression": "if(startsWith(WorkflowFrameId, '+/') OR WorkflowFrameId = '+', '', splitByString('/+/', WorkflowFrameId)[1])",
+              "title": "Owner frame"
+            }
+          },
+          "SubjectFrameId": {
+            "value": {
+              "expression": "if(FrameId != '', FrameId, WorkflowFrameId)",
+              "title": "Subject"
+            }
+          },
+          "WorkflowRef": {
+            "value": {
+              "expression": "SpanAttributes['noemata.workflow.ref']",
+              "title": "Workflow"
+            }
+          },
+          "WorkflowName": {
+            "value": {
+              "expression": "arrayElement(splitByChar('#', WorkflowRef), -1)",
+              "title": "Name"
+            }
+          }
+        }
+      },
+      "@noemata/views/clickhouse_cost": {
+        "tables": {
+          "noemata_queries": {
+            "disable_auto_scope": true
+          }
+        }
+      }
+    },
+    "tables": {
+      "workflow_runs": {
+        "table": {
+          "from": "logs",
+          "where": "EventName = 'noemata.workflow.run' AND ScopeName = 'noemata.workflows'",
+          "with": {
+            "WorkflowPath": {
+              "value": {
+                "expression": "substring(WorkflowRef, 1, length(WorkflowRef) - length(WorkflowName) - 1)",
+                "title": "File"
+              }
+            },
+            "WorkflowHash": "LogAttributes['noemata.workflow.hash']",
+            "RunId": {
+              "value": {
+                "expression": "LogAttributes['noemata.workflow.run_id']",
+                "title": "Run"
+              }
+            },
+            "Occurrence": {
+              "value": {
+                "expression": "parseDateTime64BestEffortOrNull(LogAttributes['noemata.workflow.occurrence'])",
+                "title": "Occurrence"
+              }
+            },
+            "Outcome": {
+              "value": {
+                "expression": "LogAttributes['run.outcome']",
+                "title": "Outcome"
+              }
+            },
+            "Trigger": {
+              "value": {
+                "expression": "LogAttributes['run.trigger']",
+                "title": "Trigger"
+              }
+            },
+            "PhaseMs": {
+              "value": {
+                "expression": "toFloat64OrNull(LogAttributes['run.phase_ms'])",
+                "title": "Phase",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "RunDurationMs": {
+              "value": {
+                "expression": "toFloat64OrNull(LogAttributes['run.duration_ms'])",
+                "title": "Duration",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "EvaluatedRows": {
+              "value": {
+                "expression": "toUInt64OrNull(LogAttributes['run.evaluated_rows'])",
+                "title": "Evaluated rows"
+              }
+            },
+            "Steps": {
+              "value": {
+                "expression": "toUInt32OrNull(LogAttributes['run.steps'])",
+                "title": "Steps"
+              }
+            },
+            "FailedStep": {
+              "value": {
+                "expression": "toUInt32OrNull(LogAttributes['run.failed_step'])",
+                "title": "Failed step"
+              }
+            },
+            "Error": {
+              "value": {
+                "expression": "LogAttributes['run.error']",
+                "title": "Error"
+              }
+            },
+            "ErrorCause": {
+              "value": {
+                "expression": "substring(replaceRegexpOne(splitByString(' in scope ', replaceRegexpOne(Error, '^(Workflow step [0-9]+ failed: )?(.*DB::Exception: )?', ''))[1], ':? \\\\(while .*', ''), 1, 160)",
+                "title": "Cause"
+              }
+            },
+            "IsCompleted": "Outcome = 'completed'",
+            "IsFailed": "Outcome = 'failed'",
+            "IsAborted": "Outcome = 'aborted'",
+            "IsYielded": "Outcome = 'yielded'",
+            "IsFinished": "Outcome != 'yielded'",
+            "RunCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsFinished))",
+                "title": "Runs"
+              }
+            },
+            "FailureCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsFailed))",
+                "title": "Failures"
+              }
+            },
+            "AbortCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsAborted))",
+                "title": "Aborts"
+              }
+            },
+            "YieldCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsYielded))",
+                "title": "Yields"
+              }
+            },
+            "RunFailureRate": {
+              "value": {
+                "expression": "countIf(IsFailed) / nullif(countIf(IsFinished), 0)",
+                "title": "Failure rate",
+                "format": "percent"
+              }
+            },
+            "LastRunAt": {
+              "value": {
+                "expression": "max(Timestamp)",
+                "title": "Last run"
+              }
+            },
+            "LastOutcome": {
+              "value": {
+                "expression": "argMax(Outcome, Timestamp)",
+                "title": "Last outcome"
+              }
+            },
+            "LastRunDurationMs": {
+              "value": {
+                "expression": "argMax(RunDurationMs, Timestamp)",
+                "title": "Last duration",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "LastPhaseMs": {
+              "value": {
+                "expression": "argMax(PhaseMs, Timestamp)",
+                "title": "Last phase",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "LastFailureAt": {
+              "value": {
+                "expression": "maxOrNullIf(Timestamp, IsFailed)",
+                "title": "Last failure"
+              }
+            },
+            "LastError": {
+              "value": {
+                "expression": "argMaxIf(Error, Timestamp, IsFailed)",
+                "title": "Last error"
+              }
+            },
+            "LastEvaluatedRows": {
+              "value": {
+                "expression": "argMaxOrNullIf(EvaluatedRows, Timestamp, IsCompleted)",
+                "title": "Last evaluated rows"
+              }
+            },
+            "RunDurationAvg": {
+              "value": {
+                "expression": "avgOrNullIf(RunDurationMs, IsFinished)",
+                "title": "Average duration",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "RunDurationP95": {
+              "value": {
+                "expression": "quantileOrNullIf(0.95)(RunDurationMs, IsFinished)",
+                "title": "p95 duration",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "RunDurationMax": {
+              "value": {
+                "expression": "maxOrNullIf(RunDurationMs, IsFinished)",
+                "title": "Max duration",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "RunTimeTotal": {
+              "value": {
+                "expression": "sum(RunDurationMs)",
+                "title": "Time in runs",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "workflow_run_spans": {
+        "table": {
+          "from": "traces",
+          "where": "SpanName = 'workflow.run' AND ScopeName = 'noemata.workflows'",
+          "with": {
+            "WorkflowHash": "SpanAttributes['noemata.workflow.hash']",
+            "RunId": {
+              "value": {
+                "expression": "SpanAttributes['noemata.workflow.run_id']",
+                "title": "Run"
+              }
+            },
+            "Occurrence": {
+              "value": {
+                "expression": "parseDateTime64BestEffortOrNull(SpanAttributes['noemata.workflow.occurrence'])",
+                "title": "Occurrence"
+              }
+            },
+            "Outcome": {
+              "value": {
+                "expression": "SpanAttributes['run.outcome']",
+                "title": "Outcome"
+              }
+            },
+            "PhaseMs": {
+              "value": {
+                "expression": "toFloat64OrNull(SpanAttributes['run.phase_ms'])",
+                "title": "Phase",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "Steps": {
+              "value": {
+                "expression": "toUInt32OrNull(SpanAttributes['run.steps'])",
+                "title": "Steps"
+              }
+            },
+            "AdmissionWaitS": {
+              "value": {
+                "expression": "toFloat64OrNull(SpanAttributes['noemata.workflow.admission_wait_s'])",
+                "title": "Admission wait",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "Trigger": {
+              "value": {
+                "expression": "SpanAttributes['run.trigger']",
+                "title": "Trigger"
+              }
+            },
+            "Resumed": {
+              "value": {
+                "expression": "SpanAttributes['noemata.workflow.resumed'] = 'true'",
+                "title": "Resumed"
+              }
+            },
+            "StartLatenessS": {
+              "value": {
+                "expression": "dateDiff('millisecond', Occurrence + toIntervalMillisecond(toInt64(PhaseMs)), Timestamp) / 1000",
+                "title": "Start lateness",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "RunSpanCount": {
+              "value": {
+                "expression": "toUInt32(count())",
+                "title": "Runs"
+              }
+            },
+            "AdmissionWaitP95": {
+              "value": {
+                "expression": "quantileOrNull(0.95)(AdmissionWaitS)",
+                "title": "Admission wait p95",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "SpanTimeTotal": {
+              "value": {
+                "expression": "sum(DurationMs)",
+                "title": "Time in runs",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ScheduledRunCount": {
+              "counter": {
+                "title": "Initial scheduled runs",
+                "value": "1",
+                "where": "Trigger = 'schedule' AND NOT Resumed",
+                "temporality": "delta",
+                "nullable": false
+              }
+            }
+          }
+        }
+      },
+      "workflow_queries": {
+        "table": {
+          "from": "noemata_queries",
+          "where": "WorkflowRef != ''",
+          "with": {
+            "WorkflowName": {
+              "value": {
+                "expression": "arrayElement(splitByChar('#', WorkflowRef), -1)",
+                "title": "Name"
+              }
+            }
+          }
+        }
+      },
+      "workflow_alerts": {
+        "table": {
+          "from": "frame_detections",
+          "where": "Transition != ''",
+          "with": {
+            "DetectionKey": {
+              "value": {
+                "expression": "LogAttributes['noemata.detection.key']",
+                "title": "Key"
+              }
+            }
+          }
+        }
+      },
+      "workflow_health_alerts": {
+        "table": {
+          "from": "frame_detections",
+          "where": "Transition != '' AND WorkflowRef IN ('@frames/@noemata/detectors.workflows.json#workflow_failing', '@frames/@noemata/detectors.workflows.json#workflow_slow', '@frames/@noemata/detectors.workflows.json#workflow_noisy', '@frames/@noemata/detectors.workflows.json#workflow_silent_stream')",
+          "disable_auto_scope": true,
+          "with": {
+            "MonitoredRef": {
+              "value": {
+                "expression": "LogAttributes['noemata.detection.group.WorkflowRef']",
+                "title": "Monitored workflow"
+              }
+            }
+          }
+        }
+      },
+      "all_frame_workflow_readings": {
+        "parameterized_table": {
+          "parameters": ["frames"],
+          "timeseries": {
+            "from": {
+              "extend": "metrics_gauge"
+            },
+            "where": "ScopeName = 'noemata.workflows' AND arrayExists(f -> f = '' OR Attributes['noemata.workflow.frame_id'] = f OR startsWith(Attributes['noemata.workflow.frame_id'], concat(f, '/')) OR Attributes['noemata.frame_id'] = f OR startsWith(Attributes['noemata.frame_id'], concat(f, '/')), frames)",
+            "with": {
+              "WorkflowTitle": {
+                "value": {
+                  "expression": "ScopeAttributes['noemata.workflow.title']",
+                  "title": "Title"
+                }
+              },
+              "WorkflowStep": "toUInt32OrNull(ScopeAttributes['noemata.workflow.step'])",
+              "DetectionKind": {
+                "value": {
+                  "expression": "Attributes['noemata.detection.kind']",
+                  "title": "Kind"
+                }
+              },
+              "DetectionName": "Attributes['noemata.detection.name']",
+              "Instance": "Attributes['noemata.detection.instance']",
+              "DetectionKey": {
+                "value": {
+                  "expression": "Attributes['noemata.detection.key']",
+                  "title": "Key"
+                }
+              },
+              "InstanceKey": "if(Attributes['noemata.detection.key'] = '', '~', Attributes['noemata.detection.key'])",
+              "InstanceLabel": "if(Attributes['noemata.detection.label'] != '', Attributes['noemata.detection.label'], InstanceKey)",
+              "FiredAt": {
+                "value": {
+                  "expression": "parseDateTime64BestEffortOrNull(Attributes['noemata.alert.fired_at'])",
+                  "title": "Started"
+                }
+              },
+              "LevelSince": {
+                "value": {
+                  "expression": "parseDateTime64BestEffortOrNull(Attributes['noemata.alert.level_since'], 3, 'UTC')",
+                  "title": "Level since"
+                }
+              },
+              "IntervalSeconds": {
+                "value": {
+                  "expression": "toFloat64OrNull(ScopeAttributes['noemata.workflow.interval_seconds'])",
+                  "title": "Schedule interval",
+                  "format": {
+                    "duration": {
+                      "input": "seconds"
+                    }
+                  }
+                }
+              },
+              "BurnWindowSeconds": {
+                "value": {
+                  "expression": "toFloat64OrNull(Attributes['noemata.burn_rate.window_seconds'])",
+                  "title": "Burn window",
+                  "format": {
+                    "duration": {
+                      "input": "seconds"
+                    }
+                  }
+                }
+              },
+              "AlertLevel": {
+                "level": {
+                  "value": "Value",
+                  "where": "MetricName = 'noemata.alert.level'",
+                  "combine": "max",
+                  "title": "Alert level"
+                }
+              },
+              "FiringInstances": {
+                "level": {
+                  "value": "if(Value > 0, 1, 0)",
+                  "where": "MetricName = 'noemata.alert.level'",
+                  "combine": "sum",
+                  "title": "Firing instances"
+                }
+              },
+              "ThresholdValue": {
+                "level": {
+                  "value": "Value",
+                  "where": "MetricName = 'noemata.threshold.value'",
+                  "combine": "max",
+                  "title": "Threshold value"
+                }
+              },
+              "BurnRate": {
+                "level": {
+                  "value": "Value",
+                  "where": "MetricName = 'noemata.burn_rate'",
+                  "combine": "max",
+                  "title": "Burn rate"
+                }
+              },
+              "BurnRateMax": {
+                "level": {
+                  "value": "Value",
+                  "where": "MetricName = 'noemata.burn_rate.max'",
+                  "combine": "max",
+                  "title": "Max burn rate"
+                }
+              },
+              "BudgetRemaining": {
+                "level": {
+                  "value": "Value",
+                  "where": "MetricName = 'noemata.burn_rate.budget_remaining'",
+                  "combine": "min",
+                  "title": "Budget remaining",
+                  "format": "percent"
+                }
+              }
+            },
+            "disable_auto_scope": true
+          }
+        }
+      },
+      "workflow_readings": {
+        "timeseries": {
+          "from": {
+            "extend": "all_frame_workflow_readings"
+          },
+          "params": {
+            "frames": {
+              "array": [
+                {
+                  "literal": ""
+                }
+              ]
+            }
+          }
+        }
+      },
+      "workflow_health_readings": {
+        "timeseries": {
+          "from": {
+            "extend": "all_frame_workflow_readings"
+          },
+          "params": {
+            "frames": {
+              "array": [
+                {
+                  "literal": ""
+                }
+              ]
+            }
+          },
+          "where": "MetricName = 'noemata.alert.level' AND WorkflowRef IN ('@frames/@noemata/detectors.workflows.json#workflow_failing', '@frames/@noemata/detectors.workflows.json#workflow_slow', '@frames/@noemata/detectors.workflows.json#workflow_noisy', '@frames/@noemata/detectors.workflows.json#workflow_silent_stream')",
+          "disable_auto_scope": true,
+          "with": {
+            "MonitoredRef": {
+              "value": {
+                "expression": "Attributes['noemata.detection.group.WorkflowRef']",
+                "title": "Monitored workflow"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

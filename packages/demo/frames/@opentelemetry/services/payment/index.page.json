@@ -1,0 +1,643 @@
+{
+  "$schema": "../../../../.data/schemas/page.json",
+  "title": "payment",
+  "page": {
+    "@block/context": {
+      "extend": {
+        "facts": {
+          "@expr/query": {
+            "from": "traces",
+            "select": [
+              {
+                "as": {
+                  "Environment": "anyIf(DeploymentEnvironment, DeploymentEnvironment != '')"
+                }
+              },
+              {
+                "as": {
+                  "Versions": "arrayStringConcat(arraySort(groupUniqArrayIf(ServiceVersion, ServiceVersion != '')), ', ')"
+                }
+              },
+              {
+                "as": {
+                  "Language": "anyIf(TelemetrySdkLanguage, TelemetrySdkLanguage != '')"
+                }
+              },
+              {
+                "as": {
+                  "LastSeen": "maxOrNull(Timestamp)"
+                }
+              }
+            ]
+          }
+        },
+        "tab": {
+          "@expr/url_state": {
+            "key": "tab",
+            "schema": {
+              "type": "string"
+            },
+            "defaults": "overview"
+          }
+        }
+      },
+      "@block/column": {
+        "items": [
+          {
+            "@block/row": [
+              {
+                "@block/field_filter": {
+                  "placeholder": "Environment",
+                  "field": "DeploymentEnvironment"
+                }
+              },
+              {
+                "@block/field_filter": {
+                  "placeholder": "Version",
+                  "field": "ServiceVersion"
+                }
+              },
+              {
+                "@block/field_filter": {
+                  "placeholder": "Instance",
+                  "field": "ServiceInstanceId"
+                }
+              },
+              {
+                "@block/query_bar": { "comparison": true }
+              }
+            ]
+          },
+          {
+            "@block/kv": {
+              "id": "service_facts",
+              "from": "facts",
+              "direction": "row",
+              "empty": "Nothing reported for this service in the window.",
+              "columns": [
+                {
+                  "title": "Environment",
+                  "value": "Environment",
+                  "column": "DeploymentEnvironment"
+                },
+                {
+                  "title": "Version",
+                  "value": "Versions",
+                  "column": "ServiceVersion"
+                },
+                {
+                  "title": "Language",
+                  "value": "Language",
+                  "column": "TelemetrySdkLanguage"
+                },
+                {
+                  "title": "Last seen",
+                  "value": "LastSeen",
+                  "format": "relative"
+                }
+              ],
+              "chrome": false
+            }
+          },
+          {
+            "@block/tabs": {
+              "tabs": {
+                "selected": {
+                  "@expr/context_state": "tab"
+                },
+                "items": {
+                  "overview": {
+                    "title": "Overview",
+                    "@block/context": {
+                      "extend": {
+                        "charge_kpis": {
+                          "@expr/paired_query": {
+                            "from": "charges",
+                            "select": [
+                              "ChargesAttempted",
+                              "ApprovalRate",
+                              "AmountApproved",
+                              "ChargesRejected"
+                            ],
+                            "resolution": "low",
+                            "background": {
+                              "timerange": {
+                                "transform": {
+                                  "shift": "previous_period"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "@block/column": {
+                        "items": [
+                          {
+                            "@block/grid": {
+                              "cols": 12,
+                              "default_cols": 3,
+                              "default_rows": 1,
+                              "items": [
+                                {
+                                  "@block/stat": {
+                                    "id": "payment_attempts",
+                                    "title": "Charges attempted",
+                                    "from": "charge_kpis",
+                                    "value": "ChargesAttempted",
+                                    "series": {
+                                      "mark": "line"
+                                    }
+                                  }
+                                },
+                                {
+                                  "@block/stat": {
+                                    "id": "payment_approval_rate",
+                                    "title": "Approval rate",
+                                    "format": "percent",
+                                    "from": "charge_kpis",
+                                    "value": "ApprovalRate",
+                                    "series": {
+                                      "mark": "line"
+                                    }
+                                  }
+                                },
+                                {
+                                  "@block/stat": {
+                                    "id": "payment_amount_approved",
+                                    "title": "Amount approved",
+                                    "format": {
+                                      "currency": "USD"
+                                    },
+                                    "from": "charge_kpis",
+                                    "value": "AmountApproved",
+                                    "series": {
+                                      "mark": "line"
+                                    }
+                                  }
+                                },
+                                {
+                                  "@block/stat": {
+                                    "id": "payment_rejected",
+                                    "title": "Rejected charges",
+                                    "from": "charge_kpis",
+                                    "value": "ChargesRejected",
+                                    "polarity": "negative",
+                                    "series": {
+                                      "mark": "line"
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "@block/grid": {
+                              "cols": 12,
+                              "default_rows": 4,
+                              "items": [
+                                {
+                                  "cols": 7,
+                                  "@block/plot": {
+                                    "area_y": {
+                                      "id": "payment_charges_over_time",
+                                      "from": {
+                                        "@expr/timeseries_query": {
+                                          "from": "charges",
+                                          "select": [
+                                            {
+                                              "as": {
+                                                "Charges": "toUInt32(count())"
+                                              }
+                                            },
+                                            {
+                                              "as": {
+                                                "Outcome": "if(Charged, 'Ok', 'Error')"
+                                              }
+                                            }
+                                          ],
+                                          "group_by": "Outcome"
+                                        }
+                                      },
+                                      "y": "Charges",
+                                      "color": "Outcome",
+                                      "empty": "No charge requests in the window.",
+                                      "scales": {
+                                        "y": {
+                                          "label": "Charges"
+                                        },
+                                        "color": {
+                                          "domain": ["Ok", "Error"],
+                                          "range": {
+                                            "palette": "outcome"
+                                          }
+                                        }
+                                      },
+                                      "title": "Charges by outcome",
+                                      "description": "Every Charge call, split on whether the card was actually charged (demo.payment.charged). Payment's server spans report `Unset` gRPC status even when the charge fails \u2014 the caller sees the error, this span doesn't \u2014 so the charged attribute is the honest outcome signal, not span status."
+                                    }
+                                  }
+                                },
+                                {
+                                  "cols": 5,
+                                  "@block/plot": {
+                                    "line_y": {
+                                      "id": "payment_heap",
+                                      "from": {
+                                        "@expr/timeseries_query": {
+                                          "from": "charge_errors",
+                                          "select": [
+                                            {
+                                              "as": {
+                                                "HeapUsedAvg": "avgOrNull(HeapUsed)"
+                                              }
+                                            }
+                                          ]
+                                        }
+                                      },
+                                      "y": "HeapUsedAvg",
+                                      "empty": "No failed charges in the window \u2014 heap samples ride on payment's error spans, so a healthy service reports none.",
+                                      "scales": {
+                                        "y": {
+                                          "label": "Heap used",
+                                          "format": "bytes"
+                                        }
+                                      },
+                                      "title": "Process heap, as reported on error spans",
+                                      "description": "Panel reads `app.memory` off `Error:`-prefixed spans, both of which the ClickHouse fork of the demo produced. Upstream 3.0.0 no longer injects `paymentCacheLeak` failures or stamps heap size on error spans, so this stays empty; a future flag or scenario would repopulate it."
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "@block/grid": {
+                              "cols": 12,
+                              "default_rows": 4,
+                              "items": [
+                                {
+                                  "cols": 7,
+                                  "@block/table": {
+                                    "id": "payment_failure_digest",
+                                    "from": {
+                                      "@expr/query": {
+                                        "from": "charge_errors",
+                                        "select": [
+                                          "ChargeErrorPattern",
+                                          {
+                                            "as": {
+                                              "Failures": "toUInt32(count())"
+                                            }
+                                          },
+                                          {
+                                            "as": {
+                                              "FirstSeen": "minOrNull(Timestamp)"
+                                            }
+                                          },
+                                          {
+                                            "as": {
+                                              "LastSeen": "maxOrNull(Timestamp)"
+                                            }
+                                          },
+                                          {
+                                            "as": {
+                                              "ExampleTraceId": "argMax(TraceId, Timestamp)"
+                                            }
+                                          }
+                                        ],
+                                        "group_by": "ChargeErrorPattern",
+                                        "order_by": {
+                                          "by": {
+                                            "Failures": "desc"
+                                          }
+                                        },
+                                        "limit": 15
+                                      }
+                                    },
+                                    "columns": [
+                                      {
+                                        "title": "Failure",
+                                        "value": "ChargeErrorPattern"
+                                      },
+                                      {
+                                        "title": "Charges lost",
+                                        "value": "Failures"
+                                      },
+                                      {
+                                        "title": "First seen",
+                                        "value": "FirstSeen",
+                                        "format": "relative"
+                                      },
+                                      {
+                                        "title": "Last seen",
+                                        "value": "LastSeen",
+                                        "format": "relative"
+                                      },
+                                      {
+                                        "title": "",
+                                        "@block/use": {
+                                          "ref": "@frames/@opentelemetry/opentelemetry.templates.json#/block/trace_waterfall_hop",
+                                          "params": {
+                                            "trace_id": {
+                                              "@expr/get": "ExampleTraceId"
+                                            }
+                                          }
+                                        }
+                                      }
+                                    ],
+                                    "compact": true,
+                                    "empty": "No failed charges in the window.",
+                                    "overflow": {
+                                      "pagination": {
+                                        "page_size": 5
+                                      }
+                                    },
+                                    "title": "Why charges fail",
+                                    "description": "Reads `Error:`-named spans, a pattern the ClickHouse fork of the demo produced (Visa-cache saturation, expired-card scenarios). Upstream 3.0.0 fails charges via gRPC status instead and does not emit these named spans by default, so the panel stays empty unless a flag brings the pattern back."
+                                  }
+                                },
+                                {
+                                  "cols": 5,
+                                  "@block/plot": {
+                                    "multi": {
+                                      "id": "payment_latency",
+                                      "scales": {
+                                        "y": {
+                                          "label": "Latency",
+                                          "format": {
+                                            "duration": {
+                                              "input": "milliseconds"
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "marks": [
+                                        {
+                                          "line_y": {
+                                            "from": {
+                                              "@expr/timeseries_query": {
+                                                "from": "charges",
+                                                "select": [
+                                                  "DurationP50",
+                                                  "DurationP95",
+                                                  "DurationP99"
+                                                ]
+                                              }
+                                            },
+                                            "y": "DurationP50",
+                                            "label": "p50"
+                                          }
+                                        },
+                                        {
+                                          "line_y": {
+                                            "from": {
+                                              "@expr/timeseries_query": {
+                                                "from": "charges",
+                                                "select": [
+                                                  "DurationP50",
+                                                  "DurationP95",
+                                                  "DurationP99"
+                                                ]
+                                              }
+                                            },
+                                            "y": "DurationP95",
+                                            "label": "p95"
+                                          }
+                                        },
+                                        {
+                                          "line_y": {
+                                            "from": {
+                                              "@expr/timeseries_query": {
+                                                "from": "charges",
+                                                "select": [
+                                                  "DurationP50",
+                                                  "DurationP95",
+                                                  "DurationP99"
+                                                ]
+                                              }
+                                            },
+                                            "y": "DurationP99",
+                                            "label": "p99"
+                                          }
+                                        }
+                                      ],
+                                      "title": "Charge latency",
+                                      "description": "Time to process a charge. Rejections are usually faster than approvals \u2014 a *dropping* p50 with a rising rejection count is failure, not improvement."
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "@block/grid": {
+                              "cols": 12,
+                              "default_rows": 4,
+                              "items": [
+                                {
+                                  "cols": 6,
+                                  "@block/plot": {
+                                    "bar_y": {
+                                      "id": "payment_card_mix",
+                                      "from": {
+                                        "@expr/query": {
+                                          "from": "charges",
+                                          "select": [
+                                            "CardType",
+                                            {
+                                              "as": {
+                                                "Charges": "toUInt32(count())"
+                                              }
+                                            },
+                                            {
+                                              "as": {
+                                                "Outcome": "if(Charged, 'Ok', 'Error')"
+                                              }
+                                            }
+                                          ],
+                                          "where": "CardType != ''",
+                                          "group_by": ["CardType", "Outcome"],
+                                          "order_by": {
+                                            "by": {
+                                              "Charges": "desc"
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "x": "CardType",
+                                      "y": "Charges",
+                                      "color": "Outcome",
+                                      "empty": "No charge carried a card type in the window.",
+                                      "scales": {
+                                        "y": {
+                                          "label": "Charges",
+                                          "zero": true
+                                        },
+                                        "color": {
+                                          "domain": ["Ok", "Error"],
+                                          "range": {
+                                            "palette": "outcome"
+                                          }
+                                        }
+                                      },
+                                      "title": "Charges by card type",
+                                      "description": "Only charges that reached card parsing carry a card type; a failure that bails before parsing leaves the brand blank. In upstream 3.0.0 all cards are Visa by default and non-parsing failures are rare, so this reads as a single-brand chart most of the time."
+                                    }
+                                  }
+                                },
+                                {
+                                  "cols": 6,
+                                  "@block/plot": {
+                                    "bar_y": {
+                                      "id": "payment_loyalty_mix",
+                                      "from": {
+                                        "@expr/query": {
+                                          "from": "charges",
+                                          "select": [
+                                            "LoyaltyLevel",
+                                            {
+                                              "as": {
+                                                "AmountByLoyalty": "sumOrNullIf(ChargeAmount, Charged)"
+                                              }
+                                            }
+                                          ],
+                                          "where": "LoyaltyLevel != ''",
+                                          "group_by": "LoyaltyLevel",
+                                          "order_by": {
+                                            "by": {
+                                              "AmountByLoyalty": "desc"
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "x": "LoyaltyLevel",
+                                      "y": "AmountByLoyalty",
+                                      "empty": "No charge carried a loyalty level in the window.",
+                                      "scales": {
+                                        "y": {
+                                          "label": "Amount approved",
+                                          "zero": true,
+                                          "format": {
+                                            "currency": "USD"
+                                          }
+                                        }
+                                      },
+                                      "title": "Approved amount by loyalty level",
+                                      "description": "Where the money comes from, by the shopper's loyalty tier (demo.user_context.loyalty_level rides on every parsed charge)."
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "@block/table": {
+                              "id": "payment_recent_charges",
+                              "from": {
+                                "@expr/query": {
+                                  "from": "charges",
+                                  "select": [
+                                    "Timestamp",
+                                    "ChargeAmount",
+                                    "CardType",
+                                    "LoyaltyLevel",
+                                    "Charged",
+                                    "DurationMs",
+                                    "TraceId"
+                                  ],
+                                  "order_by": {
+                                    "by": {
+                                      "Timestamp": "desc"
+                                    }
+                                  },
+                                  "limit": 50
+                                }
+                              },
+                              "columns": [
+                                {
+                                  "title": "Time",
+                                  "value": "Timestamp",
+                                  "format": "relative"
+                                },
+                                {
+                                  "title": "",
+                                  "@block/case": {
+                                    "lookup": {
+                                      "from": { "@expr/get": "Charged" },
+                                      "cases": {
+                                        "true": {
+                                          "@block/badge": {
+                                            "color": "success",
+                                            "title": "approved"
+                                          }
+                                        }
+                                      },
+                                      "default": {
+                                        "@block/badge": { "color": "error", "title": "failed" }
+                                      }
+                                    }
+                                  }
+                                },
+                                {
+                                  "title": "Amount",
+                                  "value": "ChargeAmount"
+                                },
+                                {
+                                  "title": "Card",
+                                  "value": "CardType"
+                                },
+                                {
+                                  "title": "Loyalty",
+                                  "value": "LoyaltyLevel"
+                                },
+                                {
+                                  "title": "Took",
+                                  "value": "DurationMs"
+                                },
+                                {
+                                  "title": "",
+                                  "@block/use": {
+                                    "ref": "@frames/@opentelemetry/opentelemetry.templates.json#/block/trace_waterfall_hop",
+                                    "params": {
+                                      "trace_id": {
+                                        "@expr/get": "TraceId"
+                                      }
+                                    }
+                                  }
+                                }
+                              ],
+                              "compact": true,
+                              "empty": "No charge requests in the window.",
+                              "title": "Recent charges",
+                              "description": "The last 50 charge attempts. A failure that bails before card parsing leaves the card column blank. The waterfall shows the checkout that triggered it."
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "traces": {
+                    "title": "Traces",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_traces"
+                  },
+                  "logs": {
+                    "title": "Logs",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_logs"
+                  },
+                  "runtime": {
+                    "title": "Runtime",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_runtime"
+                  },
+                  "infrastructure": {
+                    "title": "Infrastructure",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_infrastructure"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

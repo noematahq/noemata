@@ -1,0 +1,66 @@
+{
+  "view": {
+    "imports": {
+      "@core/views/workflows": {
+        "tables": [
+          "workflow_runs",
+          "workflow_run_spans",
+          "workflow_health_alerts",
+          "workflow_health_readings"
+        ],
+        "where": "ServiceName LIKE 'noemata-%'",
+        "with": {
+          "WorkspaceName": {
+            "value": {
+              "expression": "if(DeploymentEnvironment != 'development' OR NOT endsWith(ResourceAttributes['process.command'], '/apps/noemata-app/src/server/start.ts'), '', if(position(ResourceAttributes['process.command'], '.claude/worktrees/') > 0, arrayElement(splitByString('/', arrayElement(splitByString('.claude/worktrees/', ResourceAttributes['process.command']), 2)), 1), 'main'))",
+              "title": "Workspace"
+            }
+          },
+          "ServerLabel": {
+            "value": {
+              "expression": "if(WorkspaceName != '', WorkspaceName, ServiceInstanceId)",
+              "title": "Server"
+            }
+          }
+        }
+      },
+      "@noemata/views/scheduler": {
+        "tables": [
+          "scheduler_state",
+          "scheduler_tick_durations",
+          "traces",
+          "entry_requests",
+          "outbound_calls",
+          "db_calls",
+          "web_vitals",
+          "browser_errors",
+          "metrics_gauge",
+          "k8s_pod_usage",
+          "k8s_node_usage",
+          "k8s_node_status",
+          "k8s_pod_phase",
+          "k8s_workloads",
+          "k8s_service_endpoints",
+          "k8s_hpa",
+          "k8s_volumes",
+          "k8s_resource_quota",
+          "k8s_cronjobs",
+          "metrics_sum"
+        ]
+      },
+      "@noemata/views/detections": {
+        "tables": ["detection_records", "alerts", "app_logs", "k8s_events"]
+      },
+      "@noemata/views/workers": {
+        "tables": ["thread_cpu"]
+      },
+      "@noemata/views/clickhouse_cost": {
+        "tables": ["noemata_queries", "resource_hosts"]
+      },
+      "@core/views/detections": {
+        "tables": ["detections", "alert_readings"]
+      }
+    },
+    "tables": {}
+  }
+}

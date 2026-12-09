@@ -1,0 +1,90 @@
+{
+  "templates": {
+    "workflows": {
+      "frame_render_latency": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "threshold": {
+                "type": "number",
+                "default": 2000
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "execute": {
+              "threshold": {
+                "from": "traces",
+                "value": "FrameRenderP95",
+                "where": "IsFrameRender AND FrameId != ''",
+                "group_by": ["DeploymentEnvironment", "FrameId"],
+                "observed_route": "@opentelemetry/services/noemata-client",
+                "require": "FrameRenderCount >= 20",
+                "alert": {
+                  "levels": {
+                    "warning": {
+                      "above": {
+                        "@expr/get_context": "threshold"
+                      }
+                    }
+                  },
+                  "for": 2
+                },
+                "attributes": {
+                  "subject.type": {
+                    "literal": "frame"
+                  },
+                  "subject.service.name": {
+                    "literal": "noemata-client"
+                  },
+                  "subject.name": {
+                    "sql": "FrameId"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "slo_api_success": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "objective": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "exclusiveMaximum": 100,
+                "default": 99.5
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "execute": {
+              "burn_rate": {
+                "from": "traces",
+                "where": "IsApiCall",
+                "sli": "ApiAvailability",
+                "objective": {
+                  "@expr/get_context": "objective"
+                },
+                "window": "7d",
+                "alert": {
+                  "levels": {
+                    "critical": "burn_long_1 >= 14.4 AND burn_short_1 >= 14.4",
+                    "warning": "burn_long_2 >= 6 AND burn_short_2 >= 6"
+                  }
+                },
+                "group_by": "DeploymentEnvironment",
+                "observed_route": "@opentelemetry/services/noemata-server"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

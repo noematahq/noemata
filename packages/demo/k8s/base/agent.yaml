@@ -1,0 +1,563 @@
+# Kubernetes infrastructure metrics for the OTel demo.
+#
+# Two collectors feed per-pod/-node/-container resource metrics into ClickHouse,
+# so Noemata's resource panels light up. Rather than writing to ClickHouse
+# directly, they forward OTLP to the central collector (collector.yaml)
+# so it stays the single egress point to ClickHouse — one place that owns the
+# exporter config/credentials. The metrics land in the shared otel_metrics_* tables.
+#
+#   * DaemonSet "otel-agent" (this file) — runs on every node:
+#       - kubeletstatsreceiver: per-node/-pod/-container CPU, memory, network,
+#         filesystem and volume usage, read from the local kubelet's
+#         /stats/summary endpoint, plus the receiver's own saturation ratios
+#         against each pod's declared requests/limits and the node's capacity.
+#       - hostmetricsreceiver: node-level CPU, load, memory, disk, filesystem,
+#         network, paging, process counts and uptime every 30 s, and one
+#         resource per host process (CPU time, resident and virtual memory,
+#         disk I/O, threads, open file descriptors) every 60 s, read from the
+#         host's /proc + /sys (mounted read-only at /hostfs). Process metrics
+#         carry the node as their host and no pod identity; per-pod memory
+#         comes from kubeletstats.
+#       - filelogreceiver: every pod's container stdout/stderr from
+#         /var/log/pods, CRI-parsed. The only source of application logs for a
+#         service that does not export OTLP itself.
+#       - k8sattributesprocessor: stamps the owning workload (k8s.deployment.name
+#         and k8s.deployment.uid, etc.) and a couple of standard labels onto each
+#         pod metric and log record.
+#       - resourcedetectionprocessor (k8s_api): stamps the node's name and UID
+#         and the cluster UID onto every record, including the host metrics
+#         that carry no pod.
+#   * Deployment "otel-k8s-cluster" (cluster-collector.yaml) — a cluster-wide
+#     singleton (one replica, or it would double-count):
+#       - k8sclusterreceiver for pod phase and status reason, container restarts
+#         and status/state, deployment available/desired, node conditions,
+#         persistent volumes and service endpoints.
+#       - k8seventsreceiver for Kubernetes events (FailedScheduling, Unhealthy,
+#         Killing, Evicted, NodeNotReady, …) into the logs pipeline. This is the
+#         collector's only logs pipeline; the metrics above say what a workload
+#         is doing, the events say what the control plane decided about it.
+#       - resourcedetectionprocessor (k8s_api) for the cluster UID on both.
+#
+# Both run the Kubernetes distribution of the collector
+# (otel/opentelemetry-collector-k8s), which carries every component used here
+# in a smaller image than contrib. It has no ClickHouse exporter, so the central
+# collector stays on contrib. Before adding a component to either config, check
+# that the distribution includes it: `docker run --rm <image> components`.
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: otel-agent
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: otel-agent
+rules:
+  # kubeletstatsreceiver: read each node's kubelet /stats/summary endpoint.
+  # `nodes/pods` is what the {limit,request}_utilization metrics read the pod
+  # specs from — node-local, so no API-server load.
+  - apiGroups: ['']
+    resources: ['nodes', 'nodes/stats', 'nodes/proxy', 'nodes/pods']
+    verbs: ['get', 'list', 'watch']
+  # kubeletstatsreceiver with k8s_api_config: node capacity for the
+  # *.node.utilization ratios, and the storage class behind a volume's type.
+  - apiGroups: ['']
+    resources: ['persistentvolumeclaims', 'persistentvolumes']
+    verbs: ['get', 'list', 'watch']
+  # k8sattributesprocessor: resolve pod -> owning workload and read pod
+  # metadata. A pod's owner reference names its ReplicaSet, DaemonSet,
+  # StatefulSet or Job with the UID, so those need no extra access. The
+  # Deployment UID is read through the ReplicaSet, the CronJob UID through the
+  # Job, and the node UID through `nodes` (above). The resourcedetection
+  # k8s_api detector reads `nodes` and the kube-system namespace for the node
+  # and cluster UIDs.
+  - apiGroups: ['']
+    resources: ['pods', 'namespaces']
+    verbs: ['get', 'list', 'watch']
+  - apiGroups: ['apps']
+    resources: ['replicasets']
+    verbs: ['get', 'list', 'watch']
+  - apiGroups: ['extensions']
+    resources: ['replicasets']
+    verbs: ['get', 'list', 'watch']
+  - apiGroups: ['batch']
+    resources: ['jobs']
+    verbs: ['get', 'list', 'watch']
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: otel-agent
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: otel-agent
+subjects:
+  - kind: ServiceAccount
+    name: otel-agent
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: otel-agent-config
+data:
+  config.yaml: |
+    receivers:
+      # Hit the kubelet by node IP (status.hostIP) rather than node name so we
+      # don't depend on the node hostname being resolvable from the pod's DNS.
+      # The kubelet serving cert won't match the IP, hence insecure_skip_verify.
+      kubelet_stats:
+        collection_interval: 30s
+        auth_type: serviceAccount
+        endpoint: "https://${env:K8S_NODE_IP}:10250"
+        insecure_skip_verify: true
+        # `node` pins which node's capacity backs the *.node.utilization ratios;
+        # k8s_api_config is what lets the receiver read that capacity, and the
+        # PVC/PV metadata behind the volume group's k8s.volume.type.
+        node: "${env:K8S_NODE_NAME}"
+        k8s_api_config:
+          auth_type: serviceAccount
+        metric_groups:
+          - node
+          - pod
+          - container
+          - volume
+        # Volume and container identity. Without these the volume group emits
+        # `k8s.volume.name` and nothing else, so a mounted ConfigMap and a real
+        # disk are indistinguishable. `k8s.volume.type` reads the pod spec's
+        # volume source (configMap/secret/emptyDir/downwardAPI/hostPath/
+        # persistentVolumeClaim), and for the PVC case the receiver follows
+        # `k8s_api_config` to the claim and adds
+        # `k8s.persistentvolumeclaim.name` — the pair a PVC-scoped view filters
+        # on. Both land as *resource* attributes, not datapoint attributes.
+        extra_metadata_labels:
+          - k8s.volume.type
+          - container.id
+        # Saturation the receiver computes against the pod spec it already reads.
+        # Limit ratios are withheld when any container in the pod declares no
+        # limit — the same rule the pod waffle enforces by hand. NOTE the memory
+        # ones divide memory.usage, not working_set (measured across 50 pods:
+        # usage is a median 1.08x and up to 2.18x higher), so a saturation
+        # surface that means "how close to eviction" still derives its own from
+        # working_set. These are the container's-eye view, not that.
+        metrics:
+          k8s.container.cpu.node.utilization:
+            enabled: true
+          k8s.container.cpu_limit_utilization:
+            enabled: true
+          k8s.container.cpu_request_utilization:
+            enabled: true
+          k8s.container.memory.node.utilization:
+            enabled: true
+          k8s.container.memory_limit_utilization:
+            enabled: true
+          k8s.container.memory_request_utilization:
+            enabled: true
+          k8s.pod.cpu.node.utilization:
+            enabled: true
+          k8s.pod.cpu_limit_utilization:
+            enabled: true
+          k8s.pod.cpu_request_utilization:
+            enabled: true
+          k8s.pod.memory.node.utilization:
+            enabled: true
+          k8s.pod.memory_limit_utilization:
+            enabled: true
+          k8s.pod.memory_request_utilization:
+            enabled: true
+          k8s.pod.volume.usage:
+            enabled: true
+          container.uptime:
+            enabled: true
+          k8s.node.uptime:
+            enabled: true
+          k8s.pod.uptime:
+            enabled: true
+      # Container stdout/stderr for every pod on this node. Nothing else collects
+      # it: application logs in `otel_logs` arrive only from services that export
+      # OTLP themselves, which on this cluster left 6 of 15 traced services with
+      # no log rows at all. This is also the drill-down the Kubernetes events on
+      # the cluster collector point at — an event says a container is in BackOff,
+      # the container's own log says why.
+      #
+      # `container` operator: parses the containerd CRI envelope
+      # (`<ts> stdout F <line>`), reassembles partial lines the runtime split at
+      # 16 KiB, and reads k8s.pod.name / k8s.pod.uid / k8s.namespace.name /
+      # k8s.container.name / k8s.container.restart_count out of the file path —
+      # which is what lets `k8s_attributes` below resolve the owning workload.
+      #
+      # `poll_interval` and the `exclude_older_than` trap follow the same policy
+      # the CLI applies to every filelog receiver it generates — see
+      # `FILELOG_POLL_INTERVAL` in
+      # apps/noemata-cli/src/services/collector/write_config.ts for the pprof
+      # measurements behind it. 1s rather than that constant's 5s because only 56
+      # files match per node here, so the sweep is cheap and fresher logs are
+      # worth it; never the receiver's own 200ms default.
+      file_log:
+        include: ['/var/log/pods/*/*/*.log']
+        # Both collectors are excluded to break the feedback loop: a collector
+        # that tails its own log turns one export error into a log line, which
+        # becomes a record, which fails to export, which logs again. Their health
+        # is already visible in the `otelcol_*` metrics they emit about
+        # themselves, and `kubectl logs` still has the text.
+        exclude:
+          - '/var/log/pods/otel-demo_otel-agent-*/*/*.log'
+          - '/var/log/pods/otel-demo_otel-collector-*/*/*.log'
+        start_at: end
+        poll_interval: 1s
+        # No `include_file_name: false` — it is a no-op (omitempty on a bool
+        # defaulting true), see the pack's container-logs docs.
+        # Required by the `container` operator, and off by default: the operator
+        # reads the pod/namespace/container names out of `log.file.path`, and
+        # without it every entry fails with "add_metadata_from_filepath is
+        # enabled, but the log record attribute 'log.file.path' is missing" and
+        # is forwarded with no Kubernetes identity at all.
+        include_file_path: true
+        # Persists per-file read offsets on the node's own disk. A DaemonSet pod
+        # always returns to the same node, so a hostPath is durable for it in a
+        # way it would not be for a rescheduled Deployment. Without it a restart
+        # either re-reads whole files or skips whatever arrived while it was down.
+        storage: file_storage
+        operators:
+          - type: container
+      host_metrics:
+        collection_interval: 30s
+        root_path: /hostfs
+        scrapers:
+          cpu:
+          load:
+          memory:
+          disk:
+          paging:
+          # One gauge per scrape (`system.uptime`), which is what fills the
+          # Uptime column on @opentelemetry/hosts for a node.
+          system:
+          # `system.network.*` per interface, which the hosts pack's
+          # network_errors and network_drops rules read. kubeletstats reports
+          # node network totals only. The node also has a virtual interface
+          # per pod and CNI bridges and tunnels, which carry the same bytes
+          # as the physical interface; the hosts pack sums every interface,
+          # so only physical interface names are included.
+          network:
+            include:
+              interfaces: ['^(eth|ens|enp|eno)[0-9].*']
+              match_type: regexp
+          # `system.processes.count` by status, which the zombie_processes rule
+          # reads.
+          processes:
+          filesystem:
+            exclude_mount_points:
+              match_type: regexp
+              mount_points:
+                - /dev/.*
+                - /proc/.*
+                - /sys/.*
+                - /run/.*
+                - /var/lib/docker/.*
+                - /var/lib/kubelet/.*
+                - /snap/.*
+            exclude_fs_types:
+              match_type: strict
+              fs_types:
+                - autofs
+                - binfmt_misc
+                - bpf
+                - cgroup2
+                - configfs
+                - debugfs
+                - devpts
+                - devtmpfs
+                - fusectl
+                - hugetlbfs
+                - iso9660
+                - mqueue
+                - nsfs
+                - overlay
+                - proc
+                - procfs
+                - pstore
+                - securityfs
+                - selinuxfs
+                - squashfs
+                - sysfs
+                - tracefs
+                - tmpfs
+      # Per-process metrics on a separate receiver, because every process is
+      # its own resource. A node runs a few hundred, so a 60 s interval keeps
+      # the row volume near that of the 30 s node-level scrapers. The scraper
+      # reads /hostfs/proc as root, which makes other users' processes
+      # visible. Kernel threads have no executable and no memory of their own
+      # and are excluded by name; the mute flag silences the per-process read
+      # errors a process that exits mid-scrape would otherwise log.
+      # `process.threads` and `process.open_file_descriptors` are off by
+      # default; the hosts pack's fd_usage_high rule and Processes table read
+      # them.
+      host_metrics/process:
+        collection_interval: 60s
+        root_path: /hostfs
+        scrapers:
+          process:
+            mute_process_all_errors: true
+            exclude:
+              match_type: regexp
+              names:
+                - ^kworker/
+                - ^ksoftirqd/
+                - ^migration/
+                - ^cpuhp/
+                - ^idle_inject/
+                - ^irq/
+                - ^rcu_
+                - ^kthreadd$
+                - ^kcompactd
+                - ^kswapd
+                - ^khugepaged$
+                - ^jbd2/
+                - ^ext4-rsv-conver$
+                - ^scsi_
+                - ^kblockd$
+                - ^writeback$
+                - ^kintegrityd$
+                - ^oom_reaper$
+                - ^kauditd$
+                - ^khungtaskd$
+                - ^kdevtmpfs$
+                - ^netns$
+                - ^mm_percpu_wq$
+                - ^slub_flushwq$
+                - ^inet_frag_wq$
+                - ^kthrotld$
+                - ^ipv6_addrconf$
+                - ^acpi_thermal_pm$
+                - ^watchdogd$
+                - ^edac-poller$
+                - ^devfreq_wq$
+                - ^kstrp$
+                - ^zswap-shrink$
+                - ^ata_sff$
+                - ^md$
+                - ^md_bitmap$
+                - ^tpm_dev_wq$
+                - ^blkcg_punt_bio$
+                - ^xfs
+            metrics:
+              process.threads:
+                enabled: true
+              process.open_file_descriptors:
+                enabled: true
+    processors:
+      # host_metrics resources carry host.name but no Kubernetes identity. The
+      # k8s_api detector reads this node from the API server and sets
+      # k8s.node.name, k8s.node.uid and k8s.cluster.uid on every resource.
+      # `override: false` keeps the names kubelet_stats already sets, so
+      # node-level host metrics share the node dimension with kubelet_stats and
+      # node-level records get the cluster UID that k8s_attributes only sets on
+      # pod-associated records.
+      resource_detection/node:
+        detectors: [k8s_api]
+        override: false
+        k8s_api:
+          node_from_env_var: K8S_NODE_NAME
+      # Each DaemonSet pod only watches its own node's pods, so watch load stays
+      # proportional to the cluster rather than nodes * pods.
+      #
+      # `extract` must stay identical to the central collector's
+      # `k8s_attributes` in collector.yaml, so a pod's metrics,
+      # container logs and SDK telemetry carry the same identity;
+      # k8s_attributes_parity.test.ts enforces that. The pod and node names it
+      # lists are already set by the receivers here and are rewritten with the
+      # same values.
+      k8s_attributes:
+        auth_type: serviceAccount
+        passthrough: false
+        filter:
+          node_from_env_var: K8S_NODE_NAME
+        pod_association:
+          - sources:
+              - from: resource_attribute
+                name: k8s.pod.uid
+          - sources:
+              - from: resource_attribute
+                name: k8s.pod.name
+              - from: resource_attribute
+                name: k8s.namespace.name
+        extract:
+          # Semconv identifies every Kubernetes object by its UID and treats the
+          # name as a description, so each kind's name is listed with its UID.
+          # `k8s.cluster.uid` is the UID of the kube-system namespace. The
+          # Deployment, CronJob and node UIDs start the ReplicaSet, Job and
+          # node informers; the other UIDs come from the pod's owner reference.
+          metadata:
+            - k8s.cluster.uid
+            - k8s.namespace.name
+            - k8s.pod.name
+            - k8s.pod.uid
+            - k8s.pod.ip
+            - k8s.pod.start_time
+            - k8s.node.name
+            - k8s.node.uid
+            - k8s.deployment.name
+            - k8s.deployment.uid
+            - k8s.replicaset.name
+            - k8s.replicaset.uid
+            - k8s.daemonset.name
+            - k8s.daemonset.uid
+            - k8s.statefulset.name
+            - k8s.statefulset.uid
+            - k8s.job.name
+            - k8s.job.uid
+            - k8s.cronjob.name
+            - k8s.cronjob.uid
+            - container.id
+          labels:
+            - tag_name: k8s.pod.label.app.kubernetes.io/$$1
+              key_regex: 'app\.kubernetes\.io/(.*)'
+              from: pod
+            # The machine type GKE labels every node with (`e2-standard-4`), as the
+            # semconv `host.type` a cloud host reports.
+            - tag_name: host.type
+              key: node.kubernetes.io/instance-type
+              from: node
+            # The node's region and zone, from the standard Kubernetes topology labels.
+            - tag_name: cloud.region
+              key: topology.kubernetes.io/region
+              from: node
+            - tag_name: cloud.availability_zone
+              key: topology.kubernetes.io/zone
+              from: node
+      # Give each container-log record the service name its own application
+      # reports, so a stdout line and the OTLP record of the same event land
+      # under one `ServiceName` and a service-scoped log panel finds both.
+      #
+      # NOT k8s_attributes' own `service.name` metadata rule, which would be the
+      # obvious way to do this: that rule ends with `app.kubernetes.io/instance`
+      # taking precedence over `app.kubernetes.io/name`, and Helm sets `instance`
+      # to the *release* name — `opentelemetry-demo` for all 28 services here, so
+      # every pod in the chart would report the same service. The precedence
+      # below uses the standard `name` label and never reads `instance`.
+      #
+      # `ServiceName` also leads `otel_logs`' sort key after the time bucket, so
+      # this is what lets a service-scoped log query prune instead of reading
+      # every row in the window.
+      transform/container_service_name:
+        error_mode: ignore
+        log_statements:
+          - context: resource
+            statements:
+              - set(attributes["service.name"], attributes["k8s.pod.label.app.kubernetes.io/name"]) where attributes["k8s.pod.label.app.kubernetes.io/name"] != nil
+              - set(attributes["service.name"], attributes["k8s.deployment.name"]) where attributes["service.name"] == nil and attributes["k8s.deployment.name"] != nil
+              - set(attributes["service.name"], attributes["k8s.statefulset.name"]) where attributes["service.name"] == nil and attributes["k8s.statefulset.name"] != nil
+              - set(attributes["service.name"], attributes["k8s.daemonset.name"]) where attributes["service.name"] == nil and attributes["k8s.daemonset.name"] != nil
+              - set(attributes["service.name"], attributes["k8s.job.name"]) where attributes["service.name"] == nil and attributes["k8s.job.name"] != nil
+              - set(attributes["service.name"], attributes["k8s.container.name"]) where attributes["service.name"] == nil and attributes["k8s.container.name"] != nil
+      # 5s, not the 200ms default: container logs arrive at a few records per
+      # second per node, so the default would flush a batch of one or two and pay
+      # full OTLP framing for each. Shared with the metrics pipeline, whose 30s
+      # scrape is unaffected by a flush deadline four times shorter — the same
+      # single-batch shape `write_config.ts` generates for every signal.
+      batch:
+        timeout: 5s
+    extensions:
+      file_storage:
+        directory: /var/lib/otelcol/storage
+    exporters:
+      # Forward to the central collector (collector.yaml) so it
+      # stays the only writer to ClickHouse. Its OTLP receiver is plaintext gRPC.
+      otlp_grpc:
+        endpoint: collector:4317
+        tls:
+          insecure: true
+    service:
+      extensions: [file_storage]
+      telemetry:
+        logs:
+          level: info
+      pipelines:
+        metrics:
+          receivers: [kubelet_stats, host_metrics, host_metrics/process]
+          processors: [resource_detection/node, k8s_attributes, batch]
+          exporters: [otlp_grpc]
+        logs:
+          # k8s_attributes must precede the transform: it is what populates the
+          # pod label and workload names the precedence chain reads.
+          receivers: [file_log]
+          processors:
+            - resource_detection/node
+            - k8s_attributes
+            - transform/container_service_name
+            - batch
+          exporters: [otlp_grpc]
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: otel-agent
+  labels:
+    app: otel-agent
+spec:
+  selector:
+    matchLabels:
+      app: otel-agent
+  template:
+    metadata:
+      labels:
+        app: otel-agent
+    spec:
+      serviceAccountName: otel-agent
+      # host_metrics' network scraper reads the interfaces of its own network
+      # namespace; `root_path` does not change it. The node's namespace makes
+      # `system.network.*` describe the node's interfaces instead of the pod's
+      # `eth0`. The DNS policy keeps the `collector` service name resolvable.
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      # The gke overlay adds the toleration for the ClickHouse node pool.
+      containers:
+        - name: otel-agent
+          image: otel/opentelemetry-collector-k8s:0.160.0
+          args: ['--config', '/etc/otelcol/config.yaml']
+          # host_metrics reads /hostfs/proc and /hostfs/sys; some entries require
+          # root.
+          securityContext:
+            runAsUser: 0
+            runAsGroup: 0
+          env:
+            - name: K8S_NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            - name: K8S_NODE_IP
+              valueFrom:
+                fieldRef:
+                  fieldPath: status.hostIP
+          volumeMounts:
+            - name: config
+              mountPath: /etc/otelcol
+            - name: hostfs
+              mountPath: /hostfs
+              readOnly: true
+              mountPropagation: HostToContainer
+            # Read-only: the container logs themselves. Mounted directly rather
+            # than read through /hostfs so the receiver's `include` globs match
+            # the paths the `container` operator expects to parse metadata from.
+            - name: varlogpods
+              mountPath: /var/log/pods
+              readOnly: true
+            # Writable: file_log's read offsets. Node-local on purpose — see the
+            # receiver's `storage` note.
+            - name: filelog-storage
+              mountPath: /var/lib/otelcol/storage
+      volumes:
+        - name: config
+          configMap:
+            name: otel-agent-config
+        - name: hostfs
+          hostPath:
+            path: /
+        - name: varlogpods
+          hostPath:
+            path: /var/log/pods
+        - name: filelog-storage
+          hostPath:
+            path: /var/lib/otelcol-agent-storage
+            type: DirectoryOrCreate

@@ -1,0 +1,124 @@
+# Workflow runner: two Noemata replicas that host the scheduler under a
+# writer identity, in the same namespace as ClickHouse. No cloudflared, no
+# Service — the runners never answer HTTP; they only run the workflow
+# scheduler loop against the file store.
+#
+# The scheduler coordinates across replicas via leases in the file store
+# (`workflow_scheduler.leaseTTLMs`), so N replicas run safely — each workflow
+# is claimed by one instance at a time. Two replicas here so the setup
+# exercises that coordination.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: noemata-workflow-runner
+  labels:
+    app: noemata-workflow-runner
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: noemata-workflow-runner
+  template:
+    metadata:
+      labels:
+        app: noemata-workflow-runner
+    spec:
+      containers:
+        - name: app
+          image: REPLACE_WITH_IMAGE
+          env:
+            - name: NOEMATA_API_SERVER_PORT
+              value: '3000'
+            - name: NOEMATA_DEPLOYMENT
+              value: '{"name":"noemata"}'
+            - name: NOEMATA_DB_CLICKHOUSE
+              value: '{"hosts":"http://clickhouse.otel-demo.svc.cluster.local:8123","default_database":"default","max_server_connections":4,"max_client_connections":2,"query_settings":{"max_threads":2},"request_timeout":180}'
+            - name: NOEMATA_INSTANCE_IDENTITY_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: noemata-workflow-runner
+                  key: service_account_username
+            - name: NOEMATA_INSTANCE_IDENTITY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: noemata-workflow-runner
+                  key: service_account_password
+            - name: NOEMATA_ENCRYPTION_SERVER_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: noemata-readonly-demo
+                  key: encryption_key
+            - name: NOEMATA_WORKFLOWS
+              value: '{"enabled":true,"selection":"non_local","max_concurrent_runs":2}'
+            - name: NOEMATA_WORKFLOWS_ENABLED
+              value: 'true'
+            # Both Deployments use service.name=noemata-server.
+            # noemata.role identifies this process as the workflow runner.
+            - name: NOEMATA_TELEMETRY_ROLE
+              value: runner
+            - name: NOEMATA_TELEMETRY_ENVIRONMENT
+              value: demo
+            # Without this, `resolveOTLPUpstream` returns null and the
+            # workflow event emitter drops every batch with
+            # `reason: no_collector`. See the readonly-demo Deployment for
+            # why the URL is set in env rather than in `prod/noemata.json`.
+            - name: NOEMATA_TELEMETRY_COLLECTOR_HOSTS
+              value: http://noemata-demo-collector.otel-demo.svc.cluster.local:4318
+            # Pod identity from the downward API. The server stamps these as
+            # `k8s.pod.name`, `k8s.namespace.name` and `k8s.node.name` on its
+            # telemetry, which joins a `service.instance.id` to the pod's CPU
+            # and memory metrics without relying on the collector to enrich it.
+            - name: K8S_POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: K8S_NAMESPACE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.namespace
+            - name: K8S_NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+            # Keeper coordinates workflow claims across runner replicas.
+            - name: NOEMATA_COORDINATION
+              value: '{"clickhouse_keeper":{}}'
+            # `prod/noemata.json` configures two SQL workers. Live runners
+            # averaged 0.11 busy SQL workers, and each worker has a V8 heap.
+            # `kinds` is an open map, so set the `sql` entry as JSON;
+            # `NOEMATA_WORKERS_SERVER_KINDS_SQL_MAX_THREADS` would name a kind
+            # `sql_max_threads`.
+            - name: NOEMATA_WORKERS_SERVER_KINDS_SQL
+              value: '{"max_threads":1}'
+            # Limit glibc to two malloc arenas and set 128 KiB mmap and trim
+            # thresholds. These settings reduced arena RSS in the measured
+            # runner workload.
+            - name: MALLOC_ARENA_MAX
+              value: '2'
+            - name: MALLOC_MMAP_THRESHOLD_
+              value: '131072'
+            - name: MALLOC_TRIM_THRESHOLD_
+              value: '131072'
+          ports:
+            - name: http
+              containerPort: 3000
+          readinessProbe:
+            httpGet:
+              path: /internal/deployment/head
+              port: http
+            timeoutSeconds: 5
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /internal/deployment/head
+              port: http
+            timeoutSeconds: 5
+            initialDelaySeconds: 60
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              memory: 2Gi

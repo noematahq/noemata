@@ -1,0 +1,197 @@
+{
+  "title": "MCP server",
+  "page": {
+    "@block/page": {
+      "title": "MCP server",
+      "@block/column": {
+        "items": [
+          {
+            "@block/query_bar": { "comparison": true }
+          },
+          {
+            "@block/context": {
+              "extend": {
+                "mcp_totals": {
+                  "@expr/query": {
+                    "from": "mcp_metrics",
+                    "select": ["McpCallCount", "McpFailureRate"],
+                    "where": "MetricName = 'codex.mcp.call' AND McpServerName = {McpServerName:String}"
+                  }
+                },
+                "mcp_latency": {
+                  "@expr/query": {
+                    "from": "mcp_performance",
+                    "select": ["McpDurationP50", "McpDurationP95"],
+                    "where": "MetricName = 'codex.mcp.call.duration_ms' AND McpServerName = {McpServerName:String}"
+                  }
+                }
+              },
+              "@block/use": {
+                "ref": "@frames/@codex/codex.templates.json#/block/metric_entity_kpis",
+                "id": "mcp_server_kpis",
+                "params": {
+                  "calls": {
+                    "@expr/get": "mcp_totals.McpCallCount"
+                  },
+                  "failure_rate": {
+                    "@expr/get": "mcp_totals.McpFailureRate"
+                  },
+                  "duration_p50": {
+                    "@expr/get": "mcp_latency.McpDurationP50"
+                  },
+                  "duration_p95": {
+                    "@expr/get": "mcp_latency.McpDurationP95"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "@block/grid": {
+              "cols": 2,
+              "default_rows": 3,
+              "items": [
+                {
+                  "@block/plot": {
+                    "bar_y": {
+                      "id": "mcp_server_tools",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "mcp_metrics",
+                          "select": ["McpCallCount", "McpToolName"],
+                          "where": "MetricName = 'codex.mcp.call' AND McpServerName = {McpServerName:String}",
+                          "group_by": "McpToolName"
+                        }
+                      },
+                      "y": "McpCallCount",
+                      "color": "McpToolName",
+                      "scales": {
+                        "y": {
+                          "label": "Calls"
+                        }
+                      },
+                      "title": "Tools",
+                      "description": "Call volume by tool for this server."
+                    }
+                  }
+                },
+                {
+                  "@block/plot": {
+                    "line_y": {
+                      "id": "mcp_server_tool_latency",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "mcp_performance",
+                          "select": ["McpDurationP95", "McpToolName"],
+                          "where": "MetricName = 'codex.mcp.call.duration_ms' AND McpServerName = {McpServerName:String}",
+                          "group_by": "McpToolName"
+                        }
+                      },
+                      "y": "McpDurationP95",
+                      "color": "McpToolName",
+                      "scales": {
+                        "y": {
+                          "label": "Duration p95",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        }
+                      },
+                      "title": "Tool latency",
+                      "description": "95th-percentile duration by tool."
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "@block/table": {
+              "id": "mcp_server_tool_table",
+              "from": {
+                "@expr/query": {
+                  "from": "mcp_metrics",
+                  "select": [
+                    "McpToolName",
+                    "MetricStatus",
+                    "McpCallCount",
+                    "McpFailureCount",
+                    "McpFailureRate"
+                  ],
+                  "where": "MetricName = 'codex.mcp.call' AND McpServerName = {McpServerName:String}",
+                  "group_by": ["McpToolName", "MetricStatus"],
+                  "order_by": {
+                    "by": {
+                      "McpCallCount": "desc"
+                    }
+                  },
+                  "limit": 100
+                }
+              },
+              "defer": {
+                "latency": {
+                  "from": {
+                    "@expr/query": {
+                      "from": "mcp_performance",
+                      "select": ["McpToolName", "McpDurationP50", "McpDurationP95"],
+                      "where": "MetricName = 'codex.mcp.call.duration_ms' AND McpServerName = {McpServerName:String} AND McpToolName IN (SELECT McpToolName FROM visible)",
+                      "group_by": "McpToolName"
+                    }
+                  },
+                  "on": "McpToolName"
+                }
+              },
+              "overflow": {
+                "pagination": {
+                  "page_size": {
+                    "@expr/state": 15
+                  }
+                }
+              },
+              "columns": [
+                {
+                  "title": "Tool",
+                  "value": "McpToolName"
+                },
+                {
+                  "title": "Status",
+                  "value": "MetricStatus"
+                },
+                {
+                  "title": "Calls",
+                  "value": "McpCallCount"
+                },
+                {
+                  "title": "Failures",
+                  "value": "McpFailureCount"
+                },
+                {
+                  "title": "Duration p50",
+                  "value": "McpDurationP50",
+                  "format": {
+                    "duration": {
+                      "input": "milliseconds"
+                    }
+                  }
+                },
+                {
+                  "title": "Duration p95",
+                  "value": "McpDurationP95",
+                  "format": {
+                    "duration": {
+                      "input": "milliseconds"
+                    }
+                  }
+                }
+              ],
+              "title": "Server tools",
+              "description": "Call volume, status, and duration by MCP tool."
+            }
+          }
+        ]
+      }
+    }
+  }
+}

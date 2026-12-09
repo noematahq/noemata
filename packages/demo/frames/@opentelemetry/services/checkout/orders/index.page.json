@@ -1,0 +1,211 @@
+{
+  "$schema": "../../../../../.data/schemas/page.json",
+  "title": "Orders",
+  "page": {
+    "@block/column": {
+      "items": [
+        {
+          "@block/table": {
+            "id": "checkout_recent_orders",
+            "from": {
+              "@expr/query": {
+                "from": "place_orders",
+                "select": [
+                  "Timestamp",
+                  "OrderId",
+                  "OrderAmount",
+                  "ShippingAmount",
+                  "OrderItemCount",
+                  "CartSize",
+                  "UserCurrency",
+                  "TrackingId",
+                  "DurationMs",
+                  "TraceId"
+                ],
+                "where": "OrderId != ''",
+                "order_by": {
+                  "by": {
+                    "Timestamp": "desc"
+                  }
+                },
+                "limit": 100
+              }
+            },
+            "columns": [
+              {
+                "title": "Placed",
+                "value": "Timestamp",
+                "format": "relative"
+              },
+              {
+                "title": "Order",
+                "column": "OrderId",
+                "@block/link": {
+                  "route": {
+                    "route": "@opentelemetry/services/checkout/orders/{OrderId}",
+                    "params": {
+                      "OrderId": {
+                        "@expr/get": "OrderId"
+                      }
+                    },
+                    "text": {
+                      "@expr/get": "OrderId"
+                    }
+                  }
+                }
+              },
+              {
+                "title": "Value",
+                "value": "OrderAmount"
+              },
+              {
+                "title": "Shipping",
+                "value": "ShippingAmount"
+              },
+              {
+                "title": "Items",
+                "value": "OrderItemCount"
+              },
+              {
+                "title": "Currency",
+                "value": "UserCurrency"
+              },
+              {
+                "title": "Tracking id",
+                "value": "TrackingId"
+              },
+              {
+                "title": "Took",
+                "value": "DurationMs"
+              },
+              {
+                "title": "",
+                "@block/use": {
+                  "ref": "@frames/@opentelemetry/opentelemetry.templates.json#/block/trace_waterfall_hop",
+                  "params": {
+                    "trace_id": {
+                      "@expr/get": "TraceId"
+                    }
+                  }
+                }
+              }
+            ],
+            "compact": true,
+            "empty": "No completed orders in the window.",
+            "overflow": {
+              "pagination": {
+                "page_size": 25
+              }
+            },
+            "title": "Orders",
+            "description": "Every completed order in the window, newest first. The order id opens the order's own page — its lifecycle stages and full cross-service trace; the waterfall button peeks the trace without leaving this list."
+          }
+        },
+        {
+          "@block/grid": {
+            "cols": 12,
+            "default_rows": 4,
+            "items": [
+              {
+                "cols": 6,
+                "@block/plot": {
+                  "bar_x": {
+                    "id": "checkout_order_value_distribution",
+                    "from": {
+                      "@expr/query": {
+                        "from": "place_orders",
+                        "select": [
+                          {
+                            "as": {
+                              "ValueBucket": "roundDown(OrderAmount, [0, 25, 50, 100, 250, 500, 1000, 2500, 5000, 10000, 25000, 50000])"
+                            }
+                          },
+                          "OrdersCompleted"
+                        ],
+                        "where": "OrderId != ''",
+                        "group_by": "ValueBucket",
+                        "order_by": {
+                          "by": {
+                            "ValueBucket": "asc"
+                          }
+                        }
+                      }
+                    },
+                    "x": "OrdersCompleted",
+                    "y": "ValueBucket",
+                    "empty": "No completed orders in the window.",
+                    "scales": {
+                      "x": {
+                        "label": "Orders",
+                        "zero": true
+                      },
+                      "y": {
+                        "label": "Order value",
+                        "format": {
+                          "currency": "USD"
+                        }
+                      }
+                    },
+                    "title": "Order value distribution",
+                    "description": "Completed orders on log-spaced value buckets. The demo's catalog runs from cheap accessories to telescopes over $10k, so a long tail is normal."
+                  }
+                }
+              },
+              {
+                "cols": 6,
+                "@block/plot": {
+                  "bar_y": {
+                    "id": "checkout_cart_size_distribution",
+                    "from": {
+                      "@expr/query": {
+                        "from": "place_orders",
+                        "select": [
+                          "CartSize",
+                          {
+                            "as": {
+                              "Checkouts": "toUInt32(count())"
+                            }
+                          }
+                        ],
+                        "where": "CartSize IS NOT NULL",
+                        "group_by": "CartSize",
+                        "order_by": {
+                          "by": {
+                            "CartSize": "asc"
+                          }
+                        }
+                      }
+                    },
+                    "x": "CartSize",
+                    "y": "Checkouts",
+                    "empty": "No PlaceOrder requests carried a cart size in the window.",
+                    "scales": {
+                      "x": {
+                        "label": "Items in cart"
+                      },
+                      "y": {
+                        "label": "Checkouts",
+                        "zero": true
+                      }
+                    },
+                    "title": "Cart size at checkout",
+                    "description": "How many items shoppers bring to checkout — every attempt counts here, not just completed orders."
+                  }
+                }
+              }
+            ]
+          }
+        },
+        {
+          "@block/link": {
+            "route": {
+              "route": "@opentelemetry/services/checkout",
+              "text": "← checkout service",
+              "display": "button"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

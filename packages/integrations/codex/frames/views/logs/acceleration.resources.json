@@ -1,0 +1,717 @@
+{
+  "resources": {
+    "child_threads": {
+      "enabled": false,
+      "rollup": {
+        "from": "session_meta",
+        "dimensions": ["IsSubagent", "Workspace"],
+        "measures": ["ChildThreadCount", "ActiveThreadCount"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "command_sources": {
+      "enabled": false,
+      "rollup": {
+        "from": "command_executions",
+        "dimensions": ["CommandSource"],
+        "measures": [
+          "CommandExecutionCount",
+          "CommandFailureCount",
+          "CommandFailureRate",
+          "CommandDurationP95"
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "compaction_counts": {
+      "enabled": false,
+      "rollup": {
+        "from": "compactions",
+        "dimensions": ["SessionId"],
+        "measures": ["CompactionCount"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "host_versions": {
+      "enabled": false,
+      "rollup": {
+        "from": "native_events",
+        "dimensions": ["HostName", "AppVersion"],
+        "measures": [
+          {
+            "as": {
+              "LatestAppVersion": "argMax(AppVersion, Timestamp)"
+            }
+          },
+          {
+            "as": {
+              "FirstSeen": "min(toDateTime64(Timestamp, 3, 'UTC'))"
+            }
+          },
+          {
+            "as": {
+              "LastSeen": "max(toDateTime64(Timestamp, 3, 'UTC'))"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "logs_app_version": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['app.version']"
+      }
+    },
+    "logs_auth_mode": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['auth_mode']"
+      }
+    },
+    "logs_by_service_time": {
+      "enabled": false,
+      "projection": {
+        "table": "logs",
+        "order_by": ["ServiceName", "Timestamp"],
+        "columns": [
+          "ScopeName",
+          "EventName",
+          "SeverityNumber",
+          "SeverityText",
+          "LogAttributes['session.id']",
+          "LogAttributes['conversation.id']",
+          "LogAttributes['event.name']",
+          "LogAttributes['originator']",
+          "LogAttributes['model']",
+          "LogAttributes['app.version']",
+          "LogAttributes['tool_name']",
+          "LogAttributes['mcp_server']",
+          "LogAttributes['success']",
+          "LogAttributes['http.response.status_code']",
+          "LogAttributes['error.message']",
+          "ResourceAttributes['codex.surface']",
+          "ResourceAttributes['host.name']",
+          "LogAttributes['id']",
+          "LogAttributes['log.file.name']",
+          "LogAttributes['event.kind']",
+          "LogAttributes['service_tier']",
+          "LogAttributes['auth_mode']",
+          "toUInt64OrNull(LogAttributes['input_token_count'])",
+          "toUInt64OrNull(LogAttributes['cached_token_count'])",
+          "toUInt64OrNull(LogAttributes['cache_write_token_count'])",
+          "toUInt64OrNull(LogAttributes['output_token_count'])"
+        ]
+      }
+    },
+    "logs_codex_surface": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "ResourceAttributes['codex.surface']"
+      }
+    },
+    "logs_conversation_id": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['conversation.id']"
+      }
+    },
+    "logs_error_message": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['error.message']"
+      }
+    },
+    "logs_event_kind": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['event.kind']"
+      }
+    },
+    "logs_event_name": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['event.name']"
+      }
+    },
+    "logs_host_name": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "ResourceAttributes['host.name']"
+      }
+    },
+    "logs_http_response_status_code": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['http.response.status_code']"
+      }
+    },
+    "logs_id": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['id']"
+      }
+    },
+    "logs_log_file_name": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['log.file.name']"
+      }
+    },
+    "logs_mcp_server": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['mcp_server']"
+      }
+    },
+    "logs_model": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['model']"
+      }
+    },
+    "logs_originator": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['originator']"
+      }
+    },
+    "logs_service_tier": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['service_tier']"
+      }
+    },
+    "logs_session_id": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['session.id']"
+      }
+    },
+    "logs_success": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['success']"
+      }
+    },
+    "logs_tool_name": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "LogAttributes['tool_name']"
+      }
+    },
+    "mcp_item_servers": {
+      "enabled": false,
+      "rollup": {
+        "from": "mcp_item_calls",
+        "dimensions": ["McpServerName", "McpSuccess"],
+        "measures": [
+          {
+            "as": {
+              "McpItemCount": "count()"
+            }
+          },
+          {
+            "as": {
+              "FirstSeen": "min(toDateTime64(Timestamp, 3, 'UTC'))"
+            }
+          },
+          {
+            "as": {
+              "LastSeen": "max(toDateTime64(Timestamp, 3, 'UTC'))"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "mcp_native_calls": {
+      "enabled": false,
+      "rollup": {
+        "from": "native_events",
+        "dimensions": ["SessionId", "McpServerName", "McpServers"],
+        "measures": ["EventToolCallCount", "ConversationStartCount"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "model_requests": {
+      "enabled": false,
+      "rollup": {
+        "from": "native_events",
+        "dimensions": [],
+        "measures": ["ModelRequestCount", "ModelRequestFailureCount", "ModelRequestFailureRate"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "native_events_cache_write_tokens": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "toUInt64OrNull(LogAttributes['cache_write_token_count'])"
+      }
+    },
+    "native_events_cached_input_tokens": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "toUInt64OrNull(LogAttributes['cached_token_count'])"
+      }
+    },
+    "native_events_input_tokens": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "toUInt64OrNull(LogAttributes['input_token_count'])"
+      }
+    },
+    "native_events_output_tokens": {
+      "enabled": false,
+      "column": {
+        "table": "logs",
+        "expression": "toUInt64OrNull(LogAttributes['output_token_count'])"
+      }
+    },
+    "native_failures": {
+      "enabled": false,
+      "rollup": {
+        "from": "native_events",
+        "where": "EventName IN ('codex.api_request', 'codex.websocket_request', 'codex.sse_event') AND (IsFailedRequest OR ErrorMessage != '')",
+        "dimensions": ["EventName", "ApiStatusCode", "ErrorMessage"],
+        "measures": ["NativeEventCount"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "sandbox_escalations": {
+      "enabled": false,
+      "rollup": {
+        "from": "sandbox_outcomes",
+        "dimensions": ["SessionId"],
+        "measures": ["SandboxEscalationCount"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "startup_failures": {
+      "enabled": false,
+      "rollup": {
+        "from": "native_events",
+        "where": "IsStartupFailure",
+        "dimensions": ["AppVersion"],
+        "measures": [
+          {
+            "as": {
+              "StartupFailureCount": "count()"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "thread_activity": {
+      "enabled": false,
+      "rollup": {
+        "from": "transcripts",
+        "dimensions": ["SessionId"],
+        "measures": ["LastActive", "ThreadTurnCount", "ThreadMessageCount", "OpenSeconds"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "thread_counts": {
+      "enabled": false,
+      "rollup": {
+        "from": "transcripts",
+        "dimensions": ["Surface"],
+        "measures": ["ActiveThreadCount", "ThreadTurnCount"],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "thread_tokens": {
+      "enabled": false,
+      "rollup": {
+        "from": "token_updates",
+        "dimensions": ["SessionId"],
+        "measures": [
+          "ThreadTotalTokens",
+          "PeakContextUsed",
+          "LatestContextUsed",
+          "LatestRateLimitUsed"
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "token_pressure": {
+      "enabled": false,
+      "rollup": {
+        "from": "token_updates",
+        "dimensions": ["RateLimitPlan"],
+        "measures": [
+          "PeakContextUsed",
+          "LatestContextUsed",
+          "LatestRateLimitUsed",
+          "MaxRateLimitUsed"
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "turn_context_flags": {
+      "enabled": false,
+      "rollup": {
+        "from": "turn_contexts",
+        "dimensions": ["SessionId", "ApprovalPolicy", "SandboxMode", "NetworkAccess", "TurnModel"],
+        "measures": [
+          {
+            "as": {
+              "FirstSeen": "min(toDateTime64(Timestamp, 3, 'UTC'))"
+            }
+          },
+          {
+            "as": {
+              "LastSeen": "max(toDateTime64(Timestamp, 3, 'UTC'))"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "turn_outcomes": {
+      "enabled": false,
+      "rollup": {
+        "from": "task_events",
+        "dimensions": [],
+        "measures": [
+          "CompletedTurnCount",
+          "AbortedTurnCount",
+          "AbortRate",
+          "TaskDurationP50",
+          "TaskDurationP95",
+          "TaskTtftP50"
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "work_items": {
+      "enabled": false,
+      "rollup": {
+        "from": "item_events",
+        "dimensions": ["ItemType", "ItemStatus"],
+        "measures": [
+          "CompletedItemCount",
+          "CommandExecutionCount",
+          "CommandFailureCount",
+          "CommandFailureRate",
+          "FileChangeItemCount",
+          "ChangedFiles",
+          "McpItemCallCount",
+          "McpItemFailureCount"
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    }
+  }
+}

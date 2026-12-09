@@ -1,0 +1,171 @@
+{
+  "view": {
+    "tables": {
+      "error_events": {
+        "table": {
+          "from": "error_log",
+          "timestamp": "event_time",
+          "with": {
+            "Host": {
+              "value": {
+                "expression": "hostname",
+                "title": "Host"
+              }
+            },
+            "ErrorName": {
+              "value": {
+                "expression": "error",
+                "title": "Error"
+              }
+            },
+            "ErrorCode": {
+              "value": {
+                "expression": "code",
+                "title": "Error code"
+              }
+            },
+            "IsRemote": {
+              "value": {
+                "expression": "remote = 1",
+                "title": "Remote"
+              }
+            },
+            "ErrorCount": {
+              "value": {
+                "expression": "sum(value)",
+                "title": "Errors"
+              }
+            },
+            "ErrorNameCount": {
+              "value": {
+                "expression": "uniqExact(ErrorName)",
+                "title": "Distinct errors"
+              }
+            }
+          }
+        }
+      },
+      "error_totals": {
+        "table": {
+          "from": "errors_by_host",
+          "where": "value > 0",
+          "with": {
+            "Host": { "value": { "expression": "host", "title": "Host" } },
+            "ErrorName": {
+              "value": {
+                "expression": "name",
+                "title": "Error"
+              }
+            },
+            "ErrorCode": {
+              "value": {
+                "expression": "code",
+                "title": "Error code"
+              }
+            },
+            "IsRemote": {
+              "value": {
+                "expression": "remote = 1",
+                "title": "Remote"
+              }
+            },
+            "ErrorsSinceStart": {
+              "value": {
+                "expression": "value",
+                "title": "Errors since start"
+              }
+            },
+            "LastErrorTime": {
+              "value": {
+                "expression": "toDateTime64(last_error_time, 3)",
+                "title": "Last seen"
+              }
+            },
+            "LastErrorMessage": {
+              "value": {
+                "expression": "last_error_message",
+                "title": "Last message"
+              }
+            },
+            "LastErrorQueryId": {
+              "value": {
+                "expression": "query_id",
+                "title": "Last query ID"
+              }
+            },
+            "ErrorsSinceStartTotal": {
+              "value": {
+                "expression": "sum(ErrorsSinceStart)",
+                "title": "Errors since start"
+              }
+            }
+          }
+        }
+      },
+      "warnings": {
+        "table": {
+          "from": "warnings_by_host",
+          "with": {
+            "Host": { "value": { "expression": "host", "title": "Host" } },
+            "WarningMessage": {
+              "value": {
+                "expression": "message",
+                "title": "Warning"
+              }
+            },
+            "WarningCount": {
+              "value": {
+                "expression": "uniqExact(WarningMessage)",
+                "title": "Warnings"
+              }
+            }
+          }
+        }
+      },
+      "crash_events": {
+        "table": {
+          "from": "crash_log",
+          "timestamp": "event_time",
+          "with": {
+            "Host": {
+              "value": {
+                "expression": "hostname",
+                "title": "Host"
+              }
+            },
+            "Signal": {
+              "value": {
+                "expression": "signal",
+                "title": "Signal"
+              }
+            },
+            "SignalDescription": {
+              "value": {
+                "expression": "signal_description",
+                "title": "Signal description"
+              }
+            },
+            "CrashQueryId": {
+              "value": {
+                "expression": "query_id",
+                "title": "Query ID"
+              }
+            },
+            "ServerVersion": {
+              "value": {
+                "expression": "version",
+                "title": "Server version"
+              }
+            },
+            "CrashCount": {
+              "value": {
+                "expression": "count()",
+                "title": "Crashes"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

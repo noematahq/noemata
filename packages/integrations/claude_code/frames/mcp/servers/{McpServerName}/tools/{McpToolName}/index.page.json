@@ -1,0 +1,64 @@
+{
+  "title": "{{McpToolName}}",
+  "page": {
+    "@block/page": {
+      "title": {
+        "@expr/handlebars": "{{McpServerName}} · {{McpToolName}}"
+      },
+      "@block/context": {
+        "extend": {
+          "facts": {
+            "@expr/query": {
+              "from": "tool_spans",
+              "select": [
+                {
+                  "as": {
+                    "CallCount": "toUInt32(count())"
+                  }
+                },
+                "SpanSessionCount",
+                "DurationP50",
+                "DurationP95"
+              ]
+            }
+          }
+        },
+        "@block/column": {
+          "items": [
+            {
+              "@block/query_bar": { "comparison": true }
+            },
+            {
+              "@block/use": {
+                "ref": "@frames/@claude_code/mcp/servers/tool.templates.json#/block/kpis",
+                "id": "tool_kpis"
+              }
+            },
+            {
+              "@block/grid": {
+                "cols": 1,
+                "default_rows": 3,
+                "items": [
+                  {
+                    "@block/use": "@frames/@claude_code/mcp/servers/tool.templates.json#/block/mcptool_calls_ts"
+                  }
+                ]
+              }
+            },
+            {
+              "@block/grid": {
+                "cols": 1,
+                "items": [
+                  {
+                    "rows": 6,
+                    "@block/use": "@frames/@claude_code/mcp/servers/tool.templates.json#/block/mcptool_recent"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

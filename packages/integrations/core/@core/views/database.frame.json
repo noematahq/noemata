@@ -1,0 +1,220 @@
+{
+  "view": {
+    "tables": {
+      "rollup_targets": {
+        "table": {
+          "from": "system.tables",
+          "where": "JSONExtractString(comment, 'noemata', 'declaration') != '' AND engine LIKE '%MergeTree' AND database = _deployment_name",
+          "with": {
+            "Database": "database",
+            "RollupTable": {
+              "value": {
+                "expression": "name",
+                "title": "Rollup table"
+              }
+            },
+            "RollupTarget": "concat(database, '.', name)",
+            "RollupName": {
+              "value": {
+                "expression": "replaceRegexpOne(RollupTarget, '__[0-9a-f]{8}$', '')",
+                "title": "Rollup"
+              }
+            },
+            "Declaration": {
+              "value": {
+                "expression": "JSONExtractString(comment, 'noemata', 'declaration')",
+                "title": "Declaration"
+              }
+            },
+            "ResourceRef": {
+              "value": {
+                "expression": "replaceRegexpOne(Declaration, '(#[^/]+)/.+$', '\\\\1')",
+                "title": "Resource"
+              }
+            },
+            "DeclarationName": {
+              "value": {
+                "expression": "extract(ResourceRef, '#([^/]+)$')",
+                "title": "Declaration name"
+              }
+            },
+            "ResourceFrameId": {
+              "value": {
+                "expression": "JSONExtractString(comment, 'noemata', 'frame_id')",
+                "title": "Resources file frame"
+              }
+            },
+            "StoredBytes": {
+              "value": {
+                "expression": "total_bytes",
+                "title": "Stored",
+                "format": "bytes"
+              }
+            },
+            "StoredRows": {
+              "value": {
+                "expression": "total_rows",
+                "title": "Rows"
+              }
+            }
+          }
+        }
+      },
+      "stored_columns": {
+        "table": {
+          "from": "system.columns",
+          "where": "startsWith(name, '__nm_') AND JSONExtractString(comment, 'noemata', 'declaration') != ''",
+          "with": {
+            "Database": "database",
+            "InCurrentDatabase": {
+              "value": {
+                "expression": "database = currentDatabase()",
+                "title": "Current database"
+              }
+            },
+            "TableName": {
+              "value": {
+                "expression": "table",
+                "title": "Table"
+              }
+            },
+            "ColumnName": {
+              "value": {
+                "expression": "name",
+                "title": "Column"
+              }
+            },
+            "StoredExpression": {
+              "value": {
+                "expression": "default_expression",
+                "title": "Stores"
+              }
+            },
+            "Declaration": {
+              "value": {
+                "expression": "JSONExtractString(comment, 'noemata', 'declaration')",
+                "title": "Declaration"
+              }
+            },
+            "ResourceRef": {
+              "value": {
+                "expression": "replaceRegexpOne(Declaration, '(#[^/]+)/.+$', '\\\\1')",
+                "title": "Resource"
+              }
+            },
+            "DeclarationName": {
+              "value": {
+                "expression": "extract(ResourceRef, '#([^/]+)$')",
+                "title": "Declaration name"
+              }
+            },
+            "ResourceFrameId": {
+              "value": {
+                "expression": "JSONExtractString(comment, 'noemata', 'frame_id')",
+                "title": "Resources file frame"
+              }
+            },
+            "CompressedBytes": {
+              "value": {
+                "expression": "data_compressed_bytes",
+                "title": "Stored",
+                "format": "bytes"
+              }
+            },
+            "UncompressedBytes": {
+              "value": {
+                "expression": "data_uncompressed_bytes",
+                "title": "Uncompressed",
+                "format": "bytes"
+              }
+            }
+          }
+        }
+      },
+      "rollup_inserts": {
+        "table": {
+          "from": "system.query_views_log",
+          "timestamp": "event_time",
+          "where": "match(view_name, '_rollup_.+__[0-9a-f]{8}_mv$') AND (length(ProfileEvents) > 0 OR view_duration_ms > 0 OR read_rows > 0 OR written_rows > 0 OR peak_memory_usage != 0)",
+          "with": {
+            "ViewName": {
+              "value": {
+                "expression": "view_name",
+                "title": "Materialized view"
+              }
+            },
+            "RollupTarget": {
+              "value": {
+                "expression": "view_target",
+                "title": "Rollup table"
+              }
+            },
+            "RollupDatabase": {
+              "value": {
+                "expression": "splitByChar('.', view_target)[1]",
+                "title": "Database"
+              }
+            },
+            "InDeployment": {
+              "value": {
+                "expression": "RollupDatabase = _deployment_name",
+                "title": "In this deployment"
+              }
+            },
+            "InsertQueryId": {
+              "value": {
+                "expression": "initial_query_id",
+                "title": "Insert query ID"
+              }
+            },
+            "InsertFailed": "status != 'QueryFinish'",
+            "InsertMs": {
+              "value": {
+                "expression": "view_duration_ms",
+                "title": "Insert time (ms)"
+              }
+            },
+            "InsertReadRows": "read_rows",
+            "InsertWrittenRows": "written_rows",
+            "InsertPeakMemory": {
+              "value": {
+                "expression": "peak_memory_usage",
+                "format": "bytes"
+              }
+            },
+            "InsertSeconds": {
+              "value": {
+                "expression": "sum(InsertMs) / 1000",
+                "title": "Insert time (s)"
+              }
+            },
+            "InsertMsAvg": {
+              "value": {
+                "expression": "avgOrNull(InsertMs)",
+                "title": "Time per insert (ms)"
+              }
+            },
+            "InsertCount": {
+              "value": {
+                "expression": "toUInt64(count())",
+                "title": "Inserts"
+              }
+            },
+            "FailedInsertCount": {
+              "value": {
+                "expression": "toUInt64(countIf(InsertFailed))",
+                "title": "Failed inserts"
+              }
+            },
+            "SourceRows": {
+              "value": {
+                "expression": "sum(InsertReadRows)",
+                "title": "Source rows"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

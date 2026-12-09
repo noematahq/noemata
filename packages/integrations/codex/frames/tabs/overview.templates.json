@@ -1,0 +1,308 @@
+{
+  "templates": {
+    "blocks": {
+      "rail": {
+        "reference": {
+          "@block/use": {
+            "ref": "@frames/@core/detections.templates.json#/block/frame_rail",
+            "params": {
+              "frame": "@codex",
+              "compact": true
+            }
+          }
+        }
+      },
+      "kpis": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "thread_totals": {
+                "@expr/paired_query": {
+                  "from": "native_events",
+                  "select": ["ActiveThreadCount"],
+                  "resolution": "none",
+                  "background": {
+                    "@expr/use": "@frames/@codex/codex.templates.json#/expr/previous_period"
+                  }
+                }
+              },
+              "usage_totals": {
+                "@expr/paired_query": {
+                  "from": "token_usage",
+                  "select": ["Tokens", "TokensPerTurn", "TokenSampleCount"],
+                  "resolution": "none",
+                  "background": {
+                    "@expr/use": "@frames/@codex/codex.templates.json#/expr/previous_period"
+                  }
+                }
+              },
+              "tool_totals": {
+                "@expr/paired_query": {
+                  "from": "tool_metrics",
+                  "select": ["MetricToolCallCount", "MetricToolFailureRate"],
+                  "where": "MetricName = 'codex.tool.call'",
+                  "resolution": "none",
+                  "background": {
+                    "@expr/use": "@frames/@codex/codex.templates.json#/expr/previous_period"
+                  }
+                }
+              },
+              "latency_totals": {
+                "@expr/paired_query": {
+                  "from": "turn_performance",
+                  "select": ["TurnDurationP50"],
+                  "where": "MetricName = 'codex.turn.e2e_duration_ms'",
+                  "resolution": "none",
+                  "background": {
+                    "@expr/use": "@frames/@codex/codex.templates.json#/expr/previous_period"
+                  }
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 3,
+              "default_rows": 1,
+              "items": [
+                {
+                  "@block/stat": {
+                    "id": "codex_active_threads",
+                    "title": "Active threads",
+                    "from": "thread_totals",
+                    "value": "ActiveThreadCount",
+                    "description": "Threads with native Codex telemetry in the selected window, from every surface."
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "codex_turns",
+                    "title": "Turns",
+                    "from": "usage_totals",
+                    "value": "TokenSampleCount",
+                    "description": "Turns that reported token usage (`codex.turn.token_usage`) in the selected window, from every surface. Tokens per turn divides the token total by this count."
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "codex_tokens",
+                    "title": "Tokens",
+                    "from": "usage_totals",
+                    "value": "Tokens",
+                    "format": {
+                      "number": {
+                        "compact": true
+                      }
+                    }
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "codex_tokens_per_turn",
+                    "title": "Tokens per turn",
+                    "from": "usage_totals",
+                    "value": "TokensPerTurn",
+                    "format": {
+                      "number": {
+                        "compact": true
+                      }
+                    }
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "codex_tool_calls",
+                    "title": "Tool calls",
+                    "from": "tool_totals",
+                    "value": "MetricToolCallCount",
+                    "format": {
+                      "number": {
+                        "compact": true
+                      }
+                    }
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "codex_turn_duration",
+                    "title": "Turn duration p50",
+                    "from": "latency_totals",
+                    "value": "TurnDurationP50",
+                    "format": {
+                      "duration": {
+                        "input": "milliseconds"
+                      }
+                    },
+                    "polarity": "negative"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "charts": {
+        "reference": {
+          "@block/grid": {
+            "cols": 2,
+            "default_rows": 3,
+            "items": [
+              {
+                "@block/plot": {
+                  "bar_y": {
+                    "id": "codex_threads_over_time",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "transcripts",
+                        "select": [
+                          "ActiveThreadCount",
+                          {
+                            "as": {
+                              "ThreadSurface": "coalesce(nullif(Surface, ''), 'unknown')"
+                            }
+                          }
+                        ],
+                        "group_by": "ThreadSurface"
+                      }
+                    },
+                    "y": "ActiveThreadCount",
+                    "color": "ThreadSurface",
+                    "scales": {
+                      "y": {
+                        "label": "Threads"
+                      }
+                    },
+                    "title": "Active threads",
+                    "description": "Distinct threads with transcript records in each time bucket, grouped by the Codex surface that produced them."
+                  }
+                }
+              },
+              {
+                "@block/plot": {
+                  "bar_y": {
+                    "id": "codex_tokens_by_type",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "token_usage",
+                        "select": [
+                          "TurnUncachedInputTokens",
+                          "TurnCachedInputTokens",
+                          "TurnNonReasoningOutputTokens",
+                          "TurnReasoningOutputTokens"
+                        ]
+                      }
+                    },
+                    "y": [
+                      "TurnUncachedInputTokens",
+                      "TurnCachedInputTokens",
+                      "TurnNonReasoningOutputTokens",
+                      "TurnReasoningOutputTokens"
+                    ],
+                    "scales": {
+                      "y": {
+                        "label": "Tokens",
+                        "format": {
+                          "number": {
+                            "compact": true
+                          }
+                        }
+                      }
+                    },
+                    "title": "Token composition",
+                    "description": "Turn tokens split into uncached input, cached input, output excluding reasoning, and reasoning output. The four parts add up to the token total."
+                  }
+                }
+              },
+              {
+                "@block/plot": {
+                  "bar_y": {
+                    "id": "codex_items_over_time",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "item_events",
+                        "select": ["CompletedItemCount", "ItemType"],
+                        "group_by": "ItemType"
+                      }
+                    },
+                    "y": "CompletedItemCount",
+                    "color": "ItemType",
+                    "scales": {
+                      "y": {
+                        "label": "Items"
+                      }
+                    },
+                    "title": "Completed work items",
+                    "description": "Commands, MCP calls, file changes, extensions, reasoning, and messages recorded by Codex."
+                  }
+                }
+              },
+              {
+                "@block/plot": {
+                  "line_y": {
+                    "id": "codex_turn_latency",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "turn_performance",
+                        "select": ["TurnDurationP50", "TurnTtftP50"]
+                      }
+                    },
+                    "y": ["TurnDurationP50", "TurnTtftP50"],
+                    "scales": {
+                      "y": {
+                        "label": "Duration",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      }
+                    },
+                    "title": "Turn responsiveness",
+                    "description": "Median end-to-end turn duration and time to first token."
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "recent_threads": {
+        "reference": {
+          "@block/grid": {
+            "cols": 1,
+            "items": [
+              {
+                "rows": 6,
+                "@block/use": {
+                  "ref": "@frames/@codex/codex.templates.json#/block/threads_table",
+                  "params": {
+                    "page_size": 8,
+                    "link_to_all": true
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": "#/block/rail"
+              },
+              {
+                "@block/use": "#/block/kpis"
+              },
+              {
+                "@block/use": "#/block/charts"
+              },
+              {
+                "@block/use": "#/block/recent_threads"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

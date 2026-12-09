@@ -1,0 +1,95 @@
+{
+  "view": {
+    "imports": {
+      "@opentelemetry/views/metrics_sum": {
+        "tables": ["metrics_sum"]
+      },
+      "@opentelemetry/views/metrics_gauge": {
+        "tables": ["metrics_gauge"]
+      }
+    },
+    "tables": {
+      "python_runtime": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_sum"
+          },
+          "where": "MetricName LIKE 'process.runtime.cpython.%'",
+          "with": {
+            "PythonCpuTimeState": {
+              "value": {
+                "expression": "Attributes['type']",
+                "title": "CPU state"
+              }
+            },
+            "PythonContextSwitchType": {
+              "value": {
+                "expression": "Attributes['type']",
+                "title": "Switch type"
+              }
+            },
+            "PythonMemoryType": {
+              "value": {
+                "expression": "Attributes['type']",
+                "title": "Memory type"
+              }
+            },
+            "PythonGcGeneration": {
+              "value": {
+                "expression": "Attributes['count']",
+                "title": "GC generation"
+              }
+            },
+            "PythonPendingObjects": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'process.runtime.cpython.gc_count'",
+                "combine": "sum",
+                "title": "Pending objects"
+              }
+            },
+            "PythonMemory": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'process.runtime.cpython.memory'",
+                "combine": "sum",
+                "title": "Memory",
+                "format": {
+                  "bytes": {}
+                }
+              }
+            },
+            "PythonThreads": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'process.runtime.cpython.thread_count'",
+                "combine": "sum",
+                "title": "Threads"
+              }
+            }
+          }
+        }
+      },
+      "python_runtime_gauges": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_gauge"
+          },
+          "where": "MetricName LIKE 'process.runtime.cpython.%'",
+          "with": {
+            "PythonCpuUtilization": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'process.runtime.cpython.cpu.utilization'",
+                "reduce": "avg",
+                "combine": "avg",
+                "title": "Process CPU",
+                "format": "percent"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,289 @@
+{
+  "title": "Node {{K8sNodeName}}",
+  "page": {
+    "@block/page": {
+      "title": {
+        "@expr/handlebars": "{{K8sNodeName}}"
+      },
+      "@block/context": {
+        "extend": {
+          "node_facts": {
+            "@expr/query": {
+              "from": "k8s_node_status",
+              "select": [
+                "NodeConditionReady",
+                "NodeAllocatableCpu",
+                "NodeAllocatableMemory",
+                "NodeAllocatablePods",
+                {
+                  "as": {
+                    "DiskPressure": "if(countIf(MetricName = 'k8s.node.condition_disk_pressure') > 0, NodeDiskPressure, NULL)",
+                    "MemoryPressure": "if(countIf(MetricName = 'k8s.node.condition_memory_pressure') > 0, NodeMemoryPressure, NULL)",
+                    "PidPressure": "if(countIf(MetricName = 'k8s.node.condition_pid_pressure') > 0, NodePidPressure, NULL)",
+                    "Kubelet": "anyIf(K8sNodeKubeletVersion, K8sNodeKubeletVersion != '')",
+                    "Runtime": "anyIf(K8sNodeContainerRuntime, K8sNodeContainerRuntime != '')",
+                    "Os": "anyIf(K8sNodeOsDescription, K8sNodeOsDescription != '')",
+                    "NodeUid": "anyIf(K8sNodeUid, K8sNodeUid != '')"
+                  }
+                }
+              ],
+              "where": "ServiceName = ''"
+            }
+          },
+          "cluster_alerts": {
+            "@expr/use": "@frames/@opentelemetry/k8s/alerts.templates.json#/expr/cluster_alerts"
+          },
+          "pod_alerts": {
+            "@expr/use": {
+              "ref": "@frames/@opentelemetry/k8s/alerts.templates.json#/expr/object_alerts",
+              "params": {
+                "kind": "Pod"
+              }
+            }
+          }
+        },
+        "@block/column": {
+          "items": [
+            {
+              "@block/query_bar": { "comparison": true }
+            },
+            {
+              "@block/row": {
+                "gap": "md",
+                "items": [
+                  {
+                    "@block/box": {
+                      "width": "fill",
+                      "@block/column": {
+                        "items": [
+                          {
+                            "@block/context": {
+                              "extend": {
+                                "entity_frame": {
+                                  "@expr/handlebars": "@opentelemetry/k8s/{{K8sClusterName}}/nodes/{{K8sNodeName}}"
+                                }
+                              },
+                              "@block/use": "@frames/@opentelemetry/detections.templates.json#/block/k8s_entity_detections"
+                            }
+                          },
+                          {
+                            "@block/table": {
+                              "id": "node_pods",
+                              "from": {
+                                "@expr/query": {
+                                  "from": "k8s_pod_usage",
+                                  "select": [
+                                    "K8sClusterName",
+                                    "K8sNamespaceName",
+                                    "K8sPodName",
+                                    "K8sWorkloadKind",
+                                    "K8sWorkloadName",
+                                    "PodCpuUsage",
+                                    "PodMemoryWorkingSet"
+                                  ],
+                                  "where": "ServiceName = '' AND K8sPodName != '' AND MetricName IN ('k8s.pod.cpu.usage', 'k8s.pod.memory.working_set')",
+                                  "group_by": [
+                                    "K8sClusterName",
+                                    "K8sNamespaceName",
+                                    "K8sPodName",
+                                    "K8sWorkloadKind",
+                                    "K8sWorkloadName"
+                                  ],
+                                  "order_by": {
+                                    "by": {
+                                      "PodCpuUsage": "desc"
+                                    }
+                                  },
+                                  "limit": 200
+                                }
+                              },
+                              "defer": {
+                                "alerts": {
+                                  "from": {
+                                    "@expr/query": {
+                                      "from": "pod_alerts",
+                                      "select": [
+                                        {
+                                          "as": {
+                                            "K8sNamespaceName": "Namespace",
+                                            "K8sPodName": "Name",
+                                            "OpenAlerts": "OpenAlerts",
+                                            "AlertTone": "AlertTone"
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "on": {
+                                    "K8sNamespaceName": "K8sNamespaceName",
+                                    "K8sPodName": "K8sPodName"
+                                  }
+                                }
+                              },
+                              "sort": {},
+                              "content_height": "auto",
+                              "empty": "No kubelet pod samples for this node in the window.",
+                              "columns": [
+                                {
+                                  "title": "Pod",
+                                  "value": "K8sPodName"
+                                },
+                                {
+                                  "title": "Namespace",
+                                  "value": "K8sNamespaceName"
+                                },
+                                {
+                                  "title": "Workload",
+                                  "value": "K8sWorkloadName"
+                                },
+                                {
+                                  "title": "CPU (cores)",
+                                  "value": "PodCpuUsage",
+                                  "format": {
+                                    "number": {
+                                      "decimals": 2
+                                    }
+                                  }
+                                },
+                                {
+                                  "title": "Memory",
+                                  "value": "PodMemoryWorkingSet",
+                                  "format": "bytes"
+                                },
+                                {
+                                  "title": "Alerts",
+                                  "column": "OpenAlerts",
+                                  "description": "Firing alert instances for the pod and its containers.",
+                                  "@block/use": "@frames/@opentelemetry/k8s/alerts.templates.json#/block/open_alerts_cell"
+                                }
+                              ],
+                              "title": "Pods on this node",
+                              "row_trigger": {
+                                "link": {
+                                  "route": {
+                                    "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/pods/{K8sPodName}",
+                                    "params": {
+                                      "K8sClusterName": {
+                                        "@expr/get": "K8sClusterName"
+                                      },
+                                      "K8sNamespaceName": {
+                                        "@expr/get": "K8sNamespaceName"
+                                      },
+                                      "K8sPodName": {
+                                        "@expr/get": "K8sPodName"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "@block/use": "@frames/@opentelemetry/k8s/events.templates.json#/block/object_events"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "@block/box": {
+                      "width": "64c",
+                      "@block/column": {
+                        "gap": "md",
+                        "items": [
+                          {
+                            "@block/kv": {
+                              "id": "node_conditions",
+                              "from": "node_facts",
+                              "direction": "column",
+                              "empty": "No cluster-receiver samples for this node in the window.",
+                              "columns": [
+                                {
+                                  "title": "Ready",
+                                  "value": "NodeConditionReady"
+                                },
+                                {
+                                  "title": "Disk pressure",
+                                  "value": "DiskPressure"
+                                },
+                                {
+                                  "title": "Memory pressure",
+                                  "value": "MemoryPressure"
+                                },
+                                {
+                                  "title": "PID pressure",
+                                  "value": "PidPressure"
+                                },
+                                {
+                                  "title": "Pod capacity",
+                                  "value": "NodeAllocatablePods"
+                                },
+                                {
+                                  "title": "UID",
+                                  "value": "NodeUid"
+                                }
+                              ],
+                              "chrome": true,
+                              "title": "Node"
+                            }
+                          },
+                          {
+                            "@block/kv": {
+                              "id": "node_platform",
+                              "from": "node_facts",
+                              "direction": "column",
+                              "empty": "No cluster-receiver samples for this node in the window.",
+                              "columns": [
+                                {
+                                  "title": "Allocatable CPU",
+                                  "value": "NodeAllocatableCpu"
+                                },
+                                {
+                                  "title": "Allocatable memory",
+                                  "value": "NodeAllocatableMemory",
+                                  "format": "bytes"
+                                },
+                                {
+                                  "title": "Kubelet",
+                                  "value": "Kubelet"
+                                },
+                                {
+                                  "title": "Runtime",
+                                  "value": "Runtime"
+                                },
+                                {
+                                  "title": "OS",
+                                  "value": "Os"
+                                },
+                                {
+                                  "title": "Host",
+                                  "@block/link": {
+                                    "route": {
+                                      "route": "@opentelemetry/hosts/{HostName}",
+                                      "params": {
+                                        "HostName": {
+                                          "@expr/get": "K8sNodeName"
+                                        }
+                                      },
+                                      "text": "System metrics"
+                                    }
+                                  }
+                                }
+                              ],
+                              "chrome": true,
+                              "title": "Capacity and platform"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

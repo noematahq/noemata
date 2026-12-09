@@ -1,0 +1,308 @@
+{
+  "title": "Namespaces",
+  "page": {
+    "@block/page": {
+      "title": "Namespaces",
+      "@block/column": {
+        "items": [
+          {
+            "@block/row": [
+              {
+                "@block/field_filter": {
+                  "placeholder": "Namespace",
+                  "field": "K8sNamespaceName"
+                }
+              },
+              {
+                "@block/field_filter": {
+                  "placeholder": "Node",
+                  "field": "K8sNodeName"
+                }
+              },
+              {
+                "@block/query_bar": { "comparison": true }
+              }
+            ]
+          },
+          {
+            "@block/table": {
+              "id": "namespaces_inventory",
+              "from": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": {
+                        "query": {
+                          "from": "k8s_pod_phase",
+                          "select": [
+                            "K8sNamespaceName",
+                            "K8sPodName",
+                            "PodPhaseCode",
+                            {
+                              "as": {
+                                "IsReporting": "max(TimeUnix) >= max(max(TimeUnix)) OVER () - INTERVAL 5 MINUTE"
+                              }
+                            }
+                          ],
+                          "where": "ServiceName = '' AND K8sNamespaceName != '' AND K8sPodName != ''",
+                          "group_by": ["K8sNamespaceName", "K8sPodName"]
+                        }
+                      },
+                      "select": [
+                        "K8sNamespaceName",
+                        {
+                          "as": {
+                            "PodCount": "toUInt32(countIf(IsReporting))",
+                            "Running": "toUInt32(countIf(PodPhaseCode = 2 AND IsReporting))",
+                            "Pending": "toUInt32(countIf(PodPhaseCode = 1 AND IsReporting))",
+                            "Failed": "toUInt32(countIf(PodPhaseCode = 4 AND IsReporting))",
+                            "PhaseSummary": "concat(toString(countIf(PodPhaseCode = 2 AND IsReporting)), ' running \u00b7 ', toString(countIf(PodPhaseCode = 1 AND IsReporting)), ' pending \u00b7 ', toString(countIf(PodPhaseCode = 4 AND IsReporting)), ' failed')"
+                          }
+                        }
+                      ],
+                      "group_by": "K8sNamespaceName"
+                    }
+                  },
+                  "as": "p",
+                  "left_join": {
+                    "from": {
+                      "query": {
+                        "from": {
+                          "query": {
+                            "from": "detections",
+                            "select": [
+                              {
+                                "as": {
+                                  "K8sNamespaceName": "extract(SubjectFrameId, '^@opentelemetry/k8s/[^/]+/namespaces/([^/]+)')",
+                                  "WorkflowRef": "WorkflowRef",
+                                  "Instance": "Instance",
+                                  "LatestState": "argMax(State, Timestamp)"
+                                }
+                              }
+                            ],
+                            "where": "IsAlert AND match(SubjectFrameId, '^@opentelemetry/k8s/[^/]+/namespaces/')",
+                            "group_by": ["K8sNamespaceName", "WorkflowRef", "Instance"]
+                          }
+                        },
+                        "select": [
+                          "K8sNamespaceName",
+                          {
+                            "as": {
+                              "OpenAlerts": "toUInt32(countIf(LatestState = 'firing'))"
+                            }
+                          }
+                        ],
+                        "group_by": "K8sNamespaceName"
+                      }
+                    },
+                    "as": "a",
+                    "using": ["K8sNamespaceName"]
+                  },
+                  "select": [
+                    "K8sNamespaceName",
+                    "PodCount",
+                    "Running",
+                    "Pending",
+                    "Failed",
+                    "PhaseSummary",
+                    {
+                      "as": {
+                        "OpenAlerts": "toUInt32(ifNull(a.OpenAlerts, 0))",
+                        "AlertTone": "if(ifNull(a.OpenAlerts, 0) > 0, 'error', 'default')"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "OpenAlerts": "desc",
+                      "PodCount": "desc"
+                    }
+                  },
+                  "limit": 200
+                }
+              },
+              "sort": {},
+              "content_height": "auto",
+              "empty": "No Kubernetes pod metrics from the cluster receiver in the window.",
+              "row_trigger": {
+                "link": {
+                  "route": {
+                    "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}",
+                    "params": {
+                      "K8sClusterName": {
+                        "@expr/get": "K8sClusterName"
+                      },
+                      "K8sNamespaceName": {
+                        "@expr/get": "K8sNamespaceName"
+                      }
+                    },
+                    "label": {
+                      "@expr/handlebars": "Open namespace {{K8sNamespaceName}}"
+                    }
+                  }
+                }
+              },
+              "defer": {
+                "workloads": {
+                  "from": {
+                    "@expr/query": {
+                      "from": "k8s_workloads",
+                      "select": [
+                        "K8sNamespaceName",
+                        {
+                          "as": {
+                            "WorkloadCount": "toUInt32(uniq(K8sWorkloadName))"
+                          }
+                        }
+                      ],
+                      "where": "ServiceName = '' AND K8sNamespaceName != '' AND K8sWorkloadName != '' AND K8sWorkloadKind != 'ReplicaSet'",
+                      "group_by": "K8sNamespaceName"
+                    }
+                  },
+                  "on": "K8sNamespaceName"
+                },
+                "usage": {
+                  "from": {
+                    "@expr/query": {
+                      "from": {
+                        "query": {
+                          "from": "k8s_pod_usage",
+                          "select": [
+                            "K8sNamespaceName",
+                            "K8sPodUid",
+                            "PodCpuUsage",
+                            "PodMemoryWorkingSet",
+                            {
+                              "as": {
+                                "IsReporting": "max(TimeUnix) >= max(max(TimeUnix)) OVER () - INTERVAL 5 MINUTE"
+                              }
+                            }
+                          ],
+                          "where": "ServiceName = '' AND K8sNamespaceName != '' AND K8sPodName != '' AND MetricName IN ('k8s.pod.cpu.usage', 'k8s.pod.memory.working_set')",
+                          "group_by": ["K8sNamespaceName", "K8sPodUid"]
+                        }
+                      },
+                      "select": [
+                        "K8sNamespaceName",
+                        {
+                          "as": {
+                            "CpuCores": "sumIf(PodCpuUsage, IsReporting)",
+                            "MemoryBytes": "sumIf(PodMemoryWorkingSet, IsReporting)"
+                          }
+                        }
+                      ],
+                      "group_by": "K8sNamespaceName"
+                    }
+                  },
+                  "on": "K8sNamespaceName"
+                },
+                "restarts": {
+                  "from": {
+                    "@expr/query": {
+                      "from": "k8s_container_restarts",
+                      "select": ["K8sNamespaceName", "WindowRestarts"],
+                      "where": "ServiceName = '' AND K8sNamespaceName != ''",
+                      "group_by": "K8sNamespaceName"
+                    }
+                  },
+                  "on": "K8sNamespaceName"
+                },
+                "restart_trend": {
+                  "from": {
+                    "@expr/nest": [
+                      {
+                        "@expr/query": {
+                          "from": {
+                            "@expr/timeseries_query": {
+                              "from": "k8s_container_restarts",
+                              "select": ["K8sNamespaceName", "WindowRestarts"],
+                              "where": "ServiceName = '' AND K8sNamespaceName != ''",
+                              "group_by": "K8sNamespaceName",
+                              "resolution": "low"
+                            }
+                          },
+                          "where": "WindowRestarts > 0"
+                        }
+                      },
+                      {
+                        "by": "K8sNamespaceName",
+                        "into": "namespace_series"
+                      }
+                    ]
+                  },
+                  "on": "K8sNamespaceName"
+                }
+              },
+              "columns": [
+                {
+                  "title": "Namespace",
+                  "value": "K8sNamespaceName"
+                },
+                {
+                  "title": "Workloads",
+                  "value": "WorkloadCount"
+                },
+                {
+                  "title": "Pods",
+                  "value": "PodCount",
+                  "subtitle": "PhaseSummary"
+                },
+                {
+                  "title": "Open alerts",
+                  "value": "OpenAlerts",
+                  "background_color": {
+                    "@expr/case": {
+                      "lookup": {
+                        "from": { "@expr/get": "AlertTone" },
+                        "cases": { "error": "error" },
+                        "default": "default"
+                      }
+                    }
+                  }
+                },
+                {
+                  "title": "Restarts",
+                  "value": "WindowRestarts"
+                },
+                {
+                  "title": "Restarts per bucket",
+                  "@block/plot": {
+                    "bar_y": {
+                      "compact": true,
+                      "content_width": "30c",
+                      "from": "namespace_series",
+                      "y": "WindowRestarts",
+                      "chrome": false
+                    }
+                  }
+                },
+                {
+                  "title": "CPU",
+                  "value": "CpuCores",
+                  "format": {
+                    "number": {
+                      "decimals": 2
+                    }
+                  }
+                },
+                {
+                  "title": "Memory",
+                  "value": "MemoryBytes",
+                  "format": "bytes"
+                }
+              ],
+              "overflow": {
+                "pagination": {
+                  "page_size": 25
+                }
+              },
+              "compact": true,
+              "title": "Namespaces",
+              "description": "Lists namespaces with pod samples, ordered by open alerts and then pod count. Pod counts include pods whose latest sample is within five minutes of the newest sample. CPU and memory show the latest kubelet usage summed across those pods. Restarts show the counter increase in the selected window, with per-bucket increases beside the total. Open alerts counts alert instances still firing after their latest transition. Workloads counts Deployments, StatefulSets, and DaemonSets. Select a row to open the namespace."
+            }
+          }
+        ]
+      }
+    }
+  }
+}

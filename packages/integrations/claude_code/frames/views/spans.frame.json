@@ -1,0 +1,382 @@
+{
+  "view": {
+    "imports": {
+      "@opentelemetry/views/traces": {
+        "tables": [
+          "traces",
+          "entry_requests",
+          "outbound_calls",
+          "db_calls",
+          "web_vitals",
+          "browser_errors"
+        ],
+        "where": "ServiceName = 'claude-code'",
+        "with": {
+          "SessionId": "SpanAttributes['session.id']",
+          "InstallationId": "SpanAttributes['user.id']",
+          "UserEmail": "SpanAttributes['user.email']",
+          "UserAccountId": "SpanAttributes['user.account_id']",
+          "OrganizationId": "SpanAttributes['organization.id']",
+          "Model": "SpanAttributes['model']",
+          "ModelFamily": {
+            "value": {
+              "expression": "replaceRegexpOne(replaceRegexpOne(replaceAll(Model, '[1m]', ''), '^claude-', ''), '-[0-9]{8}$', '')",
+              "title": "Model family"
+            }
+          },
+          "ModelLabel": {
+            "value": {
+              "expression": "replaceRegexpOne(coalesce(nullif(Model, ''), 'unknown'), '^claude-', '')",
+              "title": "Model"
+            }
+          },
+          "UserLabel": {
+            "value": {
+              "expression": "coalesce(nullif(UserEmail, ''), 'unknown')",
+              "title": "User"
+            }
+          },
+          "AppVersion": "SpanAttributes['app.version']",
+          "Entrypoint": "SpanAttributes['app.entrypoint']",
+          "EntrypointLabel": {
+            "value": {
+              "expression": "coalesce(nullif(Entrypoint, ''), 'unknown')",
+              "title": "Entrypoint"
+            }
+          },
+          "TerminalType": "SpanAttributes['terminal.type']",
+          "Surface": "coalesce(nullif(ResourceAttributes['claude.surface'], ''), 'cli')",
+          "SurfaceVersion": {
+            "value": {
+              "expression": "ResourceAttributes['claude.app.version']",
+              "title": "Surface version"
+            }
+          },
+          "DeploymentMode": {
+            "value": {
+              "expression": "ResourceAttributes['claude.deployment_mode']",
+              "title": "Deployment mode"
+            }
+          },
+          "LastActive": {
+            "value": {
+              "expression": "maxOrNull(Timestamp)",
+              "title": "Last active",
+              "format": "relative"
+            }
+          },
+          "SpanSessionCount": {
+            "value": {
+              "expression": "toUInt32(uniqIf(SpanAttributes['session.id'], SpanAttributes['session.id'] != ''))",
+              "title": "Sessions"
+            }
+          }
+        }
+      }
+    },
+    "tables": {
+      "interaction_spans": {
+        "table": {
+          "from": "traces",
+          "where": "SpanName = 'claude_code.interaction'",
+          "with": {
+            "InteractionDurationMs": {
+              "value": {
+                "expression": "toFloat64OrNull(SpanAttributes['interaction.duration_ms'])",
+                "title": "Interaction duration",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "InteractionSeq": "toInt64OrNull(SpanAttributes['interaction.sequence'])",
+            "PromptText": "SpanAttributes['user_prompt']",
+            "PromptLength": "toInt64OrNull(SpanAttributes['user_prompt_length'])",
+            "InteractionSpanCount": "toUInt32(count())"
+          }
+        }
+      },
+      "llm_request_spans": {
+        "table": {
+          "from": "traces",
+          "where": "SpanName = 'claude_code.llm_request'",
+          "with": {
+            "RequestId": "SpanAttributes['request_id']",
+            "ClientRequestId": "SpanAttributes['client_request_id']",
+            "GenAiSystem": "SpanAttributes['gen_ai.system']",
+            "GenAiRequestModel": "SpanAttributes['gen_ai.request.model']",
+            "GenAiResponseId": "SpanAttributes['gen_ai.response.id']",
+            "FinishReasons": "SpanAttributes['gen_ai.response.finish_reasons']",
+            "TtftMs": {
+              "value": {
+                "expression": "toFloat64OrNull(SpanAttributes['ttft_ms'])",
+                "title": "Time to first token",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "Attempt": "toInt64OrNull(SpanAttributes['attempt'])",
+            "IsRetry": "Attempt > 1",
+            "IsFailure": "SpanAttributes['success'] = 'false' OR lower(StatusCode) = 'error'",
+            "ErrorMessage": "SpanAttributes['error']",
+            "ApiStatusCode": "SpanAttributes['status_code']",
+            "StopReason": "SpanAttributes['stop_reason']",
+            "Speed": "SpanAttributes['speed']",
+            "LlmContext": "SpanAttributes['llm_request.context']",
+            "SpanInputTokens": "toInt64OrNull(SpanAttributes['input_tokens'])",
+            "SpanOutputTokens": "toInt64OrNull(SpanAttributes['output_tokens'])",
+            "SpanCacheReadTokens": "toInt64OrNull(SpanAttributes['cache_read_tokens'])",
+            "SpanCacheCreationTokens": "toInt64OrNull(SpanAttributes['cache_creation_tokens'])",
+            "AgentId": "SpanAttributes['agent_id']",
+            "ParentAgentId": "SpanAttributes['parent_agent_id']",
+            "QuerySource": "SpanAttributes['query_source']",
+            "SystemPromptHash": "SpanAttributes['system_prompt_hash']",
+            "SystemPromptLength": "toInt64OrNull(SpanAttributes['system_prompt_length'])",
+            "SystemPromptPreview": {
+              "value": {
+                "expression": "SpanAttributes['system_prompt_preview']",
+                "title": "System prompt (first 500 chars)"
+              }
+            },
+            "UserSystemPrompt": {
+              "value": {
+                "expression": "SpanAttributes['user_system_prompt']",
+                "title": "Caller system prompt"
+              }
+            },
+            "NewContext": {
+              "value": {
+                "expression": "SpanAttributes['new_context']",
+                "title": "New context"
+              }
+            },
+            "NewContextMessages": "toInt64OrNull(SpanAttributes['new_context_message_count'])",
+            "NewContextTruncated": "SpanAttributes['new_context_truncated'] = 'true'",
+            "NewContextOriginalLength": "toInt64OrNull(SpanAttributes['new_context_original_length'])",
+            "SystemRemindersTruncated": "SpanAttributes['system_reminders_truncated'] = 'true'",
+            "SystemRemindersOriginalLength": "toInt64OrNull(SpanAttributes['system_reminders_original_length'])",
+            "UserSystemPromptTruncated": "SpanAttributes['user_system_prompt_truncated'] = 'true'",
+            "ModelOutputTruncated": "SpanAttributes['response.model_output_truncated'] = 'true'",
+            "SystemReminders": "SpanAttributes['system_reminders']",
+            "SystemReminderCount": "toInt64OrNull(SpanAttributes['system_reminders_count'])",
+            "ModelOutput": {
+              "value": {
+                "expression": "SpanAttributes['response.model_output']",
+                "title": "Model output"
+              }
+            },
+            "HasToolCall": "SpanAttributes['response.has_tool_call'] = 'true'",
+            "ToolsOffered": {
+              "value": {
+                "expression": "SpanAttributes['tools']",
+                "title": "Tools offered"
+              }
+            },
+            "ToolsCount": "toInt64OrNull(SpanAttributes['tools_count'])",
+            "RequestClass": {
+              "value": {
+                "expression": "multiIf(QuerySource IN ('main', 'sdk'), 'main', QuerySource LIKE 'agent:%' OR QuerySource = 'subagent' OR AgentId != '', 'agent', QuerySource != '', 'auxiliary', '')",
+                "title": "Request class"
+              }
+            },
+            "ToolCallShare": {
+              "value": {
+                "expression": "countIf(HasToolCall) / nullif(count(), 0)",
+                "title": "Turns ending in a tool call",
+                "format": "percent"
+              }
+            },
+            "LlmRequestCount": "toUInt32(count())",
+            "LlmFailureCount": "toUInt32(countIf(IsFailure))",
+            "LlmFailureRate": {
+              "value": {
+                "expression": "LlmFailureCount / nullif(LlmRequestCount, 0)",
+                "title": "LLM failure rate",
+                "format": "percent"
+              }
+            },
+            "RetryRate": {
+              "value": {
+                "expression": "countIf(IsRetry) / nullif(LlmRequestCount, 0)",
+                "title": "Retry rate",
+                "format": "percent"
+              }
+            },
+            "TtftP50": {
+              "value": {
+                "expression": "quantileOrNull(0.5)(TtftMs)",
+                "title": "TTFT p50",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "TtftP95": {
+              "value": {
+                "expression": "quantileOrNull(0.95)(TtftMs)",
+                "title": "TTFT p95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ToolsCountP50": {
+              "value": {
+                "expression": "quantileOrNull(0.5)(ToolsCount)",
+                "title": "Tools offered p50"
+              }
+            },
+            "SystemPromptLengthP50": {
+              "value": {
+                "expression": "quantileOrNull(0.5)(SystemPromptLength)",
+                "title": "System prompt length p50"
+              }
+            }
+          }
+        }
+      },
+      "tool_spans": {
+        "table": {
+          "from": "traces",
+          "where": "SpanName = 'claude_code.tool'",
+          "with": {
+            "ToolName": "SpanAttributes['tool_name']",
+            "ToolUseId": "SpanAttributes['tool_use_id']",
+            "GenAiToolCallId": "SpanAttributes['gen_ai.tool.call.id']",
+            "IsMcpTool": "SpanAttributes['tool_name'] LIKE 'mcp\\_\\_%'",
+            "McpServerName": "if(IsMcpTool, arrayElement(splitByString('__', ToolName), 2), '')",
+            "McpToolName": "if(IsMcpTool, arrayElement(splitByString('__', ToolName), 3), '')",
+            "ToolFilePath": "SpanAttributes['file_path']",
+            "ToolCommand": "SpanAttributes['full_command']",
+            "SkillName": "SpanAttributes['skill_name']",
+            "AgentName": "SpanAttributes['agent.name']",
+            "AgentId": "SpanAttributes['agent_id']",
+            "ParentAgentId": "SpanAttributes['parent_agent_id']",
+            "ToolInput": {
+              "value": {
+                "expression": "substring(SpanAttributes['tool_input'], position(SpanAttributes['tool_input'], '\\n') + 1)",
+                "title": "Tool input"
+              }
+            },
+            "ToolResult": {
+              "value": {
+                "expression": "substring(SpanAttributes['new_context'], position(SpanAttributes['new_context'], '\\n') + 1)",
+                "title": "Tool result"
+              }
+            },
+            "ToolCallCount": "toUInt32(count())"
+          }
+        }
+      },
+      "hook_spans": {
+        "table": {
+          "from": "traces",
+          "where": "SpanName = 'claude_code.hook'",
+          "with": {
+            "HookEvent": "SpanAttributes['hook_event']",
+            "HookName": "SpanAttributes['hook_name']",
+            "HookDefinitions": "SpanAttributes['hook_definitions']",
+            "HookCommands": {
+              "value": {
+                "expression": "arrayStringConcat(arrayFilter(command -> command != '', arrayMap(definition -> JSONExtractString(definition, 'command'), JSONExtractArrayRaw(SpanAttributes['hook_definitions']))), ' ; ')",
+                "title": "Hook commands"
+              }
+            },
+            "HookCount": "toInt64OrNull(SpanAttributes['num_hooks'])",
+            "NumSuccess": "toInt64OrNull(SpanAttributes['num_success'])",
+            "NumBlocking": "toInt64OrNull(SpanAttributes['num_blocking'])",
+            "NumNonBlockingError": "toInt64OrNull(SpanAttributes['num_non_blocking_error'])",
+            "NumCancelled": "toInt64OrNull(SpanAttributes['num_cancelled'])",
+            "IsBlocking": "NumBlocking > 0",
+            "IsFailure": "NumNonBlockingError > 0 OR lower(StatusCode) = 'error'",
+            "HookSpanCount": "toUInt32(count())",
+            "HookBlockCount": "toUInt32(countIf(IsBlocking))",
+            "HookFailureCount": "toUInt32(countIf(IsFailure))",
+            "HookBlockRate": {
+              "value": {
+                "expression": "countIf(IsBlocking) / nullif(count(), 0)",
+                "title": "Hook block rate",
+                "format": "percent"
+              }
+            },
+            "HookFailureRate": {
+              "value": {
+                "expression": "countIf(IsFailure) / nullif(count(), 0)",
+                "title": "Hook failure rate",
+                "format": "percent"
+              }
+            },
+            "HookSpanSeconds": "sum(DurationMs) / 1000.0",
+            "HookSpanDurationP50": {
+              "value": {
+                "expression": "quantileOrNull(0.5)(DurationMs)",
+                "title": "Hook duration p50",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "HookSpanDurationP95": {
+              "value": {
+                "expression": "quantileOrNull(0.95)(DurationMs)",
+                "title": "Hook duration p95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "tool_execution_spans": {
+        "table": {
+          "from": "traces",
+          "where": "SpanName = 'claude_code.tool.execution'",
+          "with": {
+            "ToolUseId": "SpanAttributes['tool_use_id']",
+            "IsFailure": "SpanAttributes['success'] = 'false' OR lower(StatusCode) = 'error'",
+            "ErrorMessage": "SpanAttributes['error']",
+            "ToolExecutionCount": "toUInt32(count())",
+            "ExecutionFailureCount": "toUInt32(countIf(IsFailure))"
+          }
+        }
+      },
+      "approval_waits": {
+        "table": {
+          "from": "traces",
+          "where": "SpanName = 'claude_code.tool.blocked_on_user'",
+          "with": {
+            "Decision": "SpanAttributes['decision']",
+            "DecisionSource": "SpanAttributes['source']",
+            "BlockedCount": "toUInt32(count())",
+            "BlockedSeconds": "sum(DurationMs) / 1000.0",
+            "ApprovalWaitP50": {
+              "value": {
+                "expression": "quantileOrNullIf(0.5)(DurationMs, DurationMs >= 2000)",
+                "title": "Approval wait p50 (waits ≥2s)",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

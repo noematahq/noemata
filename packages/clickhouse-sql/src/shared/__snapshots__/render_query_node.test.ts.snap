@@ -1,0 +1,276 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`renderQueryNode > prints each expression kind 1`] = `
+{
+  "aggregate": "sumDistinctIf(a, b)",
+  "aliased": "a AS b",
+  "aliasedItem": "a OR b AS x",
+  "between": "(a AND b) NOT BETWEEN b AND c",
+  "call": "\`db.fn\`(a)",
+  "case": "CASE a WHEN b THEN c ELSE NULL END",
+  "cast": "CAST(a + b AS Int64)",
+  "coalesce": "coalesce(a, b)",
+  "concat": "(a || b) || c",
+  "count": "countIf(b)",
+  "distinct": "a IS DISTINCT FROM b",
+  "folded": "a AND b AND c",
+  "in": "a IN (1, 2)",
+  "inOne": "a NOT IN (x -> x + 1)",
+  "interval": "INTERVAL 5 MINUTE",
+  "intervalPlaceholder": "INTERVAL {step:UInt32} SECOND",
+  "isNull": "a + b IS NOT NULL",
+  "leftAssociative": "a - (b - c)",
+  "like": "a NOT LIKE 'x%'",
+  "literals": "array(1.10, -1, 'it\\'s', true, NULL)",
+  "name": "db.t",
+  "negated": "-(-1)",
+  "negatedSum": "-(a + b)",
+  "nestedRight": "a AND (b AND c)",
+  "notChain": "NOT (a AND b)",
+  "orOfAnd": "(a OR b) AND c",
+  "parameters": "plus({qp0:Int64}, {qp1:Int64})",
+  "placeholder": "{p:String}",
+  "plus": "a + b",
+  "precedence": "(a + b) * c",
+  "quantile": "quantile(0.5)(a)",
+  "row": "(a, (x -> x + 1))",
+  "selectItem": "a + b",
+  "single": "((x -> x + 1),)",
+  "star": "t.*",
+  "subscript": "(a + b)[1]",
+  "text": "f(x + {qp0:Int64})",
+  "textFold": "a AND b AND c",
+  "textOperand": "(a OR b) AND c",
+  "unparsed": "(a +) + b",
+}
+`;
+
+exports[`renderQueryNode > prints relations, aliases and joins 1`] = `
+{
+  "aliasedJoin": [
+    "(SELECT * FROM t LEFT JOIN (SELECT * FROM t) AS __subquery_1 ON a = b) AS j",
+    "SELECT * FROM (SELECT * FROM t LEFT JOIN (SELECT * FROM t) AS __subquery_1 ON a = b) AS j",
+  ],
+  "aliasedTable": [
+    "t AS x (k)",
+    "SELECT * FROM t AS x (k)",
+  ],
+  "cross": [
+    "(SELECT * FROM t) AS __subquery_1 CROSS JOIN (SELECT 1) AS __subquery_2",
+    "SELECT * FROM (SELECT * FROM t) AS __subquery_1 CROSS JOIN (SELECT 1) AS __subquery_2",
+  ],
+  "derived": [
+    "(SELECT * FROM t) AS d",
+    "SELECT * FROM (SELECT * FROM t) AS d",
+  ],
+  "nested": [
+    "t LEFT JOIN ((SELECT * FROM t) AS __subquery_1 LEFT JOIN t ON a = b) ON a = b",
+    "SELECT * FROM t LEFT JOIN ((SELECT * FROM t) AS __subquery_1 LEFT JOIN t ON a = b) ON a = b",
+  ],
+  "reAliased": [
+    "t AS y (k)",
+    "SELECT * FROM t AS y (k)",
+  ],
+  "subqueries": [
+    "(SELECT * FROM t) AS __subquery_2 LEFT JOIN (SELECT * FROM (SELECT * FROM t) AS __subquery_1 LEFT JOIN (SELECT * FROM t) AS __subquery_2 ON a = b) AS __subquery_1 ON a = b",
+    "SELECT * FROM (SELECT * FROM t) AS __subquery_2 LEFT JOIN (SELECT * FROM (SELECT * FROM t) AS __subquery_1 LEFT JOIN (SELECT * FROM t) AS __subquery_2 ON a = b) AS __subquery_1 ON a = b",
+  ],
+  "table": [
+    "t",
+    "SELECT * FROM t",
+  ],
+  "tableFunction": [
+    "numbers(10) AS n",
+    "SELECT * FROM numbers(10) AS n",
+  ],
+  "textJoin": [
+    "(SELECT * FROM a INNER JOIN b USING (k)) AS x",
+    "SELECT * FROM (SELECT * FROM a INNER JOIN b USING (k)) AS x",
+  ],
+  "textName": [
+    "db.t AS x",
+    "SELECT * FROM db.t AS x",
+  ],
+  "textRelation": [
+    "db.t AS x FINAL",
+    "SELECT * FROM db.t AS x FINAL",
+  ],
+  "textStatement": [
+    "(SELECT 1) AS x",
+    "SELECT * FROM (SELECT 1) AS x",
+  ],
+  "using": [
+    "t INNER JOIN s USING (k)",
+    "SELECT * FROM t INNER JOIN s USING (k)",
+  ],
+  "view": [
+    "view(SELECT * FROM t)",
+    "SELECT * FROM view(SELECT * FROM t)",
+  ],
+}
+`;
+
+exports[`renderQueryNode > prints statements, levels and windows 1`] = `
+{
+  "clauses": {
+    "parameters": {
+      "qp0": 1,
+      "qp1": 2,
+      "qp2": 10,
+      "qp3": 5,
+    },
+    "placeholders": [
+      {
+        "end": 61,
+        "name": "qp0",
+        "start": 50,
+        "type": "Int64",
+      },
+      {
+        "end": 114,
+        "name": "qp1",
+        "start": 103,
+        "type": "Int64",
+      },
+      {
+        "end": 277,
+        "name": "qp3",
+        "start": 266,
+        "type": "Int64",
+      },
+      {
+        "end": 290,
+        "name": "qp2",
+        "start": 279,
+        "type": "Int64",
+      },
+    ],
+    "sql": "WITH a OR b AS x, c (k) AS (SELECT * FROM t WHERE {qp0:Int64}) SELECT DISTINCT count(), * FROM t WHERE {qp1:Int64} GROUP BY a, b HAVING count() > 1 WINDOW w AS (PARTITION BY a ORDER BY b DESC ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) ORDER BY a, b NULLS FIRST LIMIT {qp3:Int64}, {qp2:Int64}",
+  },
+  "groupingText": {
+    "placeholders": [],
+    "sql": "SELECT * FROM t GROUP BY a, b WITH CUBE",
+  },
+  "levels": {
+    "levels": [
+      {
+        "context": {
+          "timezone": "UTC",
+        },
+        "kind": "select",
+        "offset": 8,
+      },
+    ],
+    "parameters": {
+      "qp0": "x",
+    },
+    "placeholders": [
+      {
+        "end": 42,
+        "name": "qp0",
+        "start": 30,
+        "type": "String",
+      },
+    ],
+    "sql": "SELECT (SELECT * FROM t WHERE {qp0:String}) FROM t",
+  },
+  "offsetOnly": {
+    "placeholders": [],
+    "sql": "SELECT * FROM t OFFSET 3",
+  },
+  "orderByAll": {
+    "placeholders": [],
+    "sql": "SELECT * FROM t ORDER BY ALL",
+  },
+  "over": {
+    "placeholders": [],
+    "sql": "SELECT plus(a, b) OVER (PARTITION BY a ORDER BY b DESC ROWS BETWEEN 1 PRECEDING AND CURRENT ROW), sum(a) OVER w, plus(a, b) OVER (PARTITION BY a ORDER BY b DESC ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) FROM t",
+  },
+  "refused": {
+    "error": "LoweringError: ClickHouse attaches WITH, ORDER BY and LIMIT to a select, not to a set operation",
+  },
+  "rollup": {
+    "placeholders": [],
+    "sql": "SELECT * FROM t GROUP BY array(a), array(b) WITH ROLLUP",
+  },
+  "subqueries": {
+    "placeholders": [],
+    "sql": "SELECT (SELECT * FROM t WHERE a), EXISTS (SELECT * FROM t WHERE b), a IN (SELECT * FROM t WHERE c), view(SELECT * FROM t WHERE c)",
+  },
+  "template": {
+    "levels": [],
+    "parameters": {
+      "qp0": 1,
+    },
+    "placeholders": [
+      {
+        "end": 36,
+        "name": "qp0",
+        "start": 25,
+        "type": "Int64",
+      },
+    ],
+    "sql": "SELECT * FROM logs WHERE {qp0:Int64}",
+  },
+  "text": {
+    "levels": [],
+    "parameters": {
+      "qp0": 1,
+    },
+    "placeholders": [
+      {
+        "end": 18,
+        "name": "qp0",
+        "start": 7,
+        "type": "Int64",
+      },
+    ],
+    "sql": "SELECT {qp0:Int64} FROM t",
+  },
+  "union": {
+    "levels": [
+      {
+        "context": {
+          "timezone": "UTC",
+        },
+        "kind": "select",
+        "offset": 0,
+      },
+      {
+        "context": {
+          "timezone": "UTC",
+        },
+        "kind": "select",
+        "offset": 65,
+      },
+    ],
+    "placeholders": [],
+    "sql": "SELECT * FROM t WHERE a UNION SELECT * FROM t WHERE b UNION ALL (SELECT * FROM t WHERE b EXCEPT SELECT * FROM t WHERE c)",
+  },
+  "unparsed": {
+    "placeholders": [
+      {
+        "end": 28,
+        "name": "x",
+        "start": 18,
+        "type": "String",
+      },
+    ],
+    "sql": "SELECT FROM WHERE {x:String}",
+  },
+}
+`;
+
+exports[`renderQueryNode > prints template invocations and unbound slots 1`] = `
+{
+  "anonymous": "plus({qp0:Int64}, {qp1:Int64})",
+  "colliding": "plus({qp0:Int64}, {qp1:Int64})",
+  "conjunction": "a AND c AND b",
+  "list": "tuple(a, b OR c)",
+  "macro": "toUnixTimestamp64Milli(toDateTime64(a, 3, 'UTC'))",
+  "outside": {
+    "error": "QueryTemplateError: a slot node is read outside an invocation of its template",
+  },
+  "twice": "plus({qp0:Int64}, {qp0:Int64})",
+}
+`;

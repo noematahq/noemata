@@ -1,0 +1,179 @@
+{
+  "title": "Tool",
+  "page": {
+    "@block/page": {
+      "title": "Tool",
+      "@block/column": {
+        "items": [
+          {
+            "@block/query_bar": { "comparison": true }
+          },
+          {
+            "@block/context": {
+              "extend": {
+                "tool_totals": {
+                  "@expr/query": {
+                    "from": "tool_metrics",
+                    "select": ["MetricToolCallCount", "MetricToolFailureRate"],
+                    "where": "MetricName = 'codex.tool.call' AND ToolName = {ToolName:String}"
+                  }
+                },
+                "tool_latency": {
+                  "@expr/query": {
+                    "from": "tool_performance",
+                    "select": ["ToolDurationP50", "ToolDurationP95"],
+                    "where": "MetricName = 'codex.tool.call.duration_ms' AND ToolName = {ToolName:String}"
+                  }
+                }
+              },
+              "@block/use": {
+                "ref": "@frames/@codex/codex.templates.json#/block/metric_entity_kpis",
+                "id": "tool_detail_kpis",
+                "params": {
+                  "calls": {
+                    "@expr/get": "tool_totals.MetricToolCallCount"
+                  },
+                  "failure_rate": {
+                    "@expr/get": "tool_totals.MetricToolFailureRate"
+                  },
+                  "duration_p50": {
+                    "@expr/get": "tool_latency.ToolDurationP50"
+                  },
+                  "duration_p95": {
+                    "@expr/get": "tool_latency.ToolDurationP95"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "@block/grid": {
+              "cols": 2,
+              "default_rows": 3,
+              "items": [
+                {
+                  "@block/plot": {
+                    "bar_y": {
+                      "id": "tool_detail_calls_over_time",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "tool_metrics",
+                          "select": ["MetricToolCallCount", "Surface"],
+                          "where": "MetricName = 'codex.tool.call' AND ToolName = {ToolName:String}",
+                          "group_by": "Surface"
+                        }
+                      },
+                      "y": "MetricToolCallCount",
+                      "color": "Surface",
+                      "scales": {
+                        "y": {
+                          "label": "Calls"
+                        }
+                      },
+                      "title": "Calls by surface",
+                      "description": "Tool calls grouped by Codex surface."
+                    }
+                  }
+                },
+                {
+                  "@block/plot": {
+                    "line_y": {
+                      "id": "tool_detail_latency_over_time",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "tool_performance",
+                          "select": ["ToolDurationP50", "ToolDurationP95"],
+                          "where": "MetricName = 'codex.tool.call.duration_ms' AND ToolName = {ToolName:String}"
+                        }
+                      },
+                      "y": ["ToolDurationP50", "ToolDurationP95"],
+                      "scales": {
+                        "y": {
+                          "label": "Duration",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        }
+                      },
+                      "title": "Latency",
+                      "description": "Median and 95th-percentile tool duration."
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          {
+            "@block/table": {
+              "id": "tool_detail_native_events",
+              "from": {
+                "@expr/query": {
+                  "from": "native_events",
+                  "select": [
+                    "Timestamp",
+                    "SessionId",
+                    "CallId",
+                    "AgentName",
+                    "McpServerName",
+                    "Success",
+                    "DurationMs"
+                  ],
+                  "where": "EventName = 'codex.tool_result' AND ToolName = {ToolName:String}",
+                  "order_by": {
+                    "by": {
+                      "Timestamp": "desc"
+                    }
+                  },
+                  "limit": 500
+                }
+              },
+              "overflow": {
+                "pagination": {
+                  "page_size": {
+                    "@expr/state": 15
+                  }
+                }
+              },
+              "columns": [
+                {
+                  "title": "Time",
+                  "value": "Timestamp",
+                  "format": "relative"
+                },
+                {
+                  "title": "Thread",
+                  "value": "SessionId"
+                },
+                {
+                  "title": "Agent",
+                  "value": "AgentName"
+                },
+                {
+                  "title": "MCP server",
+                  "value": "McpServerName"
+                },
+                {
+                  "title": "Success",
+                  "value": "Success"
+                },
+                {
+                  "title": "Duration",
+                  "value": "DurationMs",
+                  "format": {
+                    "duration": {
+                      "input": "milliseconds"
+                    }
+                  }
+                }
+              ],
+              "title": "Native tool events",
+              "description": "Per-call outcome and duration. Tool arguments and output are excluded from the table."
+            }
+          }
+        ]
+      }
+    }
+  }
+}

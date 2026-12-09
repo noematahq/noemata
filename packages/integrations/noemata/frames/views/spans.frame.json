@@ -1,0 +1,544 @@
+{
+  "view": {
+    "imports": {
+      "@opentelemetry/views/traces": {
+        "tables": [
+          "traces",
+          "entry_requests",
+          "outbound_calls",
+          "db_calls",
+          "web_vitals",
+          "browser_errors"
+        ],
+        "where": "ServiceNamespace = 'noemata' AND ServiceName LIKE 'noemata-%'",
+        "with": {
+          "IsServerService": "ServiceName NOT IN ('noemata-client', 'noemata-cli', 'noemata-dev-cli')",
+          "IsClientService": "ServiceName = 'noemata-client'",
+          "IsApiServerService": "ServiceName NOT IN ('noemata-client', 'noemata-cli', 'noemata-dev-cli', 'noemata-workflow-runner') AND Role != 'runner'",
+          "Role": {
+            "value": {
+              "expression": "ResourceAttributes['noemata.role']",
+              "title": "Role"
+            }
+          },
+          "WorkspaceName": {
+            "value": {
+              "expression": "if(DeploymentEnvironment != 'development' OR NOT endsWith(ResourceAttributes['process.command'], '/apps/noemata-app/src/server/start.ts'), '', if(position(ResourceAttributes['process.command'], '.claude/worktrees/') > 0, arrayElement(splitByString('/', arrayElement(splitByString('.claude/worktrees/', ResourceAttributes['process.command']), 2)), 1), 'main'))",
+              "title": "Workspace"
+            }
+          },
+          "ServerLabel": {
+            "value": {
+              "expression": "if(WorkspaceName != '', WorkspaceName, InstanceId)",
+              "title": "Server"
+            }
+          },
+          "Component": {
+            "value": {
+              "expression": "SpanAttributes['noemata.component']",
+              "title": "Component"
+            }
+          },
+          "QueryKind": {
+            "value": {
+              "expression": "SpanAttributes['noemata.db.query_kind']",
+              "title": "Query kind"
+            }
+          },
+          "WorkClass": {
+            "value": {
+              "expression": "SpanAttributes['noemata.db.work_class']",
+              "title": "Work class"
+            }
+          },
+          "IsCancelled": "SpanAttributes['noemata.cancelled'] != ''",
+          "ApiRoute": {
+            "value": {
+              "expression": "if(position(SpanAttributes['http.route'], '/internal/') > 0, substring(SpanAttributes['http.route'], position(SpanAttributes['http.route'], '/internal/') + 10), '')",
+              "title": "Endpoint"
+            }
+          },
+          "IsApiRequest": "IsServerSpan AND ApiRoute != ''",
+          "IsStaticRequest": "IsServerSpan AND ApiRoute = ''",
+          "IsChangesFeed": "ApiRoute = 'working_directory/changes'",
+          "IsApiCall": "IsApiRequest AND ApiRoute != 'working_directory/changes'",
+          "IsDbProxyRequest": "IsApiCall AND ApiRoute = 'db/clickhouse/_proxy'",
+          "RequestBodyBytes": {
+            "value": {
+              "expression": "toUInt64OrZero(SpanAttributes['http.request.body.size'])",
+              "title": "Request body",
+              "format": "bytes"
+            }
+          },
+          "CallerKind": {
+            "value": {
+              "expression": "multiIf(SpanAttributes['user_agent.original'] = '', 'no user agent', position(SpanAttributes['user_agent.original'], 'HeadlessChrome') > 0, 'headless capture', position(SpanAttributes['user_agent.original'], 'Claude/') > 0, 'Claude browser pane', startsWith(SpanAttributes['user_agent.original'], 'Mozilla/'), 'browser', 'other client')",
+              "title": "Caller"
+            }
+          },
+          "IsAbortedRequest": "IsServerSpan AND lower(StatusCode) = 'error' AND HttpStatusCode IS NULL",
+          "StatusMessageLine": {
+            "value": {
+              "expression": "substring(splitByChar('\\n', StatusMessage)[1], 1, 160)",
+              "title": "Message"
+            }
+          },
+          "TenantId": "SpanAttributes['noemata.tenant.id']",
+          "NamespaceId": "SpanAttributes['noemata.namespace.id']",
+          "SessionId": "ResourceAttributes['session.id']",
+          "UserId": "coalesce(nullif(SpanAttributes['noemata.user.id'], ''), ResourceAttributes['noemata.user.id'])",
+          "RunId": {
+            "value": {
+              "expression": "SpanAttributes['noemata.run.id']",
+              "title": "Run"
+            }
+          },
+          "IsHeadless": "ResourceAttributes['noemata.headless'] = 'true'",
+          "BrowserName": {
+            "value": {
+              "expression": "ResourceAttributes['browser.name']",
+              "title": "Browser"
+            }
+          },
+          "BuildId": {
+            "value": {
+              "expression": "ResourceAttributes['noemata.build.id']",
+              "title": "Build"
+            }
+          },
+          "DbCacheStatus": {
+            "value": {
+              "expression": "SpanAttributes['noemata.db.cache']",
+              "title": "Cache"
+            }
+          },
+          "DbResponseBytes": {
+            "value": {
+              "expression": "toInt64OrNull(SpanAttributes['noemata.db.response.bytes'])",
+              "title": "Response size",
+              "format": "bytes"
+            }
+          },
+          "DbReturnedRows": {
+            "value": {
+              "expression": "toInt64OrNull(SpanAttributes['db.response.returned_rows'])",
+              "title": "Rows"
+            }
+          },
+          "IsDbQuery": "IsDbCall AND SpanAttributes['db.query.text'] != ''",
+          "IsDbProxy": "SpanName = 'clickhouse.proxy'",
+          "IsDbQueue": "SpanName = 'noemata.db.queue'",
+          "DbQueueWaitS": "toFloat64OrZero(SpanAttributes['noemata.db.queue.wait_s'])",
+          "DbQueueDepth": "toUInt32OrZero(SpanAttributes['noemata.db.queue.depth'])",
+          "ProxySocketReused": "SpanAttributes['noemata.http.socket_reused'] = 'true'",
+          "ProxySocketWaitS": "toFloat64OrZero(SpanAttributes['noemata.http.socket_wait_s'])",
+          "IsInMemoryQuery": "SpanName = 'noemata.in_memory_query'",
+          "InMemoryOutcome": {
+            "value": {
+              "expression": "SpanAttributes['noemata.db.in_memory.outcome']",
+              "title": "Outcome"
+            }
+          },
+          "IsFrameRender": "SpanName = 'frame.render'",
+          "FrameId": {
+            "value": {
+              "expression": "SpanAttributes['noemata.frame_id']",
+              "title": "Frame"
+            }
+          },
+          "IsFailedRender": "IsFrameRender AND SpanAttributes['noemata.render.error'] != ''",
+          "BrowserVersion": "ResourceAttributes['browser.version']",
+          "Route": {
+            "value": {
+              "expression": "if(SpanAttributes['noemata.route'] != '', SpanAttributes['noemata.route'], replaceRegexpAll(SpanAttributes['noemata.frame_id'], '/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]{22,}|[0-9a-f]{16,}|[0-9]+)(/|$)', '/{id}\\\\2'))",
+              "title": "Frame"
+            }
+          },
+          "PageId": {
+            "value": {
+              "expression": "SpanAttributes['noemata.page_id']",
+              "title": "Page"
+            }
+          },
+          "QueryRoute": {
+            "value": {
+              "expression": "SpanAttributes['noemata.query.route']",
+              "title": "Query frame"
+            }
+          },
+          "QueryFrameId": "SpanAttributes['noemata.query.frame_id']",
+          "QueryFrameDocumentId": "SpanAttributes['noemata.query.frame_document_id']",
+          "RenderSessionId": "SpanAttributes['noemata.render.session_id']",
+          "RenderIndex": "toUInt32OrZero(SpanAttributes['noemata.render.index'])",
+          "IsFirstRender": "RenderIndex = 0",
+          "NodeId": {
+            "value": {
+              "expression": "SpanAttributes['noemata.node.id']",
+              "title": "Block"
+            }
+          },
+          "ProxyQueueWaitS": "toFloat64OrZero(SpanAttributes['noemata.db.proxy.queue.wait_s'])",
+          "IsResourceFetch": "SpanName = 'resourceFetch'",
+          "FirstPaintMs": "if(indexOf(Events.Name, 'firstPaint') = 0, NULL, toFloat64(dateDiff('millisecond', Timestamp, Events.Timestamp[indexOf(Events.Name, 'firstPaint')])))",
+          "DomInteractiveMs": "if(indexOf(Events.Name, 'domInteractive') = 0, NULL, toFloat64(dateDiff('millisecond', Timestamp, Events.Timestamp[indexOf(Events.Name, 'domInteractive')])))",
+          "DomContentLoadedMs": "if(indexOf(Events.Name, 'domContentLoadedEventEnd') = 0, NULL, toFloat64(dateDiff('millisecond', Timestamp, Events.Timestamp[indexOf(Events.Name, 'domContentLoadedEventEnd')])))",
+          "ResourceBytes": "toUInt64OrZero(SpanAttributes['http.response_content_length'])",
+          "ResourcePath": "path(SpanAttributes['http.url'])",
+          "IsNavigation": "SpanName = 'router.navigate'",
+          "IsDocumentLoad": "SpanName = 'documentLoad'",
+          "NavigationRoute": {
+            "value": {
+              "expression": "SpanAttributes['http.route']",
+              "title": "Route"
+            }
+          },
+          "RouteFrom": "SpanAttributes['noemata.route.from']",
+          "RouteTo": "SpanAttributes['noemata.route.to']",
+          "ApiRequestCount": {
+            "value": {
+              "expression": "toUInt32(countIf(IsApiCall))",
+              "title": "API requests"
+            }
+          },
+          "ApiErrorCount": {
+            "value": {
+              "expression": "toUInt32(countIf(IsApiCall AND IsError AND NOT IsAbortedRequest))",
+              "title": "API errors"
+            }
+          },
+          "ApiAbortedCount": {
+            "value": {
+              "expression": "toUInt32(countIf(IsApiCall AND IsAbortedRequest))",
+              "title": "API requests aborted"
+            }
+          },
+          "RequestBodyBytesTotal": {
+            "value": {
+              "expression": "sum(RequestBodyBytes)",
+              "title": "Request body",
+              "format": "bytes"
+            }
+          },
+          "ApiErrorRate": {
+            "value": {
+              "expression": "countIf(IsApiCall AND IsError AND NOT IsAbortedRequest) / nullif(countIf(IsApiCall), 0)",
+              "title": "API error rate",
+              "format": "percent"
+            }
+          },
+          "ApiThroughput": {
+            "value": {
+              "expression": "countIf(IsApiCall) / nullif(_time_grain / 1000.0, 0)",
+              "title": "API request rate",
+              "format": {
+                "rate": {
+                  "output": "seconds"
+                }
+              }
+            }
+          },
+          "ApiDurationAvg": {
+            "value": {
+              "expression": "avgOrNullIf(DurationMs, IsApiCall)",
+              "title": "API avg latency",
+              "format": {
+                "duration": {
+                  "input": "milliseconds"
+                }
+              }
+            }
+          },
+          "ApiDurationP50": {
+            "value": {
+              "expression": "quantileOrNullIf(0.5)(DurationMs, IsApiCall)",
+              "title": "API p50 latency",
+              "format": {
+                "duration": {
+                  "input": "milliseconds"
+                }
+              }
+            }
+          },
+          "ApiDurationP95": {
+            "value": {
+              "expression": "quantileOrNullIf(0.95)(DurationMs, IsApiCall)",
+              "title": "API p95 latency",
+              "format": {
+                "duration": {
+                  "input": "milliseconds"
+                }
+              }
+            }
+          },
+          "ApiDurationP99": {
+            "value": {
+              "expression": "quantileOrNullIf(0.99)(DurationMs, IsApiCall)",
+              "title": "API p99 latency",
+              "format": {
+                "duration": {
+                  "input": "milliseconds"
+                }
+              }
+            }
+          },
+          "StaticThroughput": {
+            "value": {
+              "expression": "countIf(IsStaticRequest) / nullif(_time_grain / 1000.0, 0)",
+              "title": "Asset request rate",
+              "format": {
+                "rate": {
+                  "output": "seconds"
+                }
+              }
+            }
+          },
+          "ChangesFeedCount": {
+            "value": {
+              "expression": "toUInt32(countIf(IsChangesFeed))",
+              "title": "Change-feed polls"
+            }
+          },
+          "DbQueryCount": {
+            "value": {
+              "expression": "toUInt32(countIf(IsDbQuery))",
+              "title": "DB queries"
+            }
+          },
+          "DbQueryDurationP50": {
+            "value": {
+              "expression": "quantileOrNullIf(0.5)(DurationMs, IsDbQuery)",
+              "title": "Query p50 latency",
+              "format": {
+                "duration": {
+                  "input": "milliseconds"
+                }
+              }
+            }
+          },
+          "DbQueryDurationP95": {
+            "value": {
+              "expression": "quantileOrNullIf(0.95)(DurationMs, IsDbQuery)",
+              "title": "Query p95 latency",
+              "format": {
+                "duration": {
+                  "input": "milliseconds"
+                }
+              }
+            }
+          },
+          "ProxyDurationP50": {
+            "value": {
+              "expression": "quantileOrNullIf(0.5)(DurationMs, IsDbProxy)",
+              "title": "Proxy p50 latency",
+              "format": {
+                "duration": {
+                  "input": "milliseconds"
+                }
+              }
+            }
+          },
+          "ProxyDurationP95": {
+            "value": {
+              "expression": "quantileOrNullIf(0.95)(DurationMs, IsDbProxy)",
+              "title": "Proxy p95 latency",
+              "format": {
+                "duration": {
+                  "input": "milliseconds"
+                }
+              }
+            }
+          },
+          "DbQueueWaitP95": {
+            "value": {
+              "expression": "quantile(0.95)(DbQueueWaitS)",
+              "title": "Queue wait p95",
+              "format": {
+                "duration": {
+                  "input": "seconds"
+                }
+              }
+            }
+          },
+          "DbQueueDepthMax": {
+            "value": {
+              "expression": "max(DbQueueDepth)",
+              "title": "Queue depth"
+            }
+          },
+          "DbQueuedCount": {
+            "value": {
+              "expression": "countIf(DbQueueWaitS > 0.05)",
+              "title": "Waited in queue"
+            }
+          },
+          "ProxySocketWaitP95": {
+            "value": {
+              "expression": "quantile(0.95)(ProxySocketWaitS)",
+              "title": "Socket wait p95",
+              "format": {
+                "duration": {
+                  "input": "seconds"
+                }
+              }
+            }
+          },
+          "FrameRenderCount": {
+            "value": {
+              "expression": "toUInt32(countIf(IsFrameRender AND NOT IsHeadless))",
+              "title": "Frame renders"
+            }
+          },
+          "FrameRenderP50": {
+            "value": {
+              "expression": "quantileOrNullIf(0.5)(DurationMs, IsFrameRender AND NOT IsHeadless)",
+              "title": "Frame render p50",
+              "format": {
+                "duration": {
+                  "input": "milliseconds"
+                }
+              }
+            }
+          },
+          "FrameRenderP95": {
+            "value": {
+              "expression": "quantileOrNullIf(0.95)(DurationMs, IsFrameRender AND NOT IsHeadless)",
+              "title": "Frame render p95",
+              "format": {
+                "duration": {
+                  "input": "milliseconds"
+                }
+              }
+            }
+          },
+          "NavigationCount": {
+            "value": {
+              "expression": "toUInt32(countIf(IsNavigation AND NOT IsHeadless))",
+              "title": "Navigations"
+            }
+          },
+          "NavigationDurationP95": {
+            "value": {
+              "expression": "quantileOrNullIf(0.95)(DurationMs, IsNavigation AND NOT IsHeadless)",
+              "title": "Navigation p95",
+              "format": {
+                "duration": {
+                  "input": "milliseconds"
+                }
+              }
+            }
+          },
+          "DocumentLoadCount": {
+            "value": {
+              "expression": "toUInt32(countIf(IsDocumentLoad AND NOT IsHeadless))",
+              "title": "Page loads"
+            }
+          },
+          "DocumentLoadP75": {
+            "value": {
+              "expression": "quantileOrNullIf(0.75)(DurationMs, IsDocumentLoad AND NOT IsHeadless)",
+              "title": "Page load p75",
+              "format": {
+                "duration": {
+                  "input": "milliseconds"
+                }
+              }
+            }
+          },
+          "DocumentLoadP95": {
+            "value": {
+              "expression": "quantileOrNullIf(0.95)(DurationMs, IsDocumentLoad AND NOT IsHeadless)",
+              "title": "Page load p95",
+              "format": {
+                "duration": {
+                  "input": "milliseconds"
+                }
+              }
+            }
+          },
+          "FirstPaintP75": {
+            "value": {
+              "expression": "quantileOrNull(0.75)(FirstPaintMs)",
+              "title": "First paint p75",
+              "format": {
+                "duration": {
+                  "input": "milliseconds"
+                }
+              }
+            }
+          },
+          "DomInteractiveP75": {
+            "value": {
+              "expression": "quantileOrNull(0.75)(DomInteractiveMs)",
+              "title": "DOM interactive p75",
+              "format": {
+                "duration": {
+                  "input": "milliseconds"
+                }
+              }
+            }
+          },
+          "DomContentLoadedP75": {
+            "value": {
+              "expression": "quantileOrNull(0.75)(DomContentLoadedMs)",
+              "title": "DOM content loaded p75",
+              "format": {
+                "duration": {
+                  "input": "milliseconds"
+                }
+              }
+            }
+          },
+          "FirstPaintLoadCount": {
+            "value": {
+              "expression": "countIf(FirstPaintMs IS NOT NULL)",
+              "title": "Loads with first paint"
+            }
+          },
+          "ResourceBytesTotal": {
+            "value": {
+              "expression": "sum(ResourceBytes)",
+              "title": "Resource size",
+              "format": "bytes"
+            }
+          },
+          "PageLoadEligibleCount": {
+            "counter": {
+              "title": "Page loads",
+              "value": "1",
+              "where": "IsDocumentLoad AND NOT IsHeadless",
+              "temporality": "delta",
+              "nullable": false
+            }
+          },
+          "ApiEligibleCount": {
+            "counter": {
+              "title": "API calls",
+              "value": "1",
+              "where": "IsApiCall",
+              "temporality": "delta",
+              "nullable": false
+            }
+          },
+          "ApiGoodCount": {
+            "counter": {
+              "title": "API calls without server errors",
+              "value": "1",
+              "where": "IsApiCall AND NOT (HttpStatusClass = '5xx')",
+              "temporality": "delta",
+              "nullable": false
+            }
+          },
+          "ApiAvailability": {
+            "sli": {
+              "title": "API availability",
+              "good": "ApiGoodCount",
+              "total": "ApiEligibleCount",
+              "format": "percent"
+            }
+          }
+        }
+      }
+    },
+    "tables": {}
+  }
+}

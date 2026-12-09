@@ -1,0 +1,453 @@
+{
+  "$schema": "../../../../.data/schemas/page.json",
+  "title": "recommendation",
+  "page": {
+    "@block/context": {
+      "extend": {
+        "facts": {
+          "@expr/query": {
+            "from": "traces",
+            "select": [
+              {
+                "as": {
+                  "Environment": "anyIf(DeploymentEnvironment, DeploymentEnvironment != '')"
+                }
+              },
+              {
+                "as": {
+                  "Versions": "arrayStringConcat(arraySort(groupUniqArrayIf(ServiceVersion, ServiceVersion != '')), ', ')"
+                }
+              },
+              {
+                "as": {
+                  "Language": "anyIf(TelemetrySdkLanguage, TelemetrySdkLanguage != '')"
+                }
+              },
+              {
+                "as": {
+                  "LastSeen": "maxOrNull(Timestamp)"
+                }
+              }
+            ]
+          }
+        },
+        "tab": {
+          "@expr/url_state": {
+            "key": "tab",
+            "schema": {
+              "type": "string"
+            },
+            "defaults": "overview"
+          }
+        }
+      },
+      "@block/column": {
+        "items": [
+          {
+            "@block/row": [
+              {
+                "@block/field_filter": {
+                  "placeholder": "Environment",
+                  "field": "DeploymentEnvironment"
+                }
+              },
+              {
+                "@block/field_filter": {
+                  "placeholder": "Version",
+                  "field": "ServiceVersion"
+                }
+              },
+              {
+                "@block/field_filter": {
+                  "placeholder": "Instance",
+                  "field": "ServiceInstanceId"
+                }
+              },
+              {
+                "@block/query_bar": { "comparison": true }
+              }
+            ]
+          },
+          {
+            "@block/kv": {
+              "id": "service_facts",
+              "from": "facts",
+              "direction": "row",
+              "empty": "Nothing reported for this service in the window.",
+              "columns": [
+                {
+                  "title": "Environment",
+                  "value": "Environment",
+                  "column": "DeploymentEnvironment"
+                },
+                {
+                  "title": "Version",
+                  "value": "Versions",
+                  "column": "ServiceVersion"
+                },
+                {
+                  "title": "Language",
+                  "value": "Language",
+                  "column": "TelemetrySdkLanguage"
+                },
+                {
+                  "title": "Last seen",
+                  "value": "LastSeen",
+                  "format": "relative"
+                }
+              ],
+              "chrome": false
+            }
+          },
+          {
+            "@block/tabs": {
+              "tabs": {
+                "selected": {
+                  "@expr/context_state": "tab"
+                },
+                "items": {
+                  "overview": {
+                    "title": "Overview",
+                    "@block/context": {
+                      "extend": {
+                        "rec_kpis": {
+                          "@expr/paired_query": {
+                            "from": "recommendation_requests",
+                            "select": ["EntryRequestCount", "EntryDurationP95", "EntryErrorRate"],
+                            "resolution": "low",
+                            "background": {
+                              "timerange": {
+                                "transform": {
+                                  "shift": "previous_period"
+                                }
+                              }
+                            }
+                          }
+                        },
+                        "rec_volume": {
+                          "@expr/paired_query": {
+                            "from": "recommendation_fetches",
+                            "select": ["TotalRecommended", "CacheOnShare"],
+                            "resolution": "low",
+                            "background": {
+                              "timerange": {
+                                "transform": {
+                                  "shift": "previous_period"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "@block/column": {
+                        "items": [
+                          {
+                            "@block/grid": {
+                              "cols": 12,
+                              "default_cols": 3,
+                              "default_rows": 1,
+                              "items": [
+                                {
+                                  "@block/stat": {
+                                    "id": "rec_requests",
+                                    "title": "Recommendation requests",
+                                    "from": "rec_kpis",
+                                    "value": "EntryRequestCount",
+                                    "series": {
+                                      "mark": "line"
+                                    }
+                                  }
+                                },
+                                {
+                                  "@block/stat": {
+                                    "id": "rec_products",
+                                    "title": "Products recommended",
+                                    "from": "rec_volume",
+                                    "value": "TotalRecommended",
+                                    "series": {
+                                      "mark": "line"
+                                    }
+                                  }
+                                },
+                                {
+                                  "@block/stat": {
+                                    "id": "rec_p95",
+                                    "title": "p95 latency",
+                                    "format": {
+                                      "duration": {
+                                        "input": "milliseconds"
+                                      }
+                                    },
+                                    "from": "rec_kpis",
+                                    "value": "EntryDurationP95",
+                                    "polarity": "negative",
+                                    "series": {
+                                      "mark": "line"
+                                    }
+                                  }
+                                },
+                                {
+                                  "@block/stat": {
+                                    "id": "rec_cache_share",
+                                    "title": "Fetches with cache on",
+                                    "format": "percent",
+                                    "from": "rec_volume",
+                                    "value": "CacheOnShare",
+                                    "polarity": "negative",
+                                    "series": {
+                                      "mark": "line"
+                                    },
+                                    "description": "Share of catalog fetches running with the recommendation cache enabled (demo.feature_flag.recommendation_cache). The cache only turns on when the recommendationCacheFailure scenario is live, so anything above zero is that experiment running — watch p95 climb with it."
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "@block/grid": {
+                              "cols": 12,
+                              "default_rows": 4,
+                              "items": [
+                                {
+                                  "cols": 7,
+                                  "@block/plot": {
+                                    "area_y": {
+                                      "id": "rec_cache_split",
+                                      "from": {
+                                        "@expr/timeseries_query": {
+                                          "from": "recommendation_fetches",
+                                          "select": [
+                                            {
+                                              "as": {
+                                                "CatalogFetches": "toUInt32(count())"
+                                              }
+                                            },
+                                            "CacheState"
+                                          ],
+                                          "group_by": "CacheState"
+                                        }
+                                      },
+                                      "y": "CatalogFetches",
+                                      "color": "CacheState",
+                                      "empty": "No catalog fetches in the window.",
+                                      "scales": {
+                                        "y": {
+                                          "label": "Catalog fetches"
+                                        }
+                                      },
+                                      "title": "Catalog fetches by cache state",
+                                      "description": "Every recommendation request fetches the product list; demo.feature_flag.recommendation_cache says whether the in-process cache served it. The band flipping to *cache on* is the `recommendationCacheFailure` scenario starting — its cache grows without eviction until the Python process slows and swells."
+                                    }
+                                  }
+                                },
+                                {
+                                  "cols": 5,
+                                  "@block/plot": {
+                                    "multi": {
+                                      "id": "rec_funnel",
+                                      "scales": {
+                                        "y": {
+                                          "label": "Products per request",
+                                          "zero": true
+                                        }
+                                      },
+                                      "marks": [
+                                        {
+                                          "line_y": {
+                                            "from": {
+                                              "@expr/timeseries_query": {
+                                                "from": "recommendation_fetches",
+                                                "select": ["AvgFetched", "AvgRecommended"]
+                                              }
+                                            },
+                                            "y": "AvgFetched",
+                                            "label": "fetched from catalog"
+                                          }
+                                        },
+                                        {
+                                          "line_y": {
+                                            "from": {
+                                              "@expr/timeseries_query": {
+                                                "from": "recommendation_fetches",
+                                                "select": ["AvgFetched", "AvgRecommended"]
+                                              }
+                                            },
+                                            "y": "AvgRecommended",
+                                            "label": "recommended"
+                                          }
+                                        }
+                                      ],
+                                      "title": "Fetched vs recommended",
+                                      "description": "The service pulls the whole catalog (10 products) and recommends a handful, excluding what the shopper is already looking at. The fetched line dropping below catalog size means ListProducts itself is degraded."
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "@block/grid": {
+                              "cols": 12,
+                              "default_rows": 4,
+                              "items": [
+                                {
+                                  "cols": 7,
+                                  "@block/plot": {
+                                    "multi": {
+                                      "id": "rec_latency",
+                                      "scales": {
+                                        "y": {
+                                          "label": "Latency",
+                                          "format": {
+                                            "duration": {
+                                              "input": "milliseconds"
+                                            }
+                                          }
+                                        }
+                                      },
+                                      "marks": [
+                                        {
+                                          "line_y": {
+                                            "from": {
+                                              "@expr/timeseries_query": {
+                                                "from": "recommendation_requests",
+                                                "select": [
+                                                  "DurationP50",
+                                                  "DurationP95",
+                                                  "DurationP99"
+                                                ]
+                                              }
+                                            },
+                                            "y": "DurationP50",
+                                            "label": "p50"
+                                          }
+                                        },
+                                        {
+                                          "line_y": {
+                                            "from": {
+                                              "@expr/timeseries_query": {
+                                                "from": "recommendation_requests",
+                                                "select": [
+                                                  "DurationP50",
+                                                  "DurationP95",
+                                                  "DurationP99"
+                                                ]
+                                              }
+                                            },
+                                            "y": "DurationP95",
+                                            "label": "p95"
+                                          }
+                                        },
+                                        {
+                                          "line_y": {
+                                            "from": {
+                                              "@expr/timeseries_query": {
+                                                "from": "recommendation_requests",
+                                                "select": [
+                                                  "DurationP50",
+                                                  "DurationP95",
+                                                  "DurationP99"
+                                                ]
+                                              }
+                                            },
+                                            "y": "DurationP99",
+                                            "label": "p99"
+                                          }
+                                        }
+                                      ],
+                                      "title": "ListRecommendations latency",
+                                      "description": "Recommendation sits on the product page's critical path — the frontend awaits it before rendering. During the cache-failure scenario p95 climbs while the cache-state chart shows *cache on*: the leak, not the catalog, is the slow part."
+                                    }
+                                  }
+                                },
+                                {
+                                  "cols": 5,
+                                  "@block/use": {
+                                    "ref": "@frames/@opentelemetry/services/shop.templates.json#/block/service_flags",
+                                    "params": {
+                                      "service": "recommendation",
+                                      "title": "Feature flags recommendation evaluates",
+                                      "empty": "Recommendation recorded no feature-flag evaluations in the window.",
+                                      "description": "`recommendationCacheFailure` is checked on every request. Its variant leaving `off` should coincide with the cache-state split above flipping — and p95 climbing with it."
+                                    }
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "@block/table": {
+                              "id": "rec_slowest",
+                              "from": {
+                                "@expr/query": {
+                                  "from": "recommendation_requests",
+                                  "select": ["Timestamp", "DurationMs", "StatusCode", "TraceId"],
+                                  "order_by": {
+                                    "by": {
+                                      "DurationMs": "desc"
+                                    }
+                                  },
+                                  "limit": 25
+                                }
+                              },
+                              "columns": [
+                                {
+                                  "title": "Time",
+                                  "value": "Timestamp",
+                                  "format": "relative"
+                                },
+                                {
+                                  "title": "Duration",
+                                  "value": "DurationMs"
+                                },
+                                {
+                                  "title": "Status",
+                                  "value": "StatusCode"
+                                },
+                                {
+                                  "title": "",
+                                  "@block/use": {
+                                    "ref": "@frames/@opentelemetry/opentelemetry.templates.json#/block/trace_waterfall_hop",
+                                    "params": {
+                                      "trace_id": {
+                                        "@expr/get": "TraceId"
+                                      }
+                                    }
+                                  }
+                                }
+                              ],
+                              "compact": true,
+                              "empty": "No recommendation requests in the window.",
+                              "title": "Slowest recommendation requests",
+                              "description": "The tail, worst first. In the waterfall, check whether the time went to the catalog call or to the service's own Python work — the cache scenario shows the latter."
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "runtime": {
+                    "title": "Runtime",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_runtime"
+                  },
+                  "traces": {
+                    "title": "Traces",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_traces"
+                  },
+                  "logs": {
+                    "title": "Logs",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_logs"
+                  },
+                  "infrastructure": {
+                    "title": "Infrastructure",
+                    "@block/use": "@frames/@opentelemetry/services/{ServiceName}/backend.templates.json#/block/backend_infrastructure"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

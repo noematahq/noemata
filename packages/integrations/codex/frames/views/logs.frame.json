@@ -1,0 +1,593 @@
+{
+  "view": {
+    "imports": {
+      "@opentelemetry/views/logs": {
+        "tables": ["logs", "app_logs", "k8s_events"],
+        "where": "ServiceName = 'codex'",
+        "with": {
+          "IsNativeEvent": "ScopeName = 'codex_otel.log_only'",
+          "IsTranscript": "ScopeName = 'com.openai.codex.transcript'",
+          "SessionId": "LogAttributes['session.id']",
+          "AccountId": "LogAttributes['user.id']",
+          "UserEmail": "LogAttributes['user.email']",
+          "UserAccountId": "LogAttributes['user.account_id']",
+          "OrganizationId": "LogAttributes['organization.id']",
+          "Originator": "coalesce(nullif(LogAttributes['originator'], ''), nullif(ResourceAttributes['codex.originator'], ''), '')",
+          "Surface": {
+            "value": {
+              "expression": "coalesce(nullif(ResourceAttributes['codex.surface'], ''), multiIf(lower(Originator) = 'codex_desktop', 'desktop', Originator = 'codex_vscode', 'ide', Originator IN ('codex-tui', 'codex_cli_rs', 'codex-cli'), 'cli', Originator = 'codex_exec', 'exec', Originator IN ('codex_sdk_ts', 'codex-app-server-sdk'), 'sdk', Originator))",
+              "title": "Surface"
+            }
+          },
+          "Model": "LogAttributes['model']",
+          "ModelSlug": "LogAttributes['slug']",
+          "AppVersion": "coalesce(nullif(LogAttributes['app.version'], ''), ResourceAttributes['service.version'])",
+          "AuthMode": "LogAttributes['auth_mode']",
+          "TerminalType": "LogAttributes['terminal.type']",
+          "Payload": "LogAttributes['payload']",
+          "RecordType": "LogAttributes['type']",
+          "PayloadType": "JSONExtractString(Payload, 'type')",
+          "Ordinal": "toUInt64OrNull(LogAttributes['ordinal'])",
+          "OriginalTimestamp": "parseDateTime64BestEffortOrNull(LogAttributes['timestamp'])",
+          "OpenSeconds": {
+            "value": {
+              "expression": "toUnixTimestamp(maxOrNull(Timestamp)) - toUnixTimestamp(minOrNull(Timestamp))",
+              "title": "Open time",
+              "format": {
+                "duration": {
+                  "input": "seconds"
+                }
+              }
+            }
+          },
+          "ActiveThreadCount": {
+            "value": {
+              "expression": "toUInt32(uniqIf(SessionId, SessionId != ''))",
+              "title": "Active threads"
+            }
+          }
+        }
+      }
+    },
+    "tables": {
+      "native_events": {
+        "table": {
+          "from": "logs",
+          "where": "IsNativeEvent",
+          "with": {
+            "DurationMs": "toFloat64OrNull(LogAttributes['duration_ms'])",
+            "Success": "LogAttributes['success'] = 'true'",
+            "EventKind": "LogAttributes['event.kind']",
+            "ToolName": "LogAttributes['tool_name']",
+            "ToolNamespace": "LogAttributes['tool_namespace']",
+            "CallId": "LogAttributes['call_id']",
+            "AgentName": "LogAttributes['agent_name']",
+            "McpServerName": "LogAttributes['mcp_server']",
+            "McpServers": "LogAttributes['mcp_servers']",
+            "McpServerOrigin": "LogAttributes['mcp_server_origin']",
+            "Decision": "LogAttributes['decision']",
+            "DecisionSource": "LogAttributes['source']",
+            "ApiEndpoint": "LogAttributes['endpoint']",
+            "ApiStatusCode": "toInt32OrNull(LogAttributes['http.response.status_code'])",
+            "ApiAttempt": "toUInt32OrNull(LogAttributes['attempt'])",
+            "ErrorMessage": "LogAttributes['error.message']",
+            "StartupPhase": "LogAttributes['startup.phase']",
+            "StartupStatus": "LogAttributes['startup.status']",
+            "IsStartupFailure": "EventName = 'codex.startup_phase' AND StartupStatus IN ('failed', 'join_failed')",
+            "IsFailedRequest": "LogAttributes['success'] = 'false' OR (ApiStatusCode IS NOT NULL AND ApiStatusCode NOT BETWEEN 200 AND 299)",
+            "InputTokens": "toUInt64OrNull(LogAttributes['input_token_count'])",
+            "CachedInputTokens": "toUInt64OrNull(LogAttributes['cached_token_count'])",
+            "OutputTokens": "toUInt64OrNull(LogAttributes['output_token_count'])",
+            "ReasoningTokens": "toUInt64OrNull(LogAttributes['reasoning_token_count'])",
+            "CacheWriteTokens": "toUInt64OrNull(LogAttributes['cache_write_token_count'])",
+            "ServiceTier": {
+              "value": {
+                "expression": "multiIf(LogAttributes['service_tier'] = '', 'standard', LogAttributes['service_tier'] = 'priority', 'fast', LogAttributes['service_tier'])",
+                "title": "Service tier"
+              }
+            },
+            "NativeEventCount": "toUInt32(count())",
+            "ModelRequestCount": {
+              "value": {
+                "expression": "toUInt32(countIf(EventName IN ('codex.api_request', 'codex.websocket_request')))",
+                "title": "Model requests"
+              }
+            },
+            "ModelRequestFailureCount": {
+              "value": {
+                "expression": "toUInt32(countIf(EventName IN ('codex.api_request', 'codex.websocket_request') AND IsFailedRequest))",
+                "title": "Model request failures"
+              }
+            },
+            "ModelRequestFailureRate": {
+              "value": {
+                "expression": "ModelRequestFailureCount / nullif(ModelRequestCount, 0)",
+                "title": "Model request failure rate",
+                "format": "percent"
+              }
+            },
+            "EventToolCallCount": {
+              "value": {
+                "expression": "toUInt32(countIf(EventName = 'codex.tool_result'))",
+                "title": "Tool calls"
+              }
+            },
+            "EventToolFailureCount": {
+              "value": {
+                "expression": "toUInt32(countIf(EventName = 'codex.tool_result' AND NOT Success))",
+                "title": "Tool failures"
+              }
+            },
+            "EventToolFailureRate": {
+              "value": {
+                "expression": "EventToolFailureCount / nullif(EventToolCallCount, 0)",
+                "title": "Tool failure rate",
+                "format": "percent"
+              }
+            },
+            "ToolDecisionCount": {
+              "value": {
+                "expression": "toUInt32(countIf(EventName = 'codex.tool_decision'))",
+                "title": "Tool decisions"
+              }
+            },
+            "DeniedToolDecisionCount": {
+              "value": {
+                "expression": "toUInt32(countIf(EventName = 'codex.tool_decision' AND Decision IN ('denied', 'abort')))",
+                "title": "Denied decisions"
+              }
+            },
+            "UserPromptCount": {
+              "value": {
+                "expression": "toUInt32(countIf(EventName = 'codex.user_prompt'))",
+                "title": "Prompts"
+              }
+            },
+            "ConversationStartCount": {
+              "value": {
+                "expression": "toUInt32(countIf(EventName = 'codex.conversation_starts'))",
+                "title": "Conversation starts"
+              }
+            },
+            "ResponseInputTokens": "sumIf(InputTokens, EventName = 'codex.sse_event' AND EventKind = 'response.completed')",
+            "ResponseCachedInputTokens": "sumIf(CachedInputTokens, EventName = 'codex.sse_event' AND EventKind = 'response.completed')",
+            "ResponseOutputTokens": "sumIf(OutputTokens, EventName = 'codex.sse_event' AND EventKind = 'response.completed')",
+            "ResponseReasoningTokens": "sumIf(ReasoningTokens, EventName = 'codex.sse_event' AND EventKind = 'response.completed')"
+          }
+        }
+      },
+      "sandbox_outcomes": {
+        "table": {
+          "from": "native_events",
+          "where": "EventName = 'codex.sandbox_outcome'",
+          "with": {
+            "SandboxOutcome": "LogAttributes['outcome']",
+            "SandboxEscalationCount": "toUInt32(countIf(LogAttributes['outcome'] = 'escalated'))"
+          }
+        }
+      },
+      "transcripts": {
+        "table": {
+          "from": "logs",
+          "where": "IsTranscript AND EventName != 'codex.session_index'",
+          "with": {
+            "ResponseRole": "JSONExtractString(Payload, 'role')",
+            "ResponseContentKinds": "JSONExtract(Payload, 'internal_chat_message_metadata_passthrough', 'content_item_kinds', 'Array(String)')",
+            "IsUserVisibleMessage": "ResponseRole != 'user' OR empty(ResponseContentKinds) OR arrayExists(kind -> startsWith(kind, 'user.'), ResponseContentKinds)",
+            "IsConversationMessage": "EventName = 'codex.transcript.response_item.message' AND ResponseRole IN ('user', 'assistant') AND IsUserVisibleMessage",
+            "TranscriptRecordCount": {
+              "value": {
+                "expression": "toUInt32(count())",
+                "title": "Transcript records"
+              }
+            },
+            "ThreadMessageCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsConversationMessage))",
+                "title": "Messages"
+              }
+            },
+            "ThreadTurnCount": {
+              "value": {
+                "expression": "toUInt32(countIf(EventName = 'codex.transcript.event_msg.task_complete'))",
+                "title": "Turns"
+              }
+            },
+            "LastActive": {
+              "value": {
+                "expression": "maxOrNull(Timestamp)",
+                "title": "Last active",
+                "format": "relative"
+              }
+            }
+          }
+        }
+      },
+      "session_meta": {
+        "table": {
+          "from": "transcripts",
+          "where": "EventName = 'codex.transcript.session_meta'",
+          "with": {
+            "ParentThreadId": "JSONExtractString(Payload, 'parent_thread_id')",
+            "ThreadSource": "coalesce(nullif(JSONExtractString(Payload, 'thread_source'), ''), JSONExtractString(Payload, 'source'))",
+            "IsSubagent": "ParentThreadId != '' OR ThreadSource = 'subagent'",
+            "Cwd": "JSONExtractString(Payload, 'cwd')",
+            "Worktree": "extract(Cwd, '/worktrees/([^/]+)')",
+            "Workspace": "if(Worktree != '', Worktree, arrayStringConcat(arraySlice(splitByChar('/', Cwd), -2), '/'))",
+            "GitBranch": "JSONExtractString(Payload, 'git', 'branch')",
+            "ModelProvider": "JSONExtractString(Payload, 'model_provider')",
+            "CliVersion": "JSONExtractString(Payload, 'cli_version')",
+            "ContextWindow": "toUInt64OrNull(JSONExtractRaw(Payload, 'context_window'))",
+            "DynamicToolCount": "length(JSONExtractKeys(Payload, 'dynamic_tools'))",
+            "ChildThreadCount": {
+              "value": {
+                "expression": "toUInt32(uniqIf(SessionId, IsSubagent))",
+                "title": "Child threads"
+              }
+            },
+            "ThreadWorkspace": {
+              "value": {
+                "expression": "anyIf(Workspace, Workspace != '')",
+                "title": "Workspace"
+              }
+            },
+            "ThreadBranch": {
+              "value": {
+                "expression": "anyIf(GitBranch, GitBranch != '')",
+                "title": "Branch"
+              }
+            },
+            "ThreadParent": {
+              "value": {
+                "expression": "anyIf(ParentThreadId, ParentThreadId != '')",
+                "title": "Parent thread"
+              }
+            },
+            "ThreadOrigin": {
+              "value": {
+                "expression": "anyIf(ThreadSource, ThreadSource != '')",
+                "title": "Source"
+              }
+            },
+            "ThreadCliVersion": {
+              "value": {
+                "expression": "anyIf(CliVersion, CliVersion != '')",
+                "title": "Codex version"
+              }
+            },
+            "ThreadModelProvider": {
+              "value": {
+                "expression": "anyIf(ModelProvider, ModelProvider != '')",
+                "title": "Model provider"
+              }
+            }
+          }
+        }
+      },
+      "session_titles": {
+        "table": {
+          "from": "logs",
+          "where": "IsTranscript AND EventName = 'codex.session_index'",
+          "with": {
+            "ThreadName": "LogAttributes['thread_name']",
+            "IndexUpdatedAt": "parseDateTime64BestEffortOrNull(LogAttributes['updated_at'])",
+            "ThreadTitle": {
+              "value": {
+                "expression": "argMaxOrNull(ThreadName, IndexUpdatedAt)",
+                "title": "Thread title"
+              }
+            },
+            "ThreadLabel": {
+              "value": {
+                "expression": "coalesce(nullif(ThreadTitle, ''), 'Untitled thread')",
+                "title": "Thread"
+              }
+            }
+          }
+        }
+      },
+      "turn_contexts": {
+        "table": {
+          "from": "transcripts",
+          "where": "EventName = 'codex.transcript.turn_context'",
+          "with": {
+            "TurnId": "JSONExtractString(Payload, 'turn_id')",
+            "TurnModel": "JSONExtractString(Payload, 'model')",
+            "ReasoningEffort": "JSONExtractString(Payload, 'effort')",
+            "ApprovalPolicy": "JSONExtractString(Payload, 'approval_policy')",
+            "ApprovalsReviewer": "JSONExtractString(Payload, 'approvals_reviewer')",
+            "SandboxPolicy": "JSONExtractString(Payload, 'sandbox_policy')",
+            "SandboxMode": "JSONExtractString(Payload, 'sandbox_policy', 'type')",
+            "NetworkAccess": "multiIf(JSONHas(Payload, 'sandbox_policy', 'network_access'), if(JSONExtractBool(Payload, 'sandbox_policy', 'network_access'), 'enabled', 'disabled'), SandboxMode IN ('read-only', 'workspace-write'), 'disabled', SandboxMode = 'danger-full-access', 'enabled', 'unknown')",
+            "CollaborationMode": "JSONExtractString(Payload, 'collaboration_mode', 'mode')",
+            "Personality": "JSONExtractString(Payload, 'personality')",
+            "TurnCwd": "JSONExtractString(Payload, 'cwd')",
+            "TurnContextCount": "toUInt32(count())"
+          }
+        }
+      },
+      "task_events": {
+        "table": {
+          "from": "transcripts",
+          "where": "EventName IN ('codex.transcript.event_msg.task_started', 'codex.transcript.event_msg.task_complete', 'codex.transcript.event_msg.turn_aborted')",
+          "with": {
+            "TurnId": "JSONExtractString(Payload, 'turn_id')",
+            "TaskDurationMs": "toFloat64OrNull(JSONExtractRaw(Payload, 'duration_ms'))",
+            "TaskTtftMs": "toFloat64OrNull(JSONExtractRaw(Payload, 'time_to_first_token_ms'))",
+            "AbortReason": "JSONExtractString(Payload, 'reason')",
+            "CompletedTurnCount": {
+              "value": {
+                "expression": "toUInt32(countIf(EventName = 'codex.transcript.event_msg.task_complete'))",
+                "title": "Completed turns"
+              }
+            },
+            "AbortedTurnCount": {
+              "value": {
+                "expression": "toUInt32(countIf(EventName = 'codex.transcript.event_msg.turn_aborted'))",
+                "title": "Aborted turns"
+              }
+            },
+            "AbortRate": {
+              "value": {
+                "expression": "AbortedTurnCount / nullif(CompletedTurnCount + AbortedTurnCount, 0)",
+                "title": "Abort rate",
+                "format": "percent"
+              }
+            },
+            "TaskDurationP50": {
+              "value": {
+                "expression": "quantileOrNullIf(0.5)(TaskDurationMs, EventName = 'codex.transcript.event_msg.task_complete')",
+                "title": "Turn duration p50",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "TaskDurationP95": {
+              "value": {
+                "expression": "quantileOrNullIf(0.95)(TaskDurationMs, EventName = 'codex.transcript.event_msg.task_complete')",
+                "title": "Turn duration p95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "TaskTtftP50": {
+              "value": {
+                "expression": "quantileOrNullIf(0.5)(TaskTtftMs, EventName = 'codex.transcript.event_msg.task_complete')",
+                "title": "Time to first token p50",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "token_updates": {
+        "table": {
+          "from": "transcripts",
+          "where": "EventName = 'codex.transcript.event_msg.token_count'",
+          "with": {
+            "LastInputTokens": "toUInt64OrNull(JSONExtractRaw(Payload, 'info', 'last_token_usage', 'input_tokens'))",
+            "LastCachedInputTokens": "toUInt64OrNull(JSONExtractRaw(Payload, 'info', 'last_token_usage', 'cached_input_tokens'))",
+            "LastOutputTokens": "toUInt64OrNull(JSONExtractRaw(Payload, 'info', 'last_token_usage', 'output_tokens'))",
+            "LastReasoningTokens": "toUInt64OrNull(JSONExtractRaw(Payload, 'info', 'last_token_usage', 'reasoning_output_tokens'))",
+            "LastTotalTokens": "toUInt64OrNull(JSONExtractRaw(Payload, 'info', 'last_token_usage', 'total_tokens'))",
+            "CumulativeInputTokens": "toUInt64OrNull(JSONExtractRaw(Payload, 'info', 'total_token_usage', 'input_tokens'))",
+            "CumulativeCachedInputTokens": "toUInt64OrNull(JSONExtractRaw(Payload, 'info', 'total_token_usage', 'cached_input_tokens'))",
+            "CumulativeOutputTokens": "toUInt64OrNull(JSONExtractRaw(Payload, 'info', 'total_token_usage', 'output_tokens'))",
+            "CumulativeReasoningTokens": "toUInt64OrNull(JSONExtractRaw(Payload, 'info', 'total_token_usage', 'reasoning_output_tokens'))",
+            "CumulativeTotalTokens": "toUInt64OrNull(JSONExtractRaw(Payload, 'info', 'total_token_usage', 'total_tokens'))",
+            "ModelContextWindow": "toUInt64OrNull(JSONExtractRaw(Payload, 'info', 'model_context_window'))",
+            "ContextUsed": "LastTotalTokens / nullif(ModelContextWindow, 0)",
+            "RateLimitPlan": "JSONExtractString(Payload, 'rate_limits', 'plan_type')",
+            "PrimaryRateLimitUsed": "toFloat64OrNull(JSONExtractRaw(Payload, 'rate_limits', 'primary', 'used_percent')) / 100.0",
+            "PrimaryRateLimitWindowMinutes": "toUInt64OrNull(JSONExtractRaw(Payload, 'rate_limits', 'primary', 'window_minutes'))",
+            "PrimaryRateLimitResetAt": "fromUnixTimestamp(toUInt32OrNull(JSONExtractRaw(Payload, 'rate_limits', 'primary', 'resets_at')))",
+            "CreditBalance": "toFloat64OrNull(JSONExtractString(Payload, 'rate_limits', 'credits', 'balance'))",
+            "LatestContextUsed": {
+              "value": {
+                "expression": "argMaxOrNull(ContextUsed, Timestamp)",
+                "title": "Context used",
+                "format": "percent"
+              }
+            },
+            "PeakContextUsed": {
+              "value": {
+                "expression": "maxOrNull(ContextUsed)",
+                "title": "Peak context used",
+                "format": "percent"
+              }
+            },
+            "LatestRateLimitUsed": {
+              "value": {
+                "expression": "argMaxOrNull(PrimaryRateLimitUsed, Timestamp)",
+                "title": "Rate limit used",
+                "format": "percent"
+              }
+            },
+            "MaxRateLimitUsed": {
+              "value": {
+                "expression": "max(PrimaryRateLimitUsed)",
+                "title": "Peak rate limit used",
+                "format": "percent"
+              }
+            },
+            "ThreadInputTokens": {
+              "value": {
+                "expression": "argMaxOrNull(CumulativeInputTokens, Timestamp)",
+                "title": "Input tokens"
+              }
+            },
+            "ThreadCachedInputTokens": {
+              "value": {
+                "expression": "argMaxOrNull(CumulativeCachedInputTokens, Timestamp)",
+                "title": "Cached input tokens"
+              }
+            },
+            "ThreadOutputTokens": {
+              "value": {
+                "expression": "argMaxOrNull(CumulativeOutputTokens, Timestamp)",
+                "title": "Output tokens"
+              }
+            },
+            "ThreadReasoningTokens": {
+              "value": {
+                "expression": "argMaxOrNull(CumulativeReasoningTokens, Timestamp)",
+                "title": "Reasoning tokens"
+              }
+            },
+            "ThreadTotalTokens": {
+              "value": {
+                "expression": "argMaxOrNull(CumulativeTotalTokens, Timestamp)",
+                "title": "Tokens"
+              }
+            }
+          }
+        }
+      },
+      "item_events": {
+        "table": {
+          "from": "transcripts",
+          "where": "EventName = 'codex.transcript.event_msg.item_completed'",
+          "with": {
+            "TurnId": "JSONExtractString(Payload, 'turn_id')",
+            "ItemId": "JSONExtractString(Payload, 'item', 'id')",
+            "ItemType": "JSONExtractString(Payload, 'item', 'type')",
+            "ItemStatus": "JSONExtractString(Payload, 'item', 'status')",
+            "ItemDurationMs": "toFloat64OrNull(JSONExtractRaw(Payload, 'item', 'duration', 'secs')) * 1000 + toFloat64OrNull(JSONExtractRaw(Payload, 'item', 'duration', 'nanos')) / 1000000",
+            "ItemStartedAtMs": "toUInt64OrNull(JSONExtractRaw(Payload, 'started_at_ms'))",
+            "ItemCompletedAtMs": "toUInt64OrNull(JSONExtractRaw(Payload, 'completed_at_ms'))",
+            "ExitCode": "toInt32OrNull(JSONExtractRaw(Payload, 'item', 'exit_code'))",
+            "CommandSuccess": "ItemStatus = 'completed' AND coalesce(ExitCode = 0, false)",
+            "ChangedFileCount": "length(JSONExtractKeys(Payload, 'item', 'changes'))",
+            "CompletedItemCount": {
+              "value": {
+                "expression": "toUInt32(count())",
+                "title": "Completed items"
+              }
+            },
+            "CommandExecutionCount": {
+              "value": {
+                "expression": "toUInt32(countIf(ItemType = 'CommandExecution'))",
+                "title": "Commands"
+              }
+            },
+            "CommandFailureCount": {
+              "value": {
+                "expression": "toUInt32(countIf(ItemType = 'CommandExecution' AND NOT CommandSuccess))",
+                "title": "Command failures"
+              }
+            },
+            "CommandFailureRate": {
+              "value": {
+                "expression": "CommandFailureCount / nullif(CommandExecutionCount, 0)",
+                "title": "Command failure rate",
+                "format": "percent"
+              }
+            },
+            "FileChangeItemCount": {
+              "value": {
+                "expression": "toUInt32(countIf(ItemType = 'FileChange'))",
+                "title": "File change batches"
+              }
+            },
+            "ChangedFiles": {
+              "value": {
+                "expression": "toUInt64(sumIf(ChangedFileCount, ItemType = 'FileChange'))",
+                "title": "Files changed"
+              }
+            },
+            "McpItemCallCount": "toUInt32(countIf(ItemType = 'McpToolCall'))",
+            "McpItemFailureCount": "toUInt32(countIf(ItemType = 'McpToolCall' AND ItemStatus != 'completed'))"
+          }
+        }
+      },
+      "command_executions": {
+        "table": {
+          "from": "item_events",
+          "where": "ItemType = 'CommandExecution'",
+          "with": {
+            "Command": "JSONExtractString(Payload, 'item', 'command')",
+            "CommandCwd": "JSONExtractString(Payload, 'item', 'cwd')",
+            "CommandSource": "JSONExtractString(Payload, 'item', 'source')",
+            "CommandDurationP95": {
+              "value": {
+                "expression": "quantileOrNull(0.95)(ItemDurationMs)",
+                "title": "Command duration p95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "mcp_item_calls": {
+        "table": {
+          "from": "item_events",
+          "where": "ItemType = 'McpToolCall'",
+          "with": {
+            "McpServerName": "JSONExtractString(Payload, 'item', 'server')",
+            "McpToolName": "JSONExtractString(Payload, 'item', 'tool')",
+            "McpReadOnly": "JSONExtractBool(Payload, 'item', 'readOnlyHint')",
+            "McpSuccess": "ItemStatus = 'completed'"
+          }
+        }
+      },
+      "file_changes": {
+        "table": {
+          "from": "item_events",
+          "where": "ItemType = 'FileChange'"
+        }
+      },
+      "extension_calls": {
+        "table": {
+          "from": "item_events",
+          "where": "ItemType = 'Extension'",
+          "with": {
+            "ExtensionKind": "JSONExtractString(Payload, 'item', 'kind')",
+            "ExtensionAction": "JSONExtractString(Payload, 'item', 'action')",
+            "ExtensionCallCount": "toUInt32(count())"
+          }
+        }
+      },
+      "response_items": {
+        "table": {
+          "from": "transcripts",
+          "where": "startsWith(EventName, 'codex.transcript.response_item')",
+          "with": {
+            "ResponseItemId": "JSONExtractString(Payload, 'id')",
+            "ResponsePhase": "JSONExtractString(Payload, 'phase')",
+            "ResponseCallId": "JSONExtractString(Payload, 'call_id')",
+            "ResponseToolName": "JSONExtractString(Payload, 'name')",
+            "ResponseItemCount": "toUInt32(count())"
+          }
+        }
+      },
+      "compactions": {
+        "table": {
+          "from": "transcripts",
+          "where": "EventName = 'codex.transcript.compacted'",
+          "with": {
+            "CompactionCount": {
+              "value": {
+                "expression": "toUInt32(count())",
+                "title": "Compactions"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

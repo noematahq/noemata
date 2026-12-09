@@ -1,0 +1,74 @@
+{
+  "title": "{{ToolName}}",
+  "page": {
+    "@block/page": {
+      "title": {
+        "@expr/handlebars": "{{ToolName}}"
+      },
+      "@block/context": {
+        "extend": {
+          "facts": {
+            "@expr/query": {
+              "from": "tool_executions",
+              "select": [
+                {
+                  "as": {
+                    "CallCount": "toUInt32(count())",
+                    "FailRate": "countIf(NOT ToolSuccess) / nullif(count(), 0)"
+                  }
+                },
+                "ToolDurationP95",
+                "EventSessionCount"
+              ]
+            }
+          }
+        },
+        "@block/column": {
+          "items": [
+            {
+              "@block/query_bar": { "comparison": true }
+            },
+            {
+              "@block/use": {
+                "ref": "@frames/@claude_code/tools/tool.templates.json#/block/kpis",
+                "id": "tool_kpis"
+              }
+            },
+            {
+              "@block/grid": {
+                "cols": 1,
+                "default_rows": 3,
+                "items": [
+                  {
+                    "@block/use": "@frames/@claude_code/tools/tool.templates.json#/block/tool_calls_ts"
+                  }
+                ]
+              }
+            },
+            {
+              "@block/grid": {
+                "cols": 1,
+                "items": [
+                  {
+                    "@block/use": "@frames/@claude_code/tools/tool.templates.json#/block/tool_failures"
+                  }
+                ]
+              }
+            },
+            {
+              "@block/grid": {
+                "cols": 1,
+                "items": [
+                  {
+                    "rows": 6,
+                    "@block/use": "@frames/@claude_code/tools/tool.templates.json#/block/tool_recent"
+                  }
+                ]
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

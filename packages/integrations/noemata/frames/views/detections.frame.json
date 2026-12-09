@@ -1,0 +1,197 @@
+{
+  "view": {
+    "imports": {
+      "@noemata/views/logs": {
+        "tables": ["logs", "app_logs", "k8s_events"]
+      }
+    },
+    "tables": {
+      "detection_records": {
+        "table": {
+          "from": "logs",
+          "where": "EventName IN ('noemata.detection.extract', 'noemata.detection.appears', 'noemata.detection.disappears', 'noemata.detection.changes', 'noemata.detection.value_change', 'noemata.detection.threshold', 'noemata.detection.burn_rate')",
+          "with": {
+            "DetectionKind": {
+              "value": {
+                "expression": "LogAttributes['noemata.detection.kind']",
+                "title": "Detector"
+              }
+            },
+            "DetectionName": {
+              "value": {
+                "expression": "LogAttributes['noemata.detection.name']",
+                "title": "Detection"
+              }
+            },
+            "RuleName": {
+              "value": {
+                "expression": "splitByChar('#', DetectionName)[-1]",
+                "title": "Rule"
+              }
+            },
+            "IsNoemataRule": "DetectionName LIKE '@frames/@noemata/%'",
+            "Domain": {
+              "value": {
+                "expression": "if(NOT IsNoemataRule, '', multiIf(RuleName IN ('frame_render_latency', 'server_api_errors', 'api_latency_change', 'clickhouse_proxy_slow', 'slo_page_load', 'slo_api_success'), 'users', RuleName IN ('workflow_failing', 'workflow_failure_rate', 'workflow_slow', 'workflow_noisy', 'workflow_silent_stream', 'slo_runs_on_time'), 'scheduler', startsWith(RuleName, 'ingestion_stopped_') OR RuleName = 'server_log_errors', 'risk', ''))",
+                "title": "Domain"
+              }
+            },
+            "InstanceKey": "LogAttributes['noemata.detection.instance']",
+            "Instance": {
+              "value": {
+                "expression": "arrayStringConcat(mapValues(mapFilter((k, v) -> startsWith(k, 'noemata.detection.group.'), LogAttributes)), ' / ')",
+                "title": "Instance"
+              }
+            },
+            "Transition": {
+              "value": {
+                "expression": "LogAttributes['noemata.alert.transition']",
+                "title": "Transition"
+              }
+            },
+            "Kind": {
+              "value": {
+                "expression": "if(Transition != '', Transition, DetectionKind)",
+                "title": "Kind"
+              }
+            },
+            "State": "LogAttributes['noemata.alert.state']",
+            "IsWindow": "Transition = 'fired' AND State = 'firing'",
+            "IsChange": "DetectionKind IN ('appears', 'disappears', 'changes', 'value_change')",
+            "Level": {
+              "value": {
+                "expression": "LogAttributes['noemata.alert.level']",
+                "title": "Level"
+              }
+            },
+            "PreviousLevel": "LogAttributes['noemata.alert.previous_level']",
+            "LevelRank": "indexOf(['info', 'warning', 'critical'], if(Level != '', Level, PreviousLevel))",
+            "FiredAt": "parseDateTime64BestEffortOrNull(LogAttributes['noemata.alert.fired_at'])",
+            "Value": "toFloat64OrNull(LogAttributes[concat('noemata.', DetectionKind, '.value')])",
+            "BudgetRemaining": {
+              "value": {
+                "expression": "toFloat64OrNull(LogAttributes['noemata.burn_rate.budget_remaining'])",
+                "title": "Budget left",
+                "format": "percent"
+              }
+            },
+            "RecommendationName": "LogAttributes['noemata.recommendation.name']",
+            "RecommendationTitle": {
+              "value": {
+                "expression": "LogAttributes['noemata.recommendation.title']",
+                "title": "Advice"
+              }
+            },
+            "Recommendation": {
+              "value": {
+                "expression": "LogAttributes['noemata.recommendation.body']",
+                "title": "Recommendation"
+              }
+            },
+            "ChangeOf": {
+              "value": {
+                "expression": "LogAttributes[concat('noemata.', DetectionKind, '.of')]",
+                "title": "What changed"
+              }
+            },
+            "ValueBefore": "LogAttributes[concat('noemata.', DetectionKind, '.from')]",
+            "ValueAfter": "LogAttributes[concat('noemata.', DetectionKind, '.to')]",
+            "RunError": {
+              "value": {
+                "expression": "LogAttributes['run.error']",
+                "title": "Run error"
+              }
+            },
+            "Label": {
+              "value": {
+                "expression": "if(Instance != '', concat(RuleName, ' · ', InstanceLabel), RuleName)",
+                "title": "Event"
+              }
+            },
+            "Summary": "multiIf(Transition = '', if(ChangeOf != '', concat(DetectionKind, ' · ', ChangeOf), DetectionKind), Level != '', concat(Transition, ' at ', Level), concat(Transition, ' from ', PreviousLevel))",
+            "Detail": {
+              "value": {
+                "expression": "multiIf(Recommendation != '', concat(Summary, ': ', Recommendation), RunError != '', concat(Summary, ': ', RunError), Summary)",
+                "title": "Detail"
+              }
+            },
+            "DisplayRow": "if(IsChange AND State = '', 'Changes', 'Alerts')",
+            "DisplaySeverity": "multiIf(Transition IN ('resolved', 'retired'), 'neutral', Level != '', Level, 'info')",
+            "DisplayBefore": "multiIf(Transition IN ('escalated', 'de-escalated'), PreviousLevel, Transition = '', ValueBefore, '')",
+            "DisplayAfter": "multiIf(Transition IN ('escalated', 'de-escalated'), Level, Transition = '', ValueAfter, '')",
+            "WorkflowRef": "ScopeAttributes['noemata.workflow.ref']",
+            "WorkflowName": "splitByChar('#', WorkflowRef)[-1]",
+            "WorkflowFrameId": "LogAttributes['noemata.workflow.frame_id']",
+            "OwnerFrameId": "if(startsWith(WorkflowFrameId, '+/') OR WorkflowFrameId = '+', '', splitByString('/+/', WorkflowFrameId)[1])",
+            "InstanceRouteKey": "if(LogAttributes['noemata.detection.key'] != '', LogAttributes['noemata.detection.key'], '~')",
+            "InstanceLabel": "if(LogAttributes['noemata.detection.label'] != '', LogAttributes['noemata.detection.label'], InstanceRouteKey)",
+            "WorkflowHash": "ScopeAttributes['noemata.workflow.hash']",
+            "WorkflowRunId": "LogAttributes['noemata.workflow.run_id']",
+            "EventId": "LogAttributes['noemata.event.id']",
+            "DetectionCount": {
+              "value": {
+                "expression": "toUInt32(count())",
+                "title": "Detections"
+              }
+            },
+            "LatestBudgetRemaining": {
+              "value": {
+                "expression": "argMax(BudgetRemaining, (Timestamp, EventId))",
+                "title": "Budget left",
+                "format": "percent"
+              }
+            },
+            "BudgetReadingCount": {
+              "value": {
+                "expression": "countIf(BudgetRemaining IS NOT NULL)",
+                "title": "Budget readings"
+              }
+            }
+          }
+        }
+      },
+      "alerts": {
+        "table": {
+          "from": "detection_records",
+          "where": "Transition != ''",
+          "with": {
+            "EvaluatedLevel": "LogAttributes['noemata.alert.evaluated_level']",
+            "ExhaustsAt": "parseDateTime64BestEffortOrNull(LogAttributes['noemata.burn_rate.exhausts_at'])",
+            "IsPersistent": "State != ''",
+            "IsFiring": "argMax(tuple(State), tuple(Timestamp, EventId)).1 = 'firing'",
+            "IsResolved": "argMax(Transition, (Timestamp, EventId)) = 'resolved'",
+            "LatestLevel": {
+              "value": {
+                "expression": "argMax(Level, (Timestamp, EventId))",
+                "title": "Level"
+              }
+            }
+          }
+        }
+      },
+      "recommendations": {
+        "table": {
+          "from": "detection_records",
+          "where": "RecommendationName != ''",
+          "with": {
+            "IsOpen": "argMax(State, (Timestamp, EventId)) = 'firing'",
+            "IsResolved": "argMax(Transition, (Timestamp, EventId)) = 'resolved'"
+          }
+        }
+      },
+      "changes": {
+        "table": {
+          "from": "detection_records",
+          "where": "IsChange",
+          "with": {
+            "Magnitude": "toFloat64OrNull(LogAttributes['noemata.changes.magnitude'])",
+            "Direction": "LogAttributes['noemata.changes.direction']",
+            "ChangeType": "LogAttributes['noemata.changes.type']",
+            "FirstSeen": "parseDateTime64BestEffortOrNull(LogAttributes['noemata.appears.first_seen'])",
+            "LastSeen": "parseDateTime64BestEffortOrNull(LogAttributes[concat('noemata.', DetectionKind, '.last_seen')])"
+          }
+        }
+      }
+    }
+  }
+}

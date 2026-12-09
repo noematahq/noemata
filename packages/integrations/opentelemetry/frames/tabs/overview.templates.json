@@ -1,0 +1,566 @@
+{
+  "templates": {
+    "blocks": {
+      "filters": {
+        "reference": {
+          "@block/row": [
+            {
+              "@block/field_filter": {
+                "placeholder": "Environment",
+                "field": "DeploymentEnvironment"
+              }
+            },
+            {
+              "@block/field_filter": {
+                "placeholder": "Namespace",
+                "field": "ServiceNamespace"
+              }
+            }
+          ]
+        }
+      },
+      "alert_map": {
+        "reference": {
+          "@block/waffle": {
+            "id": "frame_alert_map",
+            "from": "frame_alerts",
+            "entity": "SubjectFrameId",
+            "label": "Label",
+            "group": "Frame",
+            "color": "Status",
+            "cell_gap": 2,
+            "scales": {
+              "color": {
+                "domain": ["critical", "warning", "info", "stale", "resolved"],
+                "range": {
+                  "palette": "annotation_severity",
+                  "aliases": {
+                    "resolved": "ok",
+                    "stale": "neutral"
+                  }
+                }
+              }
+            },
+            "empty": "No rule had an alert open for an OpenTelemetry page in this window.",
+            "cell_trigger": {
+              "link": {
+                "route": {
+                  "route": {
+                    "@expr/get": "SubjectFrameId"
+                  },
+                  "label": {
+                    "@expr/handlebars": "Open {{Name}}"
+                  }
+                }
+              }
+            },
+            "title": "Active alerts",
+            "description": "Shows pages with alert-level readings in this window, grouped by page kind. Each cell shows the page's last known state in the window: the most severe alert still firing, `stale` when an alert's rule stopped evaluating while it was firing, or `resolved` when every alert for the page resolved. Hover for the page name and open-alert count; click to open the page."
+          }
+        }
+      },
+      "service_map": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "map_probe": {
+                "@expr/use": "@frames/@opentelemetry/relations.templates.json#/expr/service_call_sample"
+              }
+            },
+            "block": {
+              "@block/context": {
+                "extend": {
+                  "sample_bucket": {
+                    "@expr/handlebars": "{{map_probe.SampleMod}}"
+                  },
+                  "map_edges": {
+                    "@expr/case": {
+                      "lookup": {
+                        "from": { "@expr/get": "sample_bucket" },
+                        "cases": {
+                          "2": {
+                            "@expr/use": {
+                              "ref": "@frames/@opentelemetry/relations.templates.json#/expr/service_call_edges",
+                              "params": {
+                                "sample_mod": 2,
+                                "order_by": { "by": { "CallCount": "desc" } },
+                                "limit": 100
+                              }
+                            }
+                          },
+                          "4": {
+                            "@expr/use": {
+                              "ref": "@frames/@opentelemetry/relations.templates.json#/expr/service_call_edges",
+                              "params": {
+                                "sample_mod": 4,
+                                "order_by": { "by": { "CallCount": "desc" } },
+                                "limit": 100
+                              }
+                            }
+                          },
+                          "8": {
+                            "@expr/use": {
+                              "ref": "@frames/@opentelemetry/relations.templates.json#/expr/service_call_edges",
+                              "params": {
+                                "sample_mod": 8,
+                                "order_by": { "by": { "CallCount": "desc" } },
+                                "limit": 100
+                              }
+                            }
+                          },
+                          "16": {
+                            "@expr/use": {
+                              "ref": "@frames/@opentelemetry/relations.templates.json#/expr/service_call_edges",
+                              "params": {
+                                "sample_mod": 16,
+                                "order_by": { "by": { "CallCount": "desc" } },
+                                "limit": 100
+                              }
+                            }
+                          },
+                          "32": {
+                            "@expr/use": {
+                              "ref": "@frames/@opentelemetry/relations.templates.json#/expr/service_call_edges",
+                              "params": {
+                                "sample_mod": 32,
+                                "order_by": { "by": { "CallCount": "desc" } },
+                                "limit": 100
+                              }
+                            }
+                          },
+                          "64": {
+                            "@expr/use": {
+                              "ref": "@frames/@opentelemetry/relations.templates.json#/expr/service_call_edges",
+                              "params": {
+                                "sample_mod": 64,
+                                "order_by": { "by": { "CallCount": "desc" } },
+                                "limit": 100
+                              }
+                            }
+                          },
+                          "128": {
+                            "@expr/use": {
+                              "ref": "@frames/@opentelemetry/relations.templates.json#/expr/service_call_edges",
+                              "params": {
+                                "sample_mod": 128,
+                                "order_by": { "by": { "CallCount": "desc" } },
+                                "limit": 100
+                              }
+                            }
+                          }
+                        },
+                        "default": {
+                          "@expr/use": {
+                            "ref": "@frames/@opentelemetry/relations.templates.json#/expr/service_call_edges",
+                            "params": {
+                              "sample_mod": 1,
+                              "order_by": { "by": { "CallCount": "desc" } },
+                              "limit": 100
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "block": {
+                  "@block/graph": {
+                    "id": "service_map",
+                    "from": "map_edges",
+                    "source": "Source",
+                    "target": "Target",
+                    "weight": "CallCount",
+                    "nodes": {
+                      "from": {
+                        "@expr/query": {
+                          "from": {
+                            "query": {
+                              "from": {
+                                "query": {
+                                  "from": "map_edges",
+                                  "select": {
+                                    "as": {
+                                      "ServiceName": "arrayJoin([Source, Target])"
+                                    }
+                                  },
+                                  "group_by": "ServiceName"
+                                }
+                              },
+                              "as": "svc",
+                              "left_join": {
+                                "from": {
+                                  "query": {
+                                    "from": "entry_requests",
+                                    "select": [
+                                      "ServiceName",
+                                      {
+                                        "as": {
+                                          "Language": "anyIf(TelemetrySdkLanguage, TelemetrySdkLanguage != '')"
+                                        }
+                                      }
+                                    ],
+                                    "group_by": "ServiceName"
+                                  }
+                                },
+                                "as": "lang",
+                                "using": ["ServiceName"]
+                              },
+                              "select": [
+                                "ServiceName",
+                                {
+                                  "as": {
+                                    "Icon": "coalesce(lang.Language, '')"
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          "as": "node",
+                          "left_join": {
+                            "from": "service_alerts",
+                            "as": "alerts",
+                            "using": ["ServiceName"]
+                          },
+                          "select": [
+                            "ServiceName",
+                            "Icon",
+                            {
+                              "as": {
+                                "AlertTone": "ifNull(alerts.AlertTone, '')",
+                                "OpenAlerts": "alerts.OpenAlerts"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "id": "ServiceName",
+                      "icon": "Icon",
+                      "color": "AlertTone",
+                      "click": {
+                        "@block/drawer": {
+                          "title": {
+                            "@expr/handlebars": "{{ServiceName}}"
+                          },
+                          "description": "Health at a glance. Open the full dashboard for operations, dependencies, traces and logs.",
+                          "size": "lg",
+                          "@block/use": "@frames/@opentelemetry/opentelemetry.templates.json#/block/service_peek"
+                        }
+                      }
+                    },
+                    "layout": {
+                      "algorithm": "layered",
+                      "direction": "RIGHT",
+                      "chip_size": "xs"
+                    },
+                    "empty": "No span crossed a service boundary in this window, so there are no calls to map.",
+                    "title": "Service map",
+                    "description": {
+                      "@expr/handlebars": "Shows calls between services from parent → child spans that cross a service boundary. Edge width follows call volume. A coloured stripe marks open alerts: red for critical, amber for warning, blue for info. Click a service to open its health summary in a drawer; hover to isolate its neighbourhood. {{map_probe.SampleNote}}"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "services": {
+        "reference": {
+          "@block/table": {
+            "id": "service_inventory",
+            "from": {
+              "@expr/query": {
+                "from": "service_red",
+                "select": [
+                  "ServiceName",
+                  "RequestCount",
+                  "ErrorRate",
+                  "DurationP95",
+                  {
+                    "as": {
+                      "Scope": "arrayStringConcat(arrayFilter(part -> part != '', [Namespace, Env]), ' · ')"
+                    }
+                  }
+                ],
+                "order_by": {
+                  "by": {
+                    "RequestCount": "desc"
+                  }
+                },
+                "limit": 500
+              }
+            },
+            "sort": {},
+            "defer": {
+              "trend": {
+                "from": {
+                  "@expr/nest": [
+                    {
+                      "@expr/timeseries_query": {
+                        "from": "entry_requests",
+                        "select": ["ServiceName", "RequestCount"],
+                        "where": "ServiceName IN (SELECT ServiceName FROM visible)",
+                        "group_by": "ServiceName",
+                        "resolution": "low"
+                      }
+                    },
+                    {
+                      "by": "ServiceName",
+                      "into": "service_series"
+                    }
+                  ]
+                },
+                "on": "ServiceName"
+              },
+              "alerts": {
+                "from": {
+                  "@expr/query": {
+                    "from": "service_alerts",
+                    "select": ["ServiceName", "OpenAlerts"],
+                    "where": "ServiceName IN (SELECT ServiceName FROM visible)"
+                  }
+                },
+                "on": "ServiceName"
+              }
+            },
+            "columns": [
+              {
+                "title": "Service",
+                "value": "ServiceName",
+                "subtitle": "Scope"
+              },
+              {
+                "title": "Traffic",
+                "@block/plot": {
+                  "bar_y": {
+                    "compact": true,
+                    "content_width": "30c",
+                    "from": "service_series",
+                    "y": "RequestCount",
+                    "chrome": false
+                  }
+                }
+              },
+              {
+                "title": "Requests",
+                "value": "RequestCount",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
+                "title": "Error rate",
+                "value": "ErrorRate",
+                "format": {
+                  "percent": {
+                    "decimals": 2
+                  }
+                }
+              },
+              {
+                "title": "p95",
+                "value": "DurationP95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              },
+              {
+                "title": "Open alerts",
+                "value": "OpenAlerts",
+                "format": "number"
+              }
+            ],
+            "compact": true,
+            "content_height": "auto",
+            "overflow": {
+              "pagination": {
+                "page_size": 10
+              }
+            },
+            "empty": "No service handled a request in this window.",
+            "row_trigger": {
+              "link": {
+                "route": {
+                  "route": "@opentelemetry/services/{ServiceName}",
+                  "params": {
+                    "ServiceName": {
+                      "@expr/get_context": "ServiceName"
+                    }
+                  },
+                  "label": {
+                    "@expr/handlebars": "Open {{ServiceName}}"
+                  }
+                }
+              }
+            },
+            "title": "Services",
+            "description": "Lists every non-browser service that handled a request in the window, busiest first. The spark shows requests per bucket. Open alerts counts firing alert instances for the service and its operations. Browser apps are listed on the RUM tab. Click a row to open the service.",
+            "link": {
+              "route": "@opentelemetry/services"
+            }
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "service_red": {
+                "@expr/query": {
+                  "from": "entry_requests",
+                  "select": [
+                    "ServiceName",
+                    "RequestCount",
+                    "ErrorCount",
+                    "ErrorRate",
+                    "DurationP95",
+                    {
+                      "as": {
+                        "Namespace": "anyIf(ServiceNamespace, ServiceNamespace != '')",
+                        "Env": "anyIf(DeploymentEnvironment, DeploymentEnvironment != '')"
+                      }
+                    }
+                  ],
+                  "where": "NOT IsBrowser AND ServiceName != ''",
+                  "group_by": "ServiceName",
+                  "limit": 500
+                }
+              },
+              "frame_alerts": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": {
+                        "@expr/use": "@frames/@core/detections.templates.json#/expr/alert_episodes"
+                      },
+                      "where": "startsWith(SubjectFrameId, '@opentelemetry/')",
+                      "select": [
+                        "WorkflowRef",
+                        "Instance",
+                        {
+                          "as": {
+                            "AlertSubject": "any(SubjectFrameId)",
+                            "LatestStatus": "argMax(Status, LastReadingAt)",
+                            "LatestLevel": "argMax(Level, LastReadingAt)"
+                          }
+                        }
+                      ],
+                      "group_by": ["WorkflowRef", "Instance"]
+                    }
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "SubjectFrameId": "AlertSubject",
+                        "Frame": "multiIf(match(AlertSubject, '/pods/[^/]+$'), 'Pods', match(AlertSubject, '/workloads/[^/]+$'), 'Workloads', match(AlertSubject, '^@opentelemetry/k8s/[^/]+/namespaces/[^/]+$'), 'Namespaces', match(AlertSubject, '/processes/'), 'Processes', match(AlertSubject, '^@opentelemetry/hosts/[^/]+$'), 'Hosts', match(AlertSubject, '/operations/'), 'Operations', match(AlertSubject, '/sessions/'), 'Sessions', match(AlertSubject, '^@opentelemetry/services/[^/]+$'), 'Services', 'Other')",
+                        "Name": "decodeURLComponent(multiIf(match(AlertSubject, '/processes/[^/]+/[0-9]+$'), replaceRegexpOne(AlertSubject, '^.*/processes/([^/]+)/([0-9]+)$', '\\\\1 (\\\\2)'), match(AlertSubject, '/services/[^/]+/operations/[^/]+$'), replaceRegexpOne(AlertSubject, '^.*/services/([^/]+)/operations/([^/]+)$', '\\\\1 · \\\\2'), extract(AlertSubject, '([^/]+)$')))",
+                        "OpenAlertCount": "toUInt32(countIf(LatestStatus = 'firing'))",
+                        "Status": "multiIf(countIf(LatestStatus = 'firing' AND LatestLevel = 'critical') > 0, 'critical', countIf(LatestStatus = 'firing' AND LatestLevel = 'warning') > 0, 'warning', countIf(LatestStatus = 'firing') > 0, 'info', countIf(LatestStatus = 'stale') > 0, 'stale', 'resolved')",
+                        "Label": "if(OpenAlertCount > 0, concat(Name, ' · ', toString(OpenAlertCount), ' open'), Name)"
+                      }
+                    }
+                  ],
+                  "group_by": "AlertSubject",
+                  "limit": 500
+                }
+              },
+              "pod_inventory": {
+                "@expr/use": "@frames/@opentelemetry/tabs/infrastructure.templates.json#/expr/pod_inventory"
+              }
+            },
+            "block": {
+              "@block/context": {
+                "extend": {
+                  "service_alerts": {
+                    "@expr/query": {
+                      "from": "frame_alerts",
+                      "where": "startsWith(SubjectFrameId, '@opentelemetry/services/')",
+                      "select": [
+                        {
+                          "as": {
+                            "ServiceName": "decodeURLComponent(extract(SubjectFrameId, '^@opentelemetry/services/([^/]+)'))",
+                            "OpenAlerts": "nullif(toUInt32(sum(OpenAlertCount)), 0)",
+                            "AlertTone": "multiIf(countIf(Status = 'critical') > 0, 'error', countIf(Status = 'warning') > 0, 'warning', countIf(Status = 'info') > 0, 'info', '')"
+                          }
+                        }
+                      ],
+                      "group_by": "ServiceName"
+                    }
+                  }
+                },
+                "block": {
+                  "@block/column": {
+                    "items": [
+                      {
+                        "@block/use": "@frames/@opentelemetry/tabs/overview.templates.json#/block/filters"
+                      },
+                      {
+                        "@block/context": {
+                          "extend": {
+                            "entity_frame": "@opentelemetry"
+                          },
+                          "@block/use": "@frames/@opentelemetry/detections.templates.json#/block/entity_detections"
+                        }
+                      },
+                      {
+                        "@block/grid": {
+                          "cols": 12,
+                          "default_rows": 1,
+                          "row_height": "114r",
+                          "items": [
+                            {
+                              "cols": 5,
+                              "@block/use": "@frames/@opentelemetry/tabs/overview.templates.json#/block/alert_map"
+                            },
+                            {
+                              "cols": 7,
+                              "@block/use": "@frames/@opentelemetry/tabs/overview.templates.json#/block/service_map"
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "@block/grid": {
+                          "cols": 12,
+                          "default_rows": 1,
+                          "row_height": "56r",
+                          "items": [
+                            {
+                              "cols": 6,
+                              "@block/use": {
+                                "ref": "@frames/@opentelemetry/tabs/infrastructure.templates.json#/block/pod_map_cpu",
+                                "params": {
+                                  "title": "Pods · CPU"
+                                }
+                              }
+                            },
+                            {
+                              "cols": 6,
+                              "@block/use": {
+                                "ref": "@frames/@opentelemetry/tabs/infrastructure.templates.json#/block/pod_map_memory",
+                                "params": {
+                                  "title": "Pods · Memory"
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      {
+                        "@block/use": "@frames/@opentelemetry/tabs/overview.templates.json#/block/services"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

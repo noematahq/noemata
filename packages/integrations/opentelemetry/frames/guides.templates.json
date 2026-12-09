@@ -1,0 +1,3507 @@
+{
+  "templates": {
+    "blocks": {
+      "new_error_signature": {
+        "reference": {
+          "@block/column": {
+            "gap": "md",
+            "items": [
+              {
+                "@block/md": "The service returned an error whose message pattern did not appear in its spans in the previous seven days. The rule compares this masked pattern, not the raw error message: it takes the first line of the span status message, replaces each run of 16 or more letters, digits, or `+/=_-` characters with `#` and each remaining number with `N`, and cuts the result to 160 characters. A new pattern may signal a new failure from a release, configuration change, or dependency. The letters of a shorter identifier, such as a product ID, stay in the pattern and can make a known error look new."
+              },
+              {
+                "@block/case": {
+                  "lookup": {
+                    "from": { "@expr/get": "instance_key" },
+                    "null": {
+                      "@block/md": "Open an instance from the Instances table to see the error, whether it is new, how many requests fail with it, and its likely source."
+                    },
+                    "default": { "@block/use": "#/block/new_error_signature_instance" }
+                  }
+                }
+              },
+              {
+                "@block/md": "### What to do\n\n- **Roll back or turn off the change** when the error started with a release or a feature flag, and investigate afterwards.\n- **Fail over or degrade** when a dependency is down, and follow up with its owner.\n- **Fix the bug** from an example trace when the error affects specific inputs.\n- **Normalize the message** when it embeds IDs, so later occurrences group with this one: move the variable value to a span attribute."
+              }
+            ]
+          }
+        }
+      },
+      "new_error_signature_instance": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "pattern_row": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                  "params": {
+                    "name": "Pattern"
+                  }
+                }
+              },
+              "pattern": {
+                "@expr/get": "pattern_row.Value"
+              }
+            },
+            "@block/context": {
+              "extend": {
+                "pattern_history": {
+                  "@expr/query": {
+                    "from": "traces",
+                    "where": "IsError AND StatusMessagePattern = {pattern:String}",
+                    "timerange": {
+                      "transform": {
+                        "window": {
+                          "value": 8,
+                          "unit": "days"
+                        }
+                      }
+                    },
+                    "select": [
+                      {
+                        "as": {
+                          "FirstSeen": "min(Timestamp)",
+                          "LastSeen": "max(Timestamp)",
+                          "Spans": "toUInt64(count())",
+                          "Traces": "toUInt64(uniq(TraceId))"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "pattern_examples": {
+                  "@expr/query": {
+                    "from": "traces",
+                    "where": "IsError AND StatusMessagePattern = {pattern:String}",
+                    "select": [
+                      "Timestamp",
+                      "SpanName",
+                      "TraceId",
+                      {
+                        "as": {
+                          "Message": "substring(StatusMessage, 1, 300)"
+                        }
+                      }
+                    ],
+                    "order_by": {
+                      "by": {
+                        "Timestamp": "desc"
+                      }
+                    },
+                    "limit": 10
+                  }
+                },
+                "pattern_series": {
+                  "@expr/timeseries_query": {
+                    "from": "traces",
+                    "where": "IsError AND StatusMessagePattern = {pattern:String}",
+                    "select": [
+                      {
+                        "as": {
+                          "Spans": "count()"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "pattern_versions": {
+                  "@expr/query": {
+                    "from": "traces",
+                    "timerange": {
+                      "transform": {
+                        "window": {
+                          "value": 8,
+                          "unit": "days"
+                        }
+                      }
+                    },
+                    "select": [
+                      "ServiceVersion",
+                      {
+                        "as": {
+                          "VersionFirstSeen": "min(Timestamp)",
+                          "PatternSpans": "toUInt64(countIf(IsError AND StatusMessagePattern = {pattern:String}))",
+                          "PatternFirstSeen": "minOrNullIf(Timestamp, IsError AND StatusMessagePattern = {pattern:String})"
+                        }
+                      }
+                    ],
+                    "group_by": "ServiceVersion",
+                    "order_by": {
+                      "by": {
+                        "VersionFirstSeen": "desc"
+                      }
+                    },
+                    "limit": 10
+                  }
+                },
+                "related_patterns": {
+                  "@expr/query": {
+                    "from": "traces",
+                    "timerange": {
+                      "transform": {
+                        "window": {
+                          "value": 8,
+                          "unit": "days"
+                        }
+                      }
+                    },
+                    "where": "IsError AND StatusMessagePattern != {pattern:String} AND startsWith(StatusMessagePattern, substring({pattern:String}, 1, 24))",
+                    "select": [
+                      "StatusMessagePattern",
+                      {
+                        "as": {
+                          "Spans": "toUInt64(count())",
+                          "FirstSeen": "min(Timestamp)"
+                        }
+                      }
+                    ],
+                    "group_by": "StatusMessagePattern",
+                    "order_by": {
+                      "by": {
+                        "Spans": "desc"
+                      }
+                    },
+                    "limit": 20
+                  }
+                },
+                "blast_radius": {
+                  "@expr/query": {
+                    "from": "traces",
+                    "select": [
+                      {
+                        "as": {
+                          "PatternRequests": "toUInt64(uniqIf(TraceId, IsError AND StatusMessagePattern = {pattern:String}))",
+                          "Requests": "toUInt64(countIf(IsEntrySpan))",
+                          "Share": "uniqIf(TraceId, IsError AND StatusMessagePattern = {pattern:String}) / greatest(countIf(IsEntrySpan), 1)"
+                        }
+                      }
+                    ]
+                  }
+                },
+                "pattern_spans": {
+                  "@expr/query": {
+                    "from": "traces",
+                    "where": "IsError AND StatusMessagePattern = {pattern:String}",
+                    "select": [
+                      "SpanName",
+                      {
+                        "as": {
+                          "Kind": "multiIf(IsClientSpan, 'client', IsServerSpan, 'server', IsProducerSpan, 'producer', IsConsumerSpan, 'consumer', 'internal')",
+                          "Spans": "toUInt64(count())",
+                          "TraceId": "any(TraceId)"
+                        }
+                      }
+                    ],
+                    "group_by": ["SpanName", "Kind"],
+                    "order_by": {
+                      "by": {
+                        "Spans": "desc"
+                      }
+                    },
+                    "limit": 10
+                  }
+                }
+              },
+              "@block/column": {
+                "gap": "md",
+                "items": [
+                  {
+                    "@block/md": "### The error"
+                  },
+                  {
+                    "@block/md": {
+                      "@expr/handlebars": "`{{pattern}}`"
+                    }
+                  },
+                  {
+                    "@block/table": {
+                      "from": "pattern_examples",
+                      "title": "Latest occurrences",
+                      "content_height": "auto",
+                      "description": "The 10 latest error spans of the service whose status message matches the pattern, in the selected range. View trace opens the request's trace.",
+                      "empty": "No error span with this pattern in the selected range.",
+                      "columns": [
+                        {
+                          "title": "Time",
+                          "value": "Timestamp",
+                          "format": "relative"
+                        },
+                        {
+                          "title": "Operation",
+                          "value": "SpanName"
+                        },
+                        {
+                          "title": "Message",
+                          "value": "Message"
+                        },
+                        {
+                          "title": "",
+                          "@block/use": {
+                            "ref": "@frames/@opentelemetry/opentelemetry.templates.json#/block/trace_waterfall_hop",
+                            "params": {
+                              "trace_id": {
+                                "@expr/get": "TraceId"
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "@block/md": "### First occurrence\n\nA first appearance close to the alert, from a recent version, is a new failure. An error that only differs from an older one by an ID is a known failure under a new pattern: identifiers shorter than 16 characters stay in the pattern."
+                  },
+                  {
+                    "@block/kv": {
+                      "from": "pattern_history",
+                      "title": "The last eight days",
+                      "description": "Error spans with this pattern in the eight days that end at the end of the selected range.",
+                      "columns": [
+                        {
+                          "title": "First seen",
+                          "value": "FirstSeen",
+                          "format": "relative"
+                        },
+                        {
+                          "title": "Last seen",
+                          "value": "LastSeen",
+                          "format": "relative"
+                        },
+                        {
+                          "title": "Spans",
+                          "value": "Spans"
+                        },
+                        {
+                          "title": "Traces",
+                          "value": "Traces"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "@block/table": {
+                      "from": "pattern_versions",
+                      "title": "Versions",
+                      "content_height": "auto",
+                      "description": "The service's versions (`service.version`) in the last eight days, newest first, with the matching errors each produced. An error whose first appearance follows a version's first appearance came with that release.",
+                      "columns": [
+                        {
+                          "title": "Version",
+                          "value": "ServiceVersion"
+                        },
+                        {
+                          "title": "Version first seen",
+                          "value": "VersionFirstSeen",
+                          "format": "relative"
+                        },
+                        {
+                          "title": "Errors",
+                          "value": "PatternSpans"
+                        },
+                        {
+                          "title": "Error first seen",
+                          "value": "PatternFirstSeen",
+                          "format": "relative"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "@block/table": {
+                      "from": "related_patterns",
+                      "title": "Similar patterns",
+                      "content_height": "auto",
+                      "description": "Other error patterns of this service in the last eight days that share the first 24 characters.",
+                      "empty": "No other error pattern of this service starts the same way.",
+                      "columns": [
+                        {
+                          "title": "Pattern",
+                          "value": "StatusMessagePattern"
+                        },
+                        {
+                          "title": "Spans",
+                          "value": "Spans"
+                        },
+                        {
+                          "title": "First seen",
+                          "value": "FirstSeen",
+                          "format": "relative"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "@block/md": "### Failed requests"
+                  },
+                  {
+                    "@block/plot": {
+                      "bar_y": {
+                        "from": "pattern_series",
+                        "y": "Spans",
+                        "height": "48r",
+                        "scales": {
+                          "y": {
+                            "label": "Spans / bucket"
+                          }
+                        },
+                        "annotations": [
+                          {
+                            "point": {
+                              "from": {
+                                "@expr/query": {
+                                  "from": {
+                                    "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                                  },
+                                  "select": [
+                                    {
+                                      "as": {
+                                        "At": "At",
+                                        "Label": "'Detected'"
+                                      }
+                                    }
+                                  ]
+                                }
+                              },
+                              "x": "At",
+                              "label": "Label",
+                              "color": {
+                                "severity": {
+                                  "literal": "warning"
+                                }
+                              },
+                              "line": {
+                                "literal": "dashed"
+                              }
+                            }
+                          }
+                        ],
+                        "title": "Errors with this pattern",
+                        "description": "Error spans of the service whose status message matches the pattern, per bucket. The dashed line marks when the rule recorded the error. A steady or rising rate is an ongoing failure; a single burst may already be over."
+                      }
+                    }
+                  },
+                  {
+                    "@block/kv": {
+                      "from": "blast_radius",
+                      "title": "Requests affected",
+                      "description": "Traces with an error span that matches the pattern, against the service's requests (entry spans) in the selected range.",
+                      "columns": [
+                        {
+                          "title": "Failed requests",
+                          "value": "PatternRequests"
+                        },
+                        {
+                          "title": "All requests",
+                          "value": "Requests"
+                        },
+                        {
+                          "title": "Share",
+                          "value": "Share",
+                          "format": {
+                            "percent": {
+                              "decimals": 2
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "@block/use": {
+                      "ref": "#/block/error_pattern_by_version",
+                      "params": {
+                        "pattern": {
+                          "@expr/get": "pattern"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "@block/use": {
+                      "ref": "#/block/error_pattern_by_instance",
+                      "params": {
+                        "pattern": {
+                          "@expr/get": "pattern"
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "@block/md": "### Source\n\nAn error on a client span, or a message that names a host, a timeout, or a refused connection, comes from a downstream service or database. The [Dependencies tab](frame:@opentelemetry/services/{ServiceName}/dependencies) shows the health of each peer, and the [service page](frame:@opentelemetry/services/{ServiceName}) shows recent deploys on its rail."
+                  },
+                  {
+                    "@block/table": {
+                      "from": "pattern_spans",
+                      "title": "Operations with the error",
+                      "content_height": "auto",
+                      "description": "The operations and span kinds of the error spans with this pattern in the selected range. View trace opens an example trace.",
+                      "empty": "No error span with this pattern in the selected range.",
+                      "columns": [
+                        {
+                          "title": "Operation",
+                          "value": "SpanName"
+                        },
+                        {
+                          "title": "Kind",
+                          "value": "Kind"
+                        },
+                        {
+                          "title": "Spans",
+                          "value": "Spans"
+                        },
+                        {
+                          "title": "",
+                          "@block/use": {
+                            "ref": "@frames/@opentelemetry/opentelemetry.templates.json#/block/trace_waterfall_hop",
+                            "params": {
+                              "trace_id": {
+                                "@expr/get": "TraceId"
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "operation_latency_regression": {
+        "reference": {
+          "@block/column": {
+            "gap": "md",
+            "items": [
+              {
+                "@block/md": "The 95th percentile of this operation’s request duration rose and remained high. Slower responses affect users, and callers with timeouts may fail or retry. Rising latency can also signal a resource nearing saturation."
+              },
+              {
+                "@block/case": {
+                  "lookup": {
+                    "from": { "@expr/get": "instance_key" },
+                    "null": {
+                      "@block/md": "Open an instance from the Instances table to see when latency rose, which traffic slowed, and the slowest requests."
+                    },
+                    "default": { "@block/use": "#/block/operation_latency_regression_instance" }
+                  }
+                }
+              },
+              {
+                "@block/md": "### What to do\n\n- **Roll back** when the step started with a release.\n- **Scale out or shed load** when traffic rose with the latency.\n- **Take a slow instance out of rotation** when one instance stands out.\n- **Fix the slow dependency or query** that the waterfall points to, and keep caller timeouts and retry budgets so a slow dependency does not pile up requests.\n- **Check CPU limits** in containers: CPU throttling adds latency while average CPU use looks low."
+              }
+            ]
+          }
+        }
+      },
+      "operation_latency_regression_instance": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "latency_change": {
+                "@expr/query": {
+                  "from": "entry_requests",
+                  "where": "NOT IsBrowser",
+                  "timerange": {
+                    "transform": {
+                      "window": {
+                        "value": 24,
+                        "unit": "hours"
+                      }
+                    }
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "RecentP95": "quantileIf(0.95)(DurationMs, Timestamp > fromUnixTimestamp64Milli(_time_end) - INTERVAL 2 HOUR)",
+                        "EarlierP95": "quantileIf(0.95)(DurationMs, NOT (Timestamp > fromUnixTimestamp64Milli(_time_end) - INTERVAL 2 HOUR))",
+                        "Ratio": "quantileIf(0.95)(DurationMs, Timestamp > fromUnixTimestamp64Milli(_time_end) - INTERVAL 2 HOUR) / greatest(quantileIf(0.95)(DurationMs, NOT (Timestamp > fromUnixTimestamp64Milli(_time_end) - INTERVAL 2 HOUR)), 1)",
+                        "RecentRequests": "toUInt64(countIf(Timestamp > fromUnixTimestamp64Milli(_time_end) - INTERVAL 2 HOUR))"
+                      }
+                    }
+                  ]
+                }
+              },
+              "latency_series": {
+                "@expr/timeseries_query": {
+                  "from": "entry_requests",
+                  "where": "NOT IsBrowser",
+                  "timerange": {
+                    "transform": {
+                      "window": {
+                        "value": 24,
+                        "unit": "hours"
+                      }
+                    }
+                  },
+                  "resolution": {
+                    "interval": {
+                      "value": 15,
+                      "unit": "minutes"
+                    }
+                  },
+                  "select": ["DurationP50", "DurationP95", "RequestCount"]
+                }
+              },
+              "slowest_requests": {
+                "@expr/query": {
+                  "from": "entry_requests",
+                  "where": "NOT IsBrowser",
+                  "timerange": {
+                    "transform": {
+                      "window": {
+                        "value": 2,
+                        "unit": "hours"
+                      }
+                    }
+                  },
+                  "select": [
+                    "Timestamp",
+                    "DurationMs",
+                    "TraceId",
+                    {
+                      "as": {
+                        "Route": "HttpRoute",
+                        "Status": "if(IsError, 'error', 'ok')"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "DurationMs": "desc"
+                    }
+                  },
+                  "limit": 10
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/md": "### The step"
+                },
+                {
+                  "@block/plot": {
+                    "multi": {
+                      "from": "latency_series",
+                      "height": "56r",
+                      "scales": {
+                        "y": {
+                          "label": "Duration (ms)"
+                        }
+                      },
+                      "marks": [
+                        {
+                          "line_y": {
+                            "y": "DurationP95",
+                            "label": "p95",
+                            "changes": {
+                              "kinds": ["step"],
+                              "min_magnitude": 2
+                            }
+                          }
+                        },
+                        {
+                          "line_y": {
+                            "y": "DurationP50",
+                            "label": "median"
+                          }
+                        }
+                      ],
+                      "annotations": [
+                        {
+                          "point": {
+                            "from": {
+                              "@expr/query": {
+                                "from": {
+                                  "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                                },
+                                "where": "After IS NOT NULL",
+                                "select": [
+                                  {
+                                    "as": {
+                                      "At": "At",
+                                      "Label": "concat('p95 ', toString(round(Before, if(Before < 10, 2, 0))), ' → ', toString(round(After, if(After < 10, 2, 0))), ' ms')"
+                                    }
+                                  }
+                                ]
+                              }
+                            },
+                            "x": "At",
+                            "label": "Label",
+                            "color": {
+                              "severity": {
+                                "literal": "warning"
+                              }
+                            },
+                            "line": {
+                              "literal": "dashed"
+                            }
+                          }
+                        }
+                      ],
+                      "title": "p95 and median duration",
+                      "description": "Request duration of the operation in 15-minute buckets over the 24 hours that end at the end of the selected range. Solid rules mark steps that change detection finds in the p95 line; the dashed line marks the step the rule recorded, with the p95 before and after. When the median rose with the p95, every request slowed down; when only the p95 rose, part of the traffic did."
+                    }
+                  }
+                },
+                {
+                  "@block/kv": {
+                    "from": "latency_change",
+                    "title": "p95 before and after",
+                    "description": "The p95 over the last two hours of the selected range against the 22 hours before. Compare it with the timeouts of the operation's callers: a p95 near a caller's timeout turns into errors and retries.",
+                    "columns": [
+                      {
+                        "title": "Last 2 h",
+                        "value": "RecentP95",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "22 h before",
+                        "value": "EarlierP95",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "Ratio",
+                        "value": "Ratio",
+                        "format": {
+                          "number": {
+                            "decimals": 1
+                          }
+                        }
+                      },
+                      {
+                        "title": "Requests, last 2 h",
+                        "value": "RecentRequests"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/md": "### Slower routes, instances, and versions\n\nA route, instance, or version that is slower than the rest of the operation's traffic narrows the cause: a route points to specific inputs, an instance to a noisy neighbour, CPU throttling, or a cold cache, and a version to a release. Each breakdown appears only when a group is significantly slower."
+                },
+                {
+                  "@block/use": "#/block/latency_by_route"
+                },
+                {
+                  "@block/use": "#/block/latency_by_instance"
+                },
+                {
+                  "@block/use": "#/block/latency_by_version"
+                },
+                {
+                  "@block/md": "### Traffic\n\nA latency step that lines up with a traffic step points to load, such as a saturated CPU or connection pool."
+                },
+                {
+                  "@block/plot": {
+                    "bar_y": {
+                      "from": "latency_series",
+                      "y": "RequestCount",
+                      "height": "56r",
+                      "scales": {
+                        "y": {
+                          "label": "Requests / 15 min"
+                        }
+                      },
+                      "changes": true,
+                      "title": "Requests",
+                      "description": "Requests to the operation per 15-minute bucket. Rules mark steps that change detection finds. With few requests per bucket, a handful of slow requests moves the p95."
+                    }
+                  }
+                },
+                {
+                  "@block/md": "### Dependencies\n\nA slower downstream service or database grows its span inside each slow request. Open a waterfall to see where the time goes. The service's [Dependencies tab](frame:@opentelemetry/services/{ServiceName}/dependencies) shows the latency of each peer, and the [operation page](frame:@opentelemetry/services/{ServiceName}/operations/{Operation}) shows its latency distribution."
+                },
+                {
+                  "@block/table": {
+                    "from": "slowest_requests",
+                    "title": "Slowest requests",
+                    "content_height": "auto",
+                    "description": "The 10 slowest requests in the last two hours of the selected range.",
+                    "columns": [
+                      {
+                        "title": "Time",
+                        "value": "Timestamp",
+                        "format": "relative"
+                      },
+                      {
+                        "title": "Duration",
+                        "value": "DurationMs",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "Route",
+                        "value": "Route"
+                      },
+                      {
+                        "title": "Status",
+                        "value": "Status"
+                      },
+                      {
+                        "title": "",
+                        "@block/use": {
+                          "ref": "@frames/@opentelemetry/opentelemetry.templates.json#/block/trace_waterfall_hop",
+                          "params": {
+                            "trace_id": {
+                              "@expr/get": "TraceId"
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "major_faults_high_hosts": {
+        "reference": {
+          "@block/context": {
+            "frame": "@opentelemetry/hosts",
+            "extend": {
+              "host_faults": {
+                "@expr/timeseries_query": {
+                  "from": "hostmetrics",
+                  "where": "MetricName = 'system.paging.faults' AND PagingType = 'major' AND HostName != ''",
+                  "select": ["HostName", "PagingFaultsDelta"],
+                  "group_by": "HostName"
+                }
+              }
+            },
+            "@block/plot": {
+              "line_y": {
+                "from": "host_faults",
+                "y": "PagingFaultsDelta",
+                "color": "HostName",
+                "height": "56r",
+                "scales": {
+                  "y": {
+                    "label": "Major faults"
+                  }
+                },
+                "title": "Major faults on every host",
+                "description": "Major page faults per host and bucket. A single host above the rest points to that host's memory pressure; every host rising together points to a shared change, such as a deployment to all of them. The rule fires at a rate of at least 100 per second and 3 times the host's baseline."
+              }
+            }
+          }
+        }
+      },
+      "major_faults_high_instance": {
+        "reference": {
+          "@block/column": {
+            "gap": "md",
+            "items": [
+              {
+                "@block/plot": {
+                  "bar_y": {
+                    "height": "48r",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "hostmetrics",
+                        "where": "MetricName = 'system.paging.faults' AND PagingType = 'major'",
+                        "select": ["PagingFaultsDelta"],
+                        "resolution": {
+                          "high": {
+                            "min_interval": {
+                              "value": 1,
+                              "unit": "minutes"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "y": "PagingFaultsDelta",
+                    "scales": {
+                      "y": {
+                        "label": "Major faults / bucket",
+                        "format": {
+                          "number": {
+                            "compact": true
+                          }
+                        }
+                      }
+                    },
+                    "annotations": [
+                      {
+                        "range": {
+                          "from": {
+                            "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                          },
+                          "x1": "Start",
+                          "x2": "End",
+                          "label": "Label",
+                          "color": {
+                            "severity": "Severity"
+                          },
+                          "fill_opacity": 0.1
+                        }
+                      }
+                    ],
+                    "title": "Major page faults",
+                    "description": "Major page faults on this host per bucket, from the `system.paging.faults` counter. Shaded spans are the detection's firing windows. A burst that ends within minutes is usually a cold start; a high rate that persists is memory pressure."
+                  }
+                }
+              },
+              {
+                "@block/md": "### Memory pressure\n\nWhen memory runs short, the kernel evicts pages that processes still use and reads them back from disk. High or rising memory and swap use point to pressure. The [Memory tab](frame:@opentelemetry/hosts/{HostName}/memory) shows memory, swap, and paging in detail."
+              },
+              {
+                "@block/plot": {
+                  "multi": {
+                    "height": "48r",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "hostmetrics",
+                        "select": ["MemUsedShare", "SwapUsedShare"],
+                        "resolution": {
+                          "high": {
+                            "min_interval": {
+                              "value": 1,
+                              "unit": "minutes"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "scales": {
+                      "y": {
+                        "label": "Used",
+                        "format": "percent"
+                      }
+                    },
+                    "marks": [
+                      {
+                        "line_y": {
+                          "y": "MemUsedShare",
+                          "label": "Memory used",
+                          "changes": true
+                        }
+                      },
+                      {
+                        "line_y": {
+                          "y": "SwapUsedShare",
+                          "label": "Swap used"
+                        }
+                      }
+                    ],
+                    "title": "Memory and swap",
+                    "description": "The share of memory and swap in use on this host, from `system.memory.usage` and `system.paging.usage`. Rules mark steps in memory use."
+                  }
+                }
+              },
+              {
+                "@block/md": "### Other hosts\n\nProcesses that start read their binaries and data files from disk for the first time, which counts as major faults; on a Kubernetes node, new pods and image pulls do the same. Several hosts over the threshold at the same time point to a rollout, and the rate drops once the processes are running."
+              },
+              {
+                "@block/use": "#/block/major_faults_high_hosts"
+              },
+              {
+                "@block/md": "### Processes\n\nA process that reads many memory-mapped files, such as a database after a restart, faults its pages in. The [Processes tab](frame:@opentelemetry/hosts/{HostName}/processes) lists processes by memory and disk use."
+              },
+              {
+                "@block/table": {
+                  "title": "Largest processes by memory",
+                  "content_height": "auto",
+                  "from": {
+                    "@expr/query": {
+                      "from": "host_processes",
+                      "select": ["ProcessName", "ProcRssBytes", "ProcDiskRate"],
+                      "group_by": "ProcessName",
+                      "order_by": {
+                        "by": {
+                          "ProcRssBytes": "desc"
+                        }
+                      },
+                      "limit": 10,
+                      "timerange": {
+                        "transform": {
+                          "window": {
+                            "value": 15,
+                            "unit": "minutes"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "description": "The processes on this host with the largest resident memory in the last 15 minutes of the selected range, with their disk throughput. Memory is the sum of each process ID's peak, so a name that runs as many processes, such as a browser, adds them up. The host must report process metrics.",
+                  "empty": "This host reports no process metrics.",
+                  "columns": [
+                    {
+                      "title": "Process",
+                      "value": "ProcessName"
+                    },
+                    {
+                      "title": "Resident memory",
+                      "value": "ProcRssBytes",
+                      "format": "bytes"
+                    },
+                    {
+                      "title": "Disk / s",
+                      "value": "ProcDiskRate",
+                      "format": "bytes"
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      },
+      "major_faults_high": {
+        "reference": {
+          "@block/column": {
+            "gap": "md",
+            "items": [
+              {
+                "@block/md": "Processes on this host are reading memory pages from disk more often than usual. Each major fault stalls its thread until the read completes, adding latency when faults persist. Causes include memory pressure, which evicts pages still in use, and processes reading files for the first time after starting."
+              },
+              {
+                "@block/case": {
+                  "lookup": {
+                    "from": { "@expr/get": "instance_key" },
+                    "null": { "@block/use": "#/block/major_faults_high_hosts" },
+                    "default": { "@block/use": "#/block/major_faults_high_instance" }
+                  }
+                }
+              },
+              {
+                "@block/md": "### What to do\n\n- **After a rollout or restart**, no action is usually needed: the rate falls once the processes are running. Stagger rollouts when the burst slows other workloads.\n- **Under memory pressure**, give the host or the workload more memory, reduce the working set (cache and heap sizes), or move memory-heavy workloads apart.\n- **In Kubernetes**, a container memory limit close to its usage makes the container evict its own page cache even when the node has free memory. Raise the limit, or set the request equal to the limit for I/O-heavy containers.\n- **Avoid relying on swap** for latency-sensitive services."
+              }
+            ]
+          }
+        }
+      },
+      "host_stopped_reporting_hosts": {
+        "reference": {
+          "@block/context": {
+            "frame": "@opentelemetry/hosts",
+            "extend": {
+              "host_points": {
+                "@expr/timeseries_query": {
+                  "from": "hostmetrics",
+                  "where": "HostName != ''",
+                  "timerange": {
+                    "transform": {
+                      "window": {
+                        "value": 24,
+                        "unit": "hours"
+                      }
+                    }
+                  },
+                  "select": [
+                    "HostName",
+                    {
+                      "as": {
+                        "Points": "toUInt64(count())"
+                      }
+                    }
+                  ],
+                  "group_by": "HostName"
+                }
+              }
+            },
+            "@block/plot": {
+              "line_y": {
+                "from": "host_points",
+                "y": "Points",
+                "title": "Metric points from every host",
+                "description": "`hostmetrics` points per host and bucket in the 24 hours that end at the end of the selected range. A line that ends early is a host that stopped reporting. Hosts whose lines end at the same time share a cause, such as their collector or the network path.",
+                "scales": {
+                  "y": {
+                    "label": "Points"
+                  }
+                },
+                "empty": "No host reported metrics in the last 24 hours.",
+                "color": "HostName",
+                "height": "56r"
+              }
+            }
+          }
+        }
+      },
+      "host_stopped_reporting_instance": {
+        "reference": {
+          "@block/column": {
+            "gap": "md",
+            "items": [
+              {
+                "@block/md": "### Latest data"
+              },
+              {
+                "@block/kv": {
+                  "title": "Latest data from this host",
+                  "description": "The latest `hostmetrics` point and the number of points from this host in the 24 hours that end at the end of the selected range.",
+                  "from": {
+                    "@expr/query": {
+                      "from": "hostmetrics",
+                      "timerange": {
+                        "transform": {
+                          "window": {
+                            "value": 24,
+                            "unit": "hours"
+                          }
+                        }
+                      },
+                      "select": [
+                        {
+                          "as": {
+                            "LastPoint": "toDateTime64(max(TimeUnix), 9)",
+                            "Points": "toUInt64(count())"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "columns": [
+                    {
+                      "title": "Last point",
+                      "value": "LastPoint",
+                      "format": "relative"
+                    },
+                    {
+                      "title": "Points, 24 h",
+                      "value": "Points"
+                    }
+                  ]
+                }
+              },
+              {
+                "@block/plot": {
+                  "bar_y": {
+                    "height": "48r",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "hostmetrics",
+                        "select": [
+                          {
+                            "as": {
+                              "Points": "count()"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "y": "Points",
+                    "scales": {
+                      "y": {
+                        "label": "Points / bucket",
+                        "format": {
+                          "number": {
+                            "compact": true
+                          }
+                        }
+                      }
+                    },
+                    "annotations": [
+                      {
+                        "range": {
+                          "from": {
+                            "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                          },
+                          "x1": "Start",
+                          "x2": "End",
+                          "label": "Label",
+                          "color": {
+                            "severity": "Severity"
+                          },
+                          "fill_opacity": 0.1
+                        }
+                      }
+                    ],
+                    "title": "Metric points from this host",
+                    "description": "`hostmetrics` points from this host per bucket. Shaded spans are the detection's firing windows. A gap that ends shows when the host came back; a partial drop means some receivers or metrics stopped."
+                  }
+                }
+              },
+              {
+                "@block/md": "### Host or pipeline\n\nA host that shut down, slept, or lost power stops every signal at once. A laptop or workstation that sleeps triggers this rule each time. A stopped or misconfigured collector, or a network path to the backend that fails, stops the hosts it serves at the same time. The [host page](frame:@opentelemetry/hosts/{HostName}) shows its last CPU, memory, and disk readings."
+              },
+              {
+                "@block/use": "#/block/host_stopped_reporting_hosts"
+              }
+            ]
+          }
+        }
+      },
+      "host_stopped_reporting": {
+        "reference": {
+          "@block/column": {
+            "gap": "md",
+            "items": [
+              {
+                "@block/md": "A host that sent CPU metrics during the last week has sent none for about 15 minutes. The host may be down, or its agent or connection to Noemata may have stopped. A stopped host takes its workloads down, and missing metrics prevent other rules from detecting problems there."
+              },
+              {
+                "@block/case": {
+                  "lookup": {
+                    "from": { "@expr/get": "instance_key" },
+                    "null": { "@block/use": "#/block/host_stopped_reporting_hosts" },
+                    "default": { "@block/use": "#/block/host_stopped_reporting_instance" }
+                  }
+                }
+              },
+              {
+                "@block/md": "### What to do\n\n- **Check the host itself**: whether it is powered on and reachable, and whether a planned shutdown or scale-down removed it.\n- **Restart the collector or agent** on the host when the host is up, and check its logs for export errors.\n- **Check the shared pipeline** when several hosts stopped together: their gateway collector, the network path, or Noemata's ingestion endpoint.\n- **Exclude hosts that sleep by design**, such as laptops, with an overlay that adds a `where` condition to the rule."
+              }
+            ]
+          }
+        }
+      },
+      "error_pattern_by_version": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "pattern": {
+                "type": "string"
+              }
+            },
+            "required": ["pattern"],
+            "additionalProperties": false
+          },
+          "template": {
+            "@block/context": {
+              "extend": {
+                "error_by_version": {
+                  "@expr/query": "SELECT toUInt8(ifNull(max(Stands), 0)) AS Any, toJSONString(groupArrayIf(Group, Stands = 1)) AS Flagged FROM (SELECT Group, Count, Value, Others, if(isNaN(PValue), NULL, PValue) AS PValue, ifNull(PValue < 0.01 / count() OVER () AND Z > 0 AND Count >= 30, 0) AS Stands FROM (WITH s AS (SELECT ServiceVersion AS G, toUInt8(IsError AND StatusMessagePattern = {pattern:String}) AS B FROM traces WHERE SpanName IN (SELECT SpanName FROM traces WHERE IsError AND StatusMessagePattern = {pattern:String})) SELECT g AS Group, countIf(G = g) AS Count, countIf(G = g AND B) / greatest(countIf(G = g), 1) AS Value, countIf(G != g AND B) / greatest(countIf(G != g), 1) AS Others, proportionsZTest(toUInt64(countIf(G = g AND B)), toUInt64(countIf(G != g AND B)), toUInt64(greatest(countIf(G = g), 1)), toUInt64(greatest(countIf(G != g), 1)), 0.95, 'pooled') AS T, T.2 AS PValue, T.1 AS Z FROM s ARRAY JOIN (SELECT arraySlice(topK(20)(G), 1, if(uniq(G) >= 2, 20, 0)) FROM s) AS g GROUP BY g) ORDER BY Stands DESC, PValue ASC)"
+                },
+                "error_by_version_groups": {
+                  "@expr/get": "error_by_version.Flagged"
+                },
+                "error_by_version_series": {
+                  "@expr/timeseries_query": {
+                    "from": "traces",
+                    "where": "SpanName IN (SELECT SpanName FROM traces WHERE IsError AND StatusMessagePattern = {pattern:String})",
+                    "select": [
+                      {
+                        "as": {
+                          "Series": "if(ServiceVersion IN JSONExtract({error_by_version_groups:String}, 'Array(String)'), ServiceVersion, 'Other versions')",
+                          "Value": "countIf(IsError AND StatusMessagePattern = {pattern:String}) / greatest(count(), 1)"
+                        }
+                      }
+                    ],
+                    "group_by": "Series"
+                  }
+                }
+              },
+              "@block/case": {
+                "lookup": {
+                  "from": { "@expr/get": "error_by_version.Any" },
+                  "cases": {
+                    "1": {
+                      "@block/plot": {
+                        "line_y": {
+                          "from": "error_by_version_series",
+                          "y": "Value",
+                          "color": "Series",
+                          "height": "56r",
+                          "scales": { "y": { "label": "Error rate", "format": "percent" } },
+                          "title": "Error rate by version",
+                          "description": "The error rate of each version that stands out, against all other versions combined. A version stands out when a pooled two-proportion z-test finds its error rate higher than the rest at p < 0.01 divided by the number of versions tested (Bonferroni), and it has at least 30 calls. The 20 most frequent versions are tested."
+                        }
+                      }
+                    }
+                  },
+                  "default": { "@block/md": "No version differs significantly from the others." }
+                }
+              }
+            }
+          }
+        }
+      },
+      "error_pattern_by_instance": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "pattern": {
+                "type": "string"
+              }
+            },
+            "required": ["pattern"],
+            "additionalProperties": false
+          },
+          "template": {
+            "@block/context": {
+              "extend": {
+                "error_by_instance": {
+                  "@expr/query": "SELECT toUInt8(ifNull(max(Stands), 0)) AS Any, toJSONString(groupArrayIf(Group, Stands = 1)) AS Flagged FROM (SELECT Group, Count, Value, Others, if(isNaN(PValue), NULL, PValue) AS PValue, ifNull(PValue < 0.01 / count() OVER () AND Z > 0 AND Count >= 30, 0) AS Stands FROM (WITH s AS (SELECT InstanceId AS G, toUInt8(IsError AND StatusMessagePattern = {pattern:String}) AS B FROM traces WHERE SpanName IN (SELECT SpanName FROM traces WHERE IsError AND StatusMessagePattern = {pattern:String})) SELECT g AS Group, countIf(G = g) AS Count, countIf(G = g AND B) / greatest(countIf(G = g), 1) AS Value, countIf(G != g AND B) / greatest(countIf(G != g), 1) AS Others, proportionsZTest(toUInt64(countIf(G = g AND B)), toUInt64(countIf(G != g AND B)), toUInt64(greatest(countIf(G = g), 1)), toUInt64(greatest(countIf(G != g), 1)), 0.95, 'pooled') AS T, T.2 AS PValue, T.1 AS Z FROM s ARRAY JOIN (SELECT arraySlice(topK(20)(G), 1, if(uniq(G) >= 2, 20, 0)) FROM s) AS g GROUP BY g) ORDER BY Stands DESC, PValue ASC)"
+                },
+                "error_by_instance_groups": {
+                  "@expr/get": "error_by_instance.Flagged"
+                },
+                "error_by_instance_series": {
+                  "@expr/timeseries_query": {
+                    "from": "traces",
+                    "where": "SpanName IN (SELECT SpanName FROM traces WHERE IsError AND StatusMessagePattern = {pattern:String})",
+                    "select": [
+                      {
+                        "as": {
+                          "Series": "if(InstanceId IN JSONExtract({error_by_instance_groups:String}, 'Array(String)'), InstanceId, 'Other instances')",
+                          "Value": "countIf(IsError AND StatusMessagePattern = {pattern:String}) / greatest(count(), 1)"
+                        }
+                      }
+                    ],
+                    "group_by": "Series"
+                  }
+                }
+              },
+              "@block/case": {
+                "lookup": {
+                  "from": { "@expr/get": "error_by_instance.Any" },
+                  "cases": {
+                    "1": {
+                      "@block/plot": {
+                        "line_y": {
+                          "from": "error_by_instance_series",
+                          "y": "Value",
+                          "color": "Series",
+                          "height": "56r",
+                          "scales": { "y": { "label": "Error rate", "format": "percent" } },
+                          "title": "Error rate by instance",
+                          "description": "The error rate of each instance that stands out, against all other instances combined. An instance stands out when a pooled two-proportion z-test finds its error rate higher than the rest at p < 0.01 divided by the number of instances tested (Bonferroni), and it has at least 30 calls. The 20 most frequent instances are tested."
+                        }
+                      }
+                    }
+                  },
+                  "default": { "@block/md": "No instance differs significantly from the others." }
+                }
+              }
+            }
+          }
+        }
+      },
+      "latency_by_route": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "latency_by_route": {
+                "@expr/query": "SELECT toUInt8(ifNull(max(Stands), 0)) AS Any, toJSONString(groupArrayIf(Group, Stands = 1)) AS Flagged FROM (SELECT Group, Count, Value, Others, if(isNaN(PValue), NULL, PValue) AS PValue, ifNull(PValue < 0.01 / count() OVER () AND Count >= 30 AND Value >= 1.2 * Others, 0) AS Stands FROM (WITH s AS (SELECT HttpRoute AS G, DurationMs AS D FROM entry_requests WHERE NOT IsBrowser) SELECT g AS Group, countIf(G = g) AS Count, quantileIf(0.95)(D, G = g) AS Value, quantileIf(0.95)(D, G != g) AS Others, mannWhitneyUTest('less')(D, G = g).2 AS PValue FROM s ARRAY JOIN (SELECT arraySlice(topK(20)(G), 1, if(uniq(G) >= 2, 20, 0)) FROM s) AS g GROUP BY g) ORDER BY Stands DESC, PValue ASC)"
+              },
+              "latency_by_route_groups": {
+                "@expr/get": "latency_by_route.Flagged"
+              },
+              "latency_by_route_series": {
+                "@expr/timeseries_query": {
+                  "from": "entry_requests",
+                  "where": "NOT IsBrowser",
+                  "select": [
+                    {
+                      "as": {
+                        "Series": "if(HttpRoute IN JSONExtract({latency_by_route_groups:String}, 'Array(String)'), HttpRoute, 'Other routes')",
+                        "Value": "quantile(0.95)(DurationMs)"
+                      }
+                    }
+                  ],
+                  "group_by": "Series"
+                }
+              }
+            },
+            "@block/case": {
+              "lookup": {
+                "from": { "@expr/get": "latency_by_route.Any" },
+                "cases": {
+                  "1": {
+                    "@block/plot": {
+                      "line_y": {
+                        "from": "latency_by_route_series",
+                        "y": "Value",
+                        "color": "Series",
+                        "height": "56r",
+                        "scales": {
+                          "y": {
+                            "label": "p95",
+                            "format": { "duration": { "input": "milliseconds" } }
+                          }
+                        },
+                        "title": "p95 latency by route",
+                        "description": "The p95 latency of each route that stands out, against all other routes combined. A route stands out when a one-sided Mann–Whitney U test finds its request durations longer than the rest at p < 0.01 divided by the number of routes tested (Bonferroni), it has at least 30 requests, and its p95 is at least 1.2 times the others'. The 20 most frequent routes are tested."
+                      }
+                    }
+                  }
+                },
+                "default": { "@block/md": "No route differs significantly from the others." }
+              }
+            }
+          }
+        }
+      },
+      "latency_by_instance": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "latency_by_instance": {
+                "@expr/query": "SELECT toUInt8(ifNull(max(Stands), 0)) AS Any, toJSONString(groupArrayIf(Group, Stands = 1)) AS Flagged FROM (SELECT Group, Count, Value, Others, if(isNaN(PValue), NULL, PValue) AS PValue, ifNull(PValue < 0.01 / count() OVER () AND Count >= 30 AND Value >= 1.2 * Others, 0) AS Stands FROM (WITH s AS (SELECT InstanceId AS G, DurationMs AS D FROM entry_requests WHERE NOT IsBrowser) SELECT g AS Group, countIf(G = g) AS Count, quantileIf(0.95)(D, G = g) AS Value, quantileIf(0.95)(D, G != g) AS Others, mannWhitneyUTest('less')(D, G = g).2 AS PValue FROM s ARRAY JOIN (SELECT arraySlice(topK(20)(G), 1, if(uniq(G) >= 2, 20, 0)) FROM s) AS g GROUP BY g) ORDER BY Stands DESC, PValue ASC)"
+              },
+              "latency_by_instance_groups": {
+                "@expr/get": "latency_by_instance.Flagged"
+              },
+              "latency_by_instance_series": {
+                "@expr/timeseries_query": {
+                  "from": "entry_requests",
+                  "where": "NOT IsBrowser",
+                  "select": [
+                    {
+                      "as": {
+                        "Series": "if(InstanceId IN JSONExtract({latency_by_instance_groups:String}, 'Array(String)'), InstanceId, 'Other instances')",
+                        "Value": "quantile(0.95)(DurationMs)"
+                      }
+                    }
+                  ],
+                  "group_by": "Series"
+                }
+              }
+            },
+            "@block/case": {
+              "lookup": {
+                "from": { "@expr/get": "latency_by_instance.Any" },
+                "cases": {
+                  "1": {
+                    "@block/plot": {
+                      "line_y": {
+                        "from": "latency_by_instance_series",
+                        "y": "Value",
+                        "color": "Series",
+                        "height": "56r",
+                        "scales": {
+                          "y": {
+                            "label": "p95",
+                            "format": { "duration": { "input": "milliseconds" } }
+                          }
+                        },
+                        "title": "p95 latency by instance",
+                        "description": "The p95 latency of each instance that stands out, against all other instances combined. An instance stands out when a one-sided Mann–Whitney U test finds its request durations longer than the rest at p < 0.01 divided by the number of instances tested (Bonferroni), it has at least 30 requests, and its p95 is at least 1.2 times the others'. The 20 most frequent instances are tested."
+                      }
+                    }
+                  }
+                },
+                "default": { "@block/md": "No instance differs significantly from the others." }
+              }
+            }
+          }
+        }
+      },
+      "latency_by_version": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "latency_by_version": {
+                "@expr/query": "SELECT toUInt8(ifNull(max(Stands), 0)) AS Any, toJSONString(groupArrayIf(Group, Stands = 1)) AS Flagged FROM (SELECT Group, Count, Value, Others, if(isNaN(PValue), NULL, PValue) AS PValue, ifNull(PValue < 0.01 / count() OVER () AND Count >= 30 AND Value >= 1.2 * Others, 0) AS Stands FROM (WITH s AS (SELECT ServiceVersion AS G, DurationMs AS D FROM entry_requests WHERE NOT IsBrowser) SELECT g AS Group, countIf(G = g) AS Count, quantileIf(0.95)(D, G = g) AS Value, quantileIf(0.95)(D, G != g) AS Others, mannWhitneyUTest('less')(D, G = g).2 AS PValue FROM s ARRAY JOIN (SELECT arraySlice(topK(20)(G), 1, if(uniq(G) >= 2, 20, 0)) FROM s) AS g GROUP BY g) ORDER BY Stands DESC, PValue ASC)"
+              },
+              "latency_by_version_groups": {
+                "@expr/get": "latency_by_version.Flagged"
+              },
+              "latency_by_version_series": {
+                "@expr/timeseries_query": {
+                  "from": "entry_requests",
+                  "where": "NOT IsBrowser",
+                  "select": [
+                    {
+                      "as": {
+                        "Series": "if(ServiceVersion IN JSONExtract({latency_by_version_groups:String}, 'Array(String)'), ServiceVersion, 'Other versions')",
+                        "Value": "quantile(0.95)(DurationMs)"
+                      }
+                    }
+                  ],
+                  "group_by": "Series"
+                }
+              }
+            },
+            "@block/case": {
+              "lookup": {
+                "from": { "@expr/get": "latency_by_version.Any" },
+                "cases": {
+                  "1": {
+                    "@block/plot": {
+                      "line_y": {
+                        "from": "latency_by_version_series",
+                        "y": "Value",
+                        "color": "Series",
+                        "height": "56r",
+                        "scales": {
+                          "y": {
+                            "label": "p95",
+                            "format": { "duration": { "input": "milliseconds" } }
+                          }
+                        },
+                        "title": "p95 latency by version",
+                        "description": "The p95 latency of each version that stands out, against all other versions combined. A version stands out when a one-sided Mann–Whitney U test finds its request durations longer than the rest at p < 0.01 divided by the number of versions tested (Bonferroni), it has at least 30 requests, and its p95 is at least 1.2 times the others'. The 20 most frequent versions are tested."
+                      }
+                    }
+                  }
+                },
+                "default": { "@block/md": "No version differs significantly from the others." }
+              }
+            }
+          }
+        }
+      },
+      "service_red": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "red_series": {
+                "@expr/timeseries_query": {
+                  "from": "traces",
+                  "where": "IsEntrySpan",
+                  "select": ["RequestCount", "EntryErrorRate", "EntryDurationP95"]
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 3,
+              "default_rows": 1,
+              "row_height": "56r",
+              "gap": "md",
+              "items": [
+                {
+                  "@block/plot": {
+                    "bar_y": {
+                      "from": "red_series",
+                      "y": "RequestCount",
+                      "title": "Entry requests",
+                      "description": "Requests per bucket. Shaded spans are the detection's firing windows; dotted rules its change records.",
+                      "scales": {
+                        "y": {
+                          "label": "Requests"
+                        }
+                      },
+                      "annotations": [
+                        {
+                          "range": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                            },
+                            "x1": "Start",
+                            "x2": "End",
+                            "label": "Label",
+                            "color": {
+                              "severity": "Severity"
+                            },
+                            "fill_opacity": 0.1
+                          }
+                        },
+                        {
+                          "point": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                            },
+                            "x": "At",
+                            "label": "Label",
+                            "color": {
+                              "severity": {
+                                "literal": "info"
+                              }
+                            },
+                            "line": {
+                              "literal": "dotted"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "@block/plot": {
+                    "line_y": {
+                      "from": "red_series",
+                      "y": "EntryErrorRate",
+                      "title": "Entry error rate",
+                      "description": "The share of requests that failed per bucket.",
+                      "scales": {
+                        "y": {
+                          "label": "Error rate",
+                          "format": "percent"
+                        }
+                      },
+                      "annotations": [
+                        {
+                          "range": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                            },
+                            "x1": "Start",
+                            "x2": "End",
+                            "label": "Label",
+                            "color": {
+                              "severity": "Severity"
+                            },
+                            "fill_opacity": 0.1
+                          }
+                        },
+                        {
+                          "point": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                            },
+                            "x": "At",
+                            "label": "Label",
+                            "color": {
+                              "severity": {
+                                "literal": "info"
+                              }
+                            },
+                            "line": {
+                              "literal": "dotted"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "@block/plot": {
+                    "line_y": {
+                      "from": "red_series",
+                      "y": "EntryDurationP95",
+                      "title": "Entry p95 latency",
+                      "description": "The 95th percentile of request duration per bucket.",
+                      "scales": {
+                        "y": {
+                          "label": "p95",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        }
+                      },
+                      "annotations": [
+                        {
+                          "range": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                            },
+                            "x1": "Start",
+                            "x2": "End",
+                            "label": "Label",
+                            "color": {
+                              "severity": "Severity"
+                            },
+                            "fill_opacity": 0.1
+                          }
+                        },
+                        {
+                          "point": {
+                            "from": {
+                              "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                            },
+                            "x": "At",
+                            "label": "Label",
+                            "color": {
+                              "severity": {
+                                "literal": "info"
+                              }
+                            },
+                            "line": {
+                              "literal": "dotted"
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "operation_red": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "operation_row": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                  "params": {
+                    "name": "Operation"
+                  }
+                }
+              },
+              "operation": {
+                "@expr/get": "operation_row.Value"
+              }
+            },
+            "@block/context": {
+              "extend": {
+                "red_series": {
+                  "@expr/timeseries_query": {
+                    "from": "entry_requests",
+                    "where": "Operation = {operation:String}",
+                    "select": ["RequestCount", "ErrorRate", "DurationP95"]
+                  }
+                }
+              },
+              "@block/grid": {
+                "cols": 3,
+                "default_rows": 1,
+                "row_height": "56r",
+                "gap": "md",
+                "items": [
+                  {
+                    "@block/plot": {
+                      "bar_y": {
+                        "from": "red_series",
+                        "y": "RequestCount",
+                        "title": "Operation requests",
+                        "description": "Requests per bucket. Shaded spans are the detection's firing windows; dotted rules its change records.",
+                        "scales": {
+                          "y": {
+                            "label": "Requests"
+                          }
+                        },
+                        "annotations": [
+                          {
+                            "range": {
+                              "from": {
+                                "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                              },
+                              "x1": "Start",
+                              "x2": "End",
+                              "label": "Label",
+                              "color": {
+                                "severity": "Severity"
+                              },
+                              "fill_opacity": 0.1
+                            }
+                          },
+                          {
+                            "point": {
+                              "from": {
+                                "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                              },
+                              "x": "At",
+                              "label": "Label",
+                              "color": {
+                                "severity": {
+                                  "literal": "info"
+                                }
+                              },
+                              "line": {
+                                "literal": "dotted"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "@block/plot": {
+                      "line_y": {
+                        "from": "red_series",
+                        "y": "ErrorRate",
+                        "title": "Operation error rate",
+                        "description": "The share of requests that failed per bucket.",
+                        "scales": {
+                          "y": {
+                            "label": "Error rate",
+                            "format": "percent"
+                          }
+                        },
+                        "annotations": [
+                          {
+                            "range": {
+                              "from": {
+                                "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                              },
+                              "x1": "Start",
+                              "x2": "End",
+                              "label": "Label",
+                              "color": {
+                                "severity": "Severity"
+                              },
+                              "fill_opacity": 0.1
+                            }
+                          },
+                          {
+                            "point": {
+                              "from": {
+                                "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                              },
+                              "x": "At",
+                              "label": "Label",
+                              "color": {
+                                "severity": {
+                                  "literal": "info"
+                                }
+                              },
+                              "line": {
+                                "literal": "dotted"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "@block/plot": {
+                      "line_y": {
+                        "from": "red_series",
+                        "y": "DurationP95",
+                        "title": "Operation p95 latency",
+                        "description": "The 95th percentile of request duration per bucket.",
+                        "scales": {
+                          "y": {
+                            "label": "p95",
+                            "format": {
+                              "duration": {
+                                "input": "milliseconds"
+                              }
+                            }
+                          }
+                        },
+                        "annotations": [
+                          {
+                            "range": {
+                              "from": {
+                                "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                              },
+                              "x1": "Start",
+                              "x2": "End",
+                              "label": "Label",
+                              "color": {
+                                "severity": "Severity"
+                              },
+                              "fill_opacity": 0.1
+                            }
+                          },
+                          {
+                            "point": {
+                              "from": {
+                                "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                              },
+                              "x": "At",
+                              "label": "Label",
+                              "color": {
+                                "severity": {
+                                  "literal": "info"
+                                }
+                              },
+                              "line": {
+                                "literal": "dotted"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "operations_table": {
+        "reference": {
+          "@block/table": {
+            "from": {
+              "@expr/query": {
+                "from": "entry_requests",
+                "where": "NOT IsBrowser",
+                "select": ["ServiceName", "Operation", "RequestCount", "ErrorRate", "DurationP95"],
+                "group_by": ["ServiceName", "Operation"],
+                "order_by": {
+                  "by": {
+                    "RequestCount": "desc"
+                  }
+                },
+                "limit": 20
+              }
+            },
+            "title": "Operations",
+            "description": "The service's 20 busiest operations in the selected range, with their error rate and p95. Select a row to open the operation's page.",
+            "empty": "No entry request in the selected range.",
+            "content_height": "auto",
+            "row_trigger": {
+              "link": {
+                "route": {
+                  "route": "@opentelemetry/services/{ServiceName}/operations/{Operation}",
+                  "params": {
+                    "ServiceName": {
+                      "@expr/get_context": "ServiceName"
+                    },
+                    "Operation": {
+                      "@expr/get": "Operation"
+                    }
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Operation",
+                "value": "Operation"
+              },
+              {
+                "title": "Requests",
+                "value": "RequestCount"
+              },
+              {
+                "title": "Error rate",
+                "value": "ErrorRate",
+                "format": "percent"
+              },
+              {
+                "title": "p95",
+                "value": "DurationP95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "newest_operations": {
+        "reference": {
+          "@block/table": {
+            "from": {
+              "@expr/query": {
+                "from": "entry_requests",
+                "where": "NOT IsBrowser",
+                "select": [
+                  "ServiceName",
+                  "Operation",
+                  "FirstSeen",
+                  "RequestCount",
+                  "ErrorRate",
+                  "DurationP95"
+                ],
+                "group_by": ["ServiceName", "Operation"],
+                "order_by": {
+                  "by": {
+                    "FirstSeen": "desc"
+                  }
+                },
+                "limit": 20
+              }
+            },
+            "title": "Newest operations",
+            "description": "The 20 operations first seen most recently in the selected range. The rule records a masked name, so the new operation may appear here under its full span name. Select a row to open the operation's page.",
+            "empty": "No entry request in the selected range.",
+            "content_height": "auto",
+            "row_trigger": {
+              "link": {
+                "route": {
+                  "route": "@opentelemetry/services/{ServiceName}/operations/{Operation}",
+                  "params": {
+                    "ServiceName": {
+                      "@expr/get_context": "ServiceName"
+                    },
+                    "Operation": {
+                      "@expr/get": "Operation"
+                    }
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Operation",
+                "value": "Operation"
+              },
+              {
+                "title": "First seen",
+                "value": "FirstSeen",
+                "format": "relative"
+              },
+              {
+                "title": "Requests",
+                "value": "RequestCount"
+              },
+              {
+                "title": "Error rate",
+                "value": "ErrorRate",
+                "format": "percent"
+              },
+              {
+                "title": "p95",
+                "value": "DurationP95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "versions_table": {
+        "reference": {
+          "@block/table": {
+            "from": {
+              "@expr/query": {
+                "from": "traces",
+                "where": "IsEntrySpan AND ServiceVersion != ''",
+                "select": [
+                  "ServiceVersion",
+                  "FirstSeen",
+                  "RequestCount",
+                  "EntryErrorRate",
+                  "EntryDurationP95"
+                ],
+                "group_by": "ServiceVersion",
+                "order_by": {
+                  "by": {
+                    "FirstSeen": "desc"
+                  }
+                },
+                "limit": 10
+              }
+            },
+            "title": "Versions",
+            "description": "The service's versions (`service.version`) in the selected range, newest first, with each version's requests, error rate, and p95.",
+            "empty": "No entry span with a service version in the selected range.",
+            "content_height": "auto",
+            "columns": [
+              {
+                "title": "Version",
+                "value": "ServiceVersion"
+              },
+              {
+                "title": "First seen",
+                "value": "FirstSeen",
+                "format": "relative"
+              },
+              {
+                "title": "Requests",
+                "value": "RequestCount"
+              },
+              {
+                "title": "Error rate",
+                "value": "EntryErrorRate",
+                "format": "percent"
+              },
+              {
+                "title": "p95",
+                "value": "EntryDurationP95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "versions_series": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "traces",
+                  "where": "IsEntrySpan AND ServiceVersion != ''",
+                  "select": ["ServiceVersion", "EntryErrorRate"],
+                  "group_by": "ServiceVersion"
+                }
+              },
+              "y": "EntryErrorRate",
+              "color": "ServiceVersion",
+              "height": "56r",
+              "scales": {
+                "y": {
+                  "label": "Error rate",
+                  "format": "percent"
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ],
+              "title": "Error rate by version",
+              "description": "The entry error rate of each service version per bucket. A version whose line sits above the others fails more."
+            }
+          }
+        }
+      },
+      "versions_latency_series": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "traces",
+                  "where": "IsEntrySpan AND ServiceVersion != ''",
+                  "select": ["ServiceVersion", "EntryDurationP95"],
+                  "group_by": "ServiceVersion"
+                }
+              },
+              "y": "EntryDurationP95",
+              "color": "ServiceVersion",
+              "height": "56r",
+              "scales": {
+                "y": {
+                  "label": "p95",
+                  "format": {
+                    "duration": {
+                      "input": "milliseconds"
+                    }
+                  }
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ],
+              "title": "p95 latency by version",
+              "description": "The p95 entry latency of each service version per bucket."
+            }
+          }
+        }
+      },
+      "instances_table": {
+        "reference": {
+          "@block/table": {
+            "from": {
+              "@expr/query": {
+                "from": "traces",
+                "where": "IsEntrySpan",
+                "select": [
+                  "InstanceId",
+                  {
+                    "as": {
+                      "Version": "anyIf(ServiceVersion, ServiceVersion != '')"
+                    }
+                  },
+                  "LastSeen",
+                  "RequestCount",
+                  "EntryErrorRate",
+                  "EntryDurationP95"
+                ],
+                "group_by": "InstanceId",
+                "order_by": {
+                  "by": {
+                    "EntryErrorRate": "desc"
+                  }
+                },
+                "limit": 20
+              }
+            },
+            "title": "Instances",
+            "description": "The service's instances (`service.instance.id`, else the pod or host name) in the selected range, highest error rate first.",
+            "empty": "No entry span in the selected range.",
+            "content_height": "auto",
+            "columns": [
+              {
+                "title": "Instance",
+                "value": "InstanceId",
+                "subtitle": "Version"
+              },
+              {
+                "title": "Requests",
+                "value": "RequestCount"
+              },
+              {
+                "title": "Error rate",
+                "value": "EntryErrorRate",
+                "format": "percent"
+              },
+              {
+                "title": "p95",
+                "value": "EntryDurationP95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              },
+              {
+                "title": "Last seen",
+                "value": "LastSeen",
+                "format": "relative"
+              }
+            ]
+          }
+        }
+      },
+      "instances_series": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "traces",
+                  "where": "IsEntrySpan",
+                  "select": ["InstanceId", "EntryErrorRate"],
+                  "group_by": "InstanceId"
+                }
+              },
+              "y": "EntryErrorRate",
+              "color": "InstanceId",
+              "height": "56r",
+              "scales": {
+                "y": {
+                  "label": "Error rate",
+                  "format": "percent"
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ],
+              "title": "Error rate by instance",
+              "description": "The entry error rate of each instance per bucket. One line above the rest is a bad instance; every line rising is a shared cause."
+            }
+          }
+        }
+      },
+      "dependencies_table": {
+        "reference": {
+          "@block/table": {
+            "from": {
+              "@expr/query": {
+                "from": "outbound_calls",
+                "where": "PeerService != ''",
+                "select": ["PeerService", "RequestCount", "ErrorRate", "DurationP95"],
+                "group_by": "PeerService",
+                "order_by": {
+                  "by": {
+                    "RequestCount": "desc"
+                  }
+                },
+                "limit": 20
+              }
+            },
+            "title": "Outbound calls by peer",
+            "description": "The service's client and producer spans grouped by peer in the selected range, busiest first.",
+            "empty": "No outbound call in the selected range.",
+            "content_height": "auto",
+            "columns": [
+              {
+                "title": "Peer",
+                "value": "PeerService"
+              },
+              {
+                "title": "Calls",
+                "value": "RequestCount"
+              },
+              {
+                "title": "Error rate",
+                "value": "ErrorRate",
+                "format": "percent"
+              },
+              {
+                "title": "p95",
+                "value": "DurationP95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "peer_series": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "group": {
+                "type": "string",
+                "default": "PeerService"
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "@block/context": {
+              "extend": {
+                "peer_row": {
+                  "@expr/use_lazy": {
+                    "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                    "params": {
+                      "name": {
+                        "@expr/get": "group"
+                      }
+                    }
+                  }
+                },
+                "peer": {
+                  "@expr/get": "peer_row.Value"
+                }
+              },
+              "@block/context": {
+                "extend": {
+                  "red_series": {
+                    "@expr/timeseries_query": {
+                      "from": "outbound_calls",
+                      "where": "PeerService = {peer:String}",
+                      "select": ["RequestCount", "ErrorRate", "DurationP95"]
+                    }
+                  }
+                },
+                "@block/grid": {
+                  "cols": 3,
+                  "default_rows": 1,
+                  "row_height": "56r",
+                  "gap": "md",
+                  "items": [
+                    {
+                      "@block/plot": {
+                        "bar_y": {
+                          "from": "red_series",
+                          "y": "RequestCount",
+                          "title": "Peer requests",
+                          "description": "Requests per bucket. Shaded spans are the detection's firing windows; dotted rules its change records.",
+                          "scales": {
+                            "y": {
+                              "label": "Requests"
+                            }
+                          },
+                          "annotations": [
+                            {
+                              "range": {
+                                "from": {
+                                  "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                                },
+                                "x1": "Start",
+                                "x2": "End",
+                                "label": "Label",
+                                "color": {
+                                  "severity": "Severity"
+                                },
+                                "fill_opacity": 0.1
+                              }
+                            },
+                            {
+                              "point": {
+                                "from": {
+                                  "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                                },
+                                "x": "At",
+                                "label": "Label",
+                                "color": {
+                                  "severity": {
+                                    "literal": "info"
+                                  }
+                                },
+                                "line": {
+                                  "literal": "dotted"
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "@block/plot": {
+                        "line_y": {
+                          "from": "red_series",
+                          "y": "ErrorRate",
+                          "title": "Peer error rate",
+                          "description": "The share of requests that failed per bucket.",
+                          "scales": {
+                            "y": {
+                              "label": "Error rate",
+                              "format": "percent"
+                            }
+                          },
+                          "annotations": [
+                            {
+                              "range": {
+                                "from": {
+                                  "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                                },
+                                "x1": "Start",
+                                "x2": "End",
+                                "label": "Label",
+                                "color": {
+                                  "severity": "Severity"
+                                },
+                                "fill_opacity": 0.1
+                              }
+                            },
+                            {
+                              "point": {
+                                "from": {
+                                  "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                                },
+                                "x": "At",
+                                "label": "Label",
+                                "color": {
+                                  "severity": {
+                                    "literal": "info"
+                                  }
+                                },
+                                "line": {
+                                  "literal": "dotted"
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    {
+                      "@block/plot": {
+                        "line_y": {
+                          "from": "red_series",
+                          "y": "DurationP95",
+                          "title": "Peer p95 latency",
+                          "description": "The 95th percentile of request duration per bucket.",
+                          "scales": {
+                            "y": {
+                              "label": "p95",
+                              "format": {
+                                "duration": {
+                                  "input": "milliseconds"
+                                }
+                              }
+                            }
+                          },
+                          "annotations": [
+                            {
+                              "range": {
+                                "from": {
+                                  "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                                },
+                                "x1": "Start",
+                                "x2": "End",
+                                "label": "Label",
+                                "color": {
+                                  "severity": "Severity"
+                                },
+                                "fill_opacity": 0.1
+                              }
+                            },
+                            {
+                              "point": {
+                                "from": {
+                                  "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                                },
+                                "x": "At",
+                                "label": "Label",
+                                "color": {
+                                  "severity": {
+                                    "literal": "info"
+                                  }
+                                },
+                                "line": {
+                                  "literal": "dotted"
+                                }
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "db_system_series": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "db_row": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                  "params": {
+                    "name": "DbSystem"
+                  }
+                }
+              },
+              "db_system": {
+                "@expr/get": "db_row.Value"
+              }
+            },
+            "@block/context": {
+              "extend": {
+                "red_series": {
+                  "@expr/timeseries_query": {
+                    "from": "db_calls",
+                    "where": "DbSystem = {db_system:String}",
+                    "select": ["RequestCount", "ErrorRate", "DurationP95"]
+                  }
+                }
+              },
+              "@block/grid": {
+                "cols": 3,
+                "default_rows": 1,
+                "row_height": "56r",
+                "gap": "md",
+                "items": [
+                  {
+                    "@block/plot": {
+                      "bar_y": {
+                        "from": "red_series",
+                        "y": "RequestCount",
+                        "title": "Database requests",
+                        "description": "Requests per bucket. Shaded spans are the detection's firing windows; dotted rules its change records.",
+                        "scales": {
+                          "y": {
+                            "label": "Requests"
+                          }
+                        },
+                        "annotations": [
+                          {
+                            "range": {
+                              "from": {
+                                "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                              },
+                              "x1": "Start",
+                              "x2": "End",
+                              "label": "Label",
+                              "color": {
+                                "severity": "Severity"
+                              },
+                              "fill_opacity": 0.1
+                            }
+                          },
+                          {
+                            "point": {
+                              "from": {
+                                "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                              },
+                              "x": "At",
+                              "label": "Label",
+                              "color": {
+                                "severity": {
+                                  "literal": "info"
+                                }
+                              },
+                              "line": {
+                                "literal": "dotted"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "@block/plot": {
+                      "line_y": {
+                        "from": "red_series",
+                        "y": "ErrorRate",
+                        "title": "Database error rate",
+                        "description": "The share of requests that failed per bucket.",
+                        "scales": {
+                          "y": {
+                            "label": "Error rate",
+                            "format": "percent"
+                          }
+                        },
+                        "annotations": [
+                          {
+                            "range": {
+                              "from": {
+                                "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                              },
+                              "x1": "Start",
+                              "x2": "End",
+                              "label": "Label",
+                              "color": {
+                                "severity": "Severity"
+                              },
+                              "fill_opacity": 0.1
+                            }
+                          },
+                          {
+                            "point": {
+                              "from": {
+                                "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                              },
+                              "x": "At",
+                              "label": "Label",
+                              "color": {
+                                "severity": {
+                                  "literal": "info"
+                                }
+                              },
+                              "line": {
+                                "literal": "dotted"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "@block/plot": {
+                      "line_y": {
+                        "from": "red_series",
+                        "y": "DurationP95",
+                        "title": "Database p95 latency",
+                        "description": "The 95th percentile of request duration per bucket.",
+                        "scales": {
+                          "y": {
+                            "label": "p95",
+                            "format": {
+                              "duration": {
+                                "input": "milliseconds"
+                              }
+                            }
+                          }
+                        },
+                        "annotations": [
+                          {
+                            "range": {
+                              "from": {
+                                "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                              },
+                              "x1": "Start",
+                              "x2": "End",
+                              "label": "Label",
+                              "color": {
+                                "severity": "Severity"
+                              },
+                              "fill_opacity": 0.1
+                            }
+                          },
+                          {
+                            "point": {
+                              "from": {
+                                "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                              },
+                              "x": "At",
+                              "label": "Label",
+                              "color": {
+                                "severity": {
+                                  "literal": "info"
+                                }
+                              },
+                              "line": {
+                                "literal": "dotted"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "db_statements": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "db_row": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                  "params": {
+                    "name": "DbSystem"
+                  }
+                }
+              },
+              "db_system": {
+                "@expr/get": "db_row.Value"
+              }
+            },
+            "@block/table": {
+              "from": {
+                "@expr/query": {
+                  "from": "db_calls",
+                  "where": "DbSystem = {db_system:String} AND DbStatement != ''",
+                  "select": [
+                    {
+                      "as": {
+                        "Statement": "substring(replaceRegexpAll(replaceRegexpAll(DbStatement, '[0-9a-fA-F-]{8,}', '#'), '[0-9]+', '#'), 1, 200)"
+                      }
+                    },
+                    "TotalDuration",
+                    "RequestCount",
+                    "ErrorRate",
+                    "DurationP95"
+                  ],
+                  "group_by": "Statement",
+                  "order_by": {
+                    "by": {
+                      "TotalDuration": "desc"
+                    }
+                  },
+                  "limit": 15
+                }
+              },
+              "title": "Statements",
+              "description": "Database statements of this system in the selected range, identifiers masked, ordered by total time.",
+              "empty": "No statement text recorded for this database system in the selected range.",
+              "content_height": "auto",
+              "columns": [
+                {
+                  "title": "Statement",
+                  "value": "Statement"
+                },
+                {
+                  "title": "Calls",
+                  "value": "RequestCount"
+                },
+                {
+                  "title": "Error rate",
+                  "value": "ErrorRate",
+                  "format": "percent"
+                },
+                {
+                  "title": "p95",
+                  "value": "DurationP95",
+                  "format": {
+                    "duration": {
+                      "input": "milliseconds"
+                    }
+                  }
+                },
+                {
+                  "title": "Total",
+                  "value": "TotalDuration",
+                  "format": {
+                    "duration": {
+                      "input": "milliseconds"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "log_severity": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "app_logs",
+                  "select": ["SeverityRank", "LogCount"],
+                  "group_by": "SeverityRank"
+                }
+              },
+              "y": "LogCount",
+              "color": "SeverityRank",
+              "height": "56r",
+              "scales": {
+                "y": {
+                  "label": "Records"
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ],
+              "title": "Log volume by severity",
+              "description": "Application log records per bucket, stacked by severity. Shaded spans are the detection's firing windows; dotted rules its change records."
+            }
+          }
+        }
+      },
+      "error_messages": {
+        "reference": {
+          "@block/table": {
+            "from": {
+              "@expr/query": {
+                "from": "app_logs",
+                "where": "IsError",
+                "select": [
+                  {
+                    "as": {
+                      "Message": "substring(replaceRegexpAll(replaceRegexpAll(extract(Body, '^[^\\n]*'), '[A-Za-z0-9+/=_-]{16,}', '#'), '[0-9]+', 'N'), 1, 160)",
+                      "Records": "toUInt64(count())",
+                      "LastSeen": "max(Timestamp)",
+                      "ExampleTraceId": "argMaxIf(TraceId, Timestamp, TraceId != '')"
+                    }
+                  }
+                ],
+                "group_by": "Message",
+                "order_by": {
+                  "by": {
+                    "Records": "desc"
+                  }
+                },
+                "limit": 20
+              }
+            },
+            "title": "Error messages",
+            "description": "Error-level application log records grouped by their masked first line, most frequent first.",
+            "empty": "No error-level record in the selected range.",
+            "content_height": "auto",
+            "columns": [
+              {
+                "title": "Message",
+                "value": "Message"
+              },
+              {
+                "title": "Records",
+                "value": "Records"
+              },
+              {
+                "title": "Last seen",
+                "value": "LastSeen",
+                "format": "relative"
+              },
+              {
+                "title": "",
+                "@block/use": {
+                  "ref": "@frames/@opentelemetry/opentelemetry.templates.json#/block/trace_waterfall_hop",
+                  "params": {
+                    "trace_id": {
+                      "@expr/get": "ExampleTraceId"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "exception_patterns": {
+        "reference": {
+          "@block/table": {
+            "from": {
+              "@expr/use": {
+                "ref": "@frames/@opentelemetry/relations.templates.json#/expr/exceptions",
+                "params": {
+                  "order_by": {
+                    "by": {
+                      "ExceptionCount": "desc"
+                    }
+                  },
+                  "limit": 20
+                }
+              }
+            },
+            "title": "Exceptions",
+            "description": "The service's exception events grouped by type and masked message, most frequent first. View trace opens the latest trace.",
+            "empty": "No exception event in the selected range.",
+            "content_height": "auto",
+            "columns": [
+              {
+                "title": "Type",
+                "value": "ExceptionType"
+              },
+              {
+                "title": "Message",
+                "value": "ExampleMessage"
+              },
+              {
+                "title": "Events",
+                "value": "ExceptionCount"
+              },
+              {
+                "title": "Traces",
+                "value": "AffectedTraceCount"
+              },
+              {
+                "title": "Last seen",
+                "value": "LastSeen",
+                "format": "relative"
+              },
+              {
+                "title": "",
+                "@block/use": {
+                  "ref": "@frames/@opentelemetry/opentelemetry.templates.json#/block/trace_waterfall_hop",
+                  "params": {
+                    "trace_id": {
+                      "@expr/get": "ExampleTraceId"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "exception_type_patterns": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "exception_type_row": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                  "params": {
+                    "name": "ExceptionType"
+                  }
+                }
+              },
+              "exception_type": {
+                "@expr/get": "exception_type_row.Value"
+              },
+              "service_exceptions": {
+                "@expr/use": {
+                  "ref": "@frames/@opentelemetry/relations.templates.json#/expr/exceptions",
+                  "params": {
+                    "order_by": {
+                      "by": {
+                        "ExceptionCount": "desc"
+                      }
+                    },
+                    "limit": 500
+                  }
+                }
+              }
+            },
+            "@block/table": {
+              "from": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "service_exceptions"
+                  },
+                  "where": "ExceptionType = {exception_type:String}",
+                  "order_by": {
+                    "by": {
+                      "ExceptionCount": "desc"
+                    }
+                  },
+                  "limit": 20
+                }
+              },
+              "title": "Exceptions of this type",
+              "description": "The alert's exception type on this service, grouped by masked message, most frequent first. View trace opens the latest trace.",
+              "empty": "No exception event in the selected range.",
+              "content_height": "auto",
+              "columns": [
+                {
+                  "title": "Message",
+                  "value": "ExampleMessage"
+                },
+                {
+                  "title": "Events",
+                  "value": "ExceptionCount"
+                },
+                {
+                  "title": "Traces",
+                  "value": "AffectedTraceCount"
+                },
+                {
+                  "title": "Last seen",
+                  "value": "LastSeen",
+                  "format": "relative"
+                },
+                {
+                  "title": "",
+                  "@block/use": {
+                    "ref": "@frames/@opentelemetry/opentelemetry.templates.json#/block/trace_waterfall_hop",
+                    "params": {
+                      "trace_id": {
+                        "@expr/get": "ExampleTraceId"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "status_classes": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "entry_requests",
+                  "select": ["ResponseStatusClass", "RequestCount"],
+                  "group_by": "ResponseStatusClass"
+                }
+              },
+              "y": "RequestCount",
+              "color": "ResponseStatusClass",
+              "height": "56r",
+              "scales": {
+                "y": {
+                  "label": "Requests"
+                }
+              },
+              "annotations": [
+                {
+                  "range": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                    },
+                    "x1": "Start",
+                    "x2": "End",
+                    "label": "Label",
+                    "color": {
+                      "severity": "Severity"
+                    },
+                    "fill_opacity": 0.1
+                  }
+                },
+                {
+                  "point": {
+                    "from": {
+                      "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/detection_changes"
+                    },
+                    "x": "At",
+                    "label": "Label",
+                    "color": {
+                      "severity": {
+                        "literal": "info"
+                      }
+                    },
+                    "line": {
+                      "literal": "dotted"
+                    }
+                  }
+                }
+              ],
+              "title": "Requests by response status",
+              "description": "Entry requests per bucket, stacked by HTTP status class, gRPC status, or span status."
+            }
+          }
+        }
+      },
+      "page_vitals": {
+        "reference": {
+          "@block/table": {
+            "from": {
+              "@expr/query": {
+                "from": "web_vitals",
+                "where": "PagePath != ''",
+                "select": ["PagePath", "RequestCount", "LcpP75", "InpP75", "ClsP75"],
+                "group_by": "PagePath",
+                "order_by": {
+                  "by": {
+                    "RequestCount": "desc"
+                  }
+                },
+                "limit": 20
+              }
+            },
+            "title": "Web Vitals by page",
+            "description": "The p75 Core Web Vitals of each page in the selected range. Google's poor thresholds are 4000 ms for LCP, 500 ms for INP, and 0.25 for CLS.",
+            "empty": "No Web Vitals span in the selected range.",
+            "content_height": "auto",
+            "columns": [
+              {
+                "title": "Page",
+                "value": "PagePath"
+              },
+              {
+                "title": "Samples",
+                "value": "RequestCount"
+              },
+              {
+                "title": "LCP p75",
+                "value": "LcpP75",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              },
+              {
+                "title": "INP p75",
+                "value": "InpP75",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              },
+              {
+                "title": "CLS p75",
+                "value": "ClsP75",
+                "format": {
+                  "number": {
+                    "decimals": 2
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "browser_errors_table": {
+        "reference": {
+          "@block/table": {
+            "from": {
+              "@expr/query": {
+                "from": "browser_errors",
+                "select": [
+                  "ErrorType",
+                  {
+                    "as": {
+                      "Message": "substring(replaceRegexpAll(ErrorMessage, '[0-9]+', 'N'), 1, 160)",
+                      "Errors": "toUInt64(count())"
+                    }
+                  },
+                  "RumSessionCount",
+                  "LastSeen"
+                ],
+                "group_by": ["ErrorType", "Message"],
+                "order_by": {
+                  "by": {
+                    "Errors": "desc"
+                  }
+                },
+                "limit": 20
+              }
+            },
+            "title": "Browser errors",
+            "description": "Browser error spans grouped by type and masked message, most frequent first, with the sessions they hit.",
+            "empty": "No browser error in the selected range.",
+            "content_height": "auto",
+            "columns": [
+              {
+                "title": "Type",
+                "value": "ErrorType"
+              },
+              {
+                "title": "Message",
+                "value": "Message"
+              },
+              {
+                "title": "Errors",
+                "value": "Errors"
+              },
+              {
+                "title": "Sessions",
+                "value": "RumSessionCount"
+              },
+              {
+                "title": "Last seen",
+                "value": "LastSeen",
+                "format": "relative"
+              }
+            ]
+          }
+        }
+      },
+      "service_alerts": {
+        "reference": {
+          "@block/table": {
+            "from": {
+              "@expr/query": {
+                "from": "alerts",
+                "where": "Kind IN ('fired', 'escalated')",
+                "select": [
+                  "WorkflowRef",
+                  {
+                    "as": {
+                      "Fires": "toUInt64(count())",
+                      "Instances": "toUInt64(uniq(Instance))",
+                      "FirstAt": "min(Timestamp)",
+                      "LastAt": "max(Timestamp)",
+                      "LatestLevel": "argMax(Level, Timestamp)"
+                    }
+                  }
+                ],
+                "group_by": "WorkflowRef",
+                "order_by": {
+                  "by": {
+                    "FirstAt": "asc"
+                  }
+                },
+                "limit": 50
+              }
+            },
+            "title": "Rules that fired",
+            "description": "Every rule that fired or escalated in the selected range, earliest first, with its instances and latest level.",
+            "empty": "No rule fired in the selected range.",
+            "content_height": "auto",
+            "columns": [
+              {
+                "title": "Rule",
+                "column": "WorkflowRef",
+                "@block/link": {
+                  "ref": {
+                    "@expr/get": "WorkflowRef"
+                  }
+                }
+              },
+              {
+                "title": "Level",
+                "value": "LatestLevel"
+              },
+              {
+                "title": "Fires",
+                "value": "Fires"
+              },
+              {
+                "title": "Instances",
+                "value": "Instances"
+              },
+              {
+                "title": "First",
+                "value": "FirstAt",
+                "format": "relative"
+              },
+              {
+                "title": "Last",
+                "value": "LastAt",
+                "format": "relative"
+              }
+            ]
+          }
+        }
+      },
+      "fleet_alerts": {
+        "reference": {
+          "@block/context": {
+            "frame": "@opentelemetry",
+            "@block/table": {
+              "from": {
+                "@expr/query": {
+                  "from": "alerts",
+                  "where": "Kind IN ('fired', 'escalated')",
+                  "select": [
+                    "WorkflowRef",
+                    {
+                      "as": {
+                        "Fires": "toUInt64(count())",
+                        "Instances": "toUInt64(uniq(Instance))",
+                        "FirstAt": "min(Timestamp)",
+                        "LastAt": "max(Timestamp)",
+                        "LatestLevel": "argMax(Level, Timestamp)"
+                      }
+                    }
+                  ],
+                  "group_by": "WorkflowRef",
+                  "order_by": {
+                    "by": {
+                      "FirstAt": "asc"
+                    }
+                  },
+                  "limit": 50
+                }
+              },
+              "title": "Rules that fired",
+              "description": "Every rule that fired or escalated in the selected range, earliest first, with its instances and latest level.",
+              "empty": "No rule fired in the selected range.",
+              "content_height": "auto",
+              "columns": [
+                {
+                  "title": "Rule",
+                  "column": "WorkflowRef",
+                  "@block/link": {
+                    "ref": {
+                      "@expr/get": "WorkflowRef"
+                    }
+                  }
+                },
+                {
+                  "title": "Level",
+                  "value": "LatestLevel"
+                },
+                {
+                  "title": "Fires",
+                  "value": "Fires"
+                },
+                {
+                  "title": "Instances",
+                  "value": "Instances"
+                },
+                {
+                  "title": "First",
+                  "value": "FirstAt",
+                  "format": "relative"
+                },
+                {
+                  "title": "Last",
+                  "value": "LastAt",
+                  "format": "relative"
+                }
+              ]
+            }
+          }
+        }
+      },
+      "log_pattern_matches": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "pattern_row": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                  "params": {
+                    "name": "Pattern"
+                  }
+                }
+              },
+              "pattern": {
+                "@expr/get": "pattern_row.Value"
+              }
+            },
+            "@block/table": {
+              "from": {
+                "@expr/query": {
+                  "from": "app_logs",
+                  "where": "SeverityLevel >= 13 AND multiMatchAny(Body, ['Out of memory|OutOfMemoryError|oom-kill', 'panic:|fatal error:', 'No space left on device', 'ENOTFOUND|no such host|Name or service not known', 'ECONNREFUSED|ECONNRESET|connection refused|connection reset', 'TLS handshake|handshake failure', 'deadlock', 'EMFILE|Too many open files', 'address already in use', 'certificate has expired|certificate verify failed']) AND ['oom', 'panic', 'disk_full', 'dns_failure', 'connection_failure', 'tls_handshake', 'deadlock', 'fd_exhausted', 'port_conflict', 'cert_invalid'][multiMatchAnyIndex(Body, ['Out of memory|OutOfMemoryError|oom-kill', 'panic:|fatal error:', 'No space left on device', 'ENOTFOUND|no such host|Name or service not known', 'ECONNREFUSED|ECONNRESET|connection refused|connection reset', 'TLS handshake|handshake failure', 'deadlock', 'EMFILE|Too many open files', 'address already in use', 'certificate has expired|certificate verify failed'])] = {pattern:String}",
+                  "select": [
+                    {
+                      "as": {
+                        "Message": "substring(replaceRegexpAll(replaceRegexpAll(extract(Body, '^[^\\n]*'), '[A-Za-z0-9+/=_-]{16,}', '#'), '[0-9]+', 'N'), 1, 160)",
+                        "Records": "toUInt64(count())",
+                        "LastSeen": "max(Timestamp)",
+                        "ExampleTraceId": "argMaxIf(TraceId, Timestamp, TraceId != '')"
+                      }
+                    }
+                  ],
+                  "group_by": "Message",
+                  "order_by": {
+                    "by": {
+                      "Records": "desc"
+                    }
+                  },
+                  "limit": 20
+                }
+              },
+              "title": "Matching records",
+              "description": "Warning-level and higher records whose body matches the alert's pattern, grouped by their masked first line, most frequent first.",
+              "empty": "No record matched the pattern in the selected range.",
+              "content_height": "auto",
+              "columns": [
+                {
+                  "title": "Message",
+                  "value": "Message"
+                },
+                {
+                  "title": "Records",
+                  "value": "Records"
+                },
+                {
+                  "title": "Last seen",
+                  "value": "LastSeen",
+                  "format": "relative"
+                },
+                {
+                  "title": "",
+                  "@block/use": {
+                    "ref": "@frames/@opentelemetry/opentelemetry.templates.json#/block/trace_waterfall_hop",
+                    "params": {
+                      "trace_id": {
+                        "@expr/get": "ExampleTraceId"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "span_pattern_matches": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "pattern_row": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                  "params": {
+                    "name": "Pattern"
+                  }
+                }
+              },
+              "pattern": {
+                "@expr/get": "pattern_row.Value"
+              }
+            },
+            "@block/table": {
+              "from": {
+                "@expr/query": {
+                  "from": "traces",
+                  "where": "IsError AND ServiceName != '' AND multiMatchAny(concat(StatusMessage, ' ', arrayStringConcat(arrayMap(attributes -> attributes['exception.type'], Events.Attributes), ' ')), ['Out of memory|OutOfMemoryError|oom-kill', 'panic:|fatal error:', 'No space left on device', 'ENOTFOUND|no such host|Name or service not known', 'ECONNREFUSED|ECONNRESET|connection refused|connection reset', 'TLS handshake|handshake failure', 'deadlock', 'EMFILE|Too many open files', 'address already in use', 'certificate has expired|certificate verify failed']) AND StatusMessagePattern != '' AND ['oom', 'panic', 'disk_full', 'dns_failure', 'connection_failure', 'tls_handshake', 'deadlock', 'fd_exhausted', 'port_conflict', 'cert_invalid'][multiMatchAnyIndex(concat(StatusMessage, ' ', arrayStringConcat(arrayMap(attributes -> attributes['exception.type'], Events.Attributes), ' ')), ['Out of memory|OutOfMemoryError|oom-kill', 'panic:|fatal error:', 'No space left on device', 'ENOTFOUND|no such host|Name or service not known', 'ECONNREFUSED|ECONNRESET|connection refused|connection reset', 'TLS handshake|handshake failure', 'deadlock', 'EMFILE|Too many open files', 'address already in use', 'certificate has expired|certificate verify failed'])] = {pattern:String}",
+                  "select": [
+                    "StatusMessagePattern",
+                    {
+                      "as": {
+                        "Spans": "toUInt64(count())",
+                        "Traces": "toUInt64(uniq(TraceId))"
+                      }
+                    },
+                    "LastSeen",
+                    "ExampleErrorTraceId"
+                  ],
+                  "group_by": "StatusMessagePattern",
+                  "order_by": {
+                    "by": {
+                      "Spans": "desc"
+                    }
+                  },
+                  "limit": 20
+                }
+              },
+              "title": "Matching error spans",
+              "description": "Error spans whose status message or exception type matches the alert's pattern, grouped by masked status message, most frequent first. View trace opens the latest trace.",
+              "empty": "No error span matched the pattern in the selected range.",
+              "content_height": "auto",
+              "columns": [
+                {
+                  "title": "Pattern",
+                  "value": "StatusMessagePattern"
+                },
+                {
+                  "title": "Spans",
+                  "value": "Spans"
+                },
+                {
+                  "title": "Traces",
+                  "value": "Traces"
+                },
+                {
+                  "title": "Last seen",
+                  "value": "LastSeen",
+                  "format": "relative"
+                },
+                {
+                  "title": "",
+                  "@block/use": {
+                    "ref": "@frames/@opentelemetry/opentelemetry.templates.json#/block/trace_waterfall_hop",
+                    "params": {
+                      "trace_id": {
+                        "@expr/get": "ExampleErrorTraceId"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

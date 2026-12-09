@@ -1,0 +1,407 @@
+{
+  "title": "{{ProcessName}}",
+  "page": {
+    "@block/page": {
+      "title": {
+        "@expr/handlebars": "{{ProcessName}}"
+      },
+      "@block/context": {
+        "extend": {
+          "proc_summary": {
+            "@expr/paired_query": {
+              "from": "host_processes",
+              "select": [
+                "ProcessInstanceCount",
+                {
+                  "Cpu": "ProcCpuCores"
+                },
+                {
+                  "Rss": "ProcRssBytes"
+                },
+                {
+                  "Fds": "toUInt32(ProcOpenFds)"
+                },
+                {
+                  "Seen": "toDateTime64(maxOrNull(TimeUnix), 3)"
+                }
+              ],
+              "resolution": {
+                "low": {
+                  "min_interval": {
+                    "value": 1,
+                    "unit": "minutes"
+                  }
+                }
+              },
+              "where": "MetricName IN ('process.cpu.time', 'process.memory.usage', 'process.open_file_descriptors')"
+            }
+          }
+        },
+        "@block/column": {
+          "items": [
+            {
+              "@block/row": {
+                "justify_content": "end",
+                "items": [
+                  {
+                    "@block/timerange": {}
+                  }
+                ]
+              }
+            },
+            {
+              "@block/grid": {
+                "cols": 5,
+                "default_rows": 1,
+                "items": [
+                  {
+                    "@block/stat": {
+                      "id": "proc_instances",
+                      "title": "Instances",
+                      "format": {
+                        "number": {}
+                      },
+                      "from": "proc_summary",
+                      "value": "ProcessInstanceCount",
+                      "series": false
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "proc_cpu",
+                      "title": "CPU (cores)",
+                      "format": {
+                        "number": {
+                          "decimals": 2
+                        }
+                      },
+                      "from": "proc_summary",
+                      "value": "Cpu",
+                      "polarity": "negative"
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "proc_memory",
+                      "title": "Memory",
+                      "format": "bytes",
+                      "from": "proc_summary",
+                      "value": "Rss",
+                      "polarity": "negative"
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "proc_fds",
+                      "title": "Open files",
+                      "format": {
+                        "number": {}
+                      },
+                      "from": "proc_summary",
+                      "value": "Fds",
+                      "series": false
+                    }
+                  },
+                  {
+                    "@block/stat": {
+                      "id": "proc_seen",
+                      "title": "Last seen",
+                      "format": "relative",
+                      "from": "proc_summary",
+                      "value": "Seen",
+                      "series": false
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "@block/crosshair": {
+                "top_n": 8,
+                "block": {
+                  "@block/grid": {
+                    "cols": 2,
+                    "default_rows": 1,
+                    "row_height": "56r",
+                    "items": [
+                      {
+                        "@block/plot": {
+                          "area_y": {
+                            "id": "proc_cpu_chart",
+                            "from": {
+                              "@expr/timeseries_query": {
+                                "from": "host_processes",
+                                "select": ["ProcessCpuState", "ProcCpuCores"],
+                                "where": "MetricName = 'process.cpu.time'",
+                                "group_by": "ProcessCpuState",
+                                "resolution": {
+                                  "high": {
+                                    "min_interval": {
+                                      "value": 1,
+                                      "unit": "minutes"
+                                    }
+                                  }
+                                }
+                              }
+                            },
+                            "y": "ProcCpuCores",
+                            "color": "ProcessCpuState",
+                            "scales": {
+                              "y": {
+                                "label": "Cores"
+                              }
+                            },
+                            "empty": "No CPU time samples for this executable in the window.",
+                            "title": "CPU",
+                            "description": "Cores in use across all instances, stacked by state."
+                          }
+                        }
+                      },
+                      {
+                        "@block/plot": {
+                          "line_y": {
+                            "id": "proc_memory_chart",
+                            "from": {
+                              "@expr/timeseries_query": {
+                                "from": "host_processes",
+                                "select": ["ProcRssBytes"],
+                                "where": "MetricName = 'process.memory.usage'"
+                              }
+                            },
+                            "y": "ProcRssBytes",
+                            "curve": "step",
+                            "fill": null,
+                            "scales": {
+                              "y": {
+                                "label": "Memory",
+                                "format": "bytes"
+                              }
+                            },
+                            "empty": "No memory samples for this executable in the window.",
+                            "title": "Resident memory",
+                            "description": "Resident set summed over the instances running at each scrape; each bucket shows its largest total."
+                          }
+                        }
+                      },
+                      {
+                        "@block/plot": {
+                          "line_y": {
+                            "id": "proc_fds_chart",
+                            "from": {
+                              "@expr/timeseries_query": {
+                                "from": "host_processes",
+                                "select": ["ProcOpenFds"],
+                                "where": "MetricName = 'process.open_file_descriptors'"
+                              }
+                            },
+                            "y": "ProcOpenFds",
+                            "curve": "step",
+                            "fill": null,
+                            "scales": {
+                              "y": {
+                                "label": "Open files"
+                              }
+                            },
+                            "empty": "No file descriptor samples for this executable in the window.",
+                            "title": "Open files",
+                            "description": "File descriptors summed over all instances. A steady climb with a flat instance count is a leak."
+                          }
+                        }
+                      },
+                      {
+                        "@block/plot": {
+                          "line_y": {
+                            "id": "proc_instances_chart",
+                            "from": {
+                              "@expr/timeseries_query": {
+                                "from": "host_processes",
+                                "select": ["ProcessInstanceCount"],
+                                "where": "MetricName = 'process.memory.usage'"
+                              }
+                            },
+                            "y": "ProcessInstanceCount",
+                            "curve": "step",
+                            "fill": null,
+                            "scales": {
+                              "y": {
+                                "label": "Instances"
+                              }
+                            },
+                            "empty": "No instances of this executable were sampled in the window.",
+                            "title": "Instances",
+                            "description": "Distinct PIDs seen per bucket. Spikes are short-lived children; a step up that holds is a new long-running instance."
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            {
+              "@block/table": {
+                "id": "proc_instances_table",
+                "from": {
+                  "query": {
+                    "with": {
+                      "machine": {
+                        "cte": {
+                          "query": {
+                            "from": "host_capacity",
+                            "select": ["CpuCoresUsed", "MemUsedBytes"]
+                          }
+                        }
+                      }
+                    },
+                    "from": {
+                      "query": {
+                        "from": "host_processes",
+                        "select": [
+                          "ProcessPid",
+                          "ProcCpuCores",
+                          "ProcRssBytes",
+                          "ProcThreads",
+                          "ProcOpenFds",
+                          {
+                            "as": {
+                              "Owner": "anyIf(ProcessOwner, ProcessOwner != '')",
+                              "Parent": "anyIf(ProcessParentPid, ProcessParentPid != '')",
+                              "Cmd": "substring(anyIf(ProcessCommand, ProcessCommand != ''), 1, 72)",
+                              "Seen": "toDateTime64(maxOrNull(TimeUnix), 3)"
+                            }
+                          }
+                        ],
+                        "group_by": "ProcessPid",
+                        "where": "MetricName IN ('process.cpu.time', 'process.memory.usage', 'process.threads', 'process.open_file_descriptors')"
+                      }
+                    },
+                    "as": "t",
+                    "cross_join": {
+                      "from": "machine",
+                      "as": "m"
+                    },
+                    "select": [
+                      {
+                        "as": {
+                          "ProcessPid": "t.ProcessPid",
+                          "Cmd": "t.Cmd",
+                          "ProcCpuCores": "t.ProcCpuCores",
+                          "CpuShare": "if(t.ProcCpuCores / nullif(m.CpuCoresUsed, 0) > 1, 1., t.ProcCpuCores / nullif(m.CpuCoresUsed, 0))",
+                          "ProcRssBytes": "t.ProcRssBytes",
+                          "MemShare": "if(t.ProcRssBytes / nullif(m.MemUsedBytes, 0) > 1, 1., t.ProcRssBytes / nullif(m.MemUsedBytes, 0))",
+                          "ProcThreads": "t.ProcThreads",
+                          "ProcOpenFds": "t.ProcOpenFds",
+                          "Owner": "t.Owner",
+                          "Parent": "t.Parent",
+                          "Seen": "t.Seen"
+                        }
+                      }
+                    ],
+                    "order_by": {
+                      "by": {
+                        "ProcCpuCores": "desc"
+                      }
+                    }
+                  }
+                },
+                "sort": {},
+                "columns": [
+                  {
+                    "title": "PID",
+                    "value": "ProcessPid",
+                    "column": "ProcessPid",
+                    "subtitle": "Cmd"
+                  },
+                  {
+                    "title": "CPU (cores)",
+                    "value": "ProcCpuCores",
+                    "format": {
+                      "number": {
+                        "decimals": 2
+                      }
+                    }
+                  },
+                  {
+                    "title": "CPU share",
+                    "column": "CpuShare",
+                    "@block/progress": {
+                      "value": {
+                        "@expr/get": "CpuShare"
+                      }
+                    }
+                  },
+                  {
+                    "title": "Memory",
+                    "value": "ProcRssBytes",
+                    "format": "bytes"
+                  },
+                  {
+                    "title": "Memory share",
+                    "column": "MemShare",
+                    "@block/progress": {
+                      "value": {
+                        "@expr/get": "MemShare"
+                      }
+                    }
+                  },
+                  {
+                    "title": "Threads",
+                    "value": "ProcThreads"
+                  },
+                  {
+                    "title": "Open files",
+                    "value": "ProcOpenFds"
+                  },
+                  {
+                    "title": "Owner",
+                    "value": "Owner",
+                    "column": "ProcessOwner"
+                  },
+                  {
+                    "title": "Parent PID",
+                    "value": "Parent"
+                  },
+                  {
+                    "title": "Last seen",
+                    "value": "Seen",
+                    "format": "relative"
+                  }
+                ],
+                "compact": true,
+                "overflow": {
+                  "pagination": {
+                    "page_size": 10
+                  }
+                },
+                "row_trigger": {
+                  "link": {
+                    "route": {
+                      "route": "@opentelemetry/hosts/{HostName}/processes/{ProcessName}/{ProcessPid}",
+                      "params": {
+                        "HostName": {
+                          "@expr/get": "HostName"
+                        },
+                        "ProcessName": {
+                          "@expr/get_context": "ProcessName"
+                        },
+                        "ProcessPid": {
+                          "@expr/get": "ProcessPid"
+                        }
+                      },
+                      "label": {
+                        "@expr/handlebars": "Open PID {{ProcessPid}}"
+                      }
+                    }
+                  }
+                },
+                "empty": "No instances of this executable were sampled in the window.",
+                "title": "Instances",
+                "description": "One row per PID seen in the window, busiest first, with its command line beneath. CPU is the window average; memory, threads, and open files are window peaks. Share bars are the instance's slice of this host's CPU in use and used memory. A row opens the instance's page."
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

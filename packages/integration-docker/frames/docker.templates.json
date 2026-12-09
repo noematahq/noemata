@@ -1,0 +1,164 @@
+{
+  "templates": {
+    "blocks": {
+      "breakdown_chart": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "breakdown": {
+                "type": ["string", "object"]
+              },
+              "title": {
+                "type": "string"
+              },
+              "description": {
+                "type": "string"
+              },
+              "total_measure": {
+                "type": "string"
+              },
+              "split_measure": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "format": {
+                "type": ["string", "object"]
+              }
+            },
+            "required": [
+              "breakdown",
+              "title",
+              "description",
+              "total_measure",
+              "split_measure",
+              "label",
+              "format"
+            ]
+          },
+          "template": {
+            "@block/panel": {
+              "title": {
+                "@expr/get_context": "title"
+              },
+              "description": {
+                "@expr/get_context": "description"
+              },
+              "aside": {
+                "@block/option": {
+                  "single": {
+                    "placeholder": "Break down by",
+                    "options": [
+                      {
+                        "value": "None"
+                      },
+                      {
+                        "value": "By image"
+                      },
+                      {
+                        "value": "By container"
+                      }
+                    ],
+                    "selected": {
+                      "@expr/context_state": "breakdown"
+                    }
+                  }
+                }
+              },
+              "@block/case": {
+                "lookup": {
+                  "from": { "@expr/get": "breakdown" },
+                  "cases": {
+                    "None": {
+                      "@block/plot": {
+                        "line_y": {
+                          "from": {
+                            "@expr/timeseries_query": {
+                              "from": "metrics_sum",
+                              "select": [
+                                { "as": { "Value": { "@expr/get_context": "total_measure" } } }
+                              ],
+                              "where": "ContainerName != ''"
+                            }
+                          },
+                          "y": "Value",
+                          "scales": {
+                            "y": {
+                              "label": { "@expr/get_context": "label" },
+                              "format": { "@expr/get_context": "format" }
+                            }
+                          },
+                          "chrome": false
+                        }
+                      }
+                    }
+                  },
+                  "default": {
+                    "@block/plot": {
+                      "area_y": {
+                        "from": {
+                          "@expr/timeseries_query": {
+                            "from": "metrics_sum",
+                            "select": [
+                              {
+                                "as": {
+                                  "Dim": {
+                                    "@expr/case": {
+                                      "lookup": {
+                                        "from": { "@expr/get": "breakdown" },
+                                        "cases": { "By image": "ImageName" },
+                                        "default": "ContainerName"
+                                      }
+                                    }
+                                  },
+                                  "Value": {
+                                    "@expr/case": {
+                                      "lookup": {
+                                        "from": { "@expr/get": "breakdown" },
+                                        "cases": {
+                                          "By image": { "@expr/get_context": "total_measure" }
+                                        },
+                                        "default": { "@expr/get_context": "split_measure" }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            ],
+                            "where": {
+                              "@expr/case": {
+                                "lookup": {
+                                  "from": { "@expr/get": "breakdown" },
+                                  "cases": {
+                                    "By image": "ContainerName != '' AND ImageName != ''"
+                                  },
+                                  "default": "ContainerName != ''"
+                                }
+                              }
+                            },
+                            "group_by": "Dim"
+                          }
+                        },
+                        "y": "Value",
+                        "color": "Dim",
+                        "scales": {
+                          "y": {
+                            "label": { "@expr/get_context": "label" },
+                            "format": { "@expr/get_context": "format" }
+                          }
+                        },
+                        "chrome": false
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

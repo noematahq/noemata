@@ -1,0 +1,23 @@
+# demo.noemata.sh: the shop collector may run on the ClickHouse node, and
+# every record names the GKE cluster and project.
+opentelemetry-collector:
+  tolerations:
+    - key: noemata.io/workload
+      operator: Equal
+      value: clickhouse
+      effect: NoSchedule
+  config:
+    processors:
+      transform/cluster_identity:
+        error_mode: ignore
+        trace_statements: &cluster_identity
+          - context: resource
+            conditions:
+              - resource.attributes["k8s.cluster.name"] == nil and (resource.attributes["k8s.namespace.name"] != nil or resource.attributes["k8s.node.name"] != nil)
+            statements:
+              - set(resource.attributes["k8s.cluster.name"], "noemata-otel-demo")
+              - set(resource.attributes["cloud.provider"], "gcp") where resource.attributes["cloud.provider"] == nil
+              - set(resource.attributes["cloud.platform"], "gcp_kubernetes_engine") where resource.attributes["cloud.platform"] == nil
+              - set(resource.attributes["cloud.account.id"], "noemata") where resource.attributes["cloud.account.id"] == nil
+        log_statements: *cluster_identity
+        metric_statements: *cluster_identity

@@ -1,0 +1,817 @@
+{
+  "view": {
+    "tables": {
+      "parts": {
+        "table": {
+          "from": "system.parts",
+          "with": {
+            "Database": {
+              "value": {
+                "expression": "database",
+                "title": "Database"
+              }
+            },
+            "Table": {
+              "value": {
+                "expression": "table",
+                "title": "Table"
+              }
+            },
+            "Partition": {
+              "value": {
+                "expression": "partition",
+                "title": "Partition"
+              }
+            },
+            "PartitionId": {
+              "value": {
+                "expression": "partition_id",
+                "title": "Partition ID"
+              }
+            },
+            "PartName": {
+              "value": {
+                "expression": "name",
+                "title": "Part"
+              }
+            },
+            "DiskName": {
+              "value": {
+                "expression": "disk_name",
+                "title": "Disk"
+              }
+            },
+            "IsActive": {
+              "value": {
+                "expression": "active",
+                "title": "Active"
+              }
+            },
+            "IsSystemTable": {
+              "value": {
+                "expression": "database IN ('system', 'INFORMATION_SCHEMA', 'information_schema')",
+                "title": "System table"
+              }
+            },
+            "PartRows": {
+              "value": {
+                "expression": "rows",
+                "title": "Rows",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              }
+            },
+            "BytesOnDisk": {
+              "value": {
+                "expression": "bytes_on_disk",
+                "title": "On disk",
+                "format": "bytes"
+              }
+            },
+            "UncompressedBytes": {
+              "value": {
+                "expression": "data_uncompressed_bytes",
+                "title": "Uncompressed",
+                "format": "bytes"
+              }
+            },
+            "CompressedBytes": {
+              "value": {
+                "expression": "data_compressed_bytes",
+                "title": "Compressed",
+                "format": "bytes"
+              }
+            },
+            "PartLevel": {
+              "value": {
+                "expression": "level",
+                "title": "Level"
+              }
+            },
+            "PartType": {
+              "value": {
+                "expression": "toString(part_type)",
+                "title": "Part type"
+              }
+            },
+            "ModificationTime": {
+              "value": {
+                "expression": "toDateTime64(modification_time, 3)",
+                "title": "Modified"
+              }
+            },
+            "BytesOnDiskTotal": {
+              "value": {
+                "expression": "sumIf(BytesOnDisk, IsActive)",
+                "title": "On disk",
+                "format": "bytes"
+              }
+            },
+            "PartRowsTotal": {
+              "value": {
+                "expression": "sumIf(PartRows, IsActive)",
+                "title": "Rows",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              }
+            },
+            "ActivePartCount": {
+              "value": {
+                "expression": "countIf(IsActive)",
+                "title": "Active parts"
+              }
+            },
+            "InactivePartCount": {
+              "value": {
+                "expression": "countIf(NOT IsActive)",
+                "title": "Inactive parts"
+              }
+            },
+            "CompressionRatio": {
+              "value": {
+                "expression": "sumIf(UncompressedBytes, IsActive) / nullif(sumIf(CompressedBytes, IsActive), 0)",
+                "title": "Compression ratio",
+                "format": {
+                  "number": {
+                    "decimals": 1
+                  }
+                }
+              }
+            },
+            "PartBytesAvg": {
+              "value": {
+                "expression": "avgOrNullIf(BytesOnDisk, IsActive)",
+                "title": "Avg part size",
+                "format": "bytes"
+              }
+            },
+            "PartRowsAvg": {
+              "value": {
+                "expression": "avgOrNullIf(PartRows, IsActive)",
+                "title": "Avg rows / part",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              }
+            },
+            "TableCount": {
+              "value": {
+                "expression": "uniqExactIf((Database, Table), IsActive)",
+                "title": "Tables"
+              }
+            },
+            "PartitionCount": {
+              "value": {
+                "expression": "uniqExactIf((database, table, partition_id), active)",
+                "title": "Partitions"
+              }
+            },
+            "NewestPartTime": {
+              "value": {
+                "expression": "maxOrNullIf(ModificationTime, IsActive)",
+                "title": "Newest part"
+              }
+            }
+          }
+        }
+      },
+      "part_events": {
+        "table": {
+          "from": "part_log",
+          "timestamp": "event_time",
+          "with": {
+            "Host": {
+              "value": {
+                "expression": "hostname",
+                "title": "Host"
+              }
+            },
+            "Database": {
+              "value": {
+                "expression": "database",
+                "title": "Database"
+              }
+            },
+            "Table": {
+              "value": {
+                "expression": "table",
+                "title": "Table"
+              }
+            },
+            "Partition": {
+              "value": {
+                "expression": "partition",
+                "title": "Partition"
+              }
+            },
+            "PartName": {
+              "value": {
+                "expression": "part_name",
+                "title": "Part"
+              }
+            },
+            "EventType": {
+              "value": {
+                "expression": "toString(event_type)",
+                "title": "Event"
+              }
+            },
+            "MergeReason": {
+              "value": {
+                "expression": "toString(merge_reason)",
+                "title": "Merge reason"
+              }
+            },
+            "IsSystemTable": {
+              "value": {
+                "expression": "database IN ('system', 'INFORMATION_SCHEMA', 'information_schema')",
+                "title": "System table"
+              }
+            },
+            "IsNewPart": {
+              "value": {
+                "expression": "event_type = 'NewPart' AND error = 0",
+                "title": "New part"
+              }
+            },
+            "IsDeduplicatedInsert": {
+              "value": {
+                "expression": "event_type = 'NewPart' AND error = 389",
+                "title": "Deduplicated insert"
+              }
+            },
+            "IsMerge": {
+              "value": {
+                "expression": "event_type = 'MergeParts' AND error = 0",
+                "title": "Merge"
+              }
+            },
+            "IsMutatePart": {
+              "value": {
+                "expression": "event_type = 'MutatePart' AND error = 0",
+                "title": "Mutated part"
+              }
+            },
+            "IsRemovePart": {
+              "value": {
+                "expression": "event_type = 'RemovePart'",
+                "title": "Removed part"
+              }
+            },
+            "IsMovePart": {
+              "value": {
+                "expression": "event_type = 'MovePart'",
+                "title": "Moved part"
+              }
+            },
+            "HasError": {
+              "value": {
+                "expression": "error NOT IN (0, 389)",
+                "title": "Has error"
+              }
+            },
+            "DurationMs": {
+              "value": {
+                "expression": "duration_ms",
+                "title": "Duration",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "SizeBytes": {
+              "value": {
+                "expression": "size_in_bytes",
+                "title": "Size",
+                "format": "bytes"
+              }
+            },
+            "EventRows": {
+              "value": {
+                "expression": "rows",
+                "title": "Rows",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              }
+            },
+            "ErrorCode": {
+              "value": {
+                "expression": "error",
+                "title": "Error code"
+              }
+            },
+            "ErrorName": {
+              "value": {
+                "expression": "errorCodeToName(error)",
+                "title": "Error"
+              }
+            },
+            "Exception": {
+              "value": {
+                "expression": "exception",
+                "title": "Exception"
+              }
+            },
+            "PeakMemoryBytes": {
+              "value": {
+                "expression": "peak_memory_usage",
+                "title": "Peak memory",
+                "format": "bytes"
+              }
+            },
+            "PartsEliminated": {
+              "value": {
+                "expression": "greatest(toInt64(length(merged_from)) - if(merge_reason = 'TTLDropMerge', 0, 1), 0)",
+                "title": "Parts eliminated"
+              }
+            },
+            "NewPartCount": {
+              "value": {
+                "expression": "countIf(IsNewPart)",
+                "title": "New parts"
+              }
+            },
+            "NewPartRowsTotal": {
+              "value": {
+                "expression": "sumIf(EventRows, IsNewPart)",
+                "title": "Rows written",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              }
+            },
+            "NewPartBytesTotal": {
+              "value": {
+                "expression": "sumIf(SizeBytes, IsNewPart)",
+                "title": "Bytes written",
+                "format": "bytes"
+              }
+            },
+            "NewPartRowsAvg": {
+              "value": {
+                "expression": "avgOrNullIf(EventRows, IsNewPart)",
+                "title": "Avg rows / new part",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              }
+            },
+            "NewPartBytesAvg": {
+              "value": {
+                "expression": "avgOrNullIf(SizeBytes, IsNewPart)",
+                "title": "Avg new part size",
+                "format": "bytes"
+              }
+            },
+            "NewPartDurationP95": {
+              "value": {
+                "expression": "quantileDDOrNullIf(0.01, 0.95)(DurationMs, IsNewPart)",
+                "title": "Part write p95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "DeduplicatedInsertCount": {
+              "value": {
+                "expression": "countIf(IsDeduplicatedInsert)",
+                "title": "Deduplicated inserts"
+              }
+            },
+            "MergeCount": {
+              "value": {
+                "expression": "countIf(IsMerge)",
+                "title": "Merges"
+              }
+            },
+            "MergedRowsTotal": {
+              "value": {
+                "expression": "sumIf(EventRows, IsMerge)",
+                "title": "Rows merged",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              }
+            },
+            "MergedBytesTotal": {
+              "value": {
+                "expression": "sumIf(SizeBytes, IsMerge)",
+                "title": "Bytes merged",
+                "format": "bytes"
+              }
+            },
+            "MergeDurationP95": {
+              "value": {
+                "expression": "quantileDDOrNullIf(0.01, 0.95)(DurationMs, IsMerge)",
+                "title": "Merge p95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "MergeDurationTotal": {
+              "value": {
+                "expression": "sumIf(DurationMs, IsMerge)",
+                "title": "Merge time",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "MergePeakMemoryMax": {
+              "value": {
+                "expression": "maxOrNullIf(PeakMemoryBytes, IsMerge)",
+                "title": "Merge peak memory",
+                "format": "bytes"
+              }
+            },
+            "PartsEliminatedByMerges": {
+              "value": {
+                "expression": "sumIf(PartsEliminated, IsMerge)",
+                "title": "Parts eliminated by merges"
+              }
+            },
+            "MutatedPartCount": {
+              "value": {
+                "expression": "countIf(IsMutatePart)",
+                "title": "Mutated parts"
+              }
+            },
+            "MutationCount": {
+              "value": {
+                "expression": "uniqExactArrayIf(mutation_ids, IsMutatePart)",
+                "title": "Mutations"
+              }
+            },
+            "RemovedPartCount": {
+              "value": {
+                "expression": "countIf(IsRemovePart)",
+                "title": "Removed parts"
+              }
+            },
+            "PartErrorCount": {
+              "value": {
+                "expression": "countIf(HasError)",
+                "title": "Part errors"
+              }
+            },
+            "PartitionId": { "value": { "expression": "partition_id", "title": "Partition ID" } }
+          }
+        }
+      },
+      "running_merges": {
+        "table": {
+          "from": "merges_by_host",
+          "with": {
+            "Host": { "value": { "expression": "host", "title": "Host" } },
+            "Database": {
+              "value": {
+                "expression": "database",
+                "title": "Database"
+              }
+            },
+            "Table": {
+              "value": {
+                "expression": "table",
+                "title": "Table"
+              }
+            },
+            "ResultPart": {
+              "value": {
+                "expression": "result_part_name",
+                "title": "Result part"
+              }
+            },
+            "Progress": {
+              "value": {
+                "expression": "progress",
+                "title": "Progress",
+                "format": "percent"
+              }
+            },
+            "ProgressLabel": {
+              "value": {
+                "expression": "concat(toString(toUInt8(round(progress * 100))), '%')",
+                "title": "Progress"
+              }
+            },
+            "ElapsedSec": {
+              "value": {
+                "expression": "elapsed",
+                "title": "Elapsed",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "NumParts": {
+              "value": {
+                "expression": "num_parts",
+                "title": "Source parts"
+              }
+            },
+            "TotalSizeBytes": {
+              "value": {
+                "expression": "total_size_bytes_compressed",
+                "title": "Size",
+                "format": "bytes"
+              }
+            },
+            "RowsRead": {
+              "value": {
+                "expression": "rows_read",
+                "title": "Rows read",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              }
+            },
+            "RowsWritten": {
+              "value": {
+                "expression": "rows_written",
+                "title": "Rows written",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              }
+            },
+            "MemoryBytes": {
+              "value": {
+                "expression": "memory_usage",
+                "title": "Memory",
+                "format": "bytes"
+              }
+            },
+            "IsMutation": {
+              "value": {
+                "expression": "is_mutation",
+                "title": "Mutation"
+              }
+            },
+            "MergeAlgorithm": {
+              "value": {
+                "expression": "toString(merge_algorithm)",
+                "title": "Algorithm"
+              }
+            },
+            "RunningMergeCount": {
+              "value": {
+                "expression": "countIf(NOT IsMutation)",
+                "title": "Running merges"
+              }
+            },
+            "RunningMutationCount": {
+              "value": {
+                "expression": "countIf(IsMutation)",
+                "title": "Running mutations"
+              }
+            },
+            "MergeMemoryBytes": {
+              "value": {
+                "expression": "sum(MemoryBytes)",
+                "title": "Merge memory",
+                "format": "bytes"
+              }
+            }
+          }
+        }
+      },
+      "mutations": {
+        "table": {
+          "from": "system.mutations",
+          "with": {
+            "Database": {
+              "value": {
+                "expression": "database",
+                "title": "Database"
+              }
+            },
+            "Table": {
+              "value": {
+                "expression": "table",
+                "title": "Table"
+              }
+            },
+            "MutationId": {
+              "value": {
+                "expression": "mutation_id",
+                "title": "Mutation"
+              }
+            },
+            "Command": {
+              "value": {
+                "expression": "command",
+                "title": "Command"
+              }
+            },
+            "CreateTime": {
+              "value": {
+                "expression": "toDateTime64(create_time, 3)",
+                "title": "Created"
+              }
+            },
+            "IsDone": {
+              "value": {
+                "expression": "is_done",
+                "title": "Done"
+              }
+            },
+            "IsKilled": {
+              "value": {
+                "expression": "is_killed",
+                "title": "Killed"
+              }
+            },
+            "PartsToDo": {
+              "value": {
+                "expression": "parts_to_do",
+                "title": "Parts to do"
+              }
+            },
+            "FailedPart": {
+              "value": {
+                "expression": "latest_failed_part",
+                "title": "Failed part"
+              }
+            },
+            "FailReason": {
+              "value": {
+                "expression": "latest_fail_reason",
+                "title": "Fail reason"
+              }
+            },
+            "FailTime": {
+              "value": {
+                "expression": "toDateTime64(latest_fail_time, 3)",
+                "title": "Failed at"
+              }
+            },
+            "IsStuck": {
+              "value": {
+                "expression": "latest_failed_part != '' AND NOT is_done AND NOT is_killed",
+                "title": "Stuck"
+              }
+            },
+            "MutationStatus": {
+              "value": {
+                "expression": "multiIf(is_done, 'done', is_killed, 'killed', latest_failed_part != '', 'stuck', 'applying')",
+                "title": "Status"
+              }
+            },
+            "PendingMutationCount": {
+              "value": {
+                "expression": "countIf(NOT IsDone)",
+                "title": "Pending mutations"
+              }
+            },
+            "StuckMutationCount": {
+              "value": {
+                "expression": "countIf(IsStuck)",
+                "title": "Stuck mutations"
+              }
+            },
+            "MutationPartsRemaining": {
+              "value": {
+                "expression": "sumIf(PartsToDo, NOT IsDone)",
+                "title": "Parts remaining"
+              }
+            }
+          }
+        }
+      },
+      "detached_parts": {
+        "table": {
+          "from": "detached_parts_by_host",
+          "with": {
+            "Host": { "value": { "expression": "host", "title": "Host" } },
+            "Database": {
+              "value": {
+                "expression": "database",
+                "title": "Database"
+              }
+            },
+            "Table": {
+              "value": {
+                "expression": "table",
+                "title": "Table"
+              }
+            },
+            "PartitionId": {
+              "value": {
+                "expression": "partition_id",
+                "title": "Partition ID"
+              }
+            },
+            "PartName": {
+              "value": {
+                "expression": "name",
+                "title": "Part"
+              }
+            },
+            "BytesOnDisk": {
+              "value": {
+                "expression": "bytes_on_disk",
+                "title": "On disk",
+                "format": "bytes"
+              }
+            },
+            "ModificationTime": {
+              "value": {
+                "expression": "toDateTime64(modification_time, 3)",
+                "title": "Modified"
+              }
+            },
+            "DiskName": {
+              "value": {
+                "expression": "disk",
+                "title": "Disk"
+              }
+            },
+            "DetachReason": {
+              "value": {
+                "expression": "reason",
+                "title": "Reason"
+              }
+            },
+            "DetachedPartCount": {
+              "value": {
+                "expression": "count()",
+                "title": "Detached parts"
+              }
+            }
+          }
+        }
+      },
+      "host_parts": {
+        "table": {
+          "from": "parts_by_host",
+          "with": {
+            "Host": { "value": { "expression": "host", "title": "Host" } },
+            "Database": { "value": { "expression": "database", "title": "Database" } },
+            "Table": { "value": { "expression": "table", "title": "Table" } },
+            "PartitionId": { "value": { "expression": "partition_id", "title": "Partition ID" } },
+            "IsActive": { "value": { "expression": "active", "title": "Active" } }
+          }
+        }
+      },
+      "host_tables": {
+        "table": {
+          "from": "tables_by_host",
+          "with": {
+            "Host": { "value": { "expression": "host", "title": "Host" } },
+            "Database": { "value": { "expression": "database", "title": "Database" } },
+            "Table": { "value": { "expression": "name", "title": "Table" } },
+            "Engine": { "value": { "expression": "engine", "title": "Engine" } },
+            "TablePartsToDelayInsert": {
+              "value": {
+                "expression": "toUInt64OrNull(extract(create_table_query, 'parts_to_delay_insert = ([0-9]+)'))",
+                "title": "Table parts to delay inserts"
+              }
+            }
+          }
+        }
+      },
+      "host_merge_tree_settings": {
+        "table": {
+          "from": "merge_tree_settings_by_host",
+          "with": {
+            "Host": { "value": { "expression": "host", "title": "Host" } },
+            "SettingName": { "value": { "expression": "name", "title": "Setting" } },
+            "SettingValue": { "value": { "expression": "value", "title": "Value" } }
+          }
+        }
+      }
+    }
+  }
+}

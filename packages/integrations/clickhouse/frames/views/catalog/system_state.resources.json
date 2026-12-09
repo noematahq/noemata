@@ -1,0 +1,46 @@
+{
+  "resources": {
+    "disks_by_host": {
+      "enabled": true,
+      "inline_view": {
+        "query": {
+          "from": {
+            "@expr/use": {
+              "ref": "@frames/@clickhouse/clickhouse.templates.json#/expr/system_source",
+              "params": { "source": "system.disks" }
+            }
+          },
+          "select": ["*", { "as": { "host": "FQDN()" } }]
+        }
+      }
+    },
+    "replicas_by_host": {
+      "enabled": true,
+      "inline_view": {
+        "query": {
+          "from": {
+            "@expr/use": {
+              "ref": "@frames/@clickhouse/clickhouse.templates.json#/expr/system_source",
+              "params": { "source": "system.replicas" }
+            }
+          },
+          "select": ["*", { "as": { "host": "FQDN()" } }]
+        }
+      }
+    },
+    "server_settings_by_host": {
+      "enabled": true,
+      "inline_view": {
+        "query": {
+          "from": {
+            "@expr/use": {
+              "ref": "@frames/@clickhouse/clickhouse.templates.json#/expr/system_source",
+              "params": { "source": "system.server_settings" }
+            }
+          },
+          "select": ["*", { "as": { "host": "FQDN()" } }]
+        }
+      }
+    }
+  }
+}

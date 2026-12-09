@@ -1,0 +1,193 @@
+{
+  "title": "PVC {{K8sPersistentVolumeClaimName}}",
+  "page": {
+    "@block/page": {
+      "title": {
+        "@expr/handlebars": "{{K8sPersistentVolumeClaimName}}"
+      },
+      "@block/column": {
+        "items": [
+          {
+            "@block/query_bar": { "comparison": true }
+          },
+          {
+            "@block/row": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/box": {
+                    "width": "fill",
+                    "@block/column": {
+                      "items": [
+                        {
+                          "@block/context": {
+                            "extend": {
+                              "entity_frame": {
+                                "@expr/handlebars": "@opentelemetry/k8s/{{K8sClusterName}}/namespaces/{{K8sNamespaceName}}/pvcs/{{K8sPersistentVolumeClaimName}}"
+                              }
+                            },
+                            "@block/use": "@frames/@opentelemetry/detections.templates.json#/block/k8s_entity_detections"
+                          }
+                        },
+                        {
+                          "@block/table": {
+                            "id": "pvc_phase",
+                            "from": {
+                              "@expr/query": {
+                                "from": "k8s_pvc_status",
+                                "select": ["K8sPersistentVolumeClaimPhase", "PvcPhaseActive"],
+                                "where": "ServiceName = '' AND K8sPersistentVolumeClaimPhase != ''",
+                                "group_by": ["K8sPersistentVolumeClaimPhase"],
+                                "order_by": {
+                                  "by": {
+                                    "PvcPhaseActive": "desc"
+                                  }
+                                }
+                              }
+                            },
+                            "sort": {},
+                            "content_height": "auto",
+                            "empty": "No cluster-receiver claim metrics in the window.",
+                            "columns": [
+                              {
+                                "title": "Phase",
+                                "value": "K8sPersistentVolumeClaimPhase"
+                              },
+                              {
+                                "title": "In phase",
+                                "value": "PvcPhaseActive"
+                              }
+                            ],
+                            "title": "Phase"
+                          }
+                        },
+                        {
+                          "@block/table": {
+                            "id": "pvc_volumes",
+                            "from": {
+                              "@expr/query": {
+                                "from": "k8s_volumes",
+                                "select": [
+                                  "K8sClusterName",
+                                  "K8sNamespaceName",
+                                  "K8sPodName",
+                                  "K8sVolumeName",
+                                  "VolumeAvailable",
+                                  "VolumeCapacity"
+                                ],
+                                "where": "ServiceName = '' AND K8sPodName != ''",
+                                "group_by": [
+                                  "K8sClusterName",
+                                  "K8sNamespaceName",
+                                  "K8sPodName",
+                                  "K8sVolumeName"
+                                ]
+                              }
+                            },
+                            "sort": {},
+                            "content_height": "auto",
+                            "empty": "No kubelet volume samples for this claim in the window.",
+                            "columns": [
+                              {
+                                "title": "Pod",
+                                "value": "K8sPodName"
+                              },
+                              {
+                                "title": "Volume",
+                                "value": "K8sVolumeName"
+                              },
+                              {
+                                "title": "Available",
+                                "value": "VolumeAvailable",
+                                "format": "bytes"
+                              },
+                              {
+                                "title": "Capacity",
+                                "value": "VolumeCapacity",
+                                "format": "bytes"
+                              }
+                            ],
+                            "title": "Mounted by",
+                            "row_trigger": {
+                              "link": {
+                                "route": {
+                                  "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/pods/{K8sPodName}",
+                                  "params": {
+                                    "K8sClusterName": {
+                                      "@expr/get": "K8sClusterName"
+                                    },
+                                    "K8sNamespaceName": {
+                                      "@expr/get": "K8sNamespaceName"
+                                    },
+                                    "K8sPodName": {
+                                      "@expr/get": "K8sPodName"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "@block/use": "@frames/@opentelemetry/k8s/events.templates.json#/block/object_events"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "@block/box": {
+                    "width": "56c",
+                    "@block/kv": {
+                      "id": "pvc_facts",
+                      "from": {
+                        "@expr/query": {
+                          "from": "k8s_pvc_status",
+                          "select": [
+                            "PvcRequest",
+                            "PvcCapacity",
+                            {
+                              "as": {
+                                "StorageClass": "anyIf(K8sStorageClassName, K8sStorageClassName != '')",
+                                "ClaimUid": "anyIf(K8sPersistentVolumeClaimUid, K8sPersistentVolumeClaimUid != '')"
+                              }
+                            }
+                          ],
+                          "where": "ServiceName = ''"
+                        }
+                      },
+                      "direction": "column",
+                      "empty": "No cluster-receiver claim metrics in the window.",
+                      "columns": [
+                        {
+                          "title": "Requested",
+                          "value": "PvcRequest",
+                          "format": "bytes"
+                        },
+                        {
+                          "title": "Capacity",
+                          "value": "PvcCapacity",
+                          "format": "bytes"
+                        },
+                        {
+                          "title": "Storage class",
+                          "value": "StorageClass"
+                        },
+                        {
+                          "title": "UID",
+                          "value": "ClaimUid"
+                        }
+                      ],
+                      "chrome": true,
+                      "title": "Claim"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  }
+}

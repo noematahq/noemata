@@ -1,0 +1,611 @@
+{
+  "templates": {
+    "blocks": {
+      "page": {
+        "reference": {
+          "@block/context": {
+            "id": "in_page_context",
+            "extend": {
+              "in_cores": {
+                "@expr/timeseries_query": {
+                  "from": "thread_cpu",
+                  "select": [
+                    {
+                      "as": {
+                        "RoleName": "if(Role = '', 'no role', Role)"
+                      }
+                    },
+                    "ProcessCpuRate"
+                  ],
+                  "group_by": "RoleName"
+                }
+              },
+              "in_rows": {
+                "@expr/timeseries_query": {
+                  "from": "metrics_gauge",
+                  "where": "MetricName IN ('v8js.memory.heap.used', 'v8js.memory.heap.limit', 'nodejs.eventloop.delay.p99', 'nodejs.eventloop.utilization') AND NOT IsClientService",
+                  "select": [
+                    "InstanceId",
+                    "ServerLabel",
+                    "BuildId",
+                    {
+                      "as": {
+                        "RoleName": "if(Role = '', 'no role', Role)",
+                        "Version": "any(ResourceAttributes['service.version'])"
+                      }
+                    },
+                    "HeapUsedSum",
+                    "HeapLimitSum",
+                    "HeapUsedPeak",
+                    {
+                      "as": {
+                        "LoopDelayMax": "EventLoopDelayMax",
+                        "LoopUtilMax": "EventLoopUtilizationMax",
+                        "FirstAt": "toDateTime64(min(TimeUnix), 3)",
+                        "LastAt": "toDateTime64(max(TimeUnix), 3)"
+                      }
+                    }
+                  ],
+                  "group_by": ["InstanceId", "ServerLabel", "BuildId", "RoleName"]
+                }
+              },
+              "in_heap": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "in_rows"
+                  },
+                  "select": [
+                    "_time_bucket",
+                    "RoleName",
+                    {
+                      "as": {
+                        "HeapShare": "sum(HeapUsedSum) / nullif(sum(HeapLimitSum), 0)"
+                      }
+                    }
+                  ],
+                  "where": "HeapLimitSum > 0",
+                  "group_by": ["_time_bucket", "RoleName"]
+                }
+              },
+              "in_loop": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "in_rows"
+                  },
+                  "select": [
+                    "_time_bucket",
+                    "RoleName",
+                    {
+                      "as": {
+                        "LoopDelayMs": "max(LoopDelayMax) * 1000"
+                      }
+                    }
+                  ],
+                  "where": "LoopDelayMax > 0",
+                  "group_by": ["_time_bucket", "RoleName"]
+                }
+              },
+              "in_totals": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "in_rows"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "ProcessCount": "uniq(InstanceId)",
+                        "ServerCount": "uniq(ServerLabel)",
+                        "BuildCount": "uniqIf(BuildId, BuildId != '')",
+                        "LoopDelayMax": "max(LoopDelayMax) * 1000",
+                        "LoopUtilMax": "max(LoopUtilMax)"
+                      }
+                    }
+                  ]
+                }
+              },
+              "in_builds": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "in_rows"
+                  },
+                  "where": "HeapUsedSum > 0",
+                  "select": [
+                    {
+                      "as": {
+                        "Build": "if(BuildId = '', 'no build id', BuildId)",
+                        "Version": "any(Version)",
+                        "BuildProcessCount": "uniq(InstanceId)",
+                        "Roles": "arrayStringConcat(arraySort(groupUniqArray(RoleName)), ', ')",
+                        "FirstAt": "min(FirstAt)",
+                        "LastAt": "max(LastAt)"
+                      }
+                    }
+                  ],
+                  "group_by": "Build",
+                  "order_by": {
+                    "by": {
+                      "LastAt": "desc"
+                    }
+                  },
+                  "limit": 50
+                }
+              },
+              "in_restarts": {
+                "@expr/query": {
+                  "from": {
+                    "query": {
+                      "from": {
+                        "@expr/get": "in_rows"
+                      },
+                      "where": "HeapUsedSum > 0",
+                      "select": [
+                        "ServerLabel",
+                        {
+                          "as": {
+                            "RoleName": "any(RoleName)",
+                            "StartCount": "uniq(InstanceId)",
+                            "LastSeen": "max(LastAt)",
+                            "PeakHeap": "max(HeapUsedPeak)"
+                          }
+                        }
+                      ],
+                      "group_by": "ServerLabel"
+                    }
+                  },
+                  "select": [
+                    "ServerLabel",
+                    "RoleName",
+                    "StartCount",
+                    "LastSeen",
+                    "PeakHeap",
+                    {
+                      "as": {
+                        "Server": "if(length(ServerLabel) = 36 AND countSubstrings(ServerLabel, '-') = 4, substring(ServerLabel, 1, 8), ServerLabel)",
+                        "StartShare": "StartCount / nullif(max(StartCount) OVER (), 0)",
+                        "StartLabel": "toString(StartCount)"
+                      }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "StartCount": "desc"
+                    }
+                  },
+                  "limit": 50
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "md",
+              "items": [
+                {
+                  "@block/panel": {
+                    "title": "The fleet over the selected range",
+                    "description": "Servers, runners and viewers with runtime metrics in the selected range, plus the fleet’s worst event-loop delay and peak utilization.",
+                    "@block/kv": {
+                      "id": "in_totals",
+                      "chrome": false,
+                      "direction": "row",
+                      "from": "in_totals",
+                      "columns": [
+                        {
+                          "title": "Processes seen",
+                          "value": "ProcessCount",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Servers",
+                          "value": "ServerCount",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Builds",
+                          "value": "BuildCount",
+                          "format": "number"
+                        },
+                        {
+                          "title": "Worst loop delay p99",
+                          "value": "LoopDelayMax",
+                          "format": {
+                            "duration": {
+                              "input": "milliseconds"
+                            }
+                          }
+                        },
+                        {
+                          "title": "Peak loop utilization",
+                          "value": "LoopUtilMax",
+                          "format": "percent"
+                        }
+                      ]
+                    }
+                  }
+                },
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "75r",
+                    "gap": "md",
+                    "items": [
+                      {
+                        "cols": 4,
+                        "@block/panel": {
+                          "title": "How much CPU does the fleet use?",
+                          "description": "Process CPU cores over the selected range, grouped by role.",
+                          "@block/plot": {
+                            "area_y": {
+                              "id": "in_cores",
+                              "chrome": false,
+                              "height": "50r",
+                              "from": "in_cores",
+                              "y": "ProcessCpuRate",
+                              "color": "RoleName",
+                              "scales": {
+                                "y": {
+                                  "label": "CPU cores"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "cols": 4,
+                        "@block/panel": {
+                          "title": "How full is the heap?",
+                          "description": "V8 heap use as a share of each role’s combined heap limit over the selected range.",
+                          "@block/plot": {
+                            "line_y": {
+                              "id": "in_heap",
+                              "chrome": false,
+                              "height": "50r",
+                              "from": "in_heap",
+                              "y": "HeapShare",
+                              "color": "RoleName",
+                              "scales": {
+                                "y": {
+                                  "label": "Heap of limit",
+                                  "format": "percent",
+                                  "domain": [0, 1]
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "cols": 4,
+                        "@block/panel": {
+                          "title": "Is an event loop blocked?",
+                          "description": "The highest per-process p99 event-loop delay for each role and time bucket.",
+                          "@block/plot": {
+                            "line_y": {
+                              "id": "in_loop",
+                              "chrome": false,
+                              "height": "50r",
+                              "from": "in_loop",
+                              "y": "LoopDelayMs",
+                              "color": "RoleName",
+                              "scales": {
+                                "y": {
+                                  "label": "Loop delay p99",
+                                  "format": {
+                                    "duration": {
+                                      "input": "milliseconds"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/use": "@frames/@noemata/overview.templates.json#/block/instances"
+                },
+                {
+                  "@block/grid": {
+                    "cols": 12,
+                    "default_rows": 1,
+                    "row_height": "83r",
+                    "gap": "md",
+                    "items": [
+                      {
+                        "cols": 6,
+                        "@block/panel": {
+                          "title": "Which builds are running?",
+                          "description": "Builds reported by runtime metrics, with process count, roles, and first and last seen times. Select a build to list its processes in the selected range; each process links to its instance page.",
+                          "@block/table": {
+                            "id": "in_builds",
+                            "chrome": false,
+                            "compact": true,
+                            "empty": "No runtime metric in this range.",
+                            "from": "in_builds",
+                            "overflow": {
+                              "scroll": {}
+                            },
+                            "height": "63r",
+                            "columns": [
+                              {
+                                "title": "Build",
+                                "value": "Build",
+                                "subtitle": "Version"
+                              },
+                              {
+                                "title": "Processes",
+                                "value": "BuildProcessCount",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Roles",
+                                "value": "Roles"
+                              },
+                              {
+                                "title": "First seen",
+                                "value": "FirstAt",
+                                "format": "relative"
+                              },
+                              {
+                                "title": "Last seen",
+                                "value": "LastAt",
+                                "format": "relative"
+                              }
+                            ],
+                            "row_trigger": {
+                              "click": {
+                                "@block/drawer": {
+                                  "title": {
+                                    "@expr/handlebars": "Processes on build {{Build}}"
+                                  },
+                                  "size": "lg",
+                                  "@block/context": {
+                                    "extend": {
+                                      "selected_build": {
+                                        "@expr/get": "Build"
+                                      }
+                                    },
+                                    "@block/table": {
+                                      "id": "in_build_processes",
+                                      "chrome": false,
+                                      "compact": true,
+                                      "empty": "No runtime metric in this range.",
+                                      "from": {
+                                        "@expr/query": {
+                                          "from": {
+                                            "@expr/get": "in_rows"
+                                          },
+                                          "where": "HeapUsedSum > 0 AND if(BuildId = '', 'no build id', BuildId) = {selected_build:String}",
+                                          "select": [
+                                            "InstanceId",
+                                            {
+                                              "as": {
+                                                "Instance": "substring(InstanceId, 1, 8)",
+                                                "Server": "any(if(length(ServerLabel) = 36 AND countSubstrings(ServerLabel, '-') = 4, substring(ServerLabel, 1, 8), ServerLabel))",
+                                                "RoleName": "any(RoleName)",
+                                                "FirstAt": "min(FirstAt)",
+                                                "LastAt": "max(LastAt)",
+                                                "PeakHeap": "max(HeapUsedPeak)"
+                                              }
+                                            }
+                                          ],
+                                          "group_by": "InstanceId",
+                                          "order_by": {
+                                            "by": {
+                                              "FirstAt": "desc"
+                                            }
+                                          },
+                                          "limit": 200
+                                        }
+                                      },
+                                      "columns": [
+                                        {
+                                          "title": "Process",
+                                          "value": "Instance"
+                                        },
+                                        {
+                                          "title": "Server",
+                                          "value": "Server",
+                                          "subtitle": "RoleName"
+                                        },
+                                        {
+                                          "title": "First seen",
+                                          "value": "FirstAt",
+                                          "format": {
+                                            "date": {
+                                              "absolute": "MMM d HH:mm"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "title": "Last seen",
+                                          "value": "LastAt",
+                                          "format": {
+                                            "date": {
+                                              "absolute": "MMM d HH:mm"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "title": "Peak heap",
+                                          "value": "PeakHeap",
+                                          "format": "bytes"
+                                        }
+                                      ],
+                                      "row_trigger": {
+                                        "link": {
+                                          "route": {
+                                            "route": "@noemata/instances/{InstanceId}",
+                                            "params": {
+                                              "InstanceId": {
+                                                "@expr/get": "InstanceId"
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "cols": 6,
+                        "@block/panel": {
+                          "title": "Which servers restart?",
+                          "description": "Process starts per server in the selected range, counted by distinct service instance IDs. Select a server to list its processes in the selected range; each process links to its instance page.",
+                          "@block/table": {
+                            "id": "in_restarts",
+                            "chrome": false,
+                            "compact": true,
+                            "empty": "No runtime metric in this range.",
+                            "from": "in_restarts",
+                            "overflow": {
+                              "scroll": {}
+                            },
+                            "height": "63r",
+                            "columns": [
+                              {
+                                "title": "Server",
+                                "value": "Server",
+                                "subtitle": "RoleName"
+                              },
+                              {
+                                "title": "Process starts",
+                                "column": "StartShare",
+                                "@block/progress": {
+                                  "size": "sm",
+                                  "value": {
+                                    "@expr/get": "StartShare"
+                                  },
+                                  "append": {
+                                    "@expr/get": "StartLabel"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Peak heap",
+                                "value": "PeakHeap",
+                                "format": "bytes"
+                              },
+                              {
+                                "title": "Last seen",
+                                "value": "LastSeen",
+                                "format": "relative"
+                              }
+                            ],
+                            "row_trigger": {
+                              "click": {
+                                "@block/drawer": {
+                                  "title": {
+                                    "@expr/handlebars": "Process starts on {{Server}}"
+                                  },
+                                  "size": "lg",
+                                  "@block/context": {
+                                    "extend": {
+                                      "selected_server": {
+                                        "@expr/get": "ServerLabel"
+                                      }
+                                    },
+                                    "@block/table": {
+                                      "id": "in_server_processes",
+                                      "chrome": false,
+                                      "compact": true,
+                                      "empty": "No runtime metric in this range.",
+                                      "from": {
+                                        "@expr/query": {
+                                          "from": {
+                                            "@expr/get": "in_rows"
+                                          },
+                                          "where": "HeapUsedSum > 0 AND ServerLabel = {selected_server:String}",
+                                          "select": [
+                                            "InstanceId",
+                                            {
+                                              "as": {
+                                                "Instance": "substring(InstanceId, 1, 8)",
+                                                "Build": "if(any(BuildId) = '', 'no build id', substring(any(BuildId), 1, 12))",
+                                                "FirstAt": "min(FirstAt)",
+                                                "LastAt": "max(LastAt)",
+                                                "PeakHeap": "max(HeapUsedPeak)"
+                                              }
+                                            }
+                                          ],
+                                          "group_by": "InstanceId",
+                                          "order_by": {
+                                            "by": {
+                                              "FirstAt": "desc"
+                                            }
+                                          },
+                                          "limit": 200
+                                        }
+                                      },
+                                      "columns": [
+                                        {
+                                          "title": "Process",
+                                          "value": "Instance"
+                                        },
+                                        {
+                                          "title": "Build",
+                                          "value": "Build"
+                                        },
+                                        {
+                                          "title": "First seen",
+                                          "value": "FirstAt",
+                                          "format": {
+                                            "date": {
+                                              "absolute": "MMM d HH:mm"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "title": "Last seen",
+                                          "value": "LastAt",
+                                          "format": {
+                                            "date": {
+                                              "absolute": "MMM d HH:mm"
+                                            }
+                                          }
+                                        },
+                                        {
+                                          "title": "Peak heap",
+                                          "value": "PeakHeap",
+                                          "format": "bytes"
+                                        }
+                                      ],
+                                      "row_trigger": {
+                                        "link": {
+                                          "route": {
+                                            "route": "@noemata/instances/{InstanceId}",
+                                            "params": {
+                                              "InstanceId": {
+                                                "@expr/get": "InstanceId"
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

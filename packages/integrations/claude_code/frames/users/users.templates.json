@@ -1,0 +1,251 @@
+{
+  "templates": {
+    "blocks": {
+      "user_spend_over_time": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "users_by": {
+                "@expr/url_state": {
+                  "key": "users_by",
+                  "schema": {
+                    "type": "string"
+                  },
+                  "defaults": "Cost"
+                }
+              }
+            },
+            "block": {
+              "@block/context": {
+                "extend": {
+                  "top_users": {
+                    "@expr/query": {
+                      "from": "metrics_sum",
+                      "select": {
+                        "@expr/case": {
+                          "lookup": {
+                            "from": { "@expr/get": "users_by" },
+                            "cases": {
+                              "Tokens": [{ "as": { "Amount": "Tokens" } }, "UserLabel"],
+                              "Active sessions": [
+                                { "as": { "Amount": "ActiveSessionCount" } },
+                                "UserLabel"
+                              ]
+                            },
+                            "default": [{ "as": { "Amount": "Cost" } }, "UserLabel"]
+                          }
+                        }
+                      },
+                      "where": "UserEmail != ''",
+                      "group_by": "UserLabel",
+                      "order_by": {
+                        "by": {
+                          "Amount": "desc"
+                        }
+                      },
+                      "limit": 10
+                    }
+                  }
+                },
+                "block": {
+                  "@block/plot": {
+                    "bar_y": {
+                      "id": "user_spend_over_time",
+                      "from": {
+                        "@expr/timeseries_query": {
+                          "from": "metrics_sum",
+                          "select": {
+                            "@expr/case": {
+                              "lookup": {
+                                "from": { "@expr/get": "users_by" },
+                                "cases": {
+                                  "Tokens": [
+                                    { "as": { "Amount": "Tokens" } },
+                                    {
+                                      "as": {
+                                        "UserKey": "if(UserLabel IN (SELECT UserLabel FROM top_users), UserLabel, 'other')"
+                                      }
+                                    }
+                                  ],
+                                  "Active sessions": [
+                                    { "as": { "Amount": "ActiveSessionCount" } },
+                                    {
+                                      "as": {
+                                        "UserKey": "if(UserLabel IN (SELECT UserLabel FROM top_users), UserLabel, 'other')"
+                                      }
+                                    }
+                                  ]
+                                },
+                                "default": [
+                                  { "as": { "Amount": "Cost" } },
+                                  {
+                                    "as": {
+                                      "UserKey": "if(UserLabel IN (SELECT UserLabel FROM top_users), UserLabel, 'other')"
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          },
+                          "where": "UserEmail != ''",
+                          "group_by": "UserKey"
+                        }
+                      },
+                      "y": "Amount",
+                      "color": "UserKey",
+                      "scales": {
+                        "y": {
+                          "label": {
+                            "@expr/context_state": "users_by"
+                          }
+                        }
+                      },
+                      "empty": "No user-attributed telemetry in the window. Identity rides on the native OTLP signals, so a workspace collecting only transcripts has none.",
+                      "title": {
+                        "@expr/case": {
+                          "lookup": {
+                            "from": { "@expr/get": "users_by" },
+                            "cases": {
+                              "Tokens": "Tokens by user",
+                              "Active sessions": "Active sessions by user"
+                            },
+                            "default": "Spend by user"
+                          }
+                        }
+                      },
+                      "description": "The selected measure per bucket, stacked by user. The ten users with the highest total in the window are named; the rest are `other`. The chart reads metrics because transcripts ingested before Noemata wrote the collector configuration carry no identity, while metrics identify the user of every session.",
+                      "aside": {
+                        "@block/option": {
+                          "single": {
+                            "placeholder": "Measure",
+                            "options": [
+                              {
+                                "value": "Cost"
+                              },
+                              {
+                                "value": "Tokens"
+                              },
+                              {
+                                "value": "Active sessions"
+                              }
+                            ],
+                            "selected": {
+                              "@expr/context_state": "users_by"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "users_table": {
+        "reference": {
+          "@block/table": {
+            "id": "users_table",
+            "from": {
+              "@expr/query": {
+                "from": "metrics_sum",
+                "select": [
+                  "UserEmail",
+                  "UserLabel",
+                  "ActiveSessionCount",
+                  "Cost",
+                  "Tokens",
+                  "LinesChanged",
+                  "PullRequestCount",
+                  "CommitCount",
+                  "CliActiveSeconds",
+                  "LastActive"
+                ],
+                "where": "UserEmail != ''",
+                "group_by": ["UserEmail", "UserLabel"],
+                "order_by": {
+                  "by": {
+                    "Cost": "desc"
+                  }
+                },
+                "limit": 100
+              }
+            },
+            "columns": [
+              {
+                "title": "User",
+                "column": "UserEmail",
+                "@block/link": {
+                  "route": {
+                    "route": "@claude_code/users/{UserEmail}",
+                    "params": {
+                      "UserEmail": {
+                        "@expr/get": "UserEmail"
+                      }
+                    },
+                    "text": {
+                      "@expr/get": "UserLabel"
+                    }
+                  }
+                }
+              },
+              {
+                "title": "Active sessions",
+                "value": "ActiveSessionCount"
+              },
+              {
+                "title": "Cost",
+                "value": "Cost",
+                "format": {
+                  "currency": "USD"
+                }
+              },
+              {
+                "title": "Tokens",
+                "value": "Tokens",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
+                "title": "LOC changed",
+                "value": "LinesChanged",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
+                "title": "PRs",
+                "value": "PullRequestCount"
+              },
+              {
+                "title": "Commits",
+                "value": "CommitCount"
+              },
+              {
+                "title": "Agent time",
+                "value": "CliActiveSeconds",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              },
+              {
+                "title": "Last active",
+                "value": "LastActive"
+              }
+            ],
+            "title": "Users",
+            "description": "Everyone with telemetry in the window. `Active sessions` counts sessions that spent tokens — the conversation count — not process spawns, of which there are roughly twelve per conversation. Agent time sums across concurrent processes, so it is a workload total that can exceed wall clock."
+          }
+        }
+      }
+    }
+  }
+}

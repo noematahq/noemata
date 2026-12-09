@@ -1,0 +1,120 @@
+{
+  "resources": {
+    "collector_sums": {
+      "enabled": false,
+      "rollup": {
+        "from": "metrics_sum",
+        "dimensions": [
+          "ServiceName",
+          "ResourceAttributes",
+          "MetricName",
+          "Attributes",
+          "StartTimeUnix"
+        ],
+        "measures": [
+          "AcceptedDelta",
+          "RefusedDelta",
+          "ReceiverFailedDelta",
+          "SentDelta",
+          "SendFailedDelta",
+          "EnqueueFailedDelta",
+          "ScrapedDelta",
+          "ScrapeErroredDelta",
+          "ProcInDelta",
+          "ProcOutDelta",
+          "ProcDroppedDelta",
+          "MemoryLimiterRefusedDelta",
+          "FailedItemsDelta",
+          "CpuSecondsDelta",
+          "AllocDelta",
+          "UptimeSeconds",
+          "OpenFiles",
+          "LastSeen",
+          "InstanceCollector",
+          "InstanceHostName",
+          "InstanceVersion",
+          {
+            "as": {
+              "FirstSeen": "min(toDateTime64(TimeUnix, 3, 'UTC'))",
+              "LastSeenAt": "max(toDateTime64(TimeUnix, 3, 'UTC'))"
+            }
+          }
+        ],
+        "variants": {
+          "1m": {
+            "grain": "1m",
+            "retention": "7d"
+          },
+          "5m": {
+            "grain": "5m",
+            "retention": "30d"
+          },
+          "15m": {
+            "grain": "15m",
+            "retention": "90d"
+          },
+          "1h": {
+            "grain": "1h",
+            "retention": "400d"
+          }
+        }
+      }
+    },
+    "metrics_sum_exporter": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['exporter']"
+      }
+    },
+    "metrics_sum_noemata_collector_instance": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "ResourceAttributes['noemata.collector.instance']"
+      }
+    },
+    "metrics_sum_otel_signal": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['otel.signal']"
+      }
+    },
+    "metrics_sum_processor": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['processor']"
+      }
+    },
+    "metrics_sum_receiver": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['receiver']"
+      }
+    },
+    "metrics_sum_scraper": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['scraper']"
+      }
+    },
+    "metrics_sum_service_version": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "ResourceAttributes['service.version']"
+      }
+    },
+    "metrics_sum_transport": {
+      "enabled": false,
+      "column": {
+        "table": "metrics_sum",
+        "expression": "Attributes['transport']"
+      }
+    }
+  }
+}

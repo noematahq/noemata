@@ -1,0 +1,15 @@
+{
+  /* The marketing site is dark-only, so the docs are too: force the dark theme
+    and drop the toggle (see ThemeSelect override). Inlined to avoid FOUC. */
+}
+<script is:inline>
+  document.documentElement.dataset.theme = 'dark';
+  try {
+    localStorage.setItem('starlight-theme', 'dark');
+  } catch {
+    /* localStorage unavailable — the data-theme above is enough. */
+  }
+  // Some Starlight components call into this global; keep it as a no-op since
+  // there is no theme picker to update.
+  window.StarlightThemeProvider = { updatePickers() {} };
+</script>

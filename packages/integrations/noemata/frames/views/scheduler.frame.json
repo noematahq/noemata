@@ -1,0 +1,472 @@
+{
+  "view": {
+    "imports": {
+      "@noemata/views/spans": {
+        "tables": [
+          "traces",
+          "entry_requests",
+          "outbound_calls",
+          "db_calls",
+          "web_vitals",
+          "browser_errors"
+        ]
+      },
+      "@noemata/views/metrics_gauge": {
+        "tables": [
+          "metrics_gauge",
+          "k8s_pod_usage",
+          "k8s_node_usage",
+          "k8s_node_status",
+          "k8s_pod_phase",
+          "k8s_workloads",
+          "k8s_service_endpoints",
+          "k8s_hpa",
+          "k8s_volumes",
+          "k8s_resource_quota",
+          "k8s_cronjobs"
+        ]
+      },
+      "@noemata/views/metrics_sum": {
+        "tables": ["metrics_sum"]
+      },
+      "@noemata/views/metrics_histogram": {
+        "tables": ["metrics_histogram"]
+      }
+    },
+    "tables": {
+      "scheduler_passes": {
+        "table": {
+          "from": "traces",
+          "where": "startsWith(SpanName, 'scheduler.')",
+          "with": {
+            "Pass": {
+              "value": {
+                "expression": "SpanName",
+                "title": "Pass"
+              }
+            },
+            "SchedulerWorkflows": {
+              "value": {
+                "expression": "toUInt32OrNull(SpanAttributes['noemata.scheduler.workflows'])",
+                "title": "Scheduled workflows"
+              }
+            },
+            "SchedulerCandidates": {
+              "value": {
+                "expression": "toUInt32OrNull(SpanAttributes['noemata.scheduler.candidates'])",
+                "title": "Due occurrences"
+              }
+            },
+            "SchedulerEligible": {
+              "value": {
+                "expression": "toUInt32OrNull(SpanAttributes['noemata.scheduler.eligible'])",
+                "title": "Eligible"
+              }
+            },
+            "SchedulerAdmitted": {
+              "value": {
+                "expression": "toUInt32OrNull(SpanAttributes['noemata.scheduler.admitted'])",
+                "title": "Admitted"
+              }
+            },
+            "SchedulerLaunched": {
+              "value": {
+                "expression": "toUInt32OrNull(SpanAttributes['noemata.scheduler.launched'])",
+                "title": "Launched"
+              }
+            },
+            "SchedulerInflight": {
+              "value": {
+                "expression": "toUInt32OrNull(SpanAttributes['noemata.scheduler.inflight'])",
+                "title": "In flight"
+              }
+            },
+            "IsTick": "SpanName = 'scheduler.tick'",
+            "IsPull": "SpanName = 'scheduler.pull'",
+            "PassCount": {
+              "value": {
+                "expression": "toUInt32(count())",
+                "title": "Passes"
+              }
+            },
+            "FailedPassCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsError))",
+                "title": "Failed"
+              }
+            },
+            "TickCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsTick))",
+                "title": "Ticks"
+              }
+            },
+            "PullCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsPull))",
+                "title": "Pulls"
+              }
+            },
+            "LaunchedTotal": {
+              "value": {
+                "expression": "sum(SchedulerLaunched)",
+                "title": "Runs launched"
+              }
+            },
+            "TickDurationP95": {
+              "value": {
+                "expression": "quantileOrNullIf(0.95)(DurationMs, IsTick)",
+                "title": "Tick p95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "TickDurationMax": {
+              "value": {
+                "expression": "maxOrNullIf(DurationMs, IsTick)",
+                "title": "Tick max",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "journal_calls": {
+        "table": {
+          "from": "traces",
+          "where": "startsWith(SpanName, 'journal.')",
+          "with": {
+            "JournalOperation": {
+              "value": {
+                "expression": "SpanName",
+                "title": "Operation"
+              }
+            },
+            "JournalSlots": {
+              "value": {
+                "expression": "toUInt32OrNull(SpanAttributes['noemata.journal.slots'])",
+                "title": "Slots"
+              }
+            },
+            "JournalCallCount": {
+              "value": {
+                "expression": "toUInt32(count())",
+                "title": "Calls"
+              }
+            },
+            "JournalFailureCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsError))",
+                "title": "Failed"
+              }
+            },
+            "JournalSlotsTotal": {
+              "value": {
+                "expression": "sum(JournalSlots)",
+                "title": "Slots"
+              }
+            },
+            "JournalTimeTotal": {
+              "value": {
+                "expression": "sum(DurationMs)",
+                "title": "Time in journal",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "coordination_calls": {
+        "table": {
+          "from": "traces",
+          "where": "startsWith(SpanName, 'coordination.')",
+          "with": {
+            "CoordinationOperation": {
+              "value": {
+                "expression": "SpanName",
+                "title": "Operation"
+              }
+            },
+            "CoordinationKeys": {
+              "value": {
+                "expression": "toUInt32OrNull(SpanAttributes['noemata.coordination.keys'])",
+                "title": "Keys"
+              }
+            },
+            "CoordinationCallCount": {
+              "value": {
+                "expression": "toUInt32(count())",
+                "title": "Calls"
+              }
+            },
+            "CoordinationFailureCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsError))",
+                "title": "Failed"
+              }
+            },
+            "CoordinationKeysTotal": {
+              "value": {
+                "expression": "sum(CoordinationKeys)",
+                "title": "Keys"
+              }
+            }
+          }
+        }
+      },
+      "scheduler_state": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_gauge"
+          },
+          "with": {
+            "RunsInflight": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'noemata.scheduler.runs.inflight'",
+                "combine": "sum",
+                "title": "Runs in flight"
+              }
+            },
+            "RunsPending": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'noemata.scheduler.runs.pending'",
+                "combine": "sum",
+                "title": "Runs pending"
+              }
+            },
+            "SchedulerCapacity": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'noemata.scheduler.capacity'",
+                "combine": "sum",
+                "title": "Capacity"
+              }
+            },
+            "LeasesHeld": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'noemata.scheduler.leases.held'",
+                "combine": "sum",
+                "title": "Leases held"
+              }
+            }
+          }
+        }
+      },
+      "scheduler_ticks": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_sum"
+          },
+          "with": {
+            "TickCount": {
+              "counter": {
+                "value": "Value",
+                "temporality": "cumulative",
+                "nullable": false,
+                "monotonic": true,
+                "where": "MetricName = 'noemata.scheduler.ticks'",
+                "title": "Ticks"
+              }
+            },
+            "SkippedTickCount": {
+              "counter": {
+                "value": "Value",
+                "temporality": "cumulative",
+                "nullable": false,
+                "monotonic": true,
+                "where": "MetricName = 'noemata.scheduler.ticks' AND TickOutcome = 'skipped'",
+                "title": "Skipped ticks"
+              }
+            },
+            "FailedTickCount": {
+              "counter": {
+                "value": "Value",
+                "temporality": "cumulative",
+                "nullable": false,
+                "monotonic": true,
+                "where": "MetricName = 'noemata.scheduler.ticks' AND TickOutcome = 'failed'",
+                "title": "Failed ticks"
+              }
+            },
+            "TickRate": {
+              "rate": {
+                "of": "TickCount",
+                "title": "Ticks / s"
+              }
+            }
+          }
+        }
+      },
+      "scheduler_tick_durations": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_histogram"
+          },
+          "with": {
+            "TickOutcome": {
+              "value": {
+                "expression": "Attributes['noemata.scheduler.tick.outcome']",
+                "title": "Outcome"
+              }
+            },
+            "TickLatency": {
+              "distribution": {
+                "buckets": "BucketCounts",
+                "bounds": "ExplicitBounds",
+                "sum": "Sum",
+                "min": "Min",
+                "max": "Max",
+                "temporality": "cumulative",
+                "where": "MetricName = 'noemata.scheduler.tick.duration'"
+              }
+            },
+            "TickObservationCount": {
+              "observations": {
+                "of": "TickLatency",
+                "title": "Ticks"
+              }
+            },
+            "TickMean": {
+              "mean": {
+                "of": "TickLatency",
+                "title": "Mean",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "TickP50": {
+              "quantile": {
+                "of": "TickLatency",
+                "at": 0.5,
+                "title": "p50",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "TickP95": {
+              "quantile": {
+                "of": "TickLatency",
+                "at": 0.95,
+                "title": "p95",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "TickMax": {
+              "maximum": {
+                "of": "TickLatency",
+                "title": "Max",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "workflow_run_durations": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_histogram"
+          },
+          "with": {
+            "RunOutcome": {
+              "value": {
+                "expression": "Attributes['noemata.workflow.run.outcome']",
+                "title": "Outcome"
+              }
+            },
+            "RunLatency": {
+              "distribution": {
+                "buckets": "BucketCounts",
+                "bounds": "ExplicitBounds",
+                "sum": "Sum",
+                "min": "Min",
+                "max": "Max",
+                "temporality": "cumulative",
+                "where": "MetricName = 'noemata.workflow.run.duration'"
+              }
+            },
+            "RunObservationCount": {
+              "observations": {
+                "of": "RunLatency",
+                "title": "Runs"
+              }
+            },
+            "RunMean": {
+              "mean": {
+                "of": "RunLatency",
+                "title": "Mean",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "RunP50": {
+              "quantile": {
+                "of": "RunLatency",
+                "at": 0.5,
+                "title": "p50",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "RunP95": {
+              "quantile": {
+                "of": "RunLatency",
+                "at": 0.95,
+                "title": "p95",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "RunMax": {
+              "maximum": {
+                "of": "RunLatency",
+                "title": "Max",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,162 @@
+{
+  "view": {
+    "imports": {
+      "@opentelemetry/views/metrics_sum": {
+        "tables": ["metrics_sum"]
+      },
+      "@opentelemetry/views/metrics_histogram": {
+        "tables": ["metrics_histogram"]
+      },
+      "@opentelemetry/views/metrics_gauge": {
+        "tables": ["metrics_gauge"]
+      }
+    },
+    "tables": {
+      "jvm": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_sum"
+          },
+          "where": "MetricName LIKE 'jvm.%'",
+          "with": {
+            "JvmMemoryPool": {
+              "value": {
+                "expression": "Attributes['jvm.memory.pool.name']",
+                "title": "Memory pool"
+              }
+            },
+            "JvmMemoryType": {
+              "value": {
+                "expression": "Attributes['jvm.memory.type']",
+                "title": "Memory type"
+              }
+            },
+            "JvmThreadState": {
+              "value": {
+                "expression": "Attributes['jvm.thread.state']",
+                "title": "Thread state"
+              }
+            },
+            "JvmThreadDaemon": {
+              "value": {
+                "expression": "Attributes['jvm.thread.daemon']",
+                "title": "Daemon thread"
+              }
+            },
+            "JvmHeapUsed": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'jvm.memory.used'",
+                "combine": "sum",
+                "title": "Heap used",
+                "format": {
+                  "bytes": {}
+                }
+              }
+            },
+            "JvmHeapLimit": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'jvm.memory.limit'",
+                "combine": "sum",
+                "title": "Heap limit",
+                "format": {
+                  "bytes": {}
+                }
+              }
+            },
+            "JvmThreads": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'jvm.thread.count'",
+                "combine": "sum",
+                "title": "Threads"
+              }
+            }
+          }
+        }
+      },
+      "jvm_histograms": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_histogram"
+          },
+          "where": "MetricName LIKE 'jvm.%'",
+          "with": {
+            "JvmGcName": {
+              "value": {
+                "expression": "Attributes['jvm.gc.name']",
+                "title": "Collector"
+              }
+            },
+            "JvmGcAction": {
+              "value": {
+                "expression": "Attributes['jvm.gc.action']",
+                "title": "GC action"
+              }
+            },
+            "JvmGcPauses": {
+              "distribution": {
+                "buckets": "BucketCounts",
+                "bounds": "ExplicitBounds",
+                "sum": "Sum",
+                "temporality": "cumulative",
+                "where": "MetricName = 'jvm.gc.duration'",
+                "title": "GC pauses"
+              }
+            },
+            "JvmGcCollectionCount": {
+              "observations": {
+                "of": "JvmGcPauses",
+                "title": "Collections"
+              }
+            },
+            "JvmGcMeanPause": {
+              "mean": {
+                "of": "JvmGcPauses",
+                "title": "Mean pause",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            },
+            "JvmGcP95Pause": {
+              "quantile": {
+                "of": "JvmGcPauses",
+                "at": 0.95,
+                "title": "p95 pause",
+                "format": {
+                  "duration": {
+                    "input": "seconds"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "jvm_gauges": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_gauge"
+          },
+          "where": "MetricName LIKE 'jvm.%'",
+          "with": {
+            "JvmCpuUtilization": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'jvm.cpu.recent_utilization'",
+                "reduce": "avg",
+                "combine": "avg",
+                "title": "Process CPU",
+                "format": "percent"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,293 @@
+{
+  "templates": {
+    "blocks": {
+      "storage_kpis": {
+        "reference": {
+          "@block/grid": {
+            "cols": 12,
+            "default_rows": 1,
+            "items": [
+              {
+                "cols": 3,
+                "@block/stat": {
+                  "id": "storage_kpi_bytes",
+                  "title": "OTel tables on disk",
+                  "format": "bytes",
+                  "from": "otel_parts",
+                  "value": "TotalBytes",
+                  "series": false,
+                  "empty": "system.parts is not readable here."
+                }
+              },
+              {
+                "cols": 3,
+                "@block/stat": {
+                  "id": "storage_kpi_rows",
+                  "title": "Rows stored",
+                  "format": {
+                    "number": {
+                      "compact": true
+                    }
+                  },
+                  "from": "otel_parts",
+                  "value": "TotalRows",
+                  "description": "Rows in the active parts of every `otel*` table in this database, including helper tables such as `otel_traces_trace_id_ts` and renamed `*_old` tables, so the count is larger than the number of spans, logs, and metric points.",
+                  "series": false,
+                  "empty": "system.parts is not readable here."
+                }
+              },
+              {
+                "cols": 3,
+                "@block/stat": {
+                  "id": "storage_kpi_compression",
+                  "title": "Compression ratio",
+                  "format": {
+                    "number": {
+                      "decimals": 1
+                    }
+                  },
+                  "from": "otel_parts",
+                  "value": "CompressionRatio",
+                  "series": false,
+                  "empty": "system.parts is not readable here."
+                }
+              },
+              {
+                "cols": 3,
+                "@block/stat": {
+                  "id": "storage_kpi_parts",
+                  "title": "Active parts",
+                  "from": "otel_parts",
+                  "value": "ActivePartCount",
+                  "series": false,
+                  "empty": "system.parts is not readable here."
+                }
+              }
+            ]
+          }
+        }
+      },
+      "storage_treemap": {
+        "reference": {
+          "@block/treemap": {
+            "id": "storage_treemap",
+            "from": {
+              "@expr/unbound_query": {
+                "from": "parts",
+                "select": ["TotalBytes"],
+                "where": "IsActive",
+                "group_by": ["Signal", "Table"],
+                "order_by": {
+                  "by": {
+                    "TotalBytes": "desc"
+                  }
+                }
+              }
+            },
+            "group": ["Signal", "Table"],
+            "value": "TotalBytes",
+            "scales": {
+              "value": {
+                "format": "bytes"
+              }
+            },
+            "title": "On-disk footprint",
+            "description": "Active parts of every `otel%` table in this database, from `system.parts`. Compressed size, so a table's share reflects both how many rows it holds and how well they compress — metric rows are ~30× more compressible than log bodies.",
+            "empty": "No active parts for the OTel tables in this database."
+          }
+        }
+      },
+      "storage_by_service": {
+        "reference": {
+          "@block/table": {
+            "id": "storage_by_service",
+            "from": {
+              "@expr/query": {
+                "from": "signal_rows",
+                "select": [
+                  "Producer",
+                  {
+                    "as": {
+                      "EstimatedBytes": "{signal_bytes:Float64} * (Rows / nullif(sum(Rows) OVER (), 0))",
+                      "EstimatedShare": "Rows / nullif(sum(Rows) OVER (), 0)"
+                    }
+                  }
+                ],
+                "order_by": {
+                  "by": {
+                    "EstimatedBytes": "desc"
+                  }
+                },
+                "limit": 50
+              }
+            },
+            "overflow": {
+              "pagination": {
+                "page_size": 5
+              }
+            },
+            "sort": {},
+            "empty": "No rows in this table for the window.",
+            "columns": [
+              {
+                "title": "Service",
+                "column": "ServiceName",
+                "@block/link": {
+                  "route": {
+                    "route": "@opentelemetry/services/{ServiceName}",
+                    "params": {
+                      "ServiceName": {
+                        "@expr/get": "Producer"
+                      }
+                    },
+                    "text": {
+                      "@expr/get": "Producer"
+                    }
+                  }
+                }
+              },
+              {
+                "title": "Est. on disk",
+                "value": "EstimatedBytes",
+                "format": "bytes"
+              },
+              {
+                "title": "Share of table",
+                "@block/progress": {
+                  "value": {
+                    "@expr/get": "EstimatedShare"
+                  },
+                  "size": "sm"
+                }
+              }
+            ],
+            "title": {
+              "@expr/handlebars": "{{volume_table}} · estimated share by service"
+            },
+            "description": "An **estimate**: each service's share of the rows this table received in the current window, applied to the table's whole on-disk size. It assumes every row costs the same and that the window is representative of the retained data — neither is exactly true, so read it as an attribution hint, not a bill. Which table it reports on is `?vol_table=` — written by the table selector on the Volume tab, and settable on this route directly.",
+            "content_height": "auto",
+            "compact": true
+          }
+        }
+      },
+      "storage": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "otel_parts": {
+                "@expr/unbound_query": {
+                  "from": "parts",
+                  "select": [
+                    "TotalBytes",
+                    "TotalRows",
+                    "CompressionRatio",
+                    "ActivePartCount",
+                    {
+                      "as": {
+                        "HasParts": "if(countIf(IsActive) > 0, 'yes', 'no')"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "block": {
+              "@block/context": {
+                "extend": {
+                  "parts_present": {
+                    "@expr/get": "otel_parts.HasParts"
+                  }
+                },
+                "block": {
+                  "@block/case": {
+                    "lookup": {
+                      "from": { "@expr/get": "parts_present" },
+                      "cases": {
+                        "yes": {
+                          "@block/use": "@frames/@opentelemetry/storage.templates.json#/block/storage_present"
+                        }
+                      },
+                      "default": {
+                        "@block/panel": {
+                          "title": "Storage is not readable here",
+                          "@block/text": "The storage section reads `system.parts` for the `otel%` tables in this database. It came back empty — either this deployment does not grant access to `system.parts`, or the OTel tables live in another database. The ingest panels above do not depend on it and still work."
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "storage_present": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "table_parts": {
+                "@expr/unbound_query": {
+                  "from": "parts",
+                  "select": ["TotalBytes"],
+                  "where": "Table = {volume_table:String}"
+                }
+              }
+            },
+            "block": {
+              "@block/context": {
+                "extend": {
+                  "signal_bytes": {
+                    "@expr/get": "table_parts.TotalBytes"
+                  }
+                },
+                "block": {
+                  "@block/column": {
+                    "items": [
+                      {
+                        "@block/use": "@frames/@opentelemetry/storage.templates.json#/block/storage_kpis"
+                      },
+                      {
+                        "@block/grid": {
+                          "cols": 12,
+                          "items": [
+                            {
+                              "cols": 7,
+                              "@block/use": "@frames/@opentelemetry/storage.templates.json#/block/storage_treemap"
+                            },
+                            {
+                              "cols": 5,
+                              "@block/use": "@frames/@opentelemetry/storage.templates.json#/block/storage_by_service"
+                            }
+                          ],
+                          "default_rows": 1,
+                          "row_height": "80r"
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "storage_standalone": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "volume_table": {
+                "@expr/use": "@frames/@opentelemetry/tabs/volume.templates.json#/expr/volume_table"
+              },
+              "signal_rows": {
+                "@expr/use": "@frames/@opentelemetry/tabs/volume.templates.json#/expr/signal_rows"
+              }
+            },
+            "block": {
+              "@block/use": "@frames/@opentelemetry/storage.templates.json#/block/storage"
+            }
+          }
+        }
+      }
+    }
+  }
+}

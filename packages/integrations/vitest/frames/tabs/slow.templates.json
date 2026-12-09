@@ -1,0 +1,252 @@
+{
+  "templates": {
+    "blocks": {
+      "body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/grid": {
+                  "cols": 12,
+                  "default_rows": 1,
+                  "row_height": "96r",
+                  "items": [
+                    {
+                      "cols": 5,
+                      "@block/use": "#/block/module_phases"
+                    },
+                    {
+                      "cols": 7,
+                      "@block/use": "#/block/projects"
+                    }
+                  ]
+                }
+              },
+              {
+                "@block/use": "#/block/slowest_tests"
+              },
+              {
+                "@block/use": "#/block/slowest_modules"
+              }
+            ]
+          }
+        }
+      },
+      "module_phases": {
+        "reference": {
+          "@block/plot": {
+            "bar_x": {
+              "id": "module_phases",
+              "from": {
+                "@expr/query": "SELECT tupleElement(p, 1) AS Phase, tupleElement(p, 2) AS PhaseMs FROM (SELECT [('Import', sum(ModuleImportMs)), ('Tests and hooks', sum(ModuleTestsMs)), ('Environment', sum(ModuleEnvironmentMs)), ('Setup files', sum(ModuleSetupMs)), ('Prepare', sum(ModulePrepareMs))] AS phases FROM modules) ARRAY JOIN phases AS p"
+              },
+              "x": "PhaseMs",
+              "y": "Phase",
+              "scales": {
+                "x": {
+                  "label": "Time",
+                  "format": {
+                    "duration": {
+                      "input": "milliseconds"
+                    }
+                  }
+                },
+                "y": {
+                  "axis": "bars",
+                  "domain": ["Import", "Tests and hooks", "Environment", "Setup files", "Prepare"]
+                }
+              },
+              "title": "Where module time goes",
+              "description": "Module time summed by phase across runs: import, tests and hooks, environment setup, setup files, and runner preparation. Modules run in parallel, so the sum can exceed run time.",
+              "empty": "No test modules in the window."
+            }
+          }
+        }
+      },
+      "projects": {
+        "reference": {
+          "@block/table": {
+            "id": "project_durations",
+            "from": {
+              "query": {
+                "from": "durations",
+                "select": [
+                  "ProjectLabel",
+                  "TestObservationCount",
+                  "TestTimeSecs",
+                  "TestDurationP95",
+                  "ModuleDurationP95"
+                ],
+                "group_by": "ProjectLabel",
+                "order_by": {
+                  "by": {
+                    "TestTimeSecs": "desc"
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Project",
+                "value": "ProjectLabel"
+              },
+              {
+                "title": "Tests run",
+                "value": "TestObservationCount"
+              },
+              {
+                "title": "Test time",
+                "value": "TestTimeSecs"
+              },
+              {
+                "title": "Test p95",
+                "value": "TestDurationP95"
+              },
+              {
+                "title": "Module p95",
+                "value": "ModuleDurationP95"
+              }
+            ],
+            "overflow": {
+              "pagination": {
+                "page_size": 5
+              }
+            },
+            "title": "Projects",
+            "description": "Projects ranked by test time from the duration histograms. Counts and total time are exact. Histogram p95 values interpolate within buckets; values below the first bounds (1 ms for tests, 50 ms for modules) are approximate. Module p95 excludes import time.",
+            "empty": "No Vitest duration metrics in the window."
+          }
+        }
+      },
+      "slowest_tests": {
+        "reference": {
+          "@block/table": {
+            "id": "slowest_tests",
+            "from": {
+              "query": {
+                "from": "tests",
+                "select": [
+                  "TestName",
+                  "ProjectLabel",
+                  {
+                    "as": {
+                      "Title": "any(TestTitle)",
+                      "Module": "any(ModulePath)"
+                    }
+                  },
+                  "DurationP50",
+                  "DurationMax",
+                  "TotalDuration",
+                  "TestExecutionCount",
+                  "SlowExecutionCount"
+                ],
+                "group_by": ["TestName", "ProjectLabel"],
+                "order_by": {
+                  "by": {
+                    "DurationP50": "desc"
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Test",
+                "value": "Title",
+                "subtitle": "Module"
+              },
+              {
+                "title": "Project",
+                "value": "ProjectLabel"
+              },
+              {
+                "title": "p50",
+                "value": "DurationP50"
+              },
+              {
+                "title": "Max",
+                "value": "DurationMax"
+              },
+              {
+                "title": "Total",
+                "value": "TotalDuration"
+              },
+              {
+                "title": "Runs",
+                "value": "TestExecutionCount"
+              },
+              {
+                "title": "Slow runs",
+                "value": "SlowExecutionCount"
+              }
+            ],
+            "title": "Slowest tests",
+            "description": "Tests ranked by median duration. Durations include retries. Slow runs counts executions exceeding Vitest's `slowTestThreshold` (300 ms unless configured). Sort by Total to find tests with the most combined time.",
+            "empty": "No test ran in the window."
+          }
+        }
+      },
+      "slowest_modules": {
+        "reference": {
+          "@block/table": {
+            "id": "slowest_modules",
+            "from": {
+              "query": {
+                "from": "modules",
+                "select": [
+                  "ModulePath",
+                  "ProjectLabel",
+                  "ModuleTotalP50",
+                  "ImportP50",
+                  "ImportMax",
+                  "SetupP50",
+                  "ModuleTestsP50",
+                  "ModuleExecutionCount"
+                ],
+                "group_by": ["ModulePath", "ProjectLabel"],
+                "order_by": {
+                  "by": {
+                    "ModuleTotalP50": "desc"
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Module",
+                "value": "ModulePath",
+                "subtitle": "ProjectLabel"
+              },
+              {
+                "title": "Total p50",
+                "value": "ModuleTotalP50"
+              },
+              {
+                "title": "Import p50",
+                "value": "ImportP50"
+              },
+              {
+                "title": "Import max",
+                "value": "ImportMax"
+              },
+              {
+                "title": "Setup p50",
+                "value": "SetupP50"
+              },
+              {
+                "title": "Tests and hooks p50",
+                "value": "ModuleTestsP50"
+              },
+              {
+                "title": "Runs",
+                "value": "ModuleExecutionCount"
+              }
+            ],
+            "title": "Slowest modules",
+            "description": "Modules ranked by median total time. Import covers module collection before the first test. Setup combines setup files, environment startup, and runner preparation. Tests and hooks includes `beforeAll` and `afterAll`. Sort by Import p50 to find the longest imports.",
+            "empty": "No test modules in the window."
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,161 @@
+{
+  "templates": {
+    "expressions": {
+      "trace_spans": {
+        "reference": {
+          "@expr/query": {
+            "from": "traces",
+            "select": [
+              "SpanId",
+              "ParentSpanId",
+              "SpanName",
+              "ServiceName",
+              "SpanKind",
+              "StatusCode",
+              "StatusMessage",
+              "DurationMs",
+              "SpanAttributes",
+              {
+                "as": {
+                  "EntryOperation": "if(IsEntrySpan, SpanName, '')",
+                  "SpanMethod": "coalesce(nullif(SpanAttributes['http.request.method'], ''), nullif(SpanAttributes['http.method'], ''), SpanAttributes['rpc.method'])",
+                  "SpanTarget": "coalesce(nullif(SpanAttributes['http.route'], ''), nullif(SpanAttributes['url.path'], ''), nullif(SpanAttributes['http.target'], ''), nullif(SpanAttributes['db.query.text'], ''), nullif(SpanAttributes['db.statement'], ''), nullif(SpanAttributes['messaging.destination.name'], ''), SpanAttributes['rpc.service'])",
+                  "SpanPeer": "coalesce(nullif(SpanAttributes['peer.service'], ''), nullif(SpanAttributes['server.address'], ''), nullif(SpanAttributes['db.system.name'], ''), nullif(SpanAttributes['db.system'], ''), SpanAttributes['net.peer.name'])",
+                  "SpanProtocolStatus": "coalesce(nullif(SpanAttributes['http.response.status_code'], ''), nullif(SpanAttributes['http.status_code'], ''), SpanAttributes['rpc.grpc.status_code'])",
+                  "Start": "toUnixTimestamp64Milli(Timestamp)",
+                  "End": "toUnixTimestamp64Milli(Timestamp) + intDiv(Duration, 1000000)",
+                  "EventCount": "toUInt32(length(Events.Timestamp))",
+                  "EventLines": "arrayStringConcat(arrayMap((n, t) -> concat(formatDateTime(t, '%T.%f'), '  ', n), Events.Name, Events.Timestamp), '\n')"
+                }
+              }
+            ],
+            "order_by": {
+              "by": {
+                "Start": "asc"
+              }
+            },
+            "limit": 2000,
+            "timerange": {
+              "transform": {
+                "expand": {
+                  "unit": "hours",
+                  "value": 48
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "blocks": {
+      "span_detail": {
+        "reference": {
+          "@block/column": [
+            {
+              "@block/kv": {
+                "from": "selected",
+                "columns": [
+                  {
+                    "title": "Duration",
+                    "value": "DurationMs",
+                    "format": {
+                      "duration": {
+                        "input": "milliseconds"
+                      }
+                    }
+                  },
+                  {
+                    "title": "Kind",
+                    "value": "SpanKind"
+                  },
+                  {
+                    "title": "Status",
+                    "value": "StatusCode"
+                  },
+                  {
+                    "title": "Method",
+                    "value": "SpanMethod"
+                  },
+                  {
+                    "title": "Target",
+                    "value": "SpanTarget"
+                  },
+                  {
+                    "title": "Peer",
+                    "value": "SpanPeer"
+                  },
+                  {
+                    "title": "Protocol status",
+                    "value": "SpanProtocolStatus"
+                  }
+                ],
+                "chrome": false
+              }
+            },
+            {
+              "@block/case": {
+                "lookup": {
+                  "from": { "@expr/get": "StatusMessage" },
+                  "cases": { "": { "@block/text": "" } },
+                  "default": {
+                    "@block/panel": {
+                      "title": "Status message",
+                      "@block/text": { "@expr/get": "StatusMessage" }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "@block/case": {
+                "lookup": {
+                  "from": { "@expr/get": "EventLines" },
+                  "cases": { "": { "@block/text": "" } },
+                  "default": {
+                    "@block/panel": {
+                      "title": "Events",
+                      "description": "Span events in order — exceptions land here.",
+                      "@block/code": { "language": "text", "code": { "@expr/get": "EventLines" } }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "@block/panel": {
+                "title": "Span attributes",
+                "@block/code": {
+                  "language": "json",
+                  "code": {
+                    "@expr/get": "SpanAttributes"
+                  }
+                }
+              }
+            },
+            {
+              "@block/case": {
+                "lookup": {
+                  "from": { "@expr/get": "EntryOperation" },
+                  "cases": { "": { "@block/text": "" } },
+                  "default": {
+                    "@block/link": {
+                      "route": {
+                        "route": "@opentelemetry/services/{ServiceName}/operations/{Operation}",
+                        "params": {
+                          "ServiceName": { "@expr/get": "ServiceName" },
+                          "Operation": { "@expr/get": "EntryOperation" }
+                        },
+                        "display": "button",
+                        "text": "Open this operation"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

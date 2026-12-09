@@ -1,0 +1,581 @@
+{
+  "templates": {
+    "blocks": {
+      "guide_panel": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "workflow_ref": {
+                "type": "string"
+              },
+              "instance_key": {
+                "type": ["string", "null"]
+              },
+              "subject": {
+                "type": "string",
+                "default": ""
+              },
+              "note": {
+                "type": "string",
+                "default": ""
+              },
+              "stretch": {
+                "type": "boolean",
+                "default": false
+              }
+            },
+            "required": ["workflow_ref", "instance_key"],
+            "additionalProperties": false
+          },
+          "template": {
+            "@block/case": {
+              "lookup": {
+                "from": { "@expr/get": "subject" },
+                "cases": { "": { "@block/use": "#/block/guide_panel_body" } },
+                "default": {
+                  "@block/frame": {
+                    "frame_id": { "@expr/get": "subject" },
+                    "@block/use": "#/block/guide_panel_body"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "guide_view": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "workflow_ref": {
+                "type": "string"
+              },
+              "instance_key": {
+                "type": ["string", "null"]
+              },
+              "subject": {
+                "type": "string",
+                "default": ""
+              }
+            },
+            "required": ["workflow_ref", "instance_key"],
+            "additionalProperties": false
+          },
+          "template": {
+            "@block/case": {
+              "lookup": {
+                "from": { "@expr/get": "subject" },
+                "cases": { "": { "@block/use": "#/block/guide" } },
+                "default": {
+                  "@block/frame": {
+                    "frame_id": { "@expr/get": "subject" },
+                    "@block/use": "#/block/guide"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "guide": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "guide_workflow": {
+                "@expr/from_workflows": {
+                  "where": "Ref = {workflow_ref:String}"
+                }
+              }
+            },
+            "@block/from_block_json": {
+              "value": {
+                "@expr/get": "guide_workflow.GuideBlock"
+              },
+              "empty": "No guide for this workflow."
+            }
+          }
+        }
+      },
+      "guide_panel_body": {
+        "reference": {
+          "@block/panel": {
+            "title": "Guide",
+            "description": {
+              "@expr/get": "note"
+            },
+            "@block/case": {
+              "lookup": {
+                "from": { "@expr/get": "stretch" },
+                "cases": { "true": { "@block/use": "#/block/guide" } },
+                "default": {
+                  "@block/column": {
+                    "gap": "sm",
+                    "height": "fill",
+                    "items": [
+                      {
+                        "@block/context": {
+                          "extend": { "instance_key": { "@expr/literal": null } },
+                          "@block/panel": {
+                            "chrome": false,
+                            "content_overflow": "fade",
+                            "height": "fill",
+                            "@block/use": "#/block/guide"
+                          }
+                        }
+                      },
+                      {
+                        "@block/button": {
+                          "title": "Open guide",
+                          "click": {
+                            "@block/drawer": {
+                              "title": "Guide",
+                              "description": { "@expr/get": "workflow_ref" },
+                              "size": "xl",
+                              "@block/use": "#/block/guide"
+                            }
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "state_badge": {
+        "reference": {
+          "@block/badge": {
+            "variant": "status",
+            "title": {
+              "@expr/get": "wf.State"
+            },
+            "color": {
+              "@expr/case": {
+                "lookup": {
+                  "from": { "@expr/get": "wf.State" },
+                  "cases": {
+                    "invalid": "error",
+                    "failing": "error",
+                    "silent": "warning",
+                    "slow": "warning",
+                    "noisy": "info",
+                    "ok": "success"
+                  },
+                  "default": "default"
+                }
+              }
+            }
+          }
+        }
+      },
+      "facts_list": {
+        "reference": {
+          "@block/kv": {
+            "id": "workflow_facts",
+            "chrome": false,
+            "from": "wf",
+            "columns": [
+              {
+                "title": "Name",
+                "value": "Name"
+              },
+              {
+                "title": "Owning frame",
+                "value": "FrameLabel"
+              },
+              {
+                "title": "File",
+                "@block/link": {
+                  "ref": {
+                    "ref": {
+                      "@expr/get": "Ref"
+                    },
+                    "text": {
+                      "@expr/get": "File"
+                    }
+                  }
+                }
+              },
+              {
+                "title": "Schedule",
+                "value": "ScheduleLabel"
+              },
+              {
+                "title": "Last run",
+                "value": "LastRunAt",
+                "format": "relative"
+              },
+              {
+                "title": "Lag of the last run",
+                "value": "LagLabel"
+              }
+            ]
+          }
+        }
+      },
+      "workflow_details": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "description": "Renders the `facts` or `guide` section of the workflow page at `<owner>/+/detections/workflows/{WorkflowName}`.",
+            "properties": {
+              "owner_frame_id": {
+                "type": "string",
+                "description": "Frame ID that owns the workflow: the frame above the `+` segment in the workflows file path. Use an empty string when the workspace root owns the workflow."
+              },
+              "workflow_name": {
+                "type": "string"
+              },
+              "section": {
+                "type": "string",
+                "enum": ["facts", "guide"],
+                "description": "`facts` renders the state badge and facts list; `guide` renders the guide."
+              },
+              "instance_key": {
+                "type": ["string", "null"],
+                "default": null,
+                "description": "Instance key used to render guide evidence. Null renders the guide's prose only."
+              }
+            },
+            "required": ["owner_frame_id", "workflow_name", "section"],
+            "additionalProperties": false
+          },
+          "template": {
+            "@block/frame": {
+              "frame_id": {
+                "@expr/handlebars": "{{#if owner_frame_id}}{{owner_frame_id}}/{{/if}}+/detections/workflows/{{workflow_name}}"
+              },
+              "@block/context": {
+                "extend": {
+                  "workflow_row": {
+                    "@expr/from_workflows": {
+                      "filter": {
+                        "owner": "self"
+                      },
+                      "where": "Name = {WorkflowName:String}"
+                    }
+                  },
+                  "details_states": {
+                    "@expr/use": {
+                      "ref": "#/expr/workflow_states",
+                      "params": {
+                        "workflows": {
+                          "@expr/get": "workflow_row"
+                        }
+                      }
+                    }
+                  },
+                  "wf": {
+                    "@expr/use": {
+                      "ref": "#/expr/workflow_facts",
+                      "params": {
+                        "states": {
+                          "@expr/get": "details_states"
+                        }
+                      }
+                    }
+                  },
+                  "workflow_ref": {
+                    "@expr/get": "workflow_row.Ref"
+                  }
+                },
+                "@block/case": {
+                  "lookup": {
+                    "from": { "@expr/get": "section" },
+                    "cases": {
+                      "facts": {
+                        "@block/panel": {
+                          "title": { "@expr/handlebars": "{{wf.Title}}" },
+                          "description": { "@expr/get": "wf.DescriptionLabel" },
+                          "aside": { "@block/use": "#/block/state_badge" },
+                          "@block/use": "#/block/facts_list"
+                        }
+                      },
+                      "guide": {
+                        "@block/panel": {
+                          "title": "Guide",
+                          "@block/context": {
+                            "extend": {
+                              "instance_subject": {
+                                "@expr/use": {
+                                  "ref": "#/expr/instance_subject",
+                                  "params": {
+                                    "workflow_ref": { "@expr/get": "workflow_ref" },
+                                    "instance_key": { "@expr/get": "instance_key" }
+                                  }
+                                }
+                              }
+                            },
+                            "@block/use": {
+                              "ref": "#/block/guide_view",
+                              "params": {
+                                "workflow_ref": { "@expr/get": "workflow_ref" },
+                                "instance_key": { "@expr/get": "instance_key" },
+                                "subject": { "@expr/get": "instance_subject.FrameId" }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "expressions": {
+      "instance_subject": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "description": "Returns the frame ID observed by records for `instance_key` and `workflow_ref`, as `FrameId`. The value is empty when `instance_key` is null, no record is in range, the records observe the workflow's owning frame, or their `ObservedRoute` differs from the workflow's current route.",
+            "properties": {
+              "workflow_ref": { "type": "string" },
+              "instance_key": { "type": ["string", "null"] }
+            },
+            "required": ["workflow_ref", "instance_key"],
+            "additionalProperties": false
+          },
+          "template": {
+            "@expr/case": {
+              "lookup": {
+                "from": { "@expr/get": "instance_key" },
+                "null": { "@expr/from_rows": [{ "FrameId": "" }] },
+                "default": {
+                  "@expr/context": {
+                    "extend": {
+                      "subject_route_row": {
+                        "@expr/query": {
+                          "from": {
+                            "@expr/from_workflows": {
+                              "filter": { "owner": "self" },
+                              "where": "Ref = {workflow_ref:String}"
+                            }
+                          },
+                          "select": [{ "as": { "Route": "ifNull(any(ObservedRoute), '')" } }]
+                        }
+                      },
+                      "subject_route": { "@expr/get": "subject_route_row.Route" }
+                    },
+                    "expression": {
+                      "@expr/query": {
+                        "from": "detections",
+                        "where": "WorkflowRef = {workflow_ref:String} AND InstanceKey = {instance_key:String}",
+                        "select": [
+                          {
+                            "as": {
+                              "FrameId": "if(ifNull(any(Route), '') NOT IN ('', {subject_route:String}), '', ifNull(any(if(SubjectFrameId = WorkflowFrameId, '', SubjectFrameId)), ''))"
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "workflow_states": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "workflows": {
+                "description": "The workflows to list, usually an `@expr/from_workflows` expression. A row with `Error` set gets the state `invalid`."
+              }
+            },
+            "required": ["workflows"]
+          },
+          "template": {
+            "@expr/query": {
+              "from": {
+                "query": {
+                  "from": {
+                    "query": {
+                      "from": "workflow_runs",
+                      "select": [
+                        "WorkflowRef",
+                        "RunCount",
+                        "FailureCount",
+                        "RunFailureRate",
+                        "LastOutcome",
+                        "LastError",
+                        "LastPhaseMs",
+                        "RunDurationP95",
+                        "LastRunAt",
+                        {
+                          "as": {
+                            "RunTimeMs": "RunTimeTotal",
+                            "RowsTotal": "sum(EvaluatedRows)",
+                            "LastWorkflowFrameId": "argMax(WorkflowFrameId, Timestamp)",
+                            "LastOwnerFrameId": "argMax(OwnerFrameId, Timestamp)",
+                            "LastLagMs": "argMax(dateDiff('millisecond', Occurrence, Timestamp), Timestamp)"
+                          }
+                        }
+                      ],
+                      "group_by": "WorkflowRef"
+                    }
+                  },
+                  "as": "rr",
+                  "left_join": {
+                    "from": {
+                      "query": {
+                        "from": {
+                          "query": {
+                            "from": "workflow_health_readings",
+                            "select": [
+                              "WorkflowName",
+                              "Instance",
+                              "MonitoredRef",
+                              {
+                                "as": {
+                                  "IsFiring": "argMax(Value, TimeUnix) > 0"
+                                }
+                              }
+                            ],
+                            "group_by": ["WorkflowName", "Instance", "MonitoredRef"]
+                          }
+                        },
+                        "select": [
+                          {
+                            "as": {
+                              "AlertRef": "MonitoredRef",
+                              "Failing": "max(if(WorkflowName = 'workflow_failing' AND IsFiring, 1, 0))",
+                              "Silent": "max(if(WorkflowName = 'workflow_silent_stream' AND IsFiring, 1, 0))",
+                              "Slow": "max(if(WorkflowName = 'workflow_slow' AND IsFiring, 1, 0))",
+                              "Noisy": "max(if(WorkflowName = 'workflow_noisy' AND IsFiring, 1, 0))"
+                            }
+                          }
+                        ],
+                        "group_by": "MonitoredRef"
+                      }
+                    },
+                    "as": "st",
+                    "on": "st.AlertRef = rr.WorkflowRef"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "WorkflowRef": "rr.WorkflowRef",
+                        "RunCount": "rr.RunCount",
+                        "FailureCount": "rr.FailureCount",
+                        "RunFailureRate": "rr.RunFailureRate",
+                        "LastOutcome": "rr.LastOutcome",
+                        "LastError": "rr.LastError",
+                        "LastPhaseMs": "rr.LastPhaseMs",
+                        "RunDurationP95": "rr.RunDurationP95",
+                        "RunTimeMs": "rr.RunTimeMs",
+                        "RowsTotal": "rr.RowsTotal",
+                        "LastWorkflowFrameId": "rr.LastWorkflowFrameId",
+                        "LastOwnerFrameId": "rr.LastOwnerFrameId",
+                        "Failing": "st.Failing",
+                        "Silent": "st.Silent",
+                        "Slow": "st.Slow",
+                        "Noisy": "st.Noisy",
+                        "LastRunAt": "rr.LastRunAt",
+                        "LastLagMs": "rr.LastLagMs"
+                      }
+                    }
+                  ]
+                }
+              },
+              "as": "r",
+              "right_join": {
+                "from": {
+                  "@expr/get_context": "workflows"
+                },
+                "as": "catalog",
+                "on": "r.WorkflowRef = catalog.Ref"
+              },
+              "select": [
+                {
+                  "as": {
+                    "Ref": "catalog.Ref",
+                    "Name": "catalog.Name",
+                    "Title": "ifNull(catalog.Title, catalog.Name)",
+                    "Description": "ifNull(catalog.Description, '')",
+                    "Pack": "replaceRegexpOne(replaceRegexpOne(replaceOne(catalog.Path, '@frames/', ''), '\\\\.workflows\\\\.json$', ''), '/detectors$', '')",
+                    "FrameId": "if(ifNull(r.LastWorkflowFrameId, '') != '', r.LastWorkflowFrameId, ifNull(catalog.FrameId, ''))",
+                    "OwnerFrameId": "if(ifNull(r.LastOwnerFrameId, '') != '', r.LastOwnerFrameId, ifNull(catalog.OwnerFrameId, ''))",
+                    "Enabled": "catalog.Enabled",
+                    "Scheduled": "catalog.Scheduled",
+                    "Detection": "catalog.Detection",
+                    "Error": "catalog.Error",
+                    "State": "multiIf(catalog.Error IS NOT NULL, 'invalid', NOT catalog.Enabled, 'off', ifNull(r.Failing, 0) = 1 OR ifNull(r.LastOutcome, '') = 'failed', 'failing', ifNull(r.Silent, 0) = 1, 'silent', ifNull(r.Slow, 0) = 1, 'slow', ifNull(r.Noisy, 0) = 1, 'noisy', catalog.Scheduled AND ifNull(r.RunCount, 0) = 0, 'not in range', 'ok')",
+                    "Tone": "multiIf(catalog.Error IS NOT NULL, 'critical', NOT catalog.Enabled, 'neutral', ifNull(r.Failing, 0) = 1 OR ifNull(r.LastOutcome, '') = 'failed', 'critical', ifNull(r.Silent, 0) = 1, 'warning', ifNull(r.Slow, 0) = 1 OR ifNull(r.Noisy, 0) = 1, 'info', catalog.Scheduled AND ifNull(r.RunCount, 0) = 0, 'neutral', 'ok')",
+                    "RunCount": "ifNull(r.RunCount, 0)",
+                    "FailureCount": "ifNull(r.FailureCount, 0)",
+                    "RunFailureRate": "ifNull(r.RunFailureRate, 0)",
+                    "LastOutcome": "ifNull(r.LastOutcome, '')",
+                    "LastError": "ifNull(r.LastError, '')",
+                    "DurationP95": "r.RunDurationP95",
+                    "PhaseMs": "r.LastPhaseMs",
+                    "RunTimeMs": "ifNull(r.RunTimeMs, 0)",
+                    "RowsTotal": "ifNull(r.RowsTotal, 0)",
+                    "RunTimeLabel": "if(ifNull(r.RunTimeMs, 0) >= 3600000, concat(toString(round(ifNull(r.RunTimeMs, 0) / 3600000, 1)), ' h'), concat(toString(round(ifNull(r.RunTimeMs, 0) / 60000, 1)), ' min'))",
+                    "P95Label": "if(r.RunDurationP95 IS NULL, 'no run', concat(toString(round(r.RunDurationP95 / 1000, 1)), ' s'))",
+                    "FailedShareLabel": "concat(toString(round(100 * ifNull(r.RunFailureRate, 0))), '%')",
+                    "LastRunAt": "if(ifNull(r.RunCount, 0) = 0, NULL, r.LastRunAt)",
+                    "StateRank": "multiIf(catalog.Error IS NOT NULL, 0, NOT catalog.Enabled, 7, ifNull(r.Failing, 0) = 1 OR ifNull(r.LastOutcome, '') = 'failed', 1, ifNull(r.Silent, 0) = 1, 2, ifNull(r.Slow, 0) = 1, 3, ifNull(r.Noisy, 0) = 1, 4, catalog.Scheduled AND ifNull(r.RunCount, 0) = 0, 5, 6)",
+                    "IntervalMs": "catalog.IntervalMs",
+                    "LagMs": "toFloat64(r.LastLagMs)",
+                    "Lagging": "catalog.Enabled AND catalog.IntervalMs IS NOT NULL AND ifNull(r.LastLagMs, 0) > 2 * catalog.IntervalMs"
+                  }
+                }
+              ],
+              "order_by": {
+                "by": {
+                  "Pack": "asc",
+                  "Name": "asc"
+                }
+              }
+            }
+          }
+        }
+      },
+      "workflow_facts": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "states": {
+                "description": "Rows returned by `#/expr/workflow_states`, usually for one workflow."
+              }
+            },
+            "required": ["states"],
+            "additionalProperties": false
+          },
+          "template": {
+            "@expr/query": {
+              "from": {
+                "@expr/get_context": "states"
+              },
+              "select": [
+                "*",
+                {
+                  "as": {
+                    "File": "splitByChar('#', Ref)[1]",
+                    "FrameLabel": "if(FrameId = '', 'No frame', FrameId)",
+                    "ScheduleLabel": "multiIf(Error IS NOT NULL, 'unknown', NOT Scheduled, 'not scheduled', IntervalMs IS NULL, 'calendar schedule', concat('every ', formatReadableTimeDelta(IntervalMs / 1000)))",
+                    "LagLabel": "if(LagMs IS NULL, 'no run in range', concat(formatReadableTimeDelta(round(LagMs / 1000)), if(Lagging, ' · lagging', '')))",
+                    "DescriptionLabel": "if(Error IS NULL, Description, Error)"
+                  }
+                }
+              ],
+              "limit": 1
+            }
+          }
+        }
+      }
+    }
+  }
+}

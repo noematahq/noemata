@@ -1,0 +1,358 @@
+# ClickHouse server config overlay. Dropped into /etc/clickhouse-server/config.d
+# so it merges over the image defaults. Does two things:
+#
+# 1. Pins `opentelemetry_span_log` on (the default, made explicit and tunable)
+#    so ClickHouse's own query-execution spans are queryable from
+#    `system.opentelemetry_span_log`. A short flush keeps them fresh.
+# 2. `<startup_scripts>` creates a materialized view that normalizes those spans
+#    into the OTLP `otel_traces` schema and writes them into `otel_traces` — the
+#    same table the OpenTelemetry collector and the OTel frame pack use. This is
+#    the *bridge*: ClickHouse has no OTLP exporter, so the MV is what makes its
+#    internal spans appear in the OpenTelemetry trace waterfall and service map,
+#    stitched to the calling Noemata span via a shared TraceId. It runs
+#    server-side — Noemata issues no DDL — and decouples the integrations: the
+#    OTel pack only ever reads `otel_traces`, the ClickHouse pack only reads
+#    `span_log`; neither references the other's table.
+#
+# The MV filters per-part and per-thread spans (`MergeTreeMarksLoader::loadMarks`,
+# `MergeTreeSource(…)`, `MergeTreeIndex`, and the `Formatter`, `Collector` and
+# `ThreadPoolRead` thread spans). In a 10-minute sample on the demo, these spans
+# made up 82.9% of span_log rows. In that sample, no kept span had a filtered
+# span as its parent, so `otel_traces` retains each query's tree through the
+# pipeline executors.
+# `span_log` still holds every span. Startup drops and recreates the MV on each
+# boot, applying SELECT changes to a server that already has the MV.
+#
+# The MV SELECT is a *subset* of `otel_traces` columns; ClickHouse 24.x+ matches
+# `MV TO target` by name, so unmapped columns (ResourceAttributes, Events.*,
+# Links.*, …) default — which also makes it tolerant of additive schema changes
+# in `otel_traces`. The `<condition>` defers creation until `otel_traces`
+# exists, preventing startup from creating it with a mismatched schema. A
+# publication of the Noemata deployment that owns the table creates it after
+# this server's first boot. `throw_on_error=false` lets startup continue when
+# the script fails.
+#
+# `opentelemetry_start_trace_probability` is intentionally left at its default
+# (0): ClickHouse only traces queries that arrive carrying a W3C `traceparent`.
+# Noemata injects one on every database query, so each ClickHouse trace is
+# correlated to the Noemata request that drove it, and span volume stays bound
+# to real traffic. Raise it in a `users.d` default-profile overlay if you also
+# want to sample queries from clients that don't propagate context.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: clickhouse-config
+data:
+  03-resources.xml: |
+    <clickhouse>
+        <max_server_memory_usage>8589934592</max_server_memory_usage>
+    </clickhouse>
+  04-prometheus.xml: |
+    <clickhouse>
+        <prometheus>
+            <port>9363</port>
+            <endpoint>/metrics</endpoint>
+            <metrics>true</metrics>
+            <events>true</events>
+            <asynchronous_metrics>true</asynchronous_metrics>
+        </prometheus>
+    </clickhouse>
+  opentelemetry.xml: |
+    <clickhouse>
+        <opentelemetry_span_log>
+            <database>system</database>
+            <table>opentelemetry_span_log</table>
+            <engine>ENGINE MergeTree PARTITION BY toYYYYMM(finish_date) ORDER BY (finish_date, finish_time_us) TTL finish_date + INTERVAL 7 DAY DELETE</engine>
+            <flush_interval_milliseconds>2500</flush_interval_milliseconds>
+        </opentelemetry_span_log>
+        <startup_scripts>
+            <scripts>
+                <query>DROP VIEW IF EXISTS system.span_log_to_otel_traces</query>
+            </scripts>
+            <scripts>
+                <query>
+                    CREATE MATERIALIZED VIEW IF NOT EXISTS system.span_log_to_otel_traces
+                    TO default.otel_traces AS
+                    SELECT
+                        fromUnixTimestamp64Micro(toInt64(start_time_us)) AS Timestamp,
+                        lower(hex(trace_id)) AS TraceId,
+                        lower(hex(span_id)) AS SpanId,
+                        if(parent_span_id = 0, '', lower(hex(parent_span_id))) AS ParentSpanId,
+                        operation_name AS SpanName,
+                        multiIf(kind = 'SERVER', 'Server', kind = 'CLIENT', 'Client', kind = 'PRODUCER', 'Producer', kind = 'CONSUMER', 'Consumer', 'Internal') AS SpanKind,
+                        'clickhouse' AS ServiceName,
+                        attribute AS SpanAttributes,
+                        (finish_time_us - start_time_us) * 1000 AS Duration,
+                        multiIf(toUInt8(status_code) = 2, 'Error', toUInt8(status_code) = 1, 'Ok', 'Unset') AS StatusCode,
+                        status_message AS StatusMessage
+                    FROM system.opentelemetry_span_log
+                    WHERE operation_name NOT IN ('MergeTreeMarksLoader::loadMarks', 'MergeTreeIndex', 'Formatter', 'Collector', 'ThreadPoolRead')
+                      AND NOT startsWith(operation_name, 'MergeTreeSource(')
+                </query>
+                <condition>SELECT count() FROM system.tables WHERE database = 'default' AND name = 'otel_traces'</condition>
+            </scripts>
+            <throw_on_error>false</throw_on_error>
+        </startup_scripts>
+    </clickhouse>
+  # Retention for ClickHouse's own self-monitoring system.*_log tables. The
+  # stock image enables the full suite with NO TTL, so on a long-running node
+  # they grow unbounded and fill the disk — text_log alone reached 21 GiB / 477M
+  # rows (~7.8 GiB/day) before this was added, which on its own filled the 50Gi
+  # PVC and caused sustained NOT_ENOUGH_SPACE + async-insert flush failures
+  # (silent ingest loss). Two levers per table: a <ttl> caps history, and for
+  # text_log a <level> caps volume at the source (warning ≫ trace).
+  #
+  # <ttl> uses event_date for every table here (TTL-only change → ClickHouse 21+
+  # applies it in place on restart, no rename-to-orphan). Tiers: verbose/debug
+  # logs 3d, high-cardinality 7d, dashboard-backing logs 14d, error_log 90d.
+  #
+  # Every table here is defined by the stock config with <partition_by> and NO
+  # <engine>, so a sibling <ttl> is legal. Do NOT add <ttl> to a log the stock
+  # config gives an explicit <engine> (e.g. opentelemetry_span_log): ClickHouse
+  # rejects engine+ttl together with "TTL parameters should be specified directly
+  # inside 'engine'" (BAD_ARGUMENTS). The span log's TTL is inside its engine
+  # definition in opentelemetry.xml.
+  01-system-logs.xml: |
+    <clickhouse>
+        <text_log>
+            <database>system</database>
+            <table>text_log</table>
+            <!-- text_log mirrors the server log into a table; at trace level it
+                 is the single biggest disk consumer and is rarely consulted (the
+                 same lines are in the pod log / `kubectl logs`). warning keeps
+                 actionable lines while cutting volume by orders of magnitude. -->
+            <level>warning</level>
+            <ttl>event_date + INTERVAL 3 DAY DELETE</ttl>
+        </text_log>
+        <trace_log>
+            <database>system</database>
+            <table>trace_log</table>
+            <ttl>event_date + INTERVAL 3 DAY DELETE</ttl>
+        </trace_log>
+        <query_thread_log>
+            <database>system</database>
+            <table>query_thread_log</table>
+            <ttl>event_date + INTERVAL 3 DAY DELETE</ttl>
+        </query_thread_log>
+        <background_schedule_pool_log>
+            <database>system</database>
+            <table>background_schedule_pool_log</table>
+            <ttl>event_date + INTERVAL 3 DAY DELETE</ttl>
+        </background_schedule_pool_log>
+        <asynchronous_metric_log>
+            <database>system</database>
+            <table>asynchronous_metric_log</table>
+            <ttl>event_date + INTERVAL 7 DAY DELETE</ttl>
+        </asynchronous_metric_log>
+        <histogram_metric_log>
+            <database>system</database>
+            <table>histogram_metric_log</table>
+            <ttl>event_date + INTERVAL 7 DAY DELETE</ttl>
+        </histogram_metric_log>
+        <processors_profile_log>
+            <database>system</database>
+            <table>processors_profile_log</table>
+            <ttl>event_date + INTERVAL 7 DAY DELETE</ttl>
+        </processors_profile_log>
+        <query_log>
+            <database>system</database>
+            <table>query_log</table>
+            <ttl>event_date + INTERVAL 14 DAY DELETE</ttl>
+        </query_log>
+        <query_views_log>
+            <database>system</database>
+            <table>query_views_log</table>
+            <ttl>event_date + INTERVAL 14 DAY DELETE</ttl>
+        </query_views_log>
+        <query_metric_log>
+            <database>system</database>
+            <table>query_metric_log</table>
+            <ttl>event_date + INTERVAL 14 DAY DELETE</ttl>
+        </query_metric_log>
+        <part_log>
+            <database>system</database>
+            <table>part_log</table>
+            <ttl>event_date + INTERVAL 14 DAY DELETE</ttl>
+        </part_log>
+        <metric_log>
+            <database>system</database>
+            <table>metric_log</table>
+            <ttl>event_date + INTERVAL 14 DAY DELETE</ttl>
+        </metric_log>
+        <error_log>
+            <database>system</database>
+            <table>error_log</table>
+            <ttl>event_date + INTERVAL 90 DAY DELETE</ttl>
+        </error_log>
+    </clickhouse>
+  # Single-node embedded ClickHouse Keeper, so the KeeperMap table engine —
+  # the server's distributed-coordination backend (`coordination:
+  # { clickhouse_keeper: {} }` in a Noemata server config) — works against
+  # this instance. Same shape as the config `noemata up` writes for the
+  # managed local binary and the integration-test container
+  # (packages/clickhouse/src/server/dev-cli/keeper.xml in the noemata
+  # repository); the Raft port is
+  # the conventional 9234 here because the ports are container-local, where
+  # the local binary uses 9250 to stay clear of the worktree-offset band
+  # (DEFAULT_CLICKHOUSE_KEEPER_RAFT_PORT). Keeper serves only this server's
+  # own ZooKeeper client; storage dirs under the data volume are auto-created
+  # on first start, and the coordination settings bound what the Raft log and
+  # snapshots may occupy there. Changing this requires a pod restart.
+  02-keeper.xml: |
+    <clickhouse>
+        <keeper_server>
+            <tcp_port>9181</tcp_port>
+            <server_id>1</server_id>
+            <log_storage_path>/var/lib/clickhouse/coordination/log</log_storage_path>
+            <snapshot_storage_path>/var/lib/clickhouse/coordination/snapshots</snapshot_storage_path>
+            <coordination_settings>
+                <operation_timeout_ms>10000</operation_timeout_ms>
+                <session_timeout_ms>30000</session_timeout_ms>
+                <raft_logs_level>warning</raft_logs_level>
+                <!-- Bound the Raft log and snapshots on disk: snapshot every 10k ops, keep three, truncate the log behind them. -->
+                <snapshot_distance>10000</snapshot_distance>
+                <reserved_log_items>10000</reserved_log_items>
+                <snapshots_to_keep>3</snapshots_to_keep>
+            </coordination_settings>
+            <raft_configuration>
+                <server>
+                    <id>1</id>
+                    <hostname>127.0.0.1</hostname>
+                    <port>9234</port>
+                </server>
+            </raft_configuration>
+        </keeper_server>
+        <zookeeper>
+            <node>
+                <host>127.0.0.1</host>
+                <port>9181</port>
+            </node>
+        </zookeeper>
+        <keeper_map_path_prefix>/keeper_map</keeper_map_path_prefix>
+    </clickhouse>
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: clickhouse
+  labels:
+    app: clickhouse
+spec:
+  serviceName: clickhouse
+  replicas: 1
+  selector:
+    matchLabels:
+      app: clickhouse
+  template:
+    metadata:
+      labels:
+        app: clickhouse
+    spec:
+      # Node pool scheduling (affinity and tolerations) is added by the gke
+      # overlay; the base runs ClickHouse on any node.
+      containers:
+        - name: clickhouse
+          resources:
+            requests:
+              cpu: '3'
+              memory: 8Gi
+            limits:
+              memory: 10Gi
+          # Pin the exact build to avoid system-log schema migrations on reschedule.
+          image: clickhouse/clickhouse-server:26.10.2.103-alpine
+          ports:
+            - containerPort: 8123
+              name: http
+            - containerPort: 9000
+              name: native
+            - containerPort: 9363
+              name: metrics
+          env:
+            - name: CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT
+              value: '1'
+          readinessProbe:
+            httpGet:
+              path: /ping
+              port: 8123
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /ping
+              port: 8123
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/clickhouse
+            # subPath mounts only this one file into config.d, so the image's
+            # own config.d defaults (e.g. the docker listen-host override) stay
+            # in place. A directory-level mount would replace them and ClickHouse
+            # would bind to localhost only, failing the kubelet liveness probe.
+            - name: config
+              mountPath: /etc/clickhouse-server/config.d/opentelemetry.xml
+              subPath: opentelemetry.xml
+            - name: config
+              mountPath: /etc/clickhouse-server/config.d/01-system-logs.xml
+              subPath: 01-system-logs.xml
+            - name: config
+              mountPath: /etc/clickhouse-server/config.d/02-keeper.xml
+              subPath: 02-keeper.xml
+            - name: config
+              mountPath: /etc/clickhouse-server/config.d/03-resources.xml
+              subPath: 03-resources.xml
+            - name: config
+              mountPath: /etc/clickhouse-server/config.d/04-prometheus.xml
+              subPath: 04-prometheus.xml
+      volumes:
+        - name: config
+          configMap:
+            name: clickhouse-config
+  # NOTE: volumeClaimTemplates is immutable on a live StatefulSet — a plain
+  # `kubectl apply` of a changed size is REJECTED. To resize the running volume:
+  #   1. kubectl patch pvc data-clickhouse-0 -p \
+  #        '{"spec":{"resources":{"requests":{"storage":"200Gi"}}}}'   # online expand
+  #   2. kubectl delete statefulset clickhouse --cascade=orphan         # keep the pod
+  #   3. kubectl apply -k <overlay>                                      # adopt + new template
+  # Requires the StorageClass to have allowVolumeExpansion: true (GCP PD-CSI does).
+  # The local overlay replaces the template with a smaller volume.
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes:
+          - ReadWriteOnce
+        resources:
+          requests:
+            storage: 200Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: clickhouse
+  labels:
+    app: clickhouse
+spec:
+  type: ClusterIP
+  ports:
+    - port: 8123
+      targetPort: 8123
+      name: http
+    - port: 9000
+      targetPort: 9000
+      name: native
+  selector:
+    app: clickhouse
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: clickhouse-metrics
+spec:
+  type: ClusterIP
+  ports:
+    - port: 9363
+      targetPort: metrics
+      name: metrics
+  selector:
+    app: clickhouse

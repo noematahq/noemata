@@ -1,0 +1,120 @@
+{
+  "$schema": "../../../../.data/schemas/frame.json",
+  "view": {
+    "imports": {
+      "@opentelemetry/views/combined": {
+        "tables": [
+          "traces",
+          "entry_requests",
+          "outbound_calls",
+          "db_calls",
+          "web_vitals",
+          "browser_errors",
+          "app_logs",
+          "k8s_events",
+          "metrics_sum",
+          "k8s_node_usage",
+          "k8s_node_status",
+          "k8s_pod_phase",
+          "k8s_workloads",
+          "k8s_service_endpoints",
+          "k8s_hpa",
+          "k8s_volumes",
+          "k8s_resource_quota",
+          "k8s_cronjobs",
+          "alerts",
+          "detections",
+          "alert_readings",
+          "workflow_readings"
+        ]
+      },
+      "@opentelemetry/views/metrics_gauge": {
+        "tables": {
+          "k8s_pod_usage": {
+            "disable_auto_scope": true
+          },
+          "k8s_container_status": {
+            "disable_auto_scope": true
+          }
+        }
+      },
+      "@opentelemetry/views/runtime_jvm": {
+        "tables": ["jvm", "jvm_histograms", "jvm_gauges"]
+      },
+      "@opentelemetry/views/runtime_nodejs": {
+        "tables": ["nodejs_runtime_histograms", "nodejs_runtime_gauges"]
+      },
+      "@opentelemetry/views/runtime_go": {
+        "tables": ["go_runtime"]
+      },
+      "@opentelemetry/views/runtime_python": {
+        "tables": ["python_runtime", "python_runtime_gauges"]
+      }
+    },
+    "tables": {
+      "all_spans": {
+        "table": {
+          "from": "traces",
+          "disable_auto_scope": true
+        }
+      },
+      "recommendation_requests": {
+        "table": {
+          "from": "entry_requests",
+          "where": "ServiceName = 'recommendation' AND Operation = '/oteldemo.RecommendationService/ListRecommendations'"
+        }
+      },
+      "recommendation_fetches": {
+        "table": {
+          "from": "traces",
+          "where": "ServiceName = 'recommendation' AND SpanName = 'get_product_list'",
+          "with": {
+            "CacheState": {
+              "value": {
+                "expression": "if(SpanAttributes['demo.feature_flag.recommendation_cache'] = 'true', 'cache on', 'cache off')",
+                "title": "Cache"
+              }
+            },
+            "ProductsFetched": {
+              "value": {
+                "expression": "toInt32OrNull(SpanAttributes['demo.product.count'])",
+                "title": "Products fetched"
+              }
+            },
+            "ProductsRecommended": {
+              "value": {
+                "expression": "toInt32OrNull(SpanAttributes['demo.product.recommended.count'])",
+                "title": "Products recommended"
+              }
+            },
+            "TotalRecommended": {
+              "value": {
+                "expression": "toUInt32(sum(ProductsRecommended))",
+                "title": "Products recommended"
+              }
+            },
+            "AvgRecommended": {
+              "value": {
+                "expression": "avgOrNull(ProductsRecommended)",
+                "title": "Recs per request"
+              }
+            },
+            "CacheOnShare": {
+              "value": {
+                "expression": "countIf(CacheState = 'cache on') / nullif(count(), 0)",
+                "title": "Fetches with cache on",
+                "format": "percent"
+              }
+            },
+            "AvgFetched": {
+              "value": {
+                "expression": "avgOrNull(ProductsFetched)",
+                "title": "Fetched per request"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

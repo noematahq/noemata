@@ -1,0 +1,56 @@
+{
+  "workflows": {
+    "weekly_storage_report": {
+      "title": "Weekly storage report",
+      "description": "Every Monday at 07:00, a report log record per table of at least 1 GiB with its active size, active parts, TTL presence, and net part-lifecycle bytes over the last 7 days.",
+      "guide": "Runs every Monday at 07:00 and emits one `noemata.report` log record for each table with at least 1 GiB of active parts. Each record states the table's active size, its number of active parts, whether it defines a TTL, and the net bytes of part events over the previous seven days.\n\n**Reading the report.** The part-event delta adds the bytes of new, merged, mutated, and downloaded parts and subtracts the bytes of removed parts. Inactive parts that are awaiting removal count toward the delta, so the delta can differ from the change in active size. A large table without a TTL grows until someone deletes data from it.",
+      "enabled": true,
+      "schedule": {
+        "every": {
+          "week": {
+            "on": "monday",
+            "at": "07:00"
+          }
+        }
+      },
+      "execute": {
+        "steps": [
+          {
+            "@expr/query": {
+              "sql": "SELECT sizes.Db AS Db, sizes.TableName AS TableName, sizes.Size AS Size, sizes.Parts AS Parts, definitions.Ttl AS Ttl, growth.NetPartBytes AS NetPartBytes FROM (SELECT Database AS Db, Table AS TableName, BytesOnDiskTotal AS Size, ActivePartCount AS Parts FROM parts GROUP BY Db, TableName HAVING Size >= 1073741824) AS sizes LEFT JOIN (SELECT Database AS Db, Table AS TableName, HasTtl AS Ttl FROM tables) AS definitions USING (Db, TableName) LEFT JOIN (SELECT Database AS Db, Table AS TableName, sumIf(toInt64(SizeBytes), EventType IN ('NewPart', 'MergeParts', 'MutatePart', 'DownloadPart')) - sumIf(toInt64(SizeBytes), IsRemovePart) AS NetPartBytes FROM part_events WHERE ErrorCode = 0 GROUP BY Db, TableName) AS growth USING (Db, TableName)",
+              "timerange": {
+                "transform": {
+                  "window": {
+                    "value": 7,
+                    "unit": "days"
+                  }
+                }
+              },
+              "settings": {
+                "clickhouse": {
+                  "join_use_nulls": 1
+                }
+              }
+            }
+          },
+          {
+            "@expr/emit": {
+              "log": {
+                "event_name": "noemata.report",
+                "severity": "info",
+                "body": {
+                  "handlebars": "Weekly storage for {{Db}}.{{TableName}}: {{Size}} active bytes, {{Parts}} active parts; TTL defined: {{Ttl}}. Observed part-lifecycle byte delta: {{NetPartBytes}}. This delta includes inactive parts awaiting removal and is not an exact change in active size."
+                },
+                "attributes": {
+                  "report.kind": {
+                    "literal": "weekly_storage_report"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      }
+    }
+  }
+}

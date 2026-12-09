@@ -1,0 +1,1096 @@
+{
+  "view": {
+    "tables": {
+      "traces": {
+        "table": {
+          "from": "otel_traces",
+          "timestamp": "Timestamp",
+          "with": {
+            "ServiceNamespace": "ResourceAttributes['service.namespace']",
+            "ServiceInstanceId": "ResourceAttributes['service.instance.id']",
+            "InstanceId": {
+              "value": {
+                "expression": "coalesce(nullif(ResourceAttributes['service.instance.id'], ''), nullif(ResourceAttributes['k8s.pod.name'], ''), ResourceAttributes['host.name'])",
+                "title": "Instance"
+              }
+            },
+            "ServiceVersion": "ResourceAttributes['service.version']",
+            "DeploymentEnvironment": "coalesce(nullif(ResourceAttributes['deployment.environment.name'], ''), ResourceAttributes['deployment.environment'])",
+            "TelemetrySdkLanguage": "ResourceAttributes['telemetry.sdk.language']",
+            "TelemetrySdkVersion": "ResourceAttributes['telemetry.sdk.version']",
+            "IsBrowser": "TelemetrySdkLanguage = 'webjs' OR mapContains(ResourceAttributes, 'browser.name') OR mapContains(ResourceAttributes, 'browser.language') OR mapContains(ResourceAttributes, 'browser.platform') OR mapContains(ResourceAttributes, 'browser.brands') OR ResourceAttributes['user_agent.original'] != ''",
+            "ProcessRuntimeName": "ResourceAttributes['process.runtime.name']",
+            "ProcessRuntimeVersion": "ResourceAttributes['process.runtime.version']",
+            "HostName": {
+              "value": {
+                "expression": "coalesce(nullif(ResourceAttributes['k8s.node.name'], ''), ResourceAttributes['host.name'])",
+                "title": "Host"
+              }
+            },
+            "HostId": "ResourceAttributes['host.id']",
+            "HostArch": "ResourceAttributes['host.arch']",
+            "OsType": "ResourceAttributes['os.type']",
+            "OsVersion": "ResourceAttributes['os.version']",
+            "K8sClusterName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.cluster.name']",
+                "title": "Cluster"
+              }
+            },
+            "K8sClusterUid": "ResourceAttributes['k8s.cluster.uid']",
+            "K8sNamespaceName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.namespace.name']",
+                "title": "Namespace"
+              }
+            },
+            "K8sNodeName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.node.name']",
+                "title": "Node"
+              }
+            },
+            "K8sNodeUid": "ResourceAttributes['k8s.node.uid']",
+            "K8sPodName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.pod.name']",
+                "title": "Pod"
+              }
+            },
+            "K8sPodUid": "ResourceAttributes['k8s.pod.uid']",
+            "K8sPodIp": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.pod.ip']",
+                "title": "Pod IP"
+              }
+            },
+            "K8sContainerName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.container.name']",
+                "title": "Container"
+              }
+            },
+            "K8sWorkloadKind": {
+              "value": {
+                "expression": "multiIf(ResourceAttributes['k8s.deployment.name'] != '', 'Deployment', ResourceAttributes['k8s.statefulset.name'] != '', 'StatefulSet', ResourceAttributes['k8s.daemonset.name'] != '', 'DaemonSet', ResourceAttributes['k8s.cronjob.name'] != '', 'CronJob', ResourceAttributes['k8s.job.name'] != '', 'Job', ResourceAttributes['k8s.replicaset.name'] != '', 'ReplicaSet', '')",
+                "title": "Workload kind"
+              }
+            },
+            "K8sWorkloadName": {
+              "value": {
+                "expression": "coalesce(nullif(ResourceAttributes['k8s.deployment.name'], ''), nullif(ResourceAttributes['k8s.statefulset.name'], ''), nullif(ResourceAttributes['k8s.daemonset.name'], ''), nullif(ResourceAttributes['k8s.cronjob.name'], ''), nullif(ResourceAttributes['k8s.job.name'], ''), nullif(ResourceAttributes['k8s.replicaset.name'], ''), '')",
+                "title": "Workload"
+              }
+            },
+            "K8sWorkloadUid": "coalesce(nullif(ResourceAttributes['k8s.deployment.uid'], ''), nullif(ResourceAttributes['k8s.statefulset.uid'], ''), nullif(ResourceAttributes['k8s.daemonset.uid'], ''), nullif(ResourceAttributes['k8s.cronjob.uid'], ''), nullif(ResourceAttributes['k8s.job.uid'], ''), nullif(ResourceAttributes['k8s.replicaset.uid'], ''), '')",
+            "K8sDeploymentName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.deployment.name']",
+                "title": "Deployment"
+              }
+            },
+            "K8sDeploymentUid": "ResourceAttributes['k8s.deployment.uid']",
+            "K8sStatefulSetName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.statefulset.name']",
+                "title": "StatefulSet"
+              }
+            },
+            "K8sStatefulSetUid": "ResourceAttributes['k8s.statefulset.uid']",
+            "K8sDaemonSetName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.daemonset.name']",
+                "title": "DaemonSet"
+              }
+            },
+            "K8sDaemonSetUid": "ResourceAttributes['k8s.daemonset.uid']",
+            "K8sCronJobName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.cronjob.name']",
+                "title": "CronJob"
+              }
+            },
+            "K8sCronJobUid": "ResourceAttributes['k8s.cronjob.uid']",
+            "K8sJobName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.job.name']",
+                "title": "Job"
+              }
+            },
+            "K8sJobUid": "ResourceAttributes['k8s.job.uid']",
+            "K8sReplicaSetName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.replicaset.name']",
+                "title": "ReplicaSet"
+              }
+            },
+            "K8sReplicaSetUid": "ResourceAttributes['k8s.replicaset.uid']",
+            "CloudProvider": {
+              "value": {
+                "expression": "ResourceAttributes['cloud.provider']",
+                "title": "Cloud provider"
+              }
+            },
+            "CloudRegion": {
+              "value": {
+                "expression": "ResourceAttributes['cloud.region']",
+                "title": "Region"
+              }
+            },
+            "CloudAvailabilityZone": {
+              "value": {
+                "expression": "ResourceAttributes['cloud.availability_zone']",
+                "title": "Zone"
+              }
+            },
+            "CloudAccountId": "ResourceAttributes['cloud.account.id']",
+            "HostType": {
+              "value": {
+                "expression": "ResourceAttributes['host.type']",
+                "title": "Instance type"
+              }
+            },
+            "HostFamily": {
+              "value": {
+                "expression": "if(startsWith(HostType, 'Standard_'), concat(extract(HostType, '^Standard_([A-Z]+)'), extract(HostType, '^Standard_[A-Z]+[0-9]+([a-z]*)_'), extract(HostType, '_(v[0-9]+)$')), splitByRegexp('[-.]', HostType)[1])",
+                "title": "Instance family"
+              }
+            },
+            "RumSessionId": {
+              "value": {
+                "expression": "SpanAttributes['session.id']",
+                "title": "Session"
+              }
+            },
+            "PageUrl": {
+              "value": {
+                "expression": "SpanAttributes['location.href']",
+                "title": "Page URL"
+              }
+            },
+            "PagePath": {
+              "value": {
+                "expression": "arrayStringConcat(arrayMap(seg -> if(match(seg, '[0-9]') AND (length(seg) >= 8 OR match(seg, '^[0-9]+$')), '{id}', seg), splitByChar('/', path(PageUrl))), '/')",
+                "title": "Page"
+              }
+            },
+            "PageHost": {
+              "value": {
+                "expression": "domain(PageUrl)",
+                "title": "Page host"
+              }
+            },
+            "DurationMs": {
+              "value": {
+                "expression": "Duration / 1e6",
+                "title": "Duration",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "DurationSec": "Duration / 1e9",
+            "DurationBucket": {
+              "value": {
+                "expression": "roundDown(DurationMs, [0, 1, 3, 10, 30, 100, 300, 1000, 3000, 10000, 30000])",
+                "title": "Latency bucket",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "IsServerSpan": "SpanKind = 'Server' OR SpanKind = 'SPAN_KIND_SERVER'",
+            "IsClientSpan": "SpanKind = 'Client' OR SpanKind = 'SPAN_KIND_CLIENT'",
+            "IsProducerSpan": "SpanKind = 'Producer' OR SpanKind = 'SPAN_KIND_PRODUCER'",
+            "IsConsumerSpan": "SpanKind = 'Consumer' OR SpanKind = 'SPAN_KIND_CONSUMER'",
+            "IsRootSpan": "ParentSpanId = ''",
+            "IsEntrySpan": "IsServerSpan OR IsConsumerSpan OR IsRootSpan",
+            "MessagingSystem": {
+              "value": {
+                "expression": "SpanAttributes['messaging.system']",
+                "title": "Messaging system"
+              }
+            },
+            "MessagingDestination": {
+              "value": {
+                "expression": "SpanAttributes['messaging.destination.name']",
+                "title": "Topic"
+              }
+            },
+            "IsDbCall": "(mapContains(SpanAttributes, 'db.system.name') AND SpanAttributes['db.system.name'] != '') OR (mapContains(SpanAttributes, 'db.system') AND SpanAttributes['db.system'] != '')",
+            "HttpStatusCode": {
+              "value": {
+                "expression": "toInt32OrNull(coalesce(nullif(SpanAttributes['http.response.status_code'], ''), SpanAttributes['http.status_code']))",
+                "title": "Status"
+              }
+            },
+            "HttpStatusClass": {
+              "value": {
+                "expression": "if(HttpStatusCode >= 500, '5xx', if(HttpStatusCode >= 400, '4xx', if(HttpStatusCode >= 300, '3xx', if(HttpStatusCode >= 200, '2xx', ''))))",
+                "title": "Status class"
+              }
+            },
+            "GrpcStatusCode": {
+              "value": {
+                "expression": "toInt32OrNull(SpanAttributes['rpc.grpc.status_code'])",
+                "title": "gRPC status"
+              }
+            },
+            "ResponseStatus": {
+              "value": {
+                "expression": "multiIf(HttpStatusCode IS NOT NULL, toString(HttpStatusCode), GrpcStatusCode IS NULL, StatusCode, GrpcStatusCode = 0, 'OK', GrpcStatusCode BETWEEN 1 AND 16, arrayElement(['CANCELLED', 'UNKNOWN', 'INVALID_ARGUMENT', 'DEADLINE_EXCEEDED', 'NOT_FOUND', 'ALREADY_EXISTS', 'PERMISSION_DENIED', 'RESOURCE_EXHAUSTED', 'FAILED_PRECONDITION', 'ABORTED', 'OUT_OF_RANGE', 'UNIMPLEMENTED', 'INTERNAL', 'UNAVAILABLE', 'DATA_LOSS', 'UNAUTHENTICATED'], GrpcStatusCode), concat('code ', toString(GrpcStatusCode)))",
+                "title": "Response"
+              }
+            },
+            "ResponseStatusClass": {
+              "value": {
+                "expression": "multiIf(HttpStatusCode IS NOT NULL, concat(toString(intDiv(HttpStatusCode, 100)), 'xx'), GrpcStatusCode IS NULL, multiIf(lower(StatusCode) = 'error', 'Error', lower(StatusCode) = 'ok', 'Ok', 'Unset'), GrpcStatusCode = 0, 'OK', GrpcStatusCode BETWEEN 1 AND 16, arrayElement(['CANCELLED', 'UNKNOWN', 'INVALID_ARGUMENT', 'DEADLINE_EXCEEDED', 'NOT_FOUND', 'ALREADY_EXISTS', 'PERMISSION_DENIED', 'RESOURCE_EXHAUSTED', 'FAILED_PRECONDITION', 'ABORTED', 'OUT_OF_RANGE', 'UNIMPLEMENTED', 'INTERNAL', 'UNAVAILABLE', 'DATA_LOSS', 'UNAUTHENTICATED'], GrpcStatusCode), concat('code ', toString(GrpcStatusCode)))",
+                "title": "Response class"
+              }
+            },
+            "IsError": "lower(StatusCode) = 'error' OR HttpStatusCode >= 500 OR if(IsServerSpan, GrpcStatusCode IN (2, 4, 12, 13, 14, 15), GrpcStatusCode > 0)",
+            "StatusMessagePattern": {
+              "value": {
+                "expression": "substring(replaceRegexpAll(replaceRegexpAll(extract(StatusMessage, '^[^\\n]*'), '[A-Za-z0-9+/=_-]{16,}', '#'), '[0-9]+', 'N'), 1, 160)",
+                "title": "Failure pattern"
+              }
+            },
+            "DurationAvg": {
+              "value": {
+                "expression": "avgOrNull(DurationMs)",
+                "title": "Avg latency",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "DurationP50": {
+              "value": {
+                "expression": "quantileOrNull(0.5)(DurationMs)",
+                "title": "p50 latency",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "DurationP75": {
+              "value": {
+                "expression": "quantileOrNull(0.75)(DurationMs)",
+                "title": "p75 latency",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "DurationP90": {
+              "value": {
+                "expression": "quantileOrNull(0.9)(DurationMs)",
+                "title": "p90 latency",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "DurationP95": {
+              "value": {
+                "expression": "quantileOrNull(0.95)(DurationMs)",
+                "title": "p95 latency",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "DurationP99": {
+              "value": {
+                "expression": "quantileOrNull(0.99)(DurationMs)",
+                "title": "p99 latency",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "DurationMax": {
+              "value": {
+                "expression": "maxOrNull(DurationMs)",
+                "title": "Max latency",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "EntryDurationP95": {
+              "value": {
+                "expression": "quantileOrNullIf(0.95)(DurationMs, IsEntrySpan)",
+                "title": "p95 latency",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "RequestCount": {
+              "value": {
+                "expression": "toUInt32(count())",
+                "title": "Spans"
+              }
+            },
+            "ServerRequestCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsServerSpan))",
+                "title": "Server requests"
+              }
+            },
+            "EntryRequestCount": {
+              "counter": {
+                "title": "Requests",
+                "value": "1",
+                "temporality": "delta",
+                "nullable": false,
+                "where": "IsEntrySpan"
+              }
+            },
+            "ClientRequestCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsClientSpan))",
+                "title": "Client calls"
+              }
+            },
+            "ErrorCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsError))",
+                "title": "Errors"
+              }
+            },
+            "ErrorRate": {
+              "value": {
+                "expression": "countIf(IsError) / nullif(count(), 0)",
+                "title": "Error rate",
+                "format": "percent"
+              }
+            },
+            "ServerErrorRate": {
+              "value": {
+                "expression": "countIf(IsError AND IsServerSpan) / nullif(countIf(IsServerSpan), 0)",
+                "title": "Server error rate",
+                "format": "percent"
+              }
+            },
+            "EntryErrorRate": {
+              "value": {
+                "expression": "countIf(IsError AND IsEntrySpan) / nullif(countIf(IsEntrySpan), 0)",
+                "title": "Error rate",
+                "format": "percent"
+              }
+            },
+            "Throughput": {
+              "value": {
+                "expression": "count() / nullif(_time_grain / 1000.0, 0)",
+                "title": "Throughput",
+                "format": {
+                  "rate": {
+                    "output": "seconds"
+                  }
+                }
+              }
+            },
+            "EntryThroughput": {
+              "value": {
+                "expression": "countIf(IsEntrySpan) / nullif(_time_grain / 1000.0, 0)",
+                "title": "Request rate",
+                "format": {
+                  "rate": {
+                    "output": "seconds"
+                  }
+                }
+              }
+            },
+            "TotalDuration": {
+              "value": {
+                "expression": "sum(DurationMs)",
+                "title": "Total time",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "RumSessionCount": {
+              "value": {
+                "expression": "toUInt32(uniqOrNullIf(RumSessionId, RumSessionId != ''))",
+                "title": "Sessions"
+              }
+            },
+            "DistinctPageCount": {
+              "value": {
+                "expression": "toUInt32(uniqOrNullIf(PagePath, PagePath != ''))",
+                "title": "Pages"
+              }
+            },
+            "FirstSeen": {
+              "value": {
+                "expression": "minOrNull(Timestamp)",
+                "title": "First seen",
+                "format": "relative"
+              }
+            },
+            "LastSeen": {
+              "value": {
+                "expression": "maxOrNull(Timestamp)",
+                "title": "Last seen",
+                "format": "relative"
+              }
+            },
+            "ExampleErrorTraceId": {
+              "value": {
+                "expression": "argMaxIf(TraceId, Timestamp, IsError)",
+                "title": "Example failed trace"
+              }
+            },
+            "ServiceVersions": {
+              "value": {
+                "expression": "arrayStringConcat(arraySort(groupUniqArrayIf(ServiceVersion, ServiceVersion != '')), ', ')",
+                "title": "Versions"
+              }
+            },
+            "ServiceKind": {
+              "value": {
+                "expression": "multiIf(count() = 0, 'metrics_only', countIf(IsBrowser) > 0 OR countIf(SpanName IN ('documentLoad', 'documentFetch', 'resourceFetch')) > 0, 'browser', 'backend')",
+                "title": "Kind"
+              }
+            },
+            "ServiceConsumerKind": {
+              "value": {
+                "expression": "if(countIf(IsConsumerSpan AND MessagingSystem != '') > 0, 'consumer', 'none')",
+                "title": "Consumer kind"
+              }
+            },
+            "PageLoadCount": {
+              "value": {
+                "expression": "toUInt32(countIf(SpanName = 'documentLoad'))",
+                "title": "Page loads"
+              }
+            },
+            "PageLoadP75": {
+              "value": {
+                "expression": "quantileOrNullIf(0.75)(DurationMs, SpanName = 'documentLoad')",
+                "title": "Page load p75",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "RouteChangeCount": {
+              "value": {
+                "expression": "toUInt32(countIf(SpanName = 'routeChange'))",
+                "title": "Route changes"
+              }
+            },
+            "InteractionCount": {
+              "value": {
+                "expression": "toUInt32(countIf(SpanName IN ('click', 'change', 'submit')))",
+                "title": "Interactions"
+              }
+            },
+            "JsErrorCount": {
+              "value": {
+                "expression": "toUInt32(countIf(SpanName IN ('onerror', 'unhandledrejection')))",
+                "title": "JS errors"
+              }
+            },
+            "LongTaskCount": {
+              "value": {
+                "expression": "toUInt32(countIf(SpanName = 'longtask'))",
+                "title": "Long tasks"
+              }
+            },
+            "ClientErrorCount": {
+              "value": {
+                "expression": "toUInt32(countIf(IsClientSpan AND IsError))",
+                "title": "Failed fetches"
+              }
+            },
+            "SessionSeconds": {
+              "value": {
+                "expression": "dateDiff('second', min(Timestamp), max(Timestamp))",
+                "title": "Session length"
+              }
+            },
+            "EntryGoodRequestCount": {
+              "counter": {
+                "title": "Successful requests",
+                "value": "1",
+                "temporality": "delta",
+                "nullable": false,
+                "where": "IsEntrySpan AND NOT coalesce(IsError, false)"
+              }
+            },
+            "EntryFastRequestCount": {
+              "counter": {
+                "title": "Requests within 500 ms",
+                "value": "1",
+                "temporality": "delta",
+                "nullable": false,
+                "where": "IsEntrySpan AND NOT (DurationMs > 500)"
+              }
+            },
+            "EntryAvailability": {
+              "sli": {
+                "title": "Entry availability",
+                "good": "EntryGoodRequestCount",
+                "total": "EntryRequestCount",
+                "format": "percent"
+              }
+            },
+            "EntryLatencyCompliance": {
+              "sli": {
+                "title": "Entry latency compliance",
+                "good": "EntryFastRequestCount",
+                "total": "EntryRequestCount",
+                "format": "percent"
+              }
+            }
+          }
+        }
+      },
+      "entry_requests": {
+        "table": {
+          "from": "traces",
+          "where": "IsEntrySpan",
+          "with": {
+            "Operation": {
+              "value": {
+                "expression": "SpanName",
+                "title": "Operation"
+              }
+            },
+            "HttpMethod": {
+              "value": {
+                "expression": "coalesce(nullif(SpanAttributes['http.request.method'], ''), SpanAttributes['http.method'])",
+                "title": "Method"
+              }
+            },
+            "HttpRoute": {
+              "value": {
+                "expression": "coalesce(nullif(SpanAttributes['http.route'], ''), nullif(SpanAttributes['url.path'], ''), SpanAttributes['http.target'])",
+                "title": "Route"
+              }
+            },
+            "HttpUrl": {
+              "value": {
+                "expression": "coalesce(nullif(SpanAttributes['url.full'], ''), SpanAttributes['http.url'])",
+                "title": "URL"
+              }
+            },
+            "HttpHost": {
+              "value": {
+                "expression": "coalesce(nullif(SpanAttributes['server.address'], ''), SpanAttributes['http.host'], SpanAttributes['net.host.name'])",
+                "title": "Host header"
+              }
+            },
+            "HttpUserAgent": {
+              "value": {
+                "expression": "coalesce(nullif(SpanAttributes['user_agent.original'], ''), SpanAttributes['http.user_agent'])",
+                "title": "User agent"
+              }
+            },
+            "RpcSystem": {
+              "value": {
+                "expression": "SpanAttributes['rpc.system']",
+                "title": "RPC system"
+              }
+            },
+            "RpcService": {
+              "value": {
+                "expression": "SpanAttributes['rpc.service']",
+                "title": "RPC service"
+              }
+            },
+            "RpcMethod": {
+              "value": {
+                "expression": "SpanAttributes['rpc.method']",
+                "title": "RPC method"
+              }
+            }
+          }
+        }
+      },
+      "outbound_calls": {
+        "table": {
+          "from": "traces",
+          "where": "IsClientSpan OR IsProducerSpan",
+          "with": {
+            "PeerService": {
+              "value": {
+                "expression": "coalesce(nullif(SpanAttributes['peer.service'], ''), nullif(SpanAttributes['rpc.service'], ''), nullif(SpanAttributes['db.system.name'], ''), nullif(SpanAttributes['db.system'], ''), nullif(SpanAttributes['server.address'], ''), SpanAttributes['net.peer.name'])",
+                "title": "Peer"
+              }
+            },
+            "HttpMethod": {
+              "value": {
+                "expression": "coalesce(nullif(SpanAttributes['http.request.method'], ''), SpanAttributes['http.method'])",
+                "title": "Method"
+              }
+            },
+            "HttpUrl": {
+              "value": {
+                "expression": "coalesce(nullif(SpanAttributes['url.full'], ''), SpanAttributes['http.url'])",
+                "title": "URL"
+              }
+            },
+            "HttpHost": {
+              "value": {
+                "expression": "coalesce(nullif(SpanAttributes['server.address'], ''), SpanAttributes['http.host'], SpanAttributes['net.peer.name'])",
+                "title": "Target host"
+              }
+            },
+            "RpcSystem": {
+              "value": {
+                "expression": "SpanAttributes['rpc.system']",
+                "title": "RPC system"
+              }
+            },
+            "RpcService": {
+              "value": {
+                "expression": "SpanAttributes['rpc.service']",
+                "title": "RPC service"
+              }
+            },
+            "RpcMethod": {
+              "value": {
+                "expression": "SpanAttributes['rpc.method']",
+                "title": "RPC method"
+              }
+            },
+            "PeerKind": {
+              "value": {
+                "expression": "multiIf(countIf(IsDbCall) > 0, 'database', countIf(IsProducerSpan) > 0, 'messaging', countIf(RpcSystem != '') > 0, 'rpc', 'http')",
+                "title": "Kind"
+              }
+            }
+          }
+        }
+      },
+      "db_calls": {
+        "table": {
+          "from": "traces",
+          "where": "IsDbCall",
+          "with": {
+            "DbSystem": {
+              "value": {
+                "expression": "coalesce(nullif(SpanAttributes['db.system.name'], ''), SpanAttributes['db.system'])",
+                "title": "DB system"
+              }
+            },
+            "DbNamespace": {
+              "value": {
+                "expression": "coalesce(nullif(SpanAttributes['db.namespace'], ''), SpanAttributes['db.name'])",
+                "title": "Database"
+              }
+            },
+            "DbOperation": {
+              "value": {
+                "expression": "coalesce(nullif(SpanAttributes['db.operation.name'], ''), SpanAttributes['db.operation'])",
+                "title": "Operation"
+              }
+            },
+            "DbCollection": {
+              "value": {
+                "expression": "coalesce(nullif(SpanAttributes['db.collection.name'], ''), SpanAttributes['db.sql.table'])",
+                "title": "Table"
+              }
+            },
+            "DbStatement": {
+              "value": {
+                "expression": "coalesce(nullif(SpanAttributes['db.query.text'], ''), SpanAttributes['db.statement'])",
+                "title": "Statement"
+              }
+            },
+            "PeerService": {
+              "value": {
+                "expression": "coalesce(nullif(SpanAttributes['peer.service'], ''), nullif(SpanAttributes['db.system.name'], ''), nullif(SpanAttributes['db.system'], ''), nullif(SpanAttributes['server.address'], ''), SpanAttributes['net.peer.name'])",
+                "title": "Peer"
+              }
+            }
+          }
+        }
+      },
+      "messaging_publishes": {
+        "table": {
+          "from": "traces",
+          "where": "IsProducerSpan AND mapContains(SpanAttributes, 'messaging.system') AND SpanAttributes['messaging.system'] != ''",
+          "with": {
+            "MessagingOperation": {
+              "value": {
+                "expression": "SpanAttributes['messaging.operation.type']",
+                "title": "Messaging operation"
+              }
+            }
+          }
+        }
+      },
+      "messaging_receives": {
+        "table": {
+          "from": "traces",
+          "where": "IsConsumerSpan AND mapContains(SpanAttributes, 'messaging.system') AND SpanAttributes['messaging.system'] != ''",
+          "with": {
+            "MessagingOperation": {
+              "value": {
+                "expression": "SpanAttributes['messaging.operation.type']",
+                "title": "Messaging operation"
+              }
+            }
+          }
+        }
+      },
+      "page_loads": {
+        "table": {
+          "from": "traces",
+          "where": "IsBrowser AND SpanName = 'documentLoad'",
+          "with": {
+            "HttpUserAgent": {
+              "value": {
+                "expression": "coalesce(nullif(SpanAttributes['user_agent.original'], ''), SpanAttributes['http.user_agent'])",
+                "title": "User agent"
+              }
+            },
+            "ScreenSize": {
+              "value": {
+                "expression": "SpanAttributes['screen.xy']",
+                "title": "Screen"
+              }
+            }
+          }
+        }
+      },
+      "web_vitals": {
+        "table": {
+          "from": "traces",
+          "where": "IsBrowser AND SpanName = 'webvitals'",
+          "with": {
+            "Lcp": {
+              "value": {
+                "expression": "toFloat64OrNull(SpanAttributes['lcp'])",
+                "title": "LCP",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "Fid": {
+              "value": {
+                "expression": "toFloat64OrNull(SpanAttributes['fid'])",
+                "title": "FID",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "Cls": {
+              "value": {
+                "expression": "toFloat64OrNull(SpanAttributes['cls'])",
+                "title": "CLS"
+              }
+            },
+            "Inp": {
+              "value": {
+                "expression": "toFloat64OrNull(SpanAttributes['inp'])",
+                "title": "INP",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "LcpP75": {
+              "value": {
+                "expression": "quantileOrNull(0.75)(Lcp)",
+                "title": "LCP p75",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "InpP75": {
+              "value": {
+                "expression": "quantileOrNull(0.75)(Inp)",
+                "title": "INP p75",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ClsP75": {
+              "value": {
+                "expression": "quantileOrNull(0.75)(Cls)",
+                "title": "CLS p75"
+              }
+            },
+            "LcpMax": {
+              "value": {
+                "expression": "maxOrNull(Lcp)",
+                "title": "LCP max",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "FidMax": {
+              "value": {
+                "expression": "maxOrNull(Fid)",
+                "title": "FID max",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "InpMax": {
+              "value": {
+                "expression": "maxOrNull(Inp)",
+                "title": "INP max",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              }
+            },
+            "ClsMax": {
+              "value": {
+                "expression": "maxOrNull(Cls)",
+                "title": "CLS max"
+              }
+            },
+            "BrowserUserId": {
+              "value": {
+                "expression": "coalesce(nullif(SpanAttributes['user.id'], ''), SpanAttributes['enduser.id'])",
+                "title": "User"
+              }
+            },
+            "BrowserUserEmail": {
+              "value": {
+                "expression": "SpanAttributes['user.email']",
+                "title": "User email"
+              }
+            }
+          }
+        }
+      },
+      "interactions": {
+        "table": {
+          "from": "traces",
+          "where": "IsBrowser AND SpanAttributes['event_type'] != ''",
+          "with": {
+            "EventType": {
+              "value": {
+                "expression": "SpanAttributes['event_type']",
+                "title": "Event"
+              }
+            },
+            "TargetElement": {
+              "value": {
+                "expression": "SpanAttributes['target_element']",
+                "title": "Element"
+              }
+            },
+            "TargetXpath": {
+              "value": {
+                "expression": "SpanAttributes['target_xpath']",
+                "title": "XPath"
+              }
+            }
+          }
+        }
+      },
+      "browser_errors": {
+        "table": {
+          "from": "traces",
+          "where": "IsBrowser AND SpanName IN ('onerror', 'unhandledrejection')",
+          "with": {
+            "ErrorMessage": {
+              "value": {
+                "expression": "SpanAttributes['error.message']",
+                "title": "Error"
+              }
+            },
+            "ErrorType": {
+              "value": {
+                "expression": "SpanAttributes['error.object']",
+                "title": "Error type"
+              }
+            },
+            "ErrorStack": {
+              "value": {
+                "expression": "SpanAttributes['error.stack']",
+                "title": "Stack"
+              }
+            },
+            "BrowserUserId": {
+              "value": {
+                "expression": "coalesce(nullif(SpanAttributes['user.id'], ''), SpanAttributes['enduser.id'])",
+                "title": "User"
+              }
+            },
+            "BrowserUserEmail": {
+              "value": {
+                "expression": "SpanAttributes['user.email']",
+                "title": "User email"
+              }
+            }
+          }
+        }
+      },
+      "browser_requests": {
+        "table": {
+          "from": "outbound_calls",
+          "where": "IsBrowser AND IsClientSpan",
+          "with": {
+            "RequestTarget": {
+              "value": {
+                "expression": "replaceRegexpOne(cutQueryStringAndFragment(HttpUrl), '^[a-zA-Z][a-zA-Z0-9+.-]*://', '')",
+                "title": "Target"
+              }
+            },
+            "BrowserUserId": {
+              "value": {
+                "expression": "coalesce(nullif(SpanAttributes['user.id'], ''), SpanAttributes['enduser.id'])",
+                "title": "User"
+              }
+            },
+            "BrowserUserEmail": {
+              "value": {
+                "expression": "SpanAttributes['user.email']",
+                "title": "User email"
+              }
+            }
+          }
+        }
+      },
+      "route_changes": {
+        "table": {
+          "from": "traces",
+          "where": "IsBrowser AND SpanName = 'routeChange'",
+          "with": {
+            "PrevHref": {
+              "value": {
+                "expression": "SpanAttributes['prev.href']",
+                "title": "From"
+              }
+            },
+            "BrowserUserId": {
+              "value": {
+                "expression": "coalesce(nullif(SpanAttributes['user.id'], ''), SpanAttributes['enduser.id'])",
+                "title": "User"
+              }
+            },
+            "BrowserUserEmail": {
+              "value": {
+                "expression": "SpanAttributes['user.email']",
+                "title": "User email"
+              }
+            }
+          }
+        }
+      },
+      "long_tasks": {
+        "table": {
+          "from": "traces",
+          "where": "IsBrowser AND SpanName = 'longtask'",
+          "with": {
+            "BrowserUserId": {
+              "value": {
+                "expression": "coalesce(nullif(SpanAttributes['user.id'], ''), SpanAttributes['enduser.id'])",
+                "title": "User"
+              }
+            },
+            "BrowserUserEmail": {
+              "value": {
+                "expression": "SpanAttributes['user.email']",
+                "title": "User email"
+              }
+            }
+          }
+        }
+      },
+      "resource_fetches": {
+        "table": {
+          "from": "traces",
+          "where": "IsBrowser AND SpanName IN ('resourceFetch', 'documentFetch')",
+          "with": {
+            "ResourceUrl": {
+              "value": {
+                "expression": "coalesce(nullif(SpanAttributes['url.full'], ''), SpanAttributes['http.url'])",
+                "title": "Resource"
+              }
+            },
+            "ResourceSize": {
+              "value": {
+                "expression": "toUInt64OrNull(SpanAttributes['http.response_content_length'])",
+                "title": "Resource size",
+                "format": "bytes"
+              }
+            },
+            "ResourceHost": {
+              "value": {
+                "expression": "domain(ResourceUrl)",
+                "title": "Resource host"
+              }
+            },
+            "ResourceInitiatorType": {
+              "value": {
+                "expression": "SpanAttributes['initiatorType']",
+                "title": "Initiator type"
+              }
+            },
+            "BrowserUserId": {
+              "value": {
+                "expression": "coalesce(nullif(SpanAttributes['user.id'], ''), SpanAttributes['enduser.id'])",
+                "title": "User"
+              }
+            },
+            "BrowserUserEmail": {
+              "value": {
+                "expression": "SpanAttributes['user.email']",
+                "title": "User email"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

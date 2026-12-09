@@ -1,0 +1,359 @@
+{
+  "templates": {
+    "blocks": {
+      "container_overview": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "container_limits": {
+                "@expr/query": {
+                  "from": "k8s_container_restarts",
+                  "select": {
+                    "as": {
+                      "CpuRequest": "nullIf(ContainerCpuRequestCores, 0)",
+                      "CpuLimit": "nullIf(ContainerCpuLimitCores, 0)",
+                      "MemoryRequest": "nullIf(ContainerMemoryRequestBytes, 0)",
+                      "MemoryLimit": "nullIf(ContainerMemoryLimitBytes, 0)"
+                    }
+                  },
+                  "where": "ServiceName = ''"
+                }
+              },
+              "usage_series": {
+                "@expr/timeseries_query": {
+                  "from": "container_usage",
+                  "select": ["ContainerCpuUsage", "ContainerMemoryWorkingSet"],
+                  "where": "ServiceName = ''"
+                }
+              },
+              "restart_buckets": {
+                "@expr/timeseries_query": {
+                  "from": "k8s_container_restarts",
+                  "select": ["WindowRestarts"],
+                  "where": "ServiceName = ''"
+                }
+              },
+              "restart_series": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "restart_buckets"
+                  },
+                  "where": "WindowRestarts > 0"
+                }
+              },
+              "reason_buckets": {
+                "@expr/timeseries_query": {
+                  "from": "k8s_container_state",
+                  "select": ["K8sContainerStatusReason", "ContainerStatusActive"],
+                  "where": "ServiceName = '' AND K8sContainerStatusReason != ''",
+                  "group_by": "K8sContainerStatusReason"
+                }
+              },
+              "reason_series": {
+                "@expr/query": {
+                  "from": {
+                    "@expr/get": "reason_buckets"
+                  },
+                  "where": "ContainerStatusActive > 0"
+                }
+              }
+            },
+            "@block/column": {
+              "items": [
+                {
+                  "@block/context": {
+                    "extend": {
+                      "entity_frame": {
+                        "@expr/handlebars": "@opentelemetry/k8s/{{K8sClusterName}}/namespaces/{{K8sNamespaceName}}/pods/{{K8sPodName}}/containers/{{K8sContainerName}}"
+                      }
+                    },
+                    "@block/use": "@frames/@opentelemetry/detections.templates.json#/block/k8s_entity_detections"
+                  }
+                },
+                {
+                  "@block/grid": {
+                    "cols": 2,
+                    "default_rows": 1,
+                    "row_height": "56r",
+                    "items": [
+                      {
+                        "@block/plot": {
+                          "multi": {
+                            "id": "container_cpu_chart",
+                            "empty": "No kubelet CPU samples for this container in the window.",
+                            "scales": {
+                              "y": {
+                                "label": "Cores",
+                                "zero": true,
+                                "nice": true
+                              },
+                              "color": {
+                                "domain": ["usage", "request", "limit"]
+                              }
+                            },
+                            "marks": [
+                              {
+                                "line_y": {
+                                  "from": "usage_series",
+                                  "y": "ContainerCpuUsage",
+                                  "label": "usage",
+                                  "curve": "step"
+                                }
+                              },
+                              {
+                                "rule_y": {
+                                  "from": "container_limits",
+                                  "y": "CpuRequest",
+                                  "label": "request",
+                                  "color": {
+                                    "literal": "#9ca3af"
+                                  },
+                                  "stroke_dasharray": "2,2"
+                                }
+                              },
+                              {
+                                "rule_y": {
+                                  "from": "container_limits",
+                                  "y": "CpuLimit",
+                                  "label": "limit",
+                                  "color": {
+                                    "literal": "#dc2626"
+                                  },
+                                  "stroke_dasharray": "6,3"
+                                }
+                              }
+                            ],
+                            "title": "CPU vs request and limit",
+                            "description": "Kubelet CPU in cores against the container's request (dotted) and limit (dashed) from the cluster receiver. At the limit the container is throttled. A rule is absent when the spec sets no value."
+                          }
+                        }
+                      },
+                      {
+                        "@block/plot": {
+                          "multi": {
+                            "id": "container_memory_chart",
+                            "empty": "No kubelet memory samples for this container in the window.",
+                            "scales": {
+                              "y": {
+                                "label": "Memory",
+                                "format": "bytes",
+                                "zero": true,
+                                "nice": true
+                              },
+                              "color": {
+                                "domain": ["working set", "request", "limit"]
+                              }
+                            },
+                            "marks": [
+                              {
+                                "line_y": {
+                                  "from": "usage_series",
+                                  "y": "ContainerMemoryWorkingSet",
+                                  "label": "working set",
+                                  "curve": "step"
+                                }
+                              },
+                              {
+                                "rule_y": {
+                                  "from": "container_limits",
+                                  "y": "MemoryRequest",
+                                  "label": "request",
+                                  "color": {
+                                    "literal": "#9ca3af"
+                                  },
+                                  "stroke_dasharray": "2,2"
+                                }
+                              },
+                              {
+                                "rule_y": {
+                                  "from": "container_limits",
+                                  "y": "MemoryLimit",
+                                  "label": "limit",
+                                  "color": {
+                                    "literal": "#dc2626"
+                                  },
+                                  "stroke_dasharray": "6,3"
+                                }
+                              }
+                            ],
+                            "title": "Memory vs request and limit",
+                            "description": "Kubelet working set against the container's request (dotted) and limit (dashed). The limit is the line the OOM killer enforces. A working set that climbs to the limit and drops to zero is an OOM kill; the restart appears in the chart below and the Last exit badge reads OOMKilled."
+                          }
+                        }
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/grid": {
+                    "cols": 2,
+                    "default_rows": 1,
+                    "row_height": "56r",
+                    "items": [
+                      {
+                        "@block/plot": {
+                          "bar_y": {
+                            "id": "container_restarts_chart",
+                            "from": "restart_series",
+                            "y": "WindowRestarts",
+                            "empty": "This container did not restart in the window.",
+                            "scales": {
+                              "y": {
+                                "label": "Restarts"
+                              }
+                            },
+                            "title": "Restarts",
+                            "description": "Restarts per bucket, read as the increase of the container's restart counter between samples. A bar every few minutes is a crash loop; one bar beside a memory drop is an OOM kill."
+                          }
+                        }
+                      },
+                      {
+                        "@block/plot": {
+                          "bar_y": {
+                            "id": "container_reasons_chart",
+                            "from": "reason_series",
+                            "y": "ContainerStatusActive",
+                            "color": "K8sContainerStatusReason",
+                            "empty": "No waiting or terminated reason was reported for this container in the window.",
+                            "scales": {
+                              "y": {
+                                "label": "Reported"
+                              }
+                            },
+                            "title": "Waiting and terminated reasons",
+                            "description": "Buckets in which the cluster receiver reported a status reason for the container: CrashLoopBackOff, ImagePullBackOff, OOMKilled, Error, Completed, or ContainerCreating. A healthy running container reports no reason, so the chart is empty while the container runs normally."
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "container_logs": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/plot": {
+                  "bar_y": {
+                    "id": "container_log_volume",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "container_logs",
+                        "select": ["ContainerLogCount", "LogStream"],
+                        "group_by": "LogStream"
+                      }
+                    },
+                    "y": "ContainerLogCount",
+                    "color": "LogStream",
+                    "height": "48r",
+                    "empty": "No stdout or stderr from this container in the window.",
+                    "scales": {
+                      "y": {
+                        "label": "Lines"
+                      }
+                    },
+                    "title": "Output volume by stream",
+                    "description": "Lines per bucket the container wrote to stdout and stderr, read from the node's /var/log/pods by the file_log receiver. Application log records the service exports over OTLP are on the service page."
+                  }
+                }
+              },
+              {
+                "@block/table": {
+                  "id": "container_log_stream",
+                  "empty": "No stdout or stderr from this container in the window. The stream needs a file_log receiver on the node agent.",
+                  "from": {
+                    "@expr/query": {
+                      "from": "container_logs",
+                      "select": ["Timestamp", "LogStream", "Body", "ContainerLogPath"],
+                      "order_by": {
+                        "by": {
+                          "Timestamp": "desc"
+                        }
+                      },
+                      "limit": 500
+                    }
+                  },
+                  "columns": [
+                    {
+                      "title": "Time",
+                      "value": "Timestamp",
+                      "format": "relative"
+                    },
+                    {
+                      "title": "Stream",
+                      "column": "LogStream",
+                      "@block/case": {
+                        "lookup": {
+                          "from": { "@expr/get": "LogStream" },
+                          "cases": {
+                            "stderr": {
+                              "@block/badge": {
+                                "color": "warning",
+                                "title": "stderr",
+                                "variant": "status"
+                              }
+                            }
+                          },
+                          "default": {
+                            "@block/badge": {
+                              "color": "muted",
+                              "title": "stdout",
+                              "variant": "status"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "title": "Message",
+                      "value": "substring(Body, 1, 160)"
+                    }
+                  ],
+                  "row_trigger": {
+                    "click": {
+                      "@block/drawer": {
+                        "title": "Container output",
+                        "size": "lg",
+                        "@block/column": [
+                          {
+                            "@block/text": {
+                              "color": "muted",
+                              "text": {
+                                "@expr/handlebars": "{{LogStream}} · {{ContainerLogPath}}"
+                              }
+                            }
+                          },
+                          {
+                            "@block/code": {
+                              "language": "text",
+                              "code": {
+                                "@expr/get": "Body"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "overflow": {
+                    "pagination": {
+                      "page_size": 25
+                    }
+                  },
+                  "compact": true,
+                  "title": "Output",
+                  "description": "Newest first, 500 lines at most, from the container_logs stream. Lines are cut at 160 characters; click a row for the full line and the file it was read from. The file name is the container's restart count, so a new file means a restart."
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

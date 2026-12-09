@@ -1,0 +1,180 @@
+---
+// Load Google Sans Code (the repo's mono, used across the marketing shell) into
+// the docs pages too. Imported here — not `@import`-ed in CSS — so Astro/Vite
+// fingerprint and emit the woff2 into the build. Mirrors layouts/base.astro.
+import { ClientRouter } from 'astro:transitions';
+import Default from '@astrojs/starlight/components/Head.astro';
+import '@fontsource/google-sans-code/latin-300.css';
+import '@fontsource/google-sans-code/latin-400.css';
+import '@fontsource/google-sans-code/latin-500.css';
+import '@fontsource/google-sans-code/latin-700.css';
+---
+
+<Default />
+
+{
+  /* SPA-style navigation: swap the document on link clicks instead of a full
+    reload. Starlight's interactive pieces are custom elements that re-upgrade
+    on swap, so they survive transitions. */
+}
+<ClientRouter />
+
+{
+  /*
+  Render-critical Starlight overrides that pull the fixed, viewport-anchored
+  shell into the marketing site's centered 1280px column. Inlined here (rather
+  than in the customCss stylesheet) and marked `is:inline` so it is emitted
+  verbatim into the <head>: render-blocking and untouched by Vite's dev CSS
+  handling, which otherwise re-injects the stylesheet on load/HMR and causes a
+  one-frame left-pinned → centered shift. Cosmetic rules (theme colours, sharp
+  corners, sidebar weight) stay in styles/starlight.css.
+*/
+}
+<style is:inline>
+  /* The cascade layer order from starlight.css. Declared here as well because
+     a ClientRouter swap can move starlight.css after Starlight's layers.css,
+     which declares `starlight` before `base` and lets the `border: 0 solid`
+     reset from @astrojs/starlight-tailwind remove Starlight's borders. */
+  @layer base, starlight, theme, components, utilities;
+
+  :root {
+    /* One uniform ink surface (Starlight tints nav/sidebar a step lighter). */
+    --sl-color-bg-nav: var(--sl-color-bg);
+    --sl-color-bg-sidebar: var(--sl-color-bg);
+    /* Visible hairline like the marketing `border-white/10` (Starlight's
+       default resolves to the page background, so borders vanish on ink). */
+    --sl-color-hairline-shade: rgba(255, 255, 255, 0.1);
+    --sl-color-hairline: rgba(255, 255, 255, 0.1);
+    /* Match the marketing header height so the logo doesn't shift vertically. */
+    --sl-nav-height: 67px;
+    --sl-content-pad-x: 2.5rem;
+    /* The marketing site's centered 1280px column — fixed px to match the
+       header's `max-w-[1280px]` exactly. */
+    --nm-shell: 1280px;
+  }
+
+  /* Vertically center the header content in the bar. The default Starlight
+     header centers via flex; the Header override replaced that markup, leaving
+     the content top-aligned (~1px high vs the marketing header). */
+  header.header {
+    display: flex;
+    align-items: center;
+  }
+
+  @media (min-width: 50em) {
+    :root {
+      /* The header content provides its own centered padding now. */
+      --sl-nav-pad-x: 0px;
+      /* Align the sidebar text with the centered logo (marketing px-6). */
+      --sl-sidebar-pad-x: 1.5rem;
+    }
+
+    /* Lay the page out as grid columns (sidebar | content), centred with the
+       same `max-width` + `margin-inline:auto` the header uses (not a 100vw
+       gutter), so the columns stay aligned with the header whether or not a
+       scrollbar is present. The header is position:fixed, so it sits outside
+       grid flow and the content clears it with a top padding. */
+    :root[data-has-sidebar] .page {
+      display: grid;
+      grid-template-columns: var(--sl-sidebar-width) minmax(0, 1fr);
+      max-width: var(--nm-shell);
+      margin-inline: auto;
+    }
+    :root[data-has-sidebar] nav.sidebar {
+      grid-column: 1;
+    }
+    :root[data-has-sidebar] .main-frame {
+      grid-column: 2;
+      padding-inline-start: 0;
+      padding-inline-end: 0;
+    }
+    /* The sidebar sticks below the header and scrolls separately from the
+       content. */
+    :root[data-has-sidebar] .sidebar-pane {
+      position: sticky;
+      inset: auto;
+      top: var(--sl-nav-height);
+      width: auto;
+      height: calc(100dvh - var(--sl-nav-height));
+      max-height: none;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+    :root[data-has-sidebar] nav.sidebar {
+      padding-top: var(--sl-nav-height);
+    }
+
+    /* Start the sidebar, the page title, and the "On this page" heading at the
+       same height: 32px between the header line and the top of each column's
+       first line of text. Each padding subtracts the gap that column's line
+       height leaves above its text. */
+    .sidebar-content {
+      padding-top: 25px;
+    }
+    main > .content-panel:first-child {
+      padding-top: 31px;
+    }
+    main > .content-panel:first-child h1 {
+      margin-top: 0;
+    }
+    .right-sidebar-panel {
+      padding-top: 32px;
+    }
+  }
+
+  @media (min-width: 64em) {
+    :root {
+      /* marketing lg:px-10 */
+      --sl-sidebar-pad-x: 2.5rem;
+    }
+  }
+</style>
+
+<script>
+  // App-shell navigation: carry the header and sidebar across view transitions
+  // instead of re-rendering them, so only the main content swaps (no shell fade,
+  // sidebar scroll preserved). Tag the current and incoming elements right before
+  // each swap so ClientRouter matches them and persists the live DOM nodes.
+  const PERSIST: [selector: string, name: string][] = [
+    ['header.header', 'nm-header'],
+    ['nav.sidebar', 'nm-sidebar'],
+  ];
+
+  // Moving the persisted sidebar into the new document resets the scroll
+  // position of its pane, so carry the position across the swap.
+  let sidebarScrollTop = 0;
+
+  document.addEventListener('astro:before-swap', (event) => {
+    sidebarScrollTop = document.querySelector('.sidebar-pane')?.scrollTop ?? 0;
+    for (const [selector, name] of PERSIST) {
+      const current = document.querySelector(selector);
+      const incoming = event.newDocument.querySelector(selector);
+      if (current && incoming) {
+        current.setAttribute('data-astro-transition-persist', name);
+        incoming.setAttribute('data-astro-transition-persist', name);
+      }
+    }
+  });
+
+  // The persisted sidebar isn't re-rendered on navigation, so move the active
+  // marker (which drives the highlight) to the link for the current page.
+  function syncActiveSidebarLink() {
+    const here = location.pathname.replace(/\/+$/, '');
+    for (const link of document.querySelectorAll<HTMLAnchorElement>('nav.sidebar a[href^="/"]')) {
+      if (new URL(link.href).pathname.replace(/\/+$/, '') === here) {
+        link.setAttribute('aria-current', 'page');
+      } else {
+        link.removeAttribute('aria-current');
+      }
+    }
+  }
+
+  document.addEventListener('astro:page-load', syncActiveSidebarLink);
+
+  document.addEventListener('astro:after-swap', () => {
+    const pane = document.querySelector('.sidebar-pane');
+    if (pane) {
+      pane.scrollTop = sidebarScrollTop;
+    }
+  });
+</script>

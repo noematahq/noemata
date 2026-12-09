@@ -1,0 +1,868 @@
+{
+  "templates": {
+    "expressions": {
+      "network_probe": {
+        "reference": {
+          "@expr/query": {
+            "from": "workload_flows",
+            "select": [
+              {
+                "as": {
+                  "HasFlows": "if(count() > 0, 'yes', 'no')",
+                  "HasZones": "if(countIf(SrcZone != '' AND DstZone != '') > 0, 'yes', 'no')"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "workload_edges": {
+        "reference": {
+          "@expr/query": {
+            "from": {
+              "query": {
+                "from": "workload_flows",
+                "select": [
+                  "ClientNamespace",
+                  "ClientOwnerType",
+                  "ClientOwnerName",
+                  "ServerNamespace",
+                  "ServerOwnerType",
+                  "ServerOwnerName",
+                  "FlowBytesDelta",
+                  "FlowRequestBytesDelta",
+                  "FlowResponseBytesDelta"
+                ],
+                "where": "NOT IsServiceAddressed AND FlowDirection IN ('request', 'response') AND ClientOwnerName != '' AND ServerOwnerName != ''",
+                "group_by": [
+                  "ClientNamespace",
+                  "ClientOwnerType",
+                  "ClientOwnerName",
+                  "ServerNamespace",
+                  "ServerOwnerType",
+                  "ServerOwnerName"
+                ],
+                "order_by": {
+                  "by": {
+                    "FlowBytesDelta": "desc"
+                  }
+                },
+                "limit": 200
+              }
+            },
+            "select": [
+              "ClientNamespace",
+              "ClientOwnerType",
+              "ClientOwnerName",
+              "ServerNamespace",
+              "ServerOwnerType",
+              "ServerOwnerName",
+              "FlowBytesDelta",
+              "FlowRequestBytesDelta",
+              "FlowResponseBytesDelta",
+              {
+                "as": {
+                  "Source": "concat(ClientNamespace, '/', ClientOwnerName)",
+                  "Target": "concat(ServerNamespace, '/', ServerOwnerName)"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "workload_vertices": {
+        "reference": {
+          "@expr/query": {
+            "from": {
+              "query": {
+                "from": {
+                  "query": {
+                    "from": {
+                      "query": {
+                        "union_all": [
+                          {
+                            "query": {
+                              "from": "workload_edges",
+                              "select": [
+                                {
+                                  "as": {
+                                    "VertexId": "Source",
+                                    "K8sNamespaceName": "ClientNamespace",
+                                    "K8sWorkloadKind": "ClientOwnerType",
+                                    "K8sWorkloadName": "ClientOwnerName"
+                                  }
+                                }
+                              ]
+                            }
+                          },
+                          {
+                            "query": {
+                              "from": "workload_edges",
+                              "select": [
+                                {
+                                  "as": {
+                                    "VertexId": "Target",
+                                    "K8sNamespaceName": "ServerNamespace",
+                                    "K8sWorkloadKind": "ServerOwnerType",
+                                    "K8sWorkloadName": "ServerOwnerName"
+                                  }
+                                }
+                              ]
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "select": [
+                      "VertexId",
+                      {
+                        "as": {
+                          "K8sNamespaceName": "any(K8sNamespaceName)",
+                          "K8sWorkloadKind": "any(K8sWorkloadKind)",
+                          "K8sWorkloadName": "any(K8sWorkloadName)"
+                        }
+                      }
+                    ],
+                    "group_by": "VertexId"
+                  }
+                },
+                "as": "v",
+                "left_join": {
+                  "from": {
+                    "query": {
+                      "from": "entry_requests",
+                      "select": [
+                        "K8sNamespaceName",
+                        "K8sWorkloadName",
+                        {
+                          "as": {
+                            "Language": "anyIf(TelemetrySdkLanguage, TelemetrySdkLanguage != '')"
+                          }
+                        }
+                      ],
+                      "where": "K8sWorkloadName != ''",
+                      "group_by": ["K8sNamespaceName", "K8sWorkloadName"]
+                    }
+                  },
+                  "as": "lang",
+                  "using": ["K8sNamespaceName", "K8sWorkloadName"]
+                },
+                "select": [
+                  "VertexId",
+                  "K8sNamespaceName",
+                  "K8sWorkloadKind",
+                  "K8sWorkloadName",
+                  {
+                    "as": {
+                      "Language": "coalesce(lang.Language, '')"
+                    }
+                  }
+                ]
+              }
+            },
+            "as": "node",
+            "left_join": {
+              "from": {
+                "query": {
+                  "from": "workload_alerts",
+                  "select": [
+                    {
+                      "as": {
+                        "K8sNamespaceName": "Namespace",
+                        "K8sWorkloadName": "Name",
+                        "OpenAlerts": "OpenAlerts",
+                        "AlertTone": "AlertTone"
+                      }
+                    }
+                  ]
+                }
+              },
+              "as": "alerts",
+              "using": ["K8sNamespaceName", "K8sWorkloadName"]
+            },
+            "select": [
+              "VertexId",
+              "K8sNamespaceName",
+              "K8sWorkloadKind",
+              "K8sWorkloadName",
+              {
+                "as": {
+                  "Icon": "multiIf(Language != '', Language, K8sWorkloadKind = 'StatefulSet', 'database', K8sWorkloadKind = 'DaemonSet', 'layers', K8sWorkloadKind = 'Node', 'server', 'box')",
+                  "AlertTone": "ifNull(alerts.AlertTone, '')",
+                  "OpenAlerts": "ifNull(alerts.OpenAlerts, 0)"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "vertex_peers": {
+        "reference": {
+          "@expr/query": {
+            "from": "workload_edges",
+            "where": "Source = {VertexId:String} OR Target = {VertexId:String}",
+            "select": [
+              "FlowBytesDelta",
+              {
+                "as": {
+                  "PeerNamespace": "if(Source = {VertexId:String}, ServerNamespace, ClientNamespace)",
+                  "PeerOwnerType": "if(Source = {VertexId:String}, ServerOwnerType, ClientOwnerType)",
+                  "PeerOwnerName": "if(Source = {VertexId:String}, ServerOwnerName, ClientOwnerName)",
+                  "PeerRole": "if(Source = {VertexId:String}, 'server', 'client')",
+                  "BytesSent": "if(Source = {VertexId:String}, FlowRequestBytesDelta, FlowResponseBytesDelta)",
+                  "BytesReceived": "if(Source = {VertexId:String}, FlowResponseBytesDelta, FlowRequestBytesDelta)"
+                }
+              }
+            ],
+            "order_by": {
+              "by": {
+                "FlowBytesDelta": "desc"
+              }
+            }
+          }
+        }
+      },
+      "workload_peers": {
+        "reference": {
+          "@expr/query": {
+            "from": {
+              "query": {
+                "from": "workload_flows",
+                "select": [
+                  "ClientNamespace",
+                  "ClientOwnerType",
+                  "ClientOwnerName",
+                  "ServerNamespace",
+                  "ServerOwnerType",
+                  "ServerOwnerName",
+                  "FlowBytesDelta",
+                  "FlowRequestBytesDelta",
+                  "FlowResponseBytesDelta",
+                  "FlowByteRate"
+                ],
+                "where": "NOT IsServiceAddressed AND FlowDirection IN ('request', 'response') AND ClientOwnerName != '' AND ServerOwnerName != ''",
+                "group_by": [
+                  "ClientNamespace",
+                  "ClientOwnerType",
+                  "ClientOwnerName",
+                  "ServerNamespace",
+                  "ServerOwnerType",
+                  "ServerOwnerName"
+                ]
+              }
+            },
+            "select": [
+              "FlowBytesDelta",
+              "FlowByteRate",
+              {
+                "as": {
+                  "IsClient": "ClientNamespace = {K8sNamespaceName:String} AND ClientOwnerType = {K8sWorkloadKind:String} AND ClientOwnerName = {K8sWorkloadName:String}",
+                  "PeerNamespace": "if(IsClient, ServerNamespace, ClientNamespace)",
+                  "PeerOwnerType": "if(IsClient, ServerOwnerType, ClientOwnerType)",
+                  "PeerOwnerName": "if(IsClient, ServerOwnerName, ClientOwnerName)",
+                  "PeerRole": "if(IsClient, 'server', 'client')",
+                  "BytesSent": "if(IsClient, FlowRequestBytesDelta, FlowResponseBytesDelta)",
+                  "BytesReceived": "if(IsClient, FlowResponseBytesDelta, FlowRequestBytesDelta)",
+                  "BytesShare": "FlowBytesDelta / nullIf(sum(FlowBytesDelta) OVER (), 0)"
+                }
+              }
+            ],
+            "order_by": {
+              "by": {
+                "FlowBytesDelta": "desc"
+              }
+            },
+            "limit": 100
+          }
+        }
+      },
+      "inter_zone_node_provider": {
+        "reference": {
+          "@expr/query": {
+            "from": {
+              "query": {
+                "from": "cluster_node_status",
+                "select": [
+                  "CloudProvider",
+                  {
+                    "as": {
+                      "NodeCount": "toUInt32(uniq(K8sNodeName))"
+                    }
+                  }
+                ],
+                "where": "MetricName = 'k8s.node.allocatable_cpu'",
+                "group_by": "CloudProvider"
+              }
+            },
+            "select": [
+              {
+                "as": {
+                  "Provider": "ifNull(argMax(CloudProvider, NodeCount), '')"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "inter_zone_price": {
+        "reference": {
+          "@expr/query": {
+            "from": {
+              "@expr/get": "inter_zone_prices"
+            },
+            "select": [
+              {
+                "as": {
+                  "PriceUsd": "anyIf(price_usd, provider = {inter_zone_provider:String})",
+                  "Label": "multiIf(countIf(provider = {inter_zone_provider:String}) > 0, concat('$', toString(anyIf(price_usd, provider = {inter_zone_provider:String})), ' per GiB, ', {inter_zone_provider:String}, ', the provider of most nodes'), {inter_zone_provider:String} = '', 'the nodes report no cloud.provider', concat('the pricing table has no ', {inter_zone_provider:String}, ' network price'))"
+                }
+              }
+            ],
+            "where": "category = 'network'"
+          }
+        }
+      },
+      "inter_zone_totals": {
+        "reference": {
+          "@expr/query": {
+            "from": {
+              "query": {
+                "from": "workload_flows",
+                "select": [
+                  {
+                    "as": {
+                      "InterZoneBytes": "InterZoneBytesDelta",
+                      "FlowBytes": "FlowBytesDelta",
+                      "ZoneLabel": "if(uniqExact(SrcZone) = 1, 'one zone with flows', concat(toString(uniqExact(SrcZone)), ' zones with flows'))"
+                    }
+                  }
+                ],
+                "where": "SrcZone != '' AND DstZone != '' AND NOT IsNodeToNode"
+              }
+            },
+            "as": "t",
+            "cross_join": {
+              "from": {
+                "@expr/get": "inter_zone_price"
+              },
+              "as": "p"
+            },
+            "select": [
+              {
+                "as": {
+                  "InterZoneBytes": "any(t.InterZoneBytes)",
+                  "InterZoneShare": "any(t.InterZoneBytes) / nullIf(any(t.FlowBytes), 0)",
+                  "InterZoneUsdPerDay": "any(t.InterZoneBytes) / 1073741824 * any(p.PriceUsd) * 86400000 / _time_range",
+                  "ZoneLabel": "any(t.ZoneLabel)"
+                }
+              }
+            ]
+          }
+        }
+      }
+    },
+    "blocks": {
+      "peer_link": {
+        "reference": {
+          "@block/case": {
+            "lookup": {
+              "from": { "@expr/get": "PeerOwnerType" },
+              "cases": {
+                "Node": {
+                  "@block/link": {
+                    "route": {
+                      "route": "@opentelemetry/k8s/{K8sClusterName}/nodes/{K8sNodeName}",
+                      "params": {
+                        "K8sClusterName": { "@expr/get": "K8sClusterName" },
+                        "K8sNodeName": { "@expr/get": "PeerOwnerName" }
+                      },
+                      "text": { "@expr/get": "PeerOwnerName" }
+                    }
+                  }
+                }
+              },
+              "default": {
+                "@block/link": {
+                  "route": {
+                    "route": "@opentelemetry/k8s/{K8sClusterName}/namespaces/{K8sNamespaceName}/workloads/{K8sWorkloadKind}/{K8sWorkloadName}",
+                    "params": {
+                      "K8sClusterName": { "@expr/get": "K8sClusterName" },
+                      "K8sNamespaceName": { "@expr/get": "PeerNamespace" },
+                      "K8sWorkloadKind": { "@expr/get": "PeerOwnerType" },
+                      "K8sWorkloadName": { "@expr/get": "PeerOwnerName" }
+                    },
+                    "text": { "@expr/handlebars": "{{PeerNamespace}}/{{PeerOwnerName}}" }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "peer_role_badge": {
+        "reference": {
+          "@block/case": {
+            "lookup": {
+              "from": { "@expr/get": "PeerRole" },
+              "cases": {
+                "server": {
+                  "@block/badge": { "color": "info", "title": "Callee", "variant": "outline" }
+                }
+              },
+              "default": {
+                "@block/badge": { "color": "default", "title": "Caller", "variant": "outline" }
+              }
+            }
+          }
+        }
+      },
+      "workload_graph": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "cluster_alerts": {
+                "@expr/use": "@frames/@opentelemetry/k8s/alerts.templates.json#/expr/cluster_alerts"
+              },
+              "workload_alerts": {
+                "@expr/use": "@frames/@opentelemetry/k8s/alerts.templates.json#/expr/workload_alerts"
+              },
+              "workload_edges": {
+                "@expr/use": "#/expr/workload_edges"
+              },
+              "workload_vertices": {
+                "@expr/use": "#/expr/workload_vertices"
+              }
+            },
+            "@block/graph": {
+              "id": "workload_graph",
+              "from": "workload_edges",
+              "source": "Source",
+              "target": "Target",
+              "weight": "FlowBytesDelta",
+              "nodes": {
+                "from": "workload_vertices",
+                "id": "VertexId",
+                "click": {
+                  "@block/drawer": {
+                    "title": {
+                      "@expr/handlebars": "{{K8sWorkloadName}}"
+                    },
+                    "description": {
+                      "@expr/handlebars": "{{K8sWorkloadKind}} in {{K8sNamespaceName}}. Peers are ranked by bytes in the window. Select a peer to open its page."
+                    },
+                    "size": "xl",
+                    "@block/use": "#/block/vertex_drawer_body"
+                  }
+                },
+                "icon": "Icon",
+                "color": "AlertTone",
+                "group": "K8sNamespaceName"
+              },
+              "layout": {
+                "algorithm": "layered",
+                "chip_size": "xs",
+                "direction": "RIGHT"
+              },
+              "empty": "No pod-to-pod flow in the window.",
+              "title": "Network",
+              "description": "Shows workloads that exchanged bytes, with edges from callers to callees. Edge width represents bytes during the window. A vertex shows the language of an OTel service whose spans carry the workload's name, when available, or an icon for the workload kind. A coloured stripe marks open alerts. Service-addressed flows are excluded because OBI also reports those bytes pod to pod. Callees sit to the right of callers. Workload vertices are grouped into boxes by namespace. Select a workload to view its peers, or hover to isolate its neighbours. OBI on both nodes reports a flow between different nodes, and each report counts half."
+            }
+          }
+        }
+      },
+      "workload_graph_section": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "network_probe": {
+                "@expr/use": "#/expr/network_probe"
+              }
+            },
+            "@block/case": {
+              "lookup": {
+                "from": { "@expr/get": "network_probe.HasFlows" },
+                "cases": {
+                  "yes": {
+                    "@block/column": {
+                      "items": [
+                        {
+                          "@block/case": {
+                            "lookup": {
+                              "from": { "@expr/get": "network_probe.HasZones" },
+                              "cases": { "yes": { "@block/use": "#/block/inter_zone_stats" } },
+                              "default": { "@block/fragment": null }
+                            }
+                          }
+                        },
+                        { "@block/use": "#/block/workload_graph" }
+                      ]
+                    }
+                  }
+                },
+                "default": { "@block/fragment": null }
+              }
+            }
+          }
+        }
+      },
+      "workload_peers": {
+        "reference": {
+          "@block/table": {
+            "id": "workload_peers",
+            "title": "Network peers",
+            "description": "Lists workloads this workload exchanged bytes with during the window, ordered by bytes. Relation identifies which side opened the connections. Share is the peer's part of all bytes this workload exchanged. Service-addressed flows are excluded because OBI also reports those bytes pod to pod. OBI on both nodes reports a flow between different nodes, and each report counts half. Select a peer to open its page.",
+            "empty": "No pod-to-pod flow for this workload in the window.",
+            "compact": true,
+            "content_height": "auto",
+            "from": {
+              "@expr/use": "#/expr/workload_peers"
+            },
+            "columns": [
+              {
+                "title": "Peer",
+                "column": "PeerOwnerName",
+                "@block/use": "#/block/peer_link"
+              },
+              {
+                "title": "Kind",
+                "column": "PeerOwnerType",
+                "@block/case": {
+                  "lookup": {
+                    "from": { "@expr/get": "PeerOwnerType" },
+                    "cases": {
+                      "Node": {
+                        "@block/badge": {
+                          "color": "default",
+                          "title": "Node",
+                          "variant": "outline"
+                        }
+                      }
+                    },
+                    "default": {
+                      "@block/context": {
+                        "extend": { "K8sWorkloadKind": { "@expr/get": "PeerOwnerType" } },
+                        "@block/use": "@frames/@opentelemetry/badges.templates.json#/block/workload_kind_badge"
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "title": "Relation",
+                "column": "PeerRole",
+                "description": "Callee means this workload opened the connections to the peer. Caller means the peer opened them.",
+                "@block/use": "#/block/peer_role_badge"
+              },
+              {
+                "title": "Share",
+                "column": "BytesShare",
+                "description": "The peer’s part of all bytes this workload exchanged in the window.",
+                "@block/progress": {
+                  "value": {
+                    "@expr/get": "BytesShare"
+                  },
+                  "size": "sm"
+                }
+              },
+              {
+                "title": "Sent",
+                "value": "BytesSent",
+                "format": "bytes",
+                "description": "Bytes sent from this workload to the peer during the window."
+              },
+              {
+                "title": "Received",
+                "value": "BytesReceived",
+                "format": "bytes",
+                "description": "Bytes received by this workload from the peer during the window."
+              },
+              {
+                "title": "Rate",
+                "value": "FlowByteRate",
+                "format": "bytes",
+                "description": "Combined bytes per second in both directions during the window."
+              }
+            ],
+            "overflow": {
+              "pagination": {
+                "page_size": 10
+              }
+            }
+          }
+        }
+      },
+      "workload_peers_section": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "network_probe": {
+                "@expr/use": "#/expr/network_probe"
+              }
+            },
+            "@block/case": {
+              "lookup": {
+                "from": { "@expr/get": "network_probe.HasFlows" },
+                "cases": { "yes": { "@block/use": "#/block/workload_peers" } },
+                "default": { "@block/fragment": null }
+              }
+            }
+          }
+        }
+      },
+      "vertex_drawer_body": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "vertex_peers": {
+                "@expr/use": "#/expr/vertex_peers"
+              },
+              "PeerNamespace": {
+                "@expr/get": "K8sNamespaceName"
+              },
+              "PeerOwnerType": {
+                "@expr/get": "K8sWorkloadKind"
+              },
+              "PeerOwnerName": {
+                "@expr/get": "K8sWorkloadName"
+              }
+            },
+            "@block/column": {
+              "items": [
+                {
+                  "@block/use": "#/block/peer_link"
+                },
+                {
+                  "@block/table": {
+                    "id": "vertex_peers",
+                    "from": "vertex_peers",
+                    "compact": true,
+                    "content_height": "auto",
+                    "empty": "No peer in the window.",
+                    "columns": [
+                      {
+                        "title": "Peer",
+                        "column": "PeerOwnerName",
+                        "@block/use": "#/block/peer_link"
+                      },
+                      {
+                        "title": "Relation",
+                        "column": "PeerRole",
+                        "description": "Callee means this workload opened the connections to the peer. Caller means the peer opened them.",
+                        "@block/use": "#/block/peer_role_badge"
+                      },
+                      {
+                        "title": "Sent",
+                        "value": "BytesSent",
+                        "format": "bytes",
+                        "description": "Bytes sent from this workload to the peer during the window."
+                      },
+                      {
+                        "title": "Received",
+                        "value": "BytesReceived",
+                        "format": "bytes",
+                        "description": "Bytes received by this workload from the peer during the window."
+                      }
+                    ]
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "peer_tcp_series": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "peer_namespace_row": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                  "params": {
+                    "name": {
+                      "literal": "PeerNamespace"
+                    }
+                  }
+                }
+              },
+              "peer_name_row": {
+                "@expr/use_lazy": {
+                  "ref": "@frames/@core/detections.templates.json#/expr/detection_group",
+                  "params": {
+                    "name": {
+                      "literal": "PeerName"
+                    }
+                  }
+                }
+              },
+              "peer_namespace": {
+                "@expr/get": "peer_namespace_row.Value"
+              },
+              "peer_name": {
+                "@expr/get": "peer_name_row.Value"
+              }
+            },
+            "@block/context": {
+              "extend": {
+                "tcp_series": {
+                  "@expr/timeseries_query": {
+                    "from": "workload_tcp",
+                    "where": "TcpHandshakeRole = 'client' AND ServerNamespace = {peer_namespace:String} AND ServerOwnerName = {peer_name:String}",
+                    "select": ["TcpConnectionsOpenedDelta", "TcpConnectionsFailedDelta"]
+                  }
+                }
+              },
+              "@block/grid": {
+                "cols": 2,
+                "default_rows": 1,
+                "row_height": "56r",
+                "gap": "md",
+                "items": [
+                  {
+                    "@block/plot": {
+                      "bar_y": {
+                        "from": "tcp_series",
+                        "y": "TcpConnectionsOpenedDelta",
+                        "title": "Connections opened",
+                        "description": "TCP connections the workload opened to the server per bucket. Shaded spans are the detection's firing windows.",
+                        "scales": {
+                          "y": {
+                            "label": "Connections"
+                          }
+                        },
+                        "annotations": [
+                          {
+                            "range": {
+                              "from": {
+                                "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                              },
+                              "x1": "Start",
+                              "x2": "End",
+                              "label": "Label",
+                              "color": {
+                                "severity": "Severity"
+                              },
+                              "fill_opacity": 0.1
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "@block/plot": {
+                      "bar_y": {
+                        "from": "tcp_series",
+                        "y": "TcpConnectionsFailedDelta",
+                        "title": "Failed connections",
+                        "description": "Connection attempts to the server that failed per bucket, every reason included.",
+                        "scales": {
+                          "y": {
+                            "label": "Failures"
+                          }
+                        },
+                        "annotations": [
+                          {
+                            "range": {
+                              "from": {
+                                "@expr/use_lazy": "@frames/@core/detections.templates.json#/expr/firing_windows"
+                              },
+                              "x1": "Start",
+                              "x2": "End",
+                              "label": "Label",
+                              "color": {
+                                "severity": "Severity"
+                              },
+                              "fill_opacity": 0.1
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            }
+          }
+        }
+      },
+      "inter_zone_stats": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "inter_zone_prices": {
+                "@expr/use": "@frames/@opentelemetry/cloud_pricing.templates.json#/expr/prices"
+              },
+              "inter_zone_node_provider": {
+                "@expr/use": "#/expr/inter_zone_node_provider"
+              },
+              "inter_zone_provider": {
+                "@expr/get": "inter_zone_node_provider.Provider"
+              },
+              "inter_zone_price": {
+                "@expr/use": "#/expr/inter_zone_price"
+              },
+              "inter_zone_totals": {
+                "@expr/use": "#/expr/inter_zone_totals"
+              }
+            },
+            "@block/grid": {
+              "cols": 3,
+              "default_rows": 1,
+              "items": [
+                {
+                  "@block/stat": {
+                    "id": "inter_zone_bytes",
+                    "title": "Cross-zone bytes",
+                    "format": "bytes",
+                    "from": "inter_zone_totals",
+                    "value": "InterZoneBytes",
+                    "polarity": "negative",
+                    "label": {
+                      "@expr/handlebars": "{{inter_zone_totals.ZoneLabel}}"
+                    },
+                    "description": "Bytes between pods and nodes of this cluster whose nodes are in different zones, from the `topology.kubernetes.io/zone` label of each node. OBI must select `src.zone`, `dst.zone`, `k8s.src.node.name` and `k8s.dst.node.name`, which are not in its default attribute set. Not counted: endpoints outside the cluster, such as managed databases, NAT gateways, load balancers and the internet; traffic between regions; and flows between two nodes' host networks, because an overlay CNI repeats cross-node pod traffic as node-to-node packets.",
+                    "empty": "No flows with a zone on both ends in the window."
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "inter_zone_share",
+                    "title": "Cross-zone share",
+                    "format": "percent",
+                    "from": "inter_zone_totals",
+                    "value": "InterZoneShare",
+                    "polarity": "negative",
+                    "description": "The cross-zone bytes as a share of the bytes whose two endpoints both have a zone, which are the bytes between pods and nodes of this cluster. Service-addressed flows, endpoints outside the cluster and flows between two nodes' host networks are left out of both.",
+                    "empty": "No flows with a zone on both ends in the window."
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "inter_zone_cost",
+                    "title": "Cross-zone cost / day",
+                    "format": {
+                      "currency": {
+                        "code": "USD",
+                        "decimals": 2
+                      }
+                    },
+                    "from": "inter_zone_totals",
+                    "value": "InterZoneUsdPerDay",
+                    "polarity": "negative",
+                    "label": {
+                      "@expr/handlebars": "{{inter_zone_price.Label}}"
+                    },
+                    "description": "The cross-zone bytes at the window's rate for one day, priced per GiB at the inter-zone price of the cloud provider most cluster nodes report. One price applies to every flow. AWS bills $0.01 per GB on both the sending and the receiving side, and the price holds both; GCP bills the sending side; Azure does not bill traffic between zones. The cost leaves out what the cross-zone bytes leave out, such as managed databases, NAT gateways, load balancers, internet egress and traffic between regions, and the encapsulation overhead of an overlay CNI. The stat shows no cost when the nodes report no `cloud.provider` or the pricing table has no network price for it.",
+                    "empty": {
+                      "@expr/handlebars": "{{#if inter_zone_totals.InterZoneBytes}}No price: {{inter_zone_price.Label}}.{{else}}No flows with a zone on both ends in the window.{{/if}}"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,330 @@
+{
+  "templates": {
+    "blocks": {
+      "kpis": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "net_now": {
+                "@expr/paired_query": {
+                  "from": "hostmetrics",
+                  "select": ["NetRxRate", "NetTxRate", "TcpConnections", "TcpListening"],
+                  "resolution": {
+                    "low": {
+                      "min_interval": {
+                        "value": 1,
+                        "unit": "minutes"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 4,
+              "default_rows": 1,
+              "items": [
+                {
+                  "@block/stat": {
+                    "id": "net_rx",
+                    "title": "Received / s",
+                    "format": "bytes",
+                    "from": "net_now",
+                    "value": "NetRxRate"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "net_tx",
+                    "title": "Transmitted / s",
+                    "format": "bytes",
+                    "from": "net_now",
+                    "value": "NetTxRate"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "net_connections",
+                    "title": "TCP sockets",
+                    "description": "Sockets in every TCP state, including `LISTEN` and `TIME_WAIT`.",
+                    "format": {
+                      "number": {}
+                    },
+                    "from": "net_now",
+                    "value": "TcpConnections"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "net_listening",
+                    "title": "Listening sockets",
+                    "format": {
+                      "number": {}
+                    },
+                    "from": "net_now",
+                    "value": "TcpListening",
+                    "series": false
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "throughput": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "id": "network_throughput",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "hostmetrics",
+                  "select": ["NetRxRate", "NetTxRate"],
+                  "where": "MetricName = 'system.network.io'",
+                  "resolution": {
+                    "high": {
+                      "min_interval": {
+                        "value": 1,
+                        "unit": "minutes"
+                      }
+                    }
+                  }
+                }
+              },
+              "y": ["NetRxRate", "NetTxRate"],
+              "label": ["receive", "transmit"],
+              "scales": {
+                "y": {
+                  "label": "Bytes / s",
+                  "format": "bytes"
+                }
+              },
+              "empty": "No interface byte counters for this host in the window.",
+              "title": "Throughput",
+              "description": "Bytes received and transmitted per second across all interfaces except loopback."
+            }
+          }
+        }
+      },
+      "packets": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "id": "network_packets",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "hostmetrics",
+                  "select": ["Direction", "NetPacketsCountDelta"],
+                  "where": "MetricName = 'system.network.packets'",
+                  "group_by": "Direction",
+                  "resolution": {
+                    "high": {
+                      "min_interval": {
+                        "value": 1,
+                        "unit": "minutes"
+                      }
+                    }
+                  }
+                }
+              },
+              "y": "NetPacketsCountDelta",
+              "color": "Direction",
+              "scales": {
+                "y": {
+                  "label": "Packets",
+                  "format": {
+                    "number": {
+                      "compact": true
+                    }
+                  }
+                }
+              },
+              "empty": "No interface packet counters for this host in the window.",
+              "title": "Packets",
+              "description": "Packets per bucket by direction, loopback excluded. Many small packets at low throughput point at chatty connections rather than bulk transfer."
+            }
+          }
+        }
+      },
+      "dropped": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "id": "network_dropped",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "hostmetrics",
+                  "select": ["Direction", "NetDroppedCountDelta"],
+                  "where": "MetricName = 'system.network.dropped'",
+                  "group_by": "Direction",
+                  "resolution": {
+                    "high": {
+                      "min_interval": {
+                        "value": 1,
+                        "unit": "minutes"
+                      }
+                    }
+                  }
+                }
+              },
+              "y": "NetDroppedCountDelta",
+              "color": "Direction",
+              "scales": {
+                "y": {
+                  "label": "Packets"
+                }
+              },
+              "empty": "No dropped packet counters for this host in the window.",
+              "title": "Dropped packets",
+              "description": "Packets dropped per bucket by direction, loopback excluded. Sustained drops mean a saturated link or buffer; the interfaces table below names the interface."
+            }
+          }
+        }
+      },
+      "connections_by_state": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "id": "network_connections",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "hostmetrics",
+                  "select": ["ConnectionState", "TcpConnections"],
+                  "where": "MetricName = 'system.network.connections' AND ConnectionState IN ('ESTABLISHED', 'LISTEN', 'CLOSE_WAIT', 'TIME_WAIT', 'SYN_SENT')",
+                  "group_by": "ConnectionState"
+                }
+              },
+              "y": "TcpConnections",
+              "color": "ConnectionState",
+              "curve": "step",
+              "fill": null,
+              "scales": {
+                "y": {
+                  "label": "Connections"
+                }
+              },
+              "empty": "No TCP connection samples for this host in the window.",
+              "title": "TCP connections by state",
+              "description": "Sockets per state at each scrape, for the five states that matter operationally. A growing CLOSE_WAIT or TIME_WAIT pile usually points at a leaking client or server."
+            }
+          }
+        }
+      },
+      "interfaces": {
+        "reference": {
+          "@block/table": {
+            "id": "network_interfaces",
+            "from": {
+              "@expr/query": {
+                "from": "hostmetrics",
+                "select": [
+                  "Device",
+                  "NetRxRate",
+                  "NetTxRate",
+                  "NetPacketsTotalRate",
+                  {
+                    "as": {
+                      "ErrorCount": "toUInt32(NetErrorsCountDelta)",
+                      "Drops": "toUInt32(NetDroppedCountDelta)"
+                    }
+                  }
+                ],
+                "where": "MetricName IN ('system.network.io', 'system.network.packets', 'system.network.errors', 'system.network.dropped') AND Device NOT IN ('lo', 'lo0')",
+                "group_by": "Device",
+                "order_by": {
+                  "by": {
+                    "NetRxRate": "desc"
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Interface",
+                "value": "Device"
+              },
+              {
+                "title": "Received / s",
+                "value": "NetRxRate",
+                "format": "bytes"
+              },
+              {
+                "title": "Transmitted / s",
+                "value": "NetTxRate",
+                "format": "bytes"
+              },
+              {
+                "title": "Packets / s",
+                "value": "NetPacketsTotalRate",
+                "format": {
+                  "number": {
+                    "decimals": 1
+                  }
+                }
+              },
+              {
+                "title": "Errors",
+                "value": "ErrorCount"
+              },
+              {
+                "title": "Drops",
+                "value": "Drops"
+              }
+            ],
+            "compact": true,
+            "content_height": "auto",
+            "overflow": {
+              "pagination": {
+                "page_size": 5
+              }
+            },
+            "sort": {},
+            "empty": "No interface counters for this host in the window.",
+            "title": "Interfaces",
+            "description": "Rates per interface over the selected window, busiest first, loopback excluded. Errors and drops are totals over the window. Each rate is the interface's own rise over its own elapsed time, so an interface that appeared mid-window is not divided by the whole span."
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": "@frames/@opentelemetry/hosts/{HostName}/tabs/network.templates.json#/block/kpis"
+              },
+              {
+                "@block/crosshair": {
+                  "top_n": 8,
+                  "block": {
+                    "@block/grid": {
+                      "cols": 2,
+                      "default_rows": 1,
+                      "row_height": "56r",
+                      "items": [
+                        {
+                          "@block/use": "@frames/@opentelemetry/hosts/{HostName}/tabs/network.templates.json#/block/throughput"
+                        },
+                        {
+                          "@block/use": "@frames/@opentelemetry/hosts/{HostName}/tabs/network.templates.json#/block/packets"
+                        },
+                        {
+                          "@block/use": "@frames/@opentelemetry/hosts/{HostName}/tabs/network.templates.json#/block/connections_by_state"
+                        },
+                        {
+                          "@block/use": "@frames/@opentelemetry/hosts/{HostName}/tabs/network.templates.json#/block/dropped"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "@block/use": "@frames/@opentelemetry/hosts/{HostName}/tabs/network.templates.json#/block/interfaces"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

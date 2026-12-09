@@ -1,0 +1,566 @@
+{
+  "templates": {
+    "blocks": {
+      "summary": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "system_processes": {
+                "@expr/paired_query": {
+                  "from": "hostmetrics",
+                  "select": ["ProcessesTotal"],
+                  "resolution": "none",
+                  "background": {
+                    "timerange": {
+                      "transform": {
+                        "shift": "previous_period"
+                      }
+                    }
+                  }
+                }
+              },
+              "tracked_processes": {
+                "@expr/paired_query": {
+                  "from": "host_processes",
+                  "select": ["ProcessInstanceCount"],
+                  "where": "MetricName = 'process.memory.usage'",
+                  "resolution": "none",
+                  "background": {
+                    "timerange": {
+                      "transform": {
+                        "shift": "previous_period"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 2,
+              "default_rows": 1,
+              "items": [
+                {
+                  "@block/stat": {
+                    "id": "processes_total",
+                    "title": "Processes",
+                    "format": {
+                      "number": {}
+                    },
+                    "from": "system_processes",
+                    "value": "ProcessesTotal"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "processes_tracked",
+                    "title": "Processes seen in window",
+                    "format": {
+                      "number": {}
+                    },
+                    "from": "tracked_processes",
+                    "value": "ProcessInstanceCount"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "count_over_time": {
+        "reference": {
+          "@block/plot": {
+            "line_y": {
+              "id": "processes_over_time",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "hostmetrics",
+                  "select": ["ProcessStatus", "ProcessesTotal"],
+                  "where": "MetricName = 'system.processes.count'",
+                  "group_by": "ProcessStatus"
+                }
+              },
+              "y": "ProcessesTotal",
+              "color": "ProcessStatus",
+              "curve": "step",
+              "fill": null,
+              "scales": {
+                "y": {
+                  "label": "Processes"
+                }
+              },
+              "empty": "No process count samples for this host in the window.",
+              "title": "Process count",
+              "description": "Processes on the machine at each scrape, by status. A rising `zombies` line is a parent that stops reaping its children."
+            }
+          }
+        }
+      },
+      "by_status": {
+        "reference": {
+          "@block/plot": {
+            "bar_x": {
+              "id": "processes_by_status",
+              "from": {
+                "@expr/query": {
+                  "from": "hostmetrics",
+                  "select": ["ProcessStatus", "ProcessesTotal"],
+                  "where": "MetricName = 'system.processes.count'",
+                  "group_by": "ProcessStatus",
+                  "order_by": {
+                    "by": {
+                      "ProcessesTotal": "desc"
+                    }
+                  }
+                }
+              },
+              "x": "ProcessesTotal",
+              "y": "ProcessStatus",
+              "scales": {
+                "x": {
+                  "label": "Processes"
+                },
+                "y": {
+                  "axis": "bars"
+                }
+              },
+              "empty": "No process count samples for this host in the window.",
+              "title": "By status",
+              "description": "Latest process count per status."
+            }
+          }
+        }
+      },
+      "top_by_cpu": {
+        "reference": {
+          "@block/table": {
+            "from": {
+              "query": {
+                "with": {
+                  "machine": {
+                    "cte": {
+                      "query": {
+                        "from": "hostmetrics",
+                        "select": ["CpuCoresUsed", "MemUsedBytes"]
+                      }
+                    }
+                  }
+                },
+                "from": {
+                  "query": {
+                    "from": "host_processes",
+                    "select": [
+                      "ProcessName",
+                      {
+                        "as": {
+                          "Pids": "toUInt32(uniq(ProcessPid))",
+                          "Cmd": "substring(anyIf(ProcessCommand, ProcessCommand != ''), 1, 48)"
+                        }
+                      },
+                      "ProcCpuCores",
+                      "ProcRssBytes"
+                    ],
+                    "where": "MetricName IN ('process.cpu.time', 'process.memory.usage') AND ProcessName != ''",
+                    "group_by": "ProcessName"
+                  }
+                },
+                "as": "t",
+                "cross_join": {
+                  "from": "machine",
+                  "as": "m"
+                },
+                "select": [
+                  {
+                    "as": {
+                      "ProcessName": "t.ProcessName",
+                      "Cmd": "t.Cmd",
+                      "Pids": "t.Pids",
+                      "ProcCpuCores": "t.ProcCpuCores",
+                      "CpuShare": "if(t.ProcCpuCores / nullif(m.CpuCoresUsed, 0) > 1, 1., t.ProcCpuCores / nullif(m.CpuCoresUsed, 0))",
+                      "ProcRssBytes": "t.ProcRssBytes"
+                    }
+                  }
+                ],
+                "order_by": {
+                  "by": {
+                    "ProcCpuCores": "desc"
+                  }
+                },
+                "limit": 5
+              }
+            },
+            "columns": [
+              {
+                "title": "Process",
+                "value": "ProcessName",
+                "column": "ProcessName",
+                "subtitle": "Cmd"
+              },
+              {
+                "title": "Instances",
+                "value": "Pids"
+              },
+              {
+                "title": "CPU (cores)",
+                "value": "ProcCpuCores",
+                "format": {
+                  "number": {
+                    "decimals": 2
+                  }
+                }
+              },
+              {
+                "title": "CPU share",
+                "column": "CpuShare",
+                "@block/progress": {
+                  "value": {
+                    "@expr/get": "CpuShare"
+                  }
+                }
+              }
+            ],
+            "compact": true,
+            "overflow": {
+              "pagination": {
+                "page_size": 5
+              }
+            },
+            "sort": {},
+            "row_trigger": {
+              "link": {
+                "route": {
+                  "route": "@opentelemetry/hosts/{HostName}/processes/{ProcessName}",
+                  "params": {
+                    "HostName": {
+                      "@expr/get": "HostName"
+                    },
+                    "ProcessName": {
+                      "@expr/get": "ProcessName"
+                    }
+                  },
+                  "label": {
+                    "@expr/handlebars": "Open {{ProcessName}}"
+                  }
+                }
+              }
+            },
+            "empty": "No per-process metrics for this host in the window.",
+            "title": "Top processes by CPU",
+            "description": "The five executables using the most CPU over the window, with one instance's command line beneath. The share bar is the executable's slice of this host's CPU in use."
+          }
+        }
+      },
+      "top_by_memory": {
+        "reference": {
+          "@block/table": {
+            "from": {
+              "query": {
+                "with": {
+                  "machine": {
+                    "cte": {
+                      "query": {
+                        "from": "hostmetrics",
+                        "select": ["MemUsedBytes"]
+                      }
+                    }
+                  }
+                },
+                "from": {
+                  "query": {
+                    "from": "host_processes",
+                    "select": [
+                      "ProcessName",
+                      {
+                        "as": {
+                          "Pids": "toUInt32(uniq(ProcessPid))",
+                          "Cmd": "substring(anyIf(ProcessCommand, ProcessCommand != ''), 1, 120)"
+                        }
+                      },
+                      "ProcRssBytes",
+                      "ProcCpuCores"
+                    ],
+                    "where": "MetricName IN ('process.cpu.time', 'process.memory.usage') AND ProcessName != ''",
+                    "group_by": "ProcessName"
+                  }
+                },
+                "as": "t",
+                "cross_join": {
+                  "from": "machine",
+                  "as": "m"
+                },
+                "select": [
+                  {
+                    "as": {
+                      "ProcessName": "t.ProcessName",
+                      "Cmd": "t.Cmd",
+                      "Pids": "t.Pids",
+                      "ProcRssBytes": "t.ProcRssBytes",
+                      "MemShare": "if(t.ProcRssBytes / nullif(m.MemUsedBytes, 0) > 1, 1., t.ProcRssBytes / nullif(m.MemUsedBytes, 0))",
+                      "ProcCpuCores": "t.ProcCpuCores"
+                    }
+                  }
+                ],
+                "order_by": {
+                  "by": {
+                    "ProcRssBytes": "desc"
+                  }
+                },
+                "limit": 8
+              }
+            },
+            "columns": [
+              {
+                "title": "Process",
+                "value": "ProcessName",
+                "column": "ProcessName",
+                "subtitle": "Cmd"
+              },
+              {
+                "title": "Instances",
+                "value": "Pids"
+              },
+              {
+                "title": "Memory",
+                "value": "ProcRssBytes",
+                "format": "bytes"
+              },
+              {
+                "title": "Memory share",
+                "column": "MemShare",
+                "@block/progress": {
+                  "value": {
+                    "@expr/get": "MemShare"
+                  }
+                }
+              },
+              {
+                "title": "CPU (cores)",
+                "value": "ProcCpuCores",
+                "format": {
+                  "number": {
+                    "decimals": 2
+                  }
+                }
+              }
+            ],
+            "compact": true,
+            "content_height": "auto",
+            "overflow": {
+              "pagination": {
+                "page_size": 10
+              }
+            },
+            "sort": {},
+            "row_trigger": {
+              "link": {
+                "route": {
+                  "route": "@opentelemetry/hosts/{HostName}/processes/{ProcessName}",
+                  "params": {
+                    "HostName": {
+                      "@expr/get": "HostName"
+                    },
+                    "ProcessName": {
+                      "@expr/get": "ProcessName"
+                    }
+                  },
+                  "label": {
+                    "@expr/handlebars": "Open {{ProcessName}}"
+                  }
+                }
+              }
+            },
+            "empty": "No per-process metrics for this host in the window.",
+            "title": "Top processes by memory",
+            "description": "The eight executables with the largest resident set over the window, with one instance's command line beneath. Memory is the executable's peak total: the resident set of its instances is added up at each scrape, and the largest total in the window is shown. The share bar is that peak against this host's used memory, capped at 100%."
+          }
+        }
+      },
+      "process_table": {
+        "reference": {
+          "@block/table": {
+            "id": "processes_table",
+            "from": {
+              "query": {
+                "with": {
+                  "machine": {
+                    "cte": {
+                      "query": {
+                        "from": "hostmetrics",
+                        "select": ["CpuCoresUsed", "MemUsedBytes"]
+                      }
+                    }
+                  }
+                },
+                "from": {
+                  "query": {
+                    "from": "host_processes",
+                    "select": [
+                      "ProcessName",
+                      {
+                        "as": {
+                          "Pids": "toUInt32(uniq(ProcessPid))",
+                          "Cmd": "substring(anyIf(ProcessCommand, ProcessCommand != ''), 1, 72)",
+                          "Seen": "toDateTime64(maxOrNull(TimeUnix), 3)"
+                        }
+                      },
+                      "ProcCpuCores",
+                      "ProcRssBytes",
+                      "ProcThreads",
+                      "ProcOpenFds"
+                    ],
+                    "where": "MetricName IN ('process.cpu.time', 'process.memory.usage', 'process.threads', 'process.open_file_descriptors') AND ProcessName != ''",
+                    "group_by": "ProcessName"
+                  }
+                },
+                "as": "t",
+                "cross_join": {
+                  "from": "machine",
+                  "as": "m"
+                },
+                "select": [
+                  {
+                    "as": {
+                      "ProcessName": "t.ProcessName",
+                      "Cmd": "t.Cmd",
+                      "Pids": "t.Pids",
+                      "ProcCpuCores": "t.ProcCpuCores",
+                      "CpuShare": "if(t.ProcCpuCores / nullif(m.CpuCoresUsed, 0) > 1, 1., t.ProcCpuCores / nullif(m.CpuCoresUsed, 0))",
+                      "ProcRssBytes": "t.ProcRssBytes",
+                      "MemShare": "if(t.ProcRssBytes / nullif(m.MemUsedBytes, 0) > 1, 1., t.ProcRssBytes / nullif(m.MemUsedBytes, 0))",
+                      "ProcThreads": "t.ProcThreads",
+                      "ProcOpenFds": "t.ProcOpenFds",
+                      "Seen": "t.Seen"
+                    }
+                  }
+                ],
+                "order_by": {
+                  "by": {
+                    "ProcCpuCores": "desc"
+                  }
+                }
+              }
+            },
+            "columns": [
+              {
+                "title": "Process",
+                "value": "ProcessName",
+                "column": "ProcessName",
+                "subtitle": "Cmd"
+              },
+              {
+                "title": "Instances",
+                "value": "Pids"
+              },
+              {
+                "title": "CPU (cores)",
+                "value": "ProcCpuCores",
+                "format": {
+                  "number": {
+                    "decimals": 2
+                  }
+                }
+              },
+              {
+                "title": "CPU share",
+                "column": "CpuShare",
+                "@block/progress": {
+                  "value": {
+                    "@expr/get": "CpuShare"
+                  }
+                }
+              },
+              {
+                "title": "Memory",
+                "value": "ProcRssBytes",
+                "format": "bytes"
+              },
+              {
+                "title": "Memory share",
+                "column": "MemShare",
+                "@block/progress": {
+                  "value": {
+                    "@expr/get": "MemShare"
+                  }
+                }
+              },
+              {
+                "title": "Threads",
+                "value": "ProcThreads"
+              },
+              {
+                "title": "Open files",
+                "value": "ProcOpenFds"
+              },
+              {
+                "title": "Last seen",
+                "value": "Seen",
+                "format": "relative"
+              }
+            ],
+            "compact": true,
+            "overflow": {
+              "pagination": {
+                "page_size": 10
+              }
+            },
+            "sort": {},
+            "row_trigger": {
+              "link": {
+                "route": {
+                  "route": "@opentelemetry/hosts/{HostName}/processes/{ProcessName}",
+                  "params": {
+                    "HostName": {
+                      "@expr/get": "HostName"
+                    },
+                    "ProcessName": {
+                      "@expr/get": "ProcessName"
+                    }
+                  },
+                  "label": {
+                    "@expr/handlebars": "Open {{ProcessName}}"
+                  }
+                }
+              }
+            },
+            "empty": "No per-process metrics for this host in the window. The process scraper runs on the machine the collector runs on; a Kubernetes node agent does not enable it.",
+            "title": "Processes",
+            "description": "Every executable the collector can read, busiest first, with one instance's command line beneath. CPU is the window average. Memory, threads, and open files are the largest total across the executable's instances at one scrape in the window. Share bars are the executable's slice of this host's CPU in use and used memory, capped at 100%. A row opens the executable's page."
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/use": "@frames/@opentelemetry/hosts/{HostName}/tabs/processes.templates.json#/block/summary"
+              },
+              {
+                "@block/crosshair": {
+                  "top_n": 8,
+                  "block": {
+                    "@block/grid": {
+                      "cols": 2,
+                      "default_rows": 1,
+                      "row_height": "56r",
+                      "items": [
+                        {
+                          "@block/use": "@frames/@opentelemetry/hosts/{HostName}/tabs/processes.templates.json#/block/count_over_time"
+                        },
+                        {
+                          "@block/use": "@frames/@opentelemetry/hosts/{HostName}/tabs/processes.templates.json#/block/by_status"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "@block/use": "@frames/@opentelemetry/hosts/{HostName}/tabs/processes.templates.json#/block/process_table"
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

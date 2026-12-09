@@ -1,0 +1,466 @@
+{
+  "title": "{{WorkflowRunId}}",
+  "icon": "history",
+  "page": {
+    "@block/page": {
+      "title": {
+        "@expr/handlebars": "{{WorkflowName}} · {{WorkflowRunId}}"
+      },
+      "@block/context": {
+        "id": "run_context",
+        "extend": {
+          "run": {
+            "@expr/query": {
+              "from": "workflow_runs",
+              "select": [
+                "Timestamp",
+                "Occurrence",
+                "Outcome",
+                "Trigger",
+                "PhaseMs",
+                "RunDurationMs",
+                "EvaluatedRows",
+                "Steps",
+                "FailedStep",
+                "Error",
+                "WorkflowHash",
+                "TraceId",
+                "SpanId",
+                {
+                  "as": {
+                    "LagMs": "toFloat64(dateDiff('millisecond', Occurrence, Timestamp))",
+                    "FailedStepLabel": "if(FailedStep IS NULL, 'none', toString(FailedStep))",
+                    "RowsLabel": "if(EvaluatedRows IS NULL, 'not a completed detection', toString(EvaluatedRows))"
+                  }
+                }
+              ],
+              "order_by": {
+                "by": {
+                  "Timestamp": "desc"
+                }
+              },
+              "limit": 1
+            }
+          },
+          "run_ids": {
+            "@expr/query": {
+              "from": "workflow_runs",
+              "select": [
+                {
+                  "as": {
+                    "RunTraceId": "argMax(TraceId, Timestamp)",
+                    "RunSpanId": "argMax(SpanId, Timestamp)",
+                    "RunError": "toString(ifNull(argMax(Error, Timestamp), ''))"
+                  }
+                }
+              ]
+            }
+          },
+          "trace": {
+            "@expr/get": "run_ids.RunTraceId"
+          },
+          "span": {
+            "@expr/get": "run_ids.RunSpanId"
+          },
+          "run_span": {
+            "@expr/query": {
+              "from": "workflow_run_spans",
+              "select": [
+                {
+                  "as": {
+                    "AdmissionLabel": "concat(toString(round(AdmissionWaitS, 2)), ' s')"
+                  }
+                }
+              ],
+              "order_by": {
+                "by": {
+                  "Timestamp": "desc"
+                }
+              },
+              "limit": 1
+            }
+          },
+          "slices": {
+            "@expr/query": {
+              "from": "workflow_runs",
+              "select": [
+                {
+                  "as": {
+                    "RecordCount": "toUInt32(count())",
+                    "YieldedCount": "toUInt32(countIf(IsYielded))"
+                  }
+                }
+              ]
+            }
+          },
+          "spans": {
+            "@expr/query": {
+              "from": "run_trace",
+              "where": "TraceId = {trace:String} AND (SpanId = {span:String} OR ParentSpanId IN (SELECT SpanId FROM run_trace WHERE TraceId = {trace:String} AND (SpanId = {span:String} OR ParentSpanId IN (SELECT SpanId FROM run_trace WHERE TraceId = {trace:String} AND (SpanId = {span:String} OR ParentSpanId IN (SELECT SpanId FROM run_trace WHERE TraceId = {trace:String} AND (SpanId = {span:String} OR ParentSpanId IN (SELECT SpanId FROM run_trace WHERE TraceId = {trace:String} AND (SpanId = {span:String} OR ParentSpanId IN (SELECT SpanId FROM run_trace WHERE TraceId = {trace:String} AND (SpanId = {span:String})))))))))))",
+              "select": [
+                "SpanId",
+                "SpanName",
+                "ServiceName",
+                "SpanKind",
+                "StatusCode",
+                "StatusMessage",
+                "DurationMs",
+                "SpanAttributes",
+                {
+                  "as": {
+                    "ParentId": "if(SpanId = {span:String}, '', ParentSpanId)",
+                    "EntryOperation": "''",
+                    "SpanMethod": "coalesce(nullif(SpanAttributes['http.request.method'], ''), nullif(SpanAttributes['http.method'], ''), SpanAttributes['rpc.method'])",
+                    "SpanTarget": "coalesce(nullif(SpanAttributes['http.route'], ''), nullif(SpanAttributes['url.path'], ''), nullif(SpanAttributes['db.query.text'], ''), nullif(SpanAttributes['db.statement'], ''), SpanAttributes['rpc.service'])",
+                    "SpanPeer": "coalesce(nullif(SpanAttributes['peer.service'], ''), nullif(SpanAttributes['server.address'], ''), nullif(SpanAttributes['db.system.name'], ''), SpanAttributes['db.system'])",
+                    "SpanProtocolStatus": "coalesce(nullif(SpanAttributes['http.response.status_code'], ''), SpanAttributes['http.status_code'])",
+                    "Start": "toUnixTimestamp64Milli(Timestamp)",
+                    "End": "toUnixTimestamp64Milli(Timestamp) + intDiv(Duration, 1000000)",
+                    "EventLines": "arrayStringConcat(arrayMap((n, t) -> concat(formatDateTime(t, '%T.%f'), '  ', n), Events.Name, Events.Timestamp), '\n')"
+                  }
+                }
+              ],
+              "order_by": {
+                "by": {
+                  "Start": "asc"
+                }
+              },
+              "limit": 2000
+            }
+          },
+          "span_totals": {
+            "@expr/query": {
+              "from": {
+                "@expr/get": "spans"
+              },
+              "select": [
+                {
+                  "as": {
+                    "SpanCount": "toUInt32(count())",
+                    "StatementCount": "toUInt32(countIf(SpanAttributes['noemata.db.query_id'] != ''))",
+                    "ErrorCount": "toUInt32(countIf(StatusCode = 'Error'))",
+                    "HasSpans": "if(count() > 0, 'yes', 'no')"
+                  }
+                }
+              ]
+            }
+          }
+        },
+        "@block/column": {
+          "gap": "md",
+          "items": [
+            {
+              "@block/row": {
+                "align_items": "center",
+                "items": [
+                  {
+                    "@block/query_bar": {}
+                  }
+                ]
+              }
+            },
+            {
+              "@block/grid": {
+                "cols": 2,
+                "default_rows": 1,
+                "row_height": "68r",
+                "gap": "md",
+                "items": [
+                  {
+                    "@block/panel": {
+                      "title": "Run",
+                      "aside": {
+                        "@block/badge": {
+                          "variant": "status",
+                          "title": {
+                            "@expr/get": "run.Outcome"
+                          },
+                          "color": {
+                            "@expr/case": {
+                              "lookup": {
+                                "from": { "@expr/get": "run.Outcome" },
+                                "cases": {
+                                  "completed": "success",
+                                  "failed": "error",
+                                  "aborted": "warning"
+                                },
+                                "default": "default"
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "@block/kv": {
+                        "id": "run_facts",
+                        "chrome": false,
+                        "from": "run",
+                        "columns": [
+                          {
+                            "title": "Occurrence",
+                            "value": "Occurrence",
+                            "format": "date"
+                          },
+                          {
+                            "title": "Recorded",
+                            "value": "Timestamp",
+                            "format": "relative"
+                          },
+                          {
+                            "title": "Lag",
+                            "value": "LagMs",
+                            "format": {
+                              "duration": {
+                                "input": "milliseconds"
+                              }
+                            }
+                          },
+                          {
+                            "title": "Duration",
+                            "value": "RunDurationMs",
+                            "format": {
+                              "duration": {
+                                "input": "milliseconds"
+                              }
+                            }
+                          },
+                          {
+                            "title": "Schedule phase",
+                            "value": "PhaseMs",
+                            "format": {
+                              "duration": {
+                                "input": "milliseconds"
+                              }
+                            }
+                          },
+                          {
+                            "title": "Trigger",
+                            "value": "Trigger"
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "@block/panel": {
+                      "title": "Work",
+                      "description": "Span counts cover the `workflow.run` span of the latest record of this run and the five levels of spans beneath it.",
+                      "@block/kv": {
+                        "id": "run_work",
+                        "chrome": false,
+                        "from": "run",
+                        "columns": [
+                          {
+                            "title": "Completed steps",
+                            "value": "Steps"
+                          },
+                          {
+                            "title": "Failed step",
+                            "value": "FailedStepLabel"
+                          },
+                          {
+                            "title": "Evaluated rows",
+                            "value": "RowsLabel"
+                          },
+                          {
+                            "title": "Admission wait",
+                            "@block/text": {
+                              "text": {
+                                "@expr/handlebars": "{{run_span.AdmissionLabel}}"
+                              }
+                            }
+                          },
+                          {
+                            "title": "Spans",
+                            "@block/text": {
+                              "text": {
+                                "@expr/handlebars": "{{span_totals.SpanCount}} · {{span_totals.StatementCount}} ClickHouse statements · {{span_totals.ErrorCount}} errors"
+                              }
+                            }
+                          },
+                          {
+                            "title": "Records",
+                            "@block/text": {
+                              "text": {
+                                "@expr/handlebars": "{{slices.RecordCount}} · {{slices.YieldedCount}} yielded"
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "@block/case": {
+                "lookup": {
+                  "from": { "@expr/get": "run_ids.RunError" },
+                  "cases": { "": { "@block/fragment": null } },
+                  "default": {
+                    "@block/panel": {
+                      "title": "Error",
+                      "description": "The `run.error` attribute of the run record. Run records carry no stack trace.",
+                      "@block/code": {
+                        "code": { "@expr/handlebars": "{{{run.Error}}}" },
+                        "language": "text"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "@block/case": {
+                "lookup": {
+                  "from": { "@expr/get": "span_totals.HasSpans" },
+                  "cases": { "no": { "@block/fragment": null } },
+                  "default": {
+                    "@block/grid": {
+                      "cols": 1,
+                      "items": [
+                        {
+                          "rows": 6,
+                          "@block/waterfall": {
+                            "id": "run_waterfall",
+                            "title": "Trace",
+                            "description": "Shows this run's `workflow.run` span and five child levels. Rows nest by parent and colors identify services. The panel omits deeper ClickHouse spans and other runs in the trace. Select a span to view its attributes and events.",
+                            "from": "spans",
+                            "x1": "Start",
+                            "x2": "End",
+                            "y": "SpanId",
+                            "label": "SpanName",
+                            "color": "ServiceName",
+                            "scales": { "color": { "share": "service" } },
+                            "parent_id": "ParentId",
+                            "as": "selected",
+                            "click": {
+                              "@block/drawer": {
+                                "title": { "@expr/handlebars": "{{ServiceName}} · {{SpanName}}" },
+                                "size": "lg",
+                                "@block/use": "@frames/@opentelemetry/spans.templates.json#/block/span_detail"
+                              }
+                            },
+                            "link": {
+                              "route": {
+                                "route": "@opentelemetry/traces/{TraceId}",
+                                "params": { "TraceId": { "@expr/get": "run.TraceId" } }
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "@block/panel": {
+                "title": "Detection records",
+                "description": "Lists the detection records this run emitted, newest first. Select a row to open the instance.",
+                "@block/table": {
+                  "id": "run_records",
+                  "chrome": false,
+                  "compact": true,
+                  "content_height": "auto",
+                  "empty": "This run emitted no detection record.",
+                  "from": {
+                    "query": {
+                      "from": "detections",
+                      "select": [
+                        "Timestamp",
+                        "Label",
+                        "Summary",
+                        "DetectionKind",
+                        "DisplaySeverity",
+                        "OwnerFrameId",
+                        "WorkflowName",
+                        "InstanceKey",
+                        {
+                          "as": {
+                            "Observed": "if(SubjectFrameId = '', 'No frame', SubjectFrameId)",
+                            "LabelShort": "if(length(Label) > 70, concat(substring(Label, 1, 70), '…'), Label)"
+                          }
+                        }
+                      ],
+                      "order_by": {
+                        "by": {
+                          "Timestamp": "desc"
+                        }
+                      }
+                    }
+                  },
+                  "overflow": {
+                    "pagination": {
+                      "page_size": 10
+                    }
+                  },
+                  "columns": [
+                    {
+                      "title": "Record",
+                      "value": "LabelShort",
+                      "subtitle": "Summary"
+                    },
+                    {
+                      "title": "Kind",
+                      "value": "DetectionKind"
+                    },
+                    {
+                      "title": "Severity",
+                      "@block/badge": {
+                        "variant": "status",
+                        "title": {
+                          "@expr/get": "DisplaySeverity"
+                        },
+                        "color": {
+                          "@expr/case": {
+                            "lookup": {
+                              "from": { "@expr/get": "DisplaySeverity" },
+                              "cases": {
+                                "critical": "error",
+                                "warning": "warning",
+                                "info": "info"
+                              },
+                              "default": "default"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "title": "Observed frame",
+                      "value": "Observed"
+                    },
+                    {
+                      "title": "Time",
+                      "value": "Timestamp",
+                      "format": "relative"
+                    }
+                  ],
+                  "row_trigger": {
+                    "link": {
+                      "route": {
+                        "route": {
+                          "@expr/handlebars": "{{#if OwnerFrameId}}{{OwnerFrameId}}/{{/if}}+/detections/workflows/{WorkflowName}/instances/{InstanceKey}"
+                        },
+                        "params": {
+                          "WorkflowName": {
+                            "@expr/get": "WorkflowName"
+                          },
+                          "InstanceKey": {
+                            "@expr/get": "InstanceKey"
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    }
+  }
+}

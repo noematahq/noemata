@@ -1,0 +1,107 @@
+{
+  "templates": {
+    "blocks": {
+      "mcp_tools_table": {
+        "reference": {
+          "@block/table": {
+            "id": "mcp_tools_table",
+            "from": {
+              "@expr/use": "#/expr/mcp_tool_usage"
+            },
+            "sort": {},
+            "overflow": {
+              "pagination": {
+                "page_size": 10
+              }
+            },
+            "empty": "This server dispatched no tools in the window.",
+            "columns": [
+              {
+                "title": "Tool",
+                "column": "McpToolName",
+                "@block/link": {
+                  "route": {
+                    "route": "@claude_code/mcp/servers/{McpServerName}/tools/{McpToolName}",
+                    "params": {
+                      "McpServerName": {
+                        "@expr/get": "McpServerName"
+                      },
+                      "McpToolName": {
+                        "@expr/get": "McpToolName"
+                      }
+                    },
+                    "text": {
+                      "@expr/get": "McpToolName"
+                    }
+                  }
+                }
+              },
+              {
+                "title": "Calls",
+                "value": "CallCount"
+              },
+              {
+                "title": "Sessions",
+                "value": "SpanSessionCount"
+              },
+              {
+                "title": "p50",
+                "value": "DurationP50",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              },
+              {
+                "title": "p95",
+                "value": "DurationP95",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              },
+              {
+                "title": "Last used",
+                "value": "LastActive",
+                "format": "relative"
+              }
+            ],
+            "title": "Tools",
+            "description": "Every tool this server exposed that was actually dispatched, from the tool spans. Only sessions with the traces exporter on contribute."
+          }
+        }
+      }
+    },
+    "expressions": {
+      "mcp_tool_usage": {
+        "reference": {
+          "@expr/query": {
+            "from": "tool_spans",
+            "select": [
+              "McpToolName",
+              {
+                "as": {
+                  "CallCount": "toUInt32(count())"
+                }
+              },
+              "SpanSessionCount",
+              "DurationP50",
+              "DurationP95",
+              "LastActive"
+            ],
+            "where": "IsMcpTool AND McpToolName != ''",
+            "group_by": "McpToolName",
+            "order_by": {
+              "by": {
+                "CallCount": "desc"
+              }
+            },
+            "limit": 200
+          }
+        }
+      }
+    }
+  }
+}

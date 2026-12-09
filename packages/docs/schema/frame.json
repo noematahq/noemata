@@ -1,0 +1,1561 @@
+{
+  "$id": "frame.json",
+  "$defs": {
+    "FrameDefinition": {
+      "required": ["view"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "$schema": {
+          "type": "string"
+        },
+        "provenance": {
+          "required": ["integration"],
+          "additionalProperties": false,
+          "description": "The integration whose pack installed this file. A file without the field was written by a user.",
+          "type": "object",
+          "properties": {
+            "integration": {
+              "required": ["id"],
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "suggestSortText": "0_id"
+                }
+              },
+              "suggestSortText": "0_integration"
+            }
+          }
+        },
+        "settings": {
+          "$ref": "#/$defs/FrameSettings"
+        },
+        "view": {
+          "$ref": "#/$defs/ViewDefinition",
+          "suggestSortText": "0_view"
+        },
+        "scope": {
+          "$ref": "#/$defs/FrameScope"
+        }
+      }
+    },
+    "FrameSettings": {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "default_timerange": {
+          "$ref": "blocks.json#/$defs/ExprTimerangeInput"
+        }
+      }
+    },
+    "ViewDefinition": {
+      "required": ["tables"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "imports": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ViewImportDefinition"
+          },
+          "type": "object"
+        },
+        "tables": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ViewTableDefinition"
+          },
+          "propertyNames": {
+            "pattern": "^[a-zA-Z_][a-zA-Z0-9_.-]*$",
+            "type": "string"
+          },
+          "type": "object",
+          "suggestSortText": "0_tables"
+        }
+      }
+    },
+    "ViewImportDefinition": {
+      "required": ["tables"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "tables": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/ViewImportTableEntry"
+              },
+              "type": "object"
+            }
+          ],
+          "suggestSortText": "0_tables"
+        },
+        "where": {
+          "$ref": "db.json#/$defs/QueryWhereExpression"
+        },
+        "with": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ViewTimeseriesScalar"
+          },
+          "type": "object"
+        }
+      }
+    },
+    "ViewImportTableEntry": {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string"
+        },
+        "params": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ViewParameterValue"
+          },
+          "type": "object"
+        },
+        "disable_auto_scope": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ViewParameterValue": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "enum": ["literal", "identifier", "array"]
+      },
+      "dependentSchemas": {
+        "literal": {
+          "$ref": "#/$defs/ViewScalarLiteral"
+        },
+        "identifier": {
+          "$ref": "db.json#/$defs/QueryIdentifierObject"
+        },
+        "array": {
+          "$ref": "#/$defs/ViewScalarArray"
+        }
+      }
+    },
+    "ViewScalarLiteral": {
+      "required": ["literal"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "literal": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ],
+          "suggestSortText": "0_literal"
+        }
+      }
+    },
+    "ViewScalarArray": {
+      "required": ["array"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "array": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "minProperties": 1,
+            "maxProperties": 1,
+            "propertyNames": {
+              "type": "string",
+              "enum": ["literal", "identifier"]
+            },
+            "dependentSchemas": {
+              "literal": {
+                "$ref": "#/$defs/ViewScalarLiteral"
+              },
+              "identifier": {
+                "$ref": "db.json#/$defs/QueryIdentifierObject"
+              }
+            }
+          },
+          "suggestSortText": "0_array"
+        }
+      }
+    },
+    "ViewTimeseriesScalar": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "required": ["value"],
+          "type": "object",
+          "properties": {
+            "value": {
+              "$ref": "#/$defs/ViewScalarExpressionObject",
+              "suggestSortText": "0_value"
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/ViewScalarLiteral"
+        },
+        {
+          "$ref": "db.json#/$defs/QueryIdentifierObject"
+        },
+        {
+          "$ref": "#/$defs/ViewScalarArray"
+        },
+        {
+          "$ref": "#/$defs/ViewMeasure"
+        },
+        {
+          "$ref": "db.json#/$defs/QueryValueExpressionText"
+        }
+      ]
+    },
+    "ViewScalarExpressionObject": {
+      "required": ["expression"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "expression": {
+          "$ref": "db.json#/$defs/QueryValueExpressionText",
+          "suggestSortText": "0_expression"
+        },
+        "title": {
+          "type": "string"
+        },
+        "format": {
+          "$ref": "blocks.json#/$defs/Format"
+        }
+      }
+    },
+    "ViewMeasure": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "enum": [
+          "counter",
+          "level",
+          "rate",
+          "sli",
+          "distribution",
+          "quantile",
+          "observations",
+          "mean",
+          "minimum",
+          "maximum"
+        ]
+      },
+      "dependentSchemas": {
+        "counter": {
+          "additionalProperties": false,
+          "required": ["counter"],
+          "type": "object",
+          "properties": {
+            "counter": {
+              "$ref": "#/$defs/CounterMeasure",
+              "suggestSortText": "0_counter"
+            }
+          }
+        },
+        "level": {
+          "additionalProperties": false,
+          "required": ["level"],
+          "type": "object",
+          "properties": {
+            "level": {
+              "$ref": "#/$defs/LevelMeasure",
+              "suggestSortText": "0_level"
+            }
+          }
+        },
+        "rate": {
+          "additionalProperties": false,
+          "required": ["rate"],
+          "type": "object",
+          "properties": {
+            "rate": {
+              "$ref": "#/$defs/RateMeasure",
+              "suggestSortText": "0_rate"
+            }
+          }
+        },
+        "sli": {
+          "additionalProperties": false,
+          "required": ["sli"],
+          "type": "object",
+          "properties": {
+            "sli": {
+              "$ref": "#/$defs/SLIMeasure",
+              "suggestSortText": "0_sli"
+            }
+          }
+        },
+        "distribution": {
+          "additionalProperties": false,
+          "required": ["distribution"],
+          "type": "object",
+          "properties": {
+            "distribution": {
+              "$ref": "#/$defs/DistributionMeasure",
+              "suggestSortText": "0_distribution"
+            }
+          }
+        },
+        "quantile": {
+          "additionalProperties": false,
+          "required": ["quantile"],
+          "type": "object",
+          "properties": {
+            "quantile": {
+              "$ref": "#/$defs/QuantileMeasure",
+              "suggestSortText": "0_quantile"
+            }
+          }
+        },
+        "observations": {
+          "additionalProperties": false,
+          "required": ["observations"],
+          "type": "object",
+          "properties": {
+            "observations": {
+              "$ref": "#/$defs/DistributionReading",
+              "suggestSortText": "0_observations"
+            }
+          }
+        },
+        "mean": {
+          "additionalProperties": false,
+          "required": ["mean"],
+          "type": "object",
+          "properties": {
+            "mean": {
+              "$ref": "#/$defs/DistributionReading",
+              "suggestSortText": "0_mean"
+            }
+          }
+        },
+        "minimum": {
+          "additionalProperties": false,
+          "required": ["minimum"],
+          "type": "object",
+          "properties": {
+            "minimum": {
+              "$ref": "#/$defs/DistributionReading",
+              "suggestSortText": "0_minimum"
+            }
+          }
+        },
+        "maximum": {
+          "additionalProperties": false,
+          "required": ["maximum"],
+          "type": "object",
+          "properties": {
+            "maximum": {
+              "$ref": "#/$defs/DistributionReading",
+              "suggestSortText": "0_maximum"
+            }
+          }
+        }
+      }
+    },
+    "CounterMeasure": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/DeltaCounterMeasure"
+        },
+        {
+          "required": ["value", "temporality"],
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "title": {
+              "type": "string"
+            },
+            "format": {
+              "$ref": "blocks.json#/$defs/Format"
+            },
+            "value": {
+              "$ref": "db.json#/$defs/QueryValueExpressionText",
+              "suggestSortText": "0_value"
+            },
+            "where": {
+              "$ref": "db.json#/$defs/QueryWhereExpressionText"
+            },
+            "temporality": {
+              "enum": ["cumulative"],
+              "type": "string",
+              "suggestSortText": "0_temporality"
+            },
+            "nullable": {
+              "type": "boolean"
+            },
+            "monotonic": {
+              "type": "boolean"
+            }
+          }
+        }
+      ]
+    },
+    "DeltaCounterMeasure": {
+      "required": ["value", "temporality"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "format": {
+          "$ref": "blocks.json#/$defs/Format"
+        },
+        "value": {
+          "$ref": "db.json#/$defs/QueryValueExpressionText",
+          "suggestSortText": "0_value"
+        },
+        "where": {
+          "$ref": "db.json#/$defs/QueryWhereExpressionText"
+        },
+        "temporality": {
+          "enum": ["delta"],
+          "type": "string",
+          "suggestSortText": "0_temporality"
+        },
+        "nullable": {
+          "type": "boolean"
+        }
+      }
+    },
+    "LevelMeasure": {
+      "required": ["value", "combine"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "format": {
+          "$ref": "blocks.json#/$defs/Format"
+        },
+        "value": {
+          "$ref": "db.json#/$defs/QueryValueExpressionText",
+          "suggestSortText": "0_value"
+        },
+        "where": {
+          "$ref": "db.json#/$defs/QueryWhereExpressionText"
+        },
+        "reduce": {
+          "$ref": "#/$defs/MeasureReduce"
+        },
+        "combine": {
+          "$ref": "#/$defs/MeasureCombine",
+          "suggestSortText": "0_combine"
+        }
+      }
+    },
+    "MeasureReduce": {
+      "enum": ["latest", "max", "min", "sum", "avg"],
+      "type": "string"
+    },
+    "MeasureCombine": {
+      "enum": ["sum", "max", "min", "avg"],
+      "type": "string"
+    },
+    "RateMeasure": {
+      "required": ["of"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "format": {
+          "$ref": "blocks.json#/$defs/Format"
+        },
+        "of": {
+          "$ref": "db.json#/$defs/QueryColumnIdentifierText",
+          "suggestSortText": "0_of"
+        }
+      }
+    },
+    "SLIMeasure": {
+      "required": ["good", "total"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "format": {
+          "$ref": "blocks.json#/$defs/Format"
+        },
+        "good": {
+          "$ref": "db.json#/$defs/QueryColumnIdentifierText",
+          "suggestSortText": "0_good"
+        },
+        "total": {
+          "$ref": "db.json#/$defs/QueryColumnIdentifierText",
+          "suggestSortText": "0_total"
+        }
+      }
+    },
+    "DistributionMeasure": {
+      "required": ["buckets", "bounds", "temporality"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "format": {
+          "$ref": "blocks.json#/$defs/Format"
+        },
+        "where": {
+          "$ref": "db.json#/$defs/QueryWhereExpressionText"
+        },
+        "buckets": {
+          "$ref": "db.json#/$defs/QueryValueExpressionText",
+          "suggestSortText": "0_buckets"
+        },
+        "bounds": {
+          "$ref": "db.json#/$defs/QueryValueExpressionText",
+          "suggestSortText": "0_bounds"
+        },
+        "temporality": {
+          "$ref": "#/$defs/MeasureTemporality",
+          "suggestSortText": "0_temporality"
+        },
+        "sum": {
+          "$ref": "db.json#/$defs/QueryValueExpressionText"
+        },
+        "min": {
+          "$ref": "db.json#/$defs/QueryValueExpressionText"
+        },
+        "max": {
+          "$ref": "db.json#/$defs/QueryValueExpressionText"
+        }
+      }
+    },
+    "MeasureTemporality": {
+      "enum": ["cumulative", "delta"],
+      "type": "string"
+    },
+    "QuantileMeasure": {
+      "required": ["of", "at"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "format": {
+          "$ref": "blocks.json#/$defs/Format"
+        },
+        "of": {
+          "$ref": "db.json#/$defs/QueryColumnIdentifierText",
+          "suggestSortText": "0_of"
+        },
+        "at": {
+          "type": "number",
+          "suggestSortText": "0_at"
+        }
+      }
+    },
+    "DistributionReading": {
+      "required": ["of"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "title": {
+          "type": "string"
+        },
+        "format": {
+          "$ref": "blocks.json#/$defs/Format"
+        },
+        "of": {
+          "$ref": "db.json#/$defs/QueryColumnIdentifierText",
+          "suggestSortText": "0_of"
+        }
+      }
+    },
+    "ViewTableDefinition": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "enum": ["table", "timeseries", "parameterized_table"]
+      },
+      "dependentSchemas": {
+        "table": {
+          "additionalProperties": false,
+          "required": ["table"],
+          "type": "object",
+          "properties": {
+            "table": {
+              "$ref": "#/$defs/ViewPlainTable",
+              "suggestSortText": "0_table"
+            }
+          }
+        },
+        "timeseries": {
+          "additionalProperties": false,
+          "required": ["timeseries"],
+          "type": "object",
+          "properties": {
+            "timeseries": {
+              "$ref": "#/$defs/ViewTimeseriesTable",
+              "suggestSortText": "0_timeseries"
+            }
+          }
+        },
+        "parameterized_table": {
+          "additionalProperties": false,
+          "required": ["parameterized_table"],
+          "type": "object",
+          "properties": {
+            "parameterized_table": {
+              "$ref": "#/$defs/ViewParameterizedTable",
+              "suggestSortText": "0_parameterized_table"
+            }
+          }
+        }
+      }
+    },
+    "ViewPlainTable": {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/ViewTableFrom"
+        },
+        "where": {
+          "$ref": "db.json#/$defs/QueryWhereExpression"
+        },
+        "with": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ViewRowScalar"
+          },
+          "type": "object"
+        },
+        "timestamp": {
+          "$ref": "db.json#/$defs/QueryValueExpressionText"
+        },
+        "params": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ViewParameterValue"
+          },
+          "type": "object"
+        },
+        "disable_auto_scope": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ViewTableFrom": {
+      "oneOf": [
+        {
+          "$ref": "db.json#/$defs/QueryTableExpressionText"
+        },
+        {
+          "$ref": "db.json#/$defs/QueryTableFunction"
+        },
+        {
+          "$ref": "#/$defs/ViewTaggedQuery"
+        }
+      ]
+    },
+    "ViewTaggedQuery": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "enum": ["query", "unbound_query"]
+      },
+      "dependentSchemas": {
+        "query": {
+          "additionalProperties": false,
+          "required": ["query"],
+          "type": "object",
+          "properties": {
+            "query": {
+              "$ref": "#/$defs/ViewLevelBody",
+              "suggestSortText": "0_query"
+            }
+          }
+        },
+        "unbound_query": {
+          "additionalProperties": false,
+          "required": ["unbound_query"],
+          "type": "object",
+          "properties": {
+            "unbound_query": {
+              "$ref": "#/$defs/ViewLevelBody",
+              "suggestSortText": "0_unbound_query"
+            }
+          }
+        }
+      }
+    },
+    "ViewLevelBody": {
+      "oneOf": [
+        {
+          "$ref": "db.json#/$defs/QueryText"
+        },
+        {
+          "unevaluatedProperties": false,
+          "allOf": [
+            {
+              "$ref": "#/$defs/StructuredQuery"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "timerange": {
+                  "required": ["transform"],
+                  "additionalProperties": false,
+                  "type": "object",
+                  "properties": {
+                    "transform": {
+                      "$ref": "blocks.json#/$defs/QueryTimerangeTransform",
+                      "suggestSortText": "0_transform"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    "StructuredQuery": {
+      "oneOf": [
+        {
+          "allOf": [
+            {
+              "required": ["from"],
+              "type": "object",
+              "properties": {
+                "with": {
+                  "$ref": "#/$defs/QueryWithClause"
+                },
+                "select": {
+                  "$ref": "db.json#/$defs/QuerySelectClause"
+                },
+                "where": {
+                  "$ref": "db.json#/$defs/QueryWhereExpression"
+                },
+                "from": {
+                  "oneOf": [
+                    {
+                      "$ref": "db.json#/$defs/QueryTableExpression"
+                    },
+                    {
+                      "$ref": "#/$defs/ViewTaggedQuery"
+                    }
+                  ],
+                  "suggestSortText": "0_from"
+                },
+                "as": {
+                  "type": "string"
+                },
+                "inner_join": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/QueryJoinTarget"
+                    },
+                    {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/QueryJoinTarget"
+                      }
+                    }
+                  ]
+                },
+                "left_join": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/QueryJoinTarget"
+                    },
+                    {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/QueryJoinTarget"
+                      }
+                    }
+                  ]
+                },
+                "right_join": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/QueryJoinTarget"
+                    },
+                    {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/QueryJoinTarget"
+                      }
+                    }
+                  ]
+                },
+                "full_join": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/QueryJoinTarget"
+                    },
+                    {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/QueryJoinTarget"
+                      }
+                    }
+                  ]
+                },
+                "cross_join": {
+                  "oneOf": [
+                    {
+                      "$ref": "#/$defs/QueryCrossJoinTarget"
+                    },
+                    {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/$defs/QueryCrossJoinTarget"
+                      }
+                    }
+                  ]
+                },
+                "group_by": {
+                  "$ref": "db.json#/$defs/QueryGroupByClause"
+                },
+                "order_by": {
+                  "$ref": "db.json#/$defs/QueryOrderByClause"
+                },
+                "limit": {
+                  "$ref": "db.json#/$defs/QueryLimitClause"
+                }
+              }
+            },
+            {
+              "dependentSchemas": {
+                "from": {
+                  "type": "object",
+                  "properties": {
+                    "union_all": {
+                      "not": {}
+                    }
+                  }
+                }
+              },
+              "type": "object"
+            },
+            {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "not": {
+                    "anyOf": [
+                      {
+                        "type": "object",
+                        "properties": {},
+                        "required": ["inner_join"]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {},
+                        "required": ["left_join"]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {},
+                        "required": ["right_join"]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {},
+                        "required": ["full_join"]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {},
+                        "required": ["cross_join"]
+                      },
+                      {
+                        "type": "object",
+                        "properties": {},
+                        "required": ["as"]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "type": "object",
+                  "properties": {},
+                  "required": ["inner_join"]
+                },
+                {
+                  "type": "object",
+                  "properties": {},
+                  "required": ["left_join"]
+                },
+                {
+                  "type": "object",
+                  "properties": {},
+                  "required": ["right_join"]
+                },
+                {
+                  "type": "object",
+                  "properties": {},
+                  "required": ["full_join"]
+                },
+                {
+                  "type": "object",
+                  "properties": {},
+                  "required": ["cross_join"]
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "required": ["union_all"],
+          "dependentSchemas": {
+            "union_all": {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "not": {}
+                },
+                "as": {
+                  "not": {}
+                },
+                "select": {
+                  "not": {}
+                },
+                "where": {
+                  "not": {}
+                },
+                "group_by": {
+                  "not": {}
+                },
+                "inner_join": {
+                  "not": {}
+                },
+                "left_join": {
+                  "not": {}
+                },
+                "right_join": {
+                  "not": {}
+                },
+                "full_join": {
+                  "not": {}
+                },
+                "cross_join": {
+                  "not": {}
+                }
+              }
+            }
+          },
+          "type": "object",
+          "properties": {
+            "union_all": {
+              "minItems": 2,
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "$ref": "db.json#/$defs/QueryTableExpression"
+                  },
+                  {
+                    "$ref": "#/$defs/ViewTaggedQuery"
+                  }
+                ]
+              },
+              "suggestSortText": "0_union_all"
+            },
+            "with": {
+              "$ref": "#/$defs/QueryWithClause"
+            },
+            "order_by": {
+              "$ref": "db.json#/$defs/QueryOrderByClause"
+            },
+            "limit": {
+              "$ref": "db.json#/$defs/QueryLimitClause"
+            }
+          }
+        }
+      ]
+    },
+    "QueryWithClause": {
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "$ref": "#/$defs/QueryCTE"
+          },
+          {
+            "$ref": "db.json#/$defs/QueryCSE"
+          }
+        ]
+      },
+      "type": "object"
+    },
+    "QueryCTE": {
+      "required": ["cte"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "cte": {
+          "oneOf": [
+            {
+              "$ref": "db.json#/$defs/Query"
+            },
+            {
+              "$ref": "#/$defs/ViewTaggedQuery"
+            }
+          ],
+          "suggestSortText": "0_cte"
+        },
+        "materialized": {
+          "const": true,
+          "type": "boolean"
+        }
+      }
+    },
+    "QueryJoinTarget": {
+      "required": ["from"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "from": {
+          "oneOf": [
+            {
+              "$ref": "db.json#/$defs/QueryTableExpression"
+            },
+            {
+              "$ref": "#/$defs/ViewTaggedQuery"
+            }
+          ],
+          "suggestSortText": "0_from"
+        },
+        "as": {
+          "type": "string"
+        },
+        "on": {
+          "$ref": "db.json#/$defs/QueryWhereExpression"
+        },
+        "using": {
+          "oneOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "QueryCrossJoinTarget": {
+      "required": ["from"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "from": {
+          "oneOf": [
+            {
+              "$ref": "db.json#/$defs/QueryTableExpression"
+            },
+            {
+              "$ref": "#/$defs/ViewTaggedQuery"
+            }
+          ],
+          "suggestSortText": "0_from"
+        },
+        "as": {
+          "type": "string"
+        }
+      }
+    },
+    "ViewRowScalar": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/ViewScalarExpression"
+        },
+        {
+          "$ref": "#/$defs/ViewRowMeasure"
+        }
+      ]
+    },
+    "ViewScalarExpression": {
+      "oneOf": [
+        {
+          "additionalProperties": false,
+          "required": ["value"],
+          "type": "object",
+          "properties": {
+            "value": {
+              "$ref": "#/$defs/ViewScalarExpressionObject",
+              "suggestSortText": "0_value"
+            }
+          }
+        },
+        {
+          "$ref": "#/$defs/ViewScalarLiteral"
+        },
+        {
+          "$ref": "db.json#/$defs/QueryIdentifierObject"
+        },
+        {
+          "$ref": "#/$defs/ViewScalarArray"
+        },
+        {
+          "$ref": "db.json#/$defs/QueryValueExpressionText"
+        }
+      ]
+    },
+    "ViewRowMeasure": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "enum": ["counter", "sli"]
+      },
+      "dependentSchemas": {
+        "counter": {
+          "additionalProperties": false,
+          "required": ["counter"],
+          "type": "object",
+          "properties": {
+            "counter": {
+              "$ref": "#/$defs/DeltaCounterMeasure",
+              "suggestSortText": "0_counter"
+            }
+          }
+        },
+        "sli": {
+          "additionalProperties": false,
+          "required": ["sli"],
+          "type": "object",
+          "properties": {
+            "sli": {
+              "$ref": "#/$defs/SLIMeasure",
+              "suggestSortText": "0_sli"
+            }
+          }
+        }
+      }
+    },
+    "ViewTimeseriesTable": {
+      "oneOf": [
+        {
+          "required": ["timestamp", "identity"],
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "where": {
+              "$ref": "db.json#/$defs/QueryWhereExpression"
+            },
+            "with": {
+              "additionalProperties": {
+                "$ref": "#/$defs/ViewTimeseriesScalar"
+              },
+              "type": "object"
+            },
+            "timestamp": {
+              "$ref": "db.json#/$defs/QueryValueExpressionText",
+              "suggestSortText": "0_timestamp"
+            },
+            "identity": {
+              "type": "array",
+              "items": {
+                "$ref": "db.json#/$defs/QueryValueExpressionText"
+              },
+              "suggestSortText": "0_identity"
+            },
+            "accumulation_start": {
+              "$ref": "db.json#/$defs/QueryValueExpressionText"
+            },
+            "descriptive": {
+              "type": "array",
+              "items": {
+                "$ref": "db.json#/$defs/QueryValueExpressionText"
+              }
+            },
+            "params": {
+              "additionalProperties": {
+                "$ref": "#/$defs/ViewParameterValue"
+              },
+              "type": "object"
+            },
+            "disable_auto_scope": {
+              "type": "boolean"
+            },
+            "from": {
+              "$ref": "#/$defs/ViewTableFrom"
+            }
+          }
+        },
+        {
+          "required": ["from"],
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "where": {
+              "$ref": "db.json#/$defs/QueryWhereExpression"
+            },
+            "with": {
+              "additionalProperties": {
+                "$ref": "#/$defs/ViewTimeseriesScalar"
+              },
+              "type": "object"
+            },
+            "timestamp": {
+              "$ref": "db.json#/$defs/QueryValueExpressionText"
+            },
+            "identity": {
+              "type": "array",
+              "items": {
+                "$ref": "db.json#/$defs/QueryValueExpressionText"
+              }
+            },
+            "accumulation_start": {
+              "$ref": "db.json#/$defs/QueryValueExpressionText"
+            },
+            "descriptive": {
+              "type": "array",
+              "items": {
+                "$ref": "db.json#/$defs/QueryValueExpressionText"
+              }
+            },
+            "params": {
+              "additionalProperties": {
+                "$ref": "#/$defs/ViewParameterValue"
+              },
+              "type": "object"
+            },
+            "disable_auto_scope": {
+              "type": "boolean"
+            },
+            "from": {
+              "$ref": "#/$defs/ViewTimeseriesExtend",
+              "suggestSortText": "0_from"
+            }
+          }
+        }
+      ]
+    },
+    "ViewTimeseriesExtend": {
+      "required": ["extend"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "extend": {
+          "$ref": "db.json#/$defs/QueryTableExpressionText",
+          "suggestSortText": "0_extend"
+        }
+      }
+    },
+    "ViewParameterizedTable": {
+      "oneOf": [
+        {
+          "required": ["parameters", "table"],
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "parameters": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "suggestSortText": "0_parameters"
+            },
+            "table": {
+              "$ref": "#/$defs/ViewPlainTable",
+              "suggestSortText": "0_table"
+            }
+          }
+        },
+        {
+          "required": ["parameters", "timeseries"],
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "parameters": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "suggestSortText": "0_parameters"
+            },
+            "timeseries": {
+              "$ref": "#/$defs/ViewTimeseriesTable",
+              "suggestSortText": "0_timeseries"
+            }
+          }
+        }
+      ]
+    },
+    "FrameScope": {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "params": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "oneOf": [
+                  {
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "$ref": "#/$defs/FrameScopeParamColumns"
+                  }
+                ]
+              }
+            },
+            {
+              "$ref": "#/$defs/FrameScopeParamColumns"
+            }
+          ]
+        },
+        "where": {
+          "$ref": "db.json#/$defs/QueryWhereExpression"
+        },
+        "inherit": {
+          "type": "boolean"
+        }
+      }
+    },
+    "FrameScopeParamColumns": {
+      "additionalProperties": {
+        "allOf": [
+          {
+            "$ref": "db.json#/$defs/QueryColumnIdentifierText"
+          },
+          {
+            "minLength": 1,
+            "type": "string"
+          }
+        ]
+      },
+      "minProperties": 1,
+      "type": "object"
+    },
+    "ViewPlainTableOverride": {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/ViewTableFrom"
+        },
+        "where": {
+          "$ref": "db.json#/$defs/QueryWhereExpression"
+        },
+        "with": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ViewRowScalar"
+          },
+          "type": "object"
+        },
+        "timestamp": {
+          "$ref": "db.json#/$defs/QueryValueExpressionText"
+        },
+        "params": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ViewParameterValue"
+          },
+          "type": "object"
+        },
+        "disable_auto_scope": {
+          "type": "boolean"
+        }
+      }
+    },
+    "ViewTimeseriesTableOverride": {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "from": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ViewTableFrom"
+            },
+            {
+              "$ref": "#/$defs/ViewTimeseriesExtend"
+            }
+          ]
+        },
+        "where": {
+          "$ref": "db.json#/$defs/QueryWhereExpression"
+        },
+        "with": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ViewTimeseriesScalar"
+          },
+          "type": "object"
+        },
+        "timestamp": {
+          "$ref": "db.json#/$defs/QueryValueExpressionText"
+        },
+        "params": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ViewParameterValue"
+          },
+          "type": "object"
+        },
+        "disable_auto_scope": {
+          "type": "boolean"
+        },
+        "identity": {
+          "type": "array",
+          "items": {
+            "$ref": "db.json#/$defs/QueryValueExpressionText"
+          }
+        },
+        "accumulation_start": {
+          "$ref": "db.json#/$defs/QueryValueExpressionText"
+        },
+        "descriptive": {
+          "type": "array",
+          "items": {
+            "$ref": "db.json#/$defs/QueryValueExpressionText"
+          }
+        }
+      }
+    },
+    "ViewParameterizedTableOverride": {
+      "oneOf": [
+        {
+          "required": ["table"],
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "parameters": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "table": {
+              "$ref": "#/$defs/ViewPlainTableOverride",
+              "suggestSortText": "0_table"
+            }
+          }
+        },
+        {
+          "required": ["timeseries"],
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "parameters": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "timeseries": {
+              "$ref": "#/$defs/ViewTimeseriesTableOverride",
+              "suggestSortText": "0_timeseries"
+            }
+          }
+        }
+      ]
+    },
+    "ViewTableDefinitionOverride": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "enum": ["table", "timeseries", "parameterized_table"]
+      },
+      "dependentSchemas": {
+        "table": {
+          "additionalProperties": false,
+          "required": ["table"],
+          "type": "object",
+          "properties": {
+            "table": {
+              "$ref": "#/$defs/ViewPlainTableOverride",
+              "suggestSortText": "0_table"
+            }
+          }
+        },
+        "timeseries": {
+          "additionalProperties": false,
+          "required": ["timeseries"],
+          "type": "object",
+          "properties": {
+            "timeseries": {
+              "$ref": "#/$defs/ViewTimeseriesTableOverride",
+              "suggestSortText": "0_timeseries"
+            }
+          }
+        },
+        "parameterized_table": {
+          "additionalProperties": false,
+          "required": ["parameterized_table"],
+          "type": "object",
+          "properties": {
+            "parameterized_table": {
+              "$ref": "#/$defs/ViewParameterizedTableOverride",
+              "suggestSortText": "0_parameterized_table"
+            }
+          }
+        }
+      }
+    },
+    "ViewImportDefinitionOverride": {
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "tables": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "additionalProperties": {
+                "$ref": "#/$defs/ViewImportTableEntry"
+              },
+              "type": "object"
+            }
+          ]
+        },
+        "where": {
+          "$ref": "db.json#/$defs/QueryWhereExpression"
+        },
+        "with": {
+          "additionalProperties": {
+            "$ref": "#/$defs/ViewTimeseriesScalar"
+          },
+          "type": "object"
+        }
+      }
+    }
+  },
+  "$ref": "#/$defs/FrameDefinition"
+}

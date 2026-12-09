@@ -1,0 +1,140 @@
+{
+  "templates": {
+    "blocks": {
+      "kpis": {
+        "reference": {
+          "@block/grid": {
+            "cols": 4,
+            "default_rows": 1,
+            "items": [
+              {
+                "@block/stat": {
+                  "id": "mcptool_stat_calls",
+                  "title": "Calls",
+                  "from": "facts",
+                  "value": "CallCount",
+                  "format": {
+                    "number": {
+                      "compact": true
+                    }
+                  }
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "mcptool_stat_sessions",
+                  "title": "Sessions",
+                  "from": "facts",
+                  "value": "SpanSessionCount"
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "mcptool_stat_p50",
+                  "title": "p50 duration",
+                  "from": "facts",
+                  "value": "DurationP50",
+                  "format": {
+                    "duration": {
+                      "input": "milliseconds"
+                    }
+                  }
+                }
+              },
+              {
+                "@block/stat": {
+                  "id": "mcptool_stat_p95",
+                  "title": "p95 duration",
+                  "from": "facts",
+                  "value": "DurationP95",
+                  "format": {
+                    "duration": {
+                      "input": "milliseconds"
+                    }
+                  },
+                  "polarity": "negative"
+                }
+              }
+            ]
+          }
+        }
+      },
+      "mcptool_calls_ts": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "id": "mcptool_calls_ts",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "tool_spans",
+                  "select": ["ToolCallCount"]
+                }
+              },
+              "y": "ToolCallCount",
+              "scales": {
+                "y": {
+                  "label": "Calls"
+                }
+              },
+              "title": "Calls over time",
+              "description": "Dispatches of this tool, from the tool spans. Only sessions with the traces exporter on contribute."
+            }
+          }
+        }
+      },
+      "mcptool_recent": {
+        "reference": {
+          "@block/table": {
+            "id": "mcptool_recent",
+            "from": {
+              "@expr/query": {
+                "from": "tool_spans",
+                "select": ["Timestamp", "SessionId", "DurationMs", "ToolUseId"],
+                "order_by": {
+                  "by": {
+                    "Timestamp": "desc"
+                  }
+                },
+                "limit": 200
+              }
+            },
+            "sort": {},
+            "overflow": {
+              "pagination": {
+                "page_size": 10
+              }
+            },
+            "empty": "No calls in the window.",
+            "columns": [
+              {
+                "title": "Time",
+                "value": "Timestamp",
+                "format": "relative"
+              },
+              {
+                "title": "Duration",
+                "value": "DurationMs",
+                "format": {
+                  "duration": {
+                    "input": "milliseconds"
+                  }
+                }
+              },
+              {
+                "title": "Tool use",
+                "value": "ToolUseId"
+              },
+              {
+                "title": "Session",
+                "column": "SessionId",
+                "@block/use": "@frames/@claude_code/claude_code.templates.json#/block/session_link"
+              }
+            ],
+            "title": "Recent calls",
+            "description": "The latest dispatches, newest first. Each row links to the session it ran in."
+          }
+        }
+      }
+    }
+  }
+}

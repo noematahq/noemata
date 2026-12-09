@@ -1,0 +1,137 @@
+{
+  "templates": {
+    "blocks": {
+      "paging_ops": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "id": "memory_paging_ops",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "hostmetrics",
+                  "select": [
+                    {
+                      "as": {
+                        "Operation": "concat(PagingDirection, ' · ', PagingType)"
+                      }
+                    },
+                    "PagingOpsDelta"
+                  ],
+                  "where": "MetricName = 'system.paging.operations'",
+                  "group_by": "Operation",
+                  "resolution": {
+                    "high": {
+                      "min_interval": {
+                        "value": 1,
+                        "unit": "minutes"
+                      }
+                    }
+                  }
+                }
+              },
+              "y": "PagingOpsDelta",
+              "color": "Operation",
+              "scales": {
+                "y": {
+                  "label": "Operations",
+                  "format": {
+                    "number": {
+                      "compact": true
+                    }
+                  }
+                }
+              },
+              "empty": "No paging counters for this host in the window.",
+              "title": "Paging operations",
+              "description": "Pages moved in and out per bucket, by direction and fault type. Sustained major page-outs mean the machine is short on RAM; minor operations on Linux include file-cache writeback. The darwin collector reports these counters as zero."
+            }
+          }
+        }
+      },
+      "faults": {
+        "reference": {
+          "@block/plot": {
+            "bar_y": {
+              "id": "memory_faults",
+              "from": {
+                "@expr/timeseries_query": {
+                  "from": "hostmetrics",
+                  "select": ["PagingType", "PagingFaultsDelta"],
+                  "where": "MetricName = 'system.paging.faults'",
+                  "group_by": "PagingType",
+                  "resolution": {
+                    "high": {
+                      "min_interval": {
+                        "value": 1,
+                        "unit": "minutes"
+                      }
+                    }
+                  }
+                }
+              },
+              "y": "PagingFaultsDelta",
+              "color": "PagingType",
+              "scales": {
+                "y": {
+                  "label": "Faults",
+                  "format": {
+                    "number": {
+                      "compact": true
+                    }
+                  }
+                }
+              },
+              "empty": "No page fault counters for this host in the window.",
+              "title": "Page faults",
+              "description": "Faults per bucket. Major faults read from disk and cost milliseconds each; minor faults are served from memory and are normal for a busy machine. The darwin collector reports these counters as zero."
+            }
+          }
+        }
+      },
+      "body": {
+        "reference": {
+          "@block/column": {
+            "items": [
+              {
+                "@block/crosshair": {
+                  "top_n": 8,
+                  "block": {
+                    "@block/grid": {
+                      "cols": 2,
+                      "default_rows": 1,
+                      "row_height": "56r",
+                      "items": [
+                        {
+                          "@block/use": "@frames/@opentelemetry/hosts/{HostName}/tabs/memory.templates.json#/block/paging_ops"
+                        },
+                        {
+                          "@block/use": "@frames/@opentelemetry/hosts/{HostName}/tabs/memory.templates.json#/block/faults"
+                        }
+                      ]
+                    }
+                  }
+                }
+              },
+              {
+                "@block/case": {
+                  "lookup": {
+                    "from": { "@expr/get": "detail" },
+                    "cases": {
+                      "processes": {
+                        "@block/use": {
+                          "ref": "@frames/@opentelemetry/hosts/{HostName}/tabs/processes.templates.json#/block/top_by_memory",
+                          "id": "memory_top_processes"
+                        }
+                      }
+                    },
+                    "default": { "@block/fragment": [] }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

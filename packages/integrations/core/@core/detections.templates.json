@@ -1,0 +1,2858 @@
+{
+  "templates": {
+    "blocks": {
+      "overview": {
+        "reference": {
+          "@block/column": {
+            "gap": "md",
+            "items": [
+              {
+                "@block/grid": {
+                  "cols": 12,
+                  "default_rows": 1,
+                  "row_height": "145r",
+                  "gap": "md",
+                  "items": [
+                    {
+                      "cols": 9,
+                      "@block/column": {
+                        "gap": "md",
+                        "items": [
+                          {
+                            "@block/use": "@frames/@core/detections.templates.json#/block/alerts_rail"
+                          },
+                          {
+                            "@block/timeline": {
+                              "rail": {
+                                "id": "detections_changes_rail",
+                                "title": {
+                                  "@expr/handlebars": "Changes · {{range_totals.ChangeTotal}}"
+                                },
+                                "description": "Change points, value changes, and new values from workflows owned by this frame or its descendants. Markers open instance pages. Captions group changes by observed frame and workflow title; selecting a caption opens matching changes in a drawer.",
+                                "height": "34r",
+                                "empty": "No changes in this time range.",
+                                "from": {
+                                  "@expr/query": {
+                                    "from": "detection_changes",
+                                    "select": [
+                                      {
+                                        "as": {
+                                          "at": "Timestamp",
+                                          "subject": "SubjectFrameId",
+                                          "caption": "if(_host_frame_id != '' AND startsWith(SubjectFrameId, concat(_host_frame_id, '/')), substring(SubjectFrameId, length(_host_frame_id) + 2), if(SubjectFrameId = '', 'No frame', SubjectFrameId))",
+                                          "workflow": "WorkflowTitle",
+                                          "event": "Label",
+                                          "kind": "Transition",
+                                          "rank": "LevelRank",
+                                          "detail": "Summary",
+                                          "severity": "DisplaySeverity",
+                                          "before_value": "DisplayBefore",
+                                          "after_value": "DisplayAfter",
+                                          "owner_frame_id": "OwnerFrameId",
+                                          "target_workflow": "WorkflowName",
+                                          "target_key": "InstanceKey"
+                                        }
+                                      }
+                                    ],
+                                    "order_by": {
+                                      "by": {
+                                        "at": "desc"
+                                      }
+                                    },
+                                    "limit": 500
+                                  }
+                                },
+                                "x1": "at",
+                                "label": "event",
+                                "severity": "severity",
+                                "detail": "detail",
+                                "before": "before_value",
+                                "after": "after_value",
+                                "labels": {
+                                  "pipeline": [
+                                    {
+                                      "@expr/query": {
+                                        "select": [
+                                          {
+                                            "as": {
+                                              "subject": "subject",
+                                              "workflow": "workflow",
+                                              "caption": "if(uniqExact(workflow) OVER () > 1, concat(any(caption), ' · ', workflow), any(caption))",
+                                              "workflow_name": "if(uniqExact(target_workflow, owner_frame_id) = 1, any(target_workflow), '')",
+                                              "workflow_owner_frame_id": "any(owner_frame_id)",
+                                              "has_workflow": "workflow_name != ''",
+                                              "events": "count()",
+                                              "first_at": "min(at)",
+                                              "last_at": "max(at)",
+                                              "peak": "max(rank)"
+                                            }
+                                          }
+                                        ],
+                                        "where": "kind NOT IN ('resolved', 'retired')",
+                                        "group_by": ["subject", "workflow"],
+                                        "order_by": {
+                                          "by": {
+                                            "peak": "desc",
+                                            "events": "desc"
+                                          }
+                                        }
+                                      }
+                                    }
+                                  ],
+                                  "text": "caption",
+                                  "count": "events",
+                                  "on": {
+                                    "subject": "subject",
+                                    "workflow": "workflow"
+                                  },
+                                  "x1": "first_at",
+                                  "x2": "last_at",
+                                  "trigger": {
+                                    "click": {
+                                      "@block/drawer": {
+                                        "title": {
+                                          "@expr/handlebars": "{{caption}}"
+                                        },
+                                        "size": "xl",
+                                        "@block/column": {
+                                          "gap": "lg",
+                                          "items": [
+                                            {
+                                              "@block/table": {
+                                                "chrome": false,
+                                                "compact": true,
+                                                "content_height": "auto",
+                                                "empty": "No changes from this workflow on this frame in this time range.",
+                                                "from": {
+                                                  "@expr/query": {
+                                                    "from": "detections",
+                                                    "where": "IsChange AND SubjectFrameId = {subject:String} AND WorkflowTitle = {workflow:String}",
+                                                    "select": [
+                                                      "WorkflowRef",
+                                                      "Instance",
+                                                      {
+                                                        "as": {
+                                                          "Workflow": "any(WorkflowTitle)",
+                                                          "OwnerFrameId": "argMax(OwnerFrameId, Timestamp)",
+                                                          "TargetWorkflow": "any(WorkflowName)",
+                                                          "TargetKey": "any(InstanceKey)",
+                                                          "KeyLabel": "if(any(InstanceKey) = '~', '', any(InstanceLabel))",
+                                                          "LatestSummary": "argMax(Summary, Timestamp)",
+                                                          "Tone": "argMax(DisplaySeverity, Timestamp)",
+                                                          "RecordCount": "toUInt32(count())",
+                                                          "LastAt": "max(Timestamp)"
+                                                        }
+                                                      }
+                                                    ],
+                                                    "group_by": ["WorkflowRef", "Instance"],
+                                                    "order_by": {
+                                                      "by": {
+                                                        "LastAt": "desc"
+                                                      }
+                                                    },
+                                                    "limit": 200
+                                                  }
+                                                },
+                                                "overflow": {
+                                                  "pagination": {
+                                                    "page_size": 10
+                                                  }
+                                                },
+                                                "columns": [
+                                                  {
+                                                    "title": "Change",
+                                                    "value": "Workflow",
+                                                    "subtitle": "KeyLabel"
+                                                  },
+                                                  {
+                                                    "title": "Latest",
+                                                    "@block/badge": {
+                                                      "variant": "status",
+                                                      "title": {
+                                                        "@expr/get": "LatestSummary"
+                                                      },
+                                                      "color": {
+                                                        "@expr/case": {
+                                                          "lookup": {
+                                                            "from": { "@expr/get": "Tone" },
+                                                            "cases": {
+                                                              "critical": "error",
+                                                              "warning": "warning",
+                                                              "info": "info"
+                                                            },
+                                                            "default": "default"
+                                                          }
+                                                        }
+                                                      }
+                                                    }
+                                                  },
+                                                  {
+                                                    "title": "Records",
+                                                    "value": "RecordCount",
+                                                    "format": "number"
+                                                  },
+                                                  {
+                                                    "title": "Last record",
+                                                    "value": "LastAt",
+                                                    "format": "relative"
+                                                  }
+                                                ],
+                                                "row_trigger": {
+                                                  "link": {
+                                                    "route": {
+                                                      "route": {
+                                                        "@expr/handlebars": "{{#if OwnerFrameId}}{{OwnerFrameId}}/{{/if}}+/detections/workflows/{WorkflowName}/instances/{InstanceKey}"
+                                                      },
+                                                      "params": {
+                                                        "WorkflowName": {
+                                                          "@expr/get": "TargetWorkflow"
+                                                        },
+                                                        "InstanceKey": {
+                                                          "@expr/get": "TargetKey"
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            },
+                                            {
+                                              "@block/case": {
+                                                "lookup": {
+                                                  "from": { "@expr/get": "has_workflow" },
+                                                  "cases": {
+                                                    "true": {
+                                                      "@block/use": {
+                                                        "ref": "@frames/@core/workflows.templates.json#/block/workflow_details",
+                                                        "params": {
+                                                          "owner_frame_id": {
+                                                            "@expr/get": "workflow_owner_frame_id"
+                                                          },
+                                                          "workflow_name": {
+                                                            "@expr/get": "workflow_name"
+                                                          },
+                                                          "section": "guide"
+                                                        }
+                                                      }
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          ]
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                "event_trigger": {
+                                  "link": {
+                                    "route": {
+                                      "route": {
+                                        "@expr/handlebars": "{{#if owner_frame_id}}{{owner_frame_id}}/{{/if}}+/detections/workflows/{WorkflowName}/instances/{InstanceKey}"
+                                      },
+                                      "params": {
+                                        "WorkflowName": {
+                                          "@expr/get": "target_workflow"
+                                        },
+                                        "InstanceKey": {
+                                          "@expr/get": "target_key"
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "@block/use": "@frames/@core/detections.templates.json#/block/open_map"
+                          }
+                        ],
+                        "height": "fill"
+                      }
+                    },
+                    {
+                      "cols": 3,
+                      "@block/panel": {
+                        "title": {
+                          "@expr/handlebars": "Recommendations issued · {{range_totals.AdviceTotal}}"
+                        },
+                        "description": "Recommendations on detection records in the selected range. A recommendation issued before the range is not listed. Select one to read the advice and view the affected frames.",
+                        "@block/table": {
+                          "id": "detections_advice",
+                          "chrome": false,
+                          "compact": true,
+                          "overflow": {
+                            "scroll": {}
+                          },
+                          "empty": "No open recommendations.",
+                          "from": "advice_groups",
+                          "columns": [
+                            {
+                              "title": "Recommendation",
+                              "value": "AdviceTitle",
+                              "subtitle": "SpreadLabel"
+                            }
+                          ],
+                          "row_trigger": {
+                            "click": {
+                              "@block/drawer": {
+                                "title": {
+                                  "@expr/handlebars": "{{AdviceTitle}}"
+                                },
+                                "size": "xl",
+                                "@block/column": {
+                                  "gap": "md",
+                                  "items": [
+                                    {
+                                      "@block/text": {
+                                        "text": {
+                                          "@expr/handlebars": "{{SpreadLabel}}"
+                                        },
+                                        "size": "sm",
+                                        "color": "muted"
+                                      }
+                                    },
+                                    {
+                                      "@block/text": {
+                                        "text": {
+                                          "@expr/handlebars": "{{AdviceBody}}"
+                                        }
+                                      }
+                                    },
+                                    {
+                                      "@block/table": {
+                                        "chrome": false,
+                                        "compact": true,
+                                        "content_height": "auto",
+                                        "overflow": {
+                                          "pagination": {
+                                            "page_size": 25
+                                          }
+                                        },
+                                        "from": {
+                                          "@expr/query": {
+                                            "from": {
+                                              "@expr/get": "open_advice"
+                                            },
+                                            "where": "RecName = {RecName:String}",
+                                            "select": [
+                                              "Frame",
+                                              "Since",
+                                              "Advice",
+                                              "OwnerFrameId",
+                                              "WorkflowName",
+                                              "InstanceKey"
+                                            ],
+                                            "order_by": {
+                                              "by": {
+                                                "Since": "desc"
+                                              }
+                                            }
+                                          }
+                                        },
+                                        "columns": [
+                                          {
+                                            "title": "Frame",
+                                            "value": "Frame"
+                                          },
+                                          {
+                                            "title": "Issued",
+                                            "value": "Since",
+                                            "format": "relative"
+                                          }
+                                        ],
+                                        "row_trigger": {
+                                          "link": {
+                                            "route": {
+                                              "route": {
+                                                "@expr/handlebars": "{{#if OwnerFrameId}}{{OwnerFrameId}}/{{/if}}+/detections/workflows/{WorkflowName}/instances/{InstanceKey}"
+                                              },
+                                              "params": {
+                                                "WorkflowName": {
+                                                  "@expr/get": "WorkflowName"
+                                                },
+                                                "InstanceKey": {
+                                                  "@expr/get": "InstanceKey"
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  ]
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "@block/use": "@frames/@core/detections.templates.json#/block/workflows_table"
+              },
+              {
+                "@block/use": "@frames/@core/detections.templates.json#/block/failure_causes"
+              }
+            ]
+          }
+        }
+      },
+      "workflows": {
+        "reference": {
+          "@block/column": {
+            "gap": "md",
+            "items": [
+              {
+                "@block/grid": {
+                  "cols": 12,
+                  "default_rows": 1,
+                  "row_height": "80r",
+                  "gap": "md",
+                  "items": [
+                    {
+                      "cols": 8,
+                      "@block/waffle": {
+                        "id": "workflows_map",
+                        "title": {
+                          "@expr/handlebars": "Which workflows need attention? · {{ledger.Total}} configured"
+                        },
+                        "description": "Each cell represents a configured workflow on this page. Color indicates workflow state; fill indicates the share of failed runs in the selected range. Select a cell to open workflow details.",
+                        "from": "states",
+                        "entity": "Name",
+                        "group": "FrameLabel",
+                        "color": "Tone",
+                        "fill": "RunFailureRate",
+                        "shape": "square",
+                        "cell_gap": 2,
+                        "height": "80r",
+                        "scales": {
+                          "color": {
+                            "domain": ["critical", "warning", "info", "ok", "neutral"],
+                            "range": {
+                              "palette": "annotation_severity"
+                            }
+                          }
+                        },
+                        "empty": "No workflows are configured for this page.",
+                        "cell_trigger": {
+                          "click": {
+                            "@block/drawer": {
+                              "title": {
+                                "@expr/handlebars": "{{Title}} · {{State}}"
+                              },
+                              "@block/column": {
+                                "gap": "xs",
+                                "items": [
+                                  {
+                                    "@block/link": {
+                                      "ref": {
+                                        "@expr/get": "Ref"
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "@block/text": {
+                                      "text": {
+                                        "@expr/handlebars": "Runs in range {{RunCount}} · failed {{FailureCount}} ({{FailedShareLabel}}) · last outcome {{LastOutcome}}"
+                                      },
+                                      "size": "sm"
+                                    }
+                                  },
+                                  {
+                                    "@block/text": {
+                                      "text": {
+                                        "@expr/handlebars": "Run duration p95 {{P95Label}} · run time {{RunTimeLabel}} · rows evaluated {{RowsTotal}}"
+                                      },
+                                      "size": "sm"
+                                    }
+                                  },
+                                  {
+                                    "@block/case": {
+                                      "lookup": {
+                                        "from": { "@expr/get": "LastError" },
+                                        "cases": { "": { "@block/fragment": null } },
+                                        "default": {
+                                          "@block/code": { "code": { "@expr/get": "LastError" } }
+                                        }
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "@block/link": {
+                                      "route": {
+                                        "route": {
+                                          "@expr/handlebars": "{{#if OwnerFrameId}}{{OwnerFrameId}}/{{/if}}+/detections/workflows/{WorkflowName}"
+                                        },
+                                        "params": {
+                                          "WorkflowName": {
+                                            "@expr/get": "Name"
+                                          }
+                                        },
+                                        "text": "Open the workflow page"
+                                      }
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "cols": 4,
+                      "@block/panel": {
+                        "title": "State",
+                        "description": "`failing` means a workflow-health alert is firing or the latest run failed. `silent`, `slow`, and `noisy` come from workflow-health alerts. `not in range` means a scheduled workflow has no run in the selected range.",
+                        "aside": {
+                          "@block/badge": {
+                            "variant": "status",
+                            "color": {
+                              "@expr/case": {
+                                "lookup": {
+                                  "from": { "@expr/get": "ledger.FailingCount" },
+                                  "cases": { "0": "success" },
+                                  "default": "error"
+                                }
+                              }
+                            },
+                            "title": {
+                              "@expr/handlebars": "{{ledger.FailingCount}} failing"
+                            }
+                          }
+                        },
+                        "@block/column": {
+                          "gap": "sm",
+                          "divider": true,
+                          "items": [
+                            {
+                              "@block/kv": {
+                                "id": "workflows_ledger",
+                                "chrome": false,
+                                "from": "ledger",
+                                "direction": "column",
+                                "columns": [
+                                  {
+                                    "title": "Ok",
+                                    "@block/progress": {
+                                      "size": "sm",
+                                      "color": "success",
+                                      "value": {
+                                        "@expr/get": "ledger.OkShare"
+                                      },
+                                      "append": {
+                                        "@expr/get": "ledger.OkLabel"
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "title": "Invalid",
+                                    "@block/progress": {
+                                      "size": "sm",
+                                      "color": "error",
+                                      "value": {
+                                        "@expr/get": "ledger.InvalidShare"
+                                      },
+                                      "append": {
+                                        "@expr/get": "ledger.InvalidLabel"
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "title": "Failing",
+                                    "@block/progress": {
+                                      "size": "sm",
+                                      "color": "error",
+                                      "value": {
+                                        "@expr/get": "ledger.FailingShare"
+                                      },
+                                      "append": {
+                                        "@expr/get": "ledger.FailingLabel"
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "title": "Silent",
+                                    "@block/progress": {
+                                      "size": "sm",
+                                      "color": "warning",
+                                      "value": {
+                                        "@expr/get": "ledger.SilentShare"
+                                      },
+                                      "append": {
+                                        "@expr/get": "ledger.SilentLabel"
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "title": "Slow",
+                                    "@block/progress": {
+                                      "size": "sm",
+                                      "color": "warning",
+                                      "value": {
+                                        "@expr/get": "ledger.SlowShare"
+                                      },
+                                      "append": {
+                                        "@expr/get": "ledger.SlowLabel"
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "title": "Noisy",
+                                    "@block/progress": {
+                                      "size": "sm",
+                                      "color": "info",
+                                      "value": {
+                                        "@expr/get": "ledger.NoisyShare"
+                                      },
+                                      "append": {
+                                        "@expr/get": "ledger.NoisyLabel"
+                                      }
+                                    }
+                                  },
+                                  {
+                                    "title": "Not in range",
+                                    "@block/progress": {
+                                      "size": "sm",
+                                      "color": "default",
+                                      "value": {
+                                        "@expr/get": "ledger.NotInRangeShare"
+                                      },
+                                      "append": {
+                                        "@expr/get": "ledger.NotInRangeLabel"
+                                      }
+                                    }
+                                  }
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "@block/grid": {
+                  "cols": 3,
+                  "default_rows": 1,
+                  "row_height": "22r",
+                  "gap": "md",
+                  "items": [
+                    {
+                      "@block/stat": {
+                        "id": "workflows_runs",
+                        "title": "Workflow runs",
+                        "description": "Counts finished runs by outcome in the selected range. The caption shows the failed-run count.",
+                        "compact": true,
+                        "height": "auto",
+                        "format": {
+                          "number": {
+                            "decimals": 0,
+                            "compact": false
+                          }
+                        },
+                        "from": "run_totals",
+                        "value": "TotalRuns",
+                        "polarity": "neutral",
+                        "series": {
+                          "from": "run_outcomes",
+                          "value": "RunCount",
+                          "mark": "bar",
+                          "color": "Outcome"
+                        },
+                        "label": {
+                          "@expr/handlebars": "{{run_totals.FailedShareLabel}}"
+                        }
+                      }
+                    },
+                    {
+                      "@block/stat": {
+                        "id": "workflows_cpu",
+                        "title": "Workflow query cost",
+                        "description": "Shows daily ClickHouse query CPU time from `system.query_log` for the selected range. The caption shows average cores and bytes read. Workflows without a run in the range are omitted.",
+                        "compact": true,
+                        "height": "auto",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        },
+                        "from": "cost",
+                        "value": "CpuMsDay",
+                        "polarity": "negative",
+                        "series": false,
+                        "label": {
+                          "@expr/handlebars": "{{cost.CostLabel}}"
+                        }
+                      }
+                    },
+                    {
+                      "@block/stat": {
+                        "id": "workflows_firing",
+                        "title": "Firing alert instances",
+                        "description": "Counts alert instances still firing at the end of the selected range, using the `noemata.alert.level` gauge from these workflows.",
+                        "compact": true,
+                        "height": "auto",
+                        "format": {
+                          "number": {
+                            "decimals": 0,
+                            "compact": false
+                          }
+                        },
+                        "from": "firing",
+                        "value": "Firing",
+                        "polarity": "negative",
+                        "series": false,
+                        "label": {
+                          "@expr/handlebars": "{{firing.FiringLabel}}"
+                        },
+                        "link": {
+                          "frame_id": {
+                            "frame_id": {
+                              "@expr/get": "route.DetectionsId"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "@block/use": "@frames/@core/detections.templates.json#/block/failure_causes"
+              },
+              {
+                "@block/use": "@frames/@core/detections.templates.json#/block/workflows_table"
+              }
+            ]
+          }
+        }
+      },
+      "failure_causes": {
+        "reference": {
+          "@block/panel": {
+            "title": "Why did runs fail?",
+            "description": "Failed runs in the selected range, grouped by cause. Select a cause to see its counts over time, affected workflows, and failed runs.",
+            "@block/table": {
+              "id": "workflows_causes",
+              "chrome": false,
+              "compact": true,
+              "content_height": "auto",
+              "empty": "No failed runs in this time range.",
+              "from": "causes",
+              "columns": [
+                {
+                  "title": "Cause",
+                  "value": "CauseShort",
+                  "subtitle": "concat(Step, ' · last in ', LastWorkflow)"
+                },
+                {
+                  "title": "Workflows",
+                  "value": "WorkflowCount"
+                },
+                {
+                  "title": "Runs",
+                  "value": "FailedRunCount"
+                },
+                {
+                  "title": "Last",
+                  "value": "LastAt",
+                  "format": "relative"
+                }
+              ],
+              "row_trigger": {
+                "click": {
+                  "@block/drawer": {
+                    "title": {
+                      "@expr/handlebars": "{{{CauseTitle}}}"
+                    },
+                    "size": "xl",
+                    "@block/column": {
+                      "gap": "md",
+                      "items": [
+                        {
+                          "@block/text": {
+                            "text": {
+                              "@expr/handlebars": "{{FailedRunCount}} failed runs in {{WorkflowCount}} workflows over the selected range"
+                            },
+                            "size": "sm",
+                            "color": "muted"
+                          }
+                        },
+                        {
+                          "@block/plot": {
+                            "bar_y": {
+                              "chrome": false,
+                              "height": "30r",
+                              "from": {
+                                "@expr/timeseries_query": {
+                                  "from": "workflow_runs",
+                                  "where": "IsFailed AND ErrorCause = {ErrorCause:String}",
+                                  "select": [
+                                    {
+                                      "as": {
+                                        "FailedRunCount": "count()"
+                                      }
+                                    }
+                                  ],
+                                  "resolution": "low"
+                                }
+                              },
+                              "y": "FailedRunCount",
+                              "scales": {
+                                "y": {
+                                  "label": "Failed runs"
+                                }
+                              },
+                              "label": "Failed runs"
+                            }
+                          }
+                        },
+                        {
+                          "@block/text": {
+                            "text": "Latest error",
+                            "size": "sm",
+                            "weight": "semibold"
+                          }
+                        },
+                        {
+                          "@block/code": {
+                            "code": {
+                              "@expr/handlebars": "{{{LastError}}}"
+                            },
+                            "language": "text"
+                          }
+                        },
+                        {
+                          "@block/text": {
+                            "text": "Affected workflows",
+                            "size": "sm",
+                            "weight": "semibold"
+                          }
+                        },
+                        {
+                          "@block/table": {
+                            "chrome": false,
+                            "compact": true,
+                            "content_height": "auto",
+                            "overflow": {
+                              "pagination": {
+                                "page_size": 5
+                              }
+                            },
+                            "from": {
+                              "@expr/query": {
+                                "from": "workflow_runs",
+                                "where": "IsFailed AND ErrorCause = {ErrorCause:String}",
+                                "select": [
+                                  "WorkflowRef",
+                                  {
+                                    "as": {
+                                      "Name": "any(WorkflowName)",
+                                      "Frame": "argMax(WorkflowFrameId, Timestamp)",
+                                      "FailedRunCount": "toUInt32(count())",
+                                      "LastAt": "max(Timestamp)"
+                                    }
+                                  }
+                                ],
+                                "group_by": "WorkflowRef",
+                                "order_by": {
+                                  "by": {
+                                    "FailedRunCount": "desc"
+                                  }
+                                },
+                                "limit": 200
+                              }
+                            },
+                            "columns": [
+                              {
+                                "title": "Workflow",
+                                "value": "Name",
+                                "subtitle": "if(Frame = '', 'No frame', Frame)"
+                              },
+                              {
+                                "title": "Failed runs",
+                                "value": "FailedRunCount",
+                                "format": "number"
+                              },
+                              {
+                                "title": "Last",
+                                "value": "LastAt",
+                                "format": "relative"
+                              }
+                            ],
+                            "row_trigger": {
+                              "link": {
+                                "route": {
+                                  "route": {
+                                    "@expr/handlebars": "{{#if Frame}}{{Frame}}/{{/if}}+/detections/workflows/{WorkflowName}"
+                                  },
+                                  "params": {
+                                    "WorkflowName": {
+                                      "@expr/get": "Name"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "@block/text": {
+                            "text": "Failed runs",
+                            "size": "sm",
+                            "weight": "semibold"
+                          }
+                        },
+                        {
+                          "@block/table": {
+                            "chrome": false,
+                            "compact": true,
+                            "content_height": "auto",
+                            "overflow": {
+                              "pagination": {
+                                "page_size": 10
+                              }
+                            },
+                            "empty": "No failed run with this cause in this time range.",
+                            "from": {
+                              "query": {
+                                "from": "workflow_runs",
+                                "where": "IsFailed AND ErrorCause = {ErrorCause:String}",
+                                "select": [
+                                  "Timestamp",
+                                  "WorkflowName",
+                                  "OwnerFrameId",
+                                  "RunId",
+                                  "FailedStep",
+                                  "RunDurationMs"
+                                ],
+                                "order_by": {
+                                  "by": {
+                                    "Timestamp": "desc"
+                                  }
+                                }
+                              }
+                            },
+                            "columns": [
+                              {
+                                "title": "Time",
+                                "value": "Timestamp",
+                                "format": "relative"
+                              },
+                              {
+                                "title": "Workflow",
+                                "value": "WorkflowName"
+                              },
+                              {
+                                "title": "Step",
+                                "value": "FailedStep"
+                              },
+                              {
+                                "title": "Duration",
+                                "value": "RunDurationMs",
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              }
+                            ],
+                            "row_trigger": {
+                              "link": {
+                                "route": {
+                                  "route": {
+                                    "@expr/handlebars": "{{#if OwnerFrameId}}{{OwnerFrameId}}/{{/if}}+/detections/workflows/{WorkflowName}/runs/{WorkflowRunId}"
+                                  },
+                                  "params": {
+                                    "WorkflowName": {
+                                      "@expr/get": "WorkflowName"
+                                    },
+                                    "WorkflowRunId": {
+                                      "@expr/get": "RunId"
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "workflows_table": {
+        "reference": {
+          "@block/panel": {
+            "title": "All workflows",
+            "description": "Lists configured workflows, including workflows without runs. Select a row to open its page.",
+            "aside": {
+              "@block/switch": {
+                "state_filter": {
+                  "All states": {
+                    "@expr/handlebars": "All · {{ledger.Total}}"
+                  },
+                  "failing": {
+                    "@expr/handlebars": "Failing · {{ledger.FailingLabel}}"
+                  },
+                  "silent": {
+                    "@expr/handlebars": "Silent · {{ledger.SilentLabel}}"
+                  },
+                  "slow": {
+                    "@expr/handlebars": "Slow · {{ledger.SlowLabel}}"
+                  },
+                  "noisy": {
+                    "@expr/handlebars": "Noisy · {{ledger.NoisyLabel}}"
+                  },
+                  "invalid": {
+                    "@expr/handlebars": "Invalid · {{ledger.InvalidLabel}}"
+                  }
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "xs",
+              "items": [
+                {
+                  "@block/text": {
+                    "text": {
+                      "@expr/handlebars": "{{ledger.Summary}}"
+                    },
+                    "size": "xs",
+                    "color": "muted"
+                  }
+                },
+                {
+                  "@block/table": {
+                    "id": "workflows_table",
+                    "chrome": false,
+                    "compact": true,
+                    "content_height": "auto",
+                    "empty": "No workflow matches.",
+                    "from": {
+                      "@expr/query": {
+                        "from": {
+                          "@expr/get": "states"
+                        },
+                        "where": {
+                          "@expr/case": {
+                            "lookup": {
+                              "from": { "@expr/get": "state_filter" },
+                              "cases": {
+                                "failing": "State = 'failing'",
+                                "silent": "State = 'silent'",
+                                "slow": "State = 'slow'",
+                                "noisy": "State = 'noisy'",
+                                "invalid": "State = 'invalid'"
+                              },
+                              "default": "1"
+                            }
+                          }
+                        },
+                        "select": ["*"],
+                        "order_by": {
+                          "by": {
+                            "StateRank": "asc",
+                            "LastRunAt": "desc"
+                          }
+                        }
+                      }
+                    },
+                    "defer": {
+                      "cpu": {
+                        "from": {
+                          "@expr/get": "cpu_by_ref"
+                        },
+                        "on": "Ref"
+                      },
+                      "firing": {
+                        "from": {
+                          "@expr/get": "firing_by_ref"
+                        },
+                        "on": "Ref"
+                      },
+                      "spark": {
+                        "from": {
+                          "@expr/nest": [
+                            {
+                              "@expr/timeseries_query": {
+                                "from": "workflow_runs",
+                                "where": "WorkflowRef IN (SELECT Ref FROM visible)",
+                                "select": [
+                                  {
+                                    "as": {
+                                      "Ref": "WorkflowRef",
+                                      "RunCount": "count()"
+                                    }
+                                  }
+                                ],
+                                "group_by": "WorkflowRef",
+                                "resolution": "low"
+                              }
+                            },
+                            {
+                              "by": "Ref",
+                              "into": "run_series"
+                            }
+                          ]
+                        },
+                        "on": "Ref"
+                      }
+                    },
+                    "columns": [
+                      {
+                        "title": "Workflow",
+                        "value": "Title",
+                        "subtitle": "if(Error IS NULL, FrameLabel, Error)"
+                      },
+                      {
+                        "title": "State",
+                        "@block/badge": {
+                          "variant": "status",
+                          "title": {
+                            "@expr/get": "State"
+                          },
+                          "color": {
+                            "@expr/case": {
+                              "lookup": {
+                                "from": { "@expr/get": "State" },
+                                "cases": {
+                                  "invalid": "error",
+                                  "failing": "error",
+                                  "silent": "warning",
+                                  "slow": "warning",
+                                  "noisy": "info",
+                                  "ok": "success"
+                                },
+                                "default": "default"
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "title": "Last run",
+                        "value": "LastRunAt",
+                        "format": "relative"
+                      },
+                      {
+                        "title": "Activity",
+                        "@block/plot": {
+                          "bar_y": {
+                            "compact": true,
+                            "content_width": "23c",
+                            "from": "run_series",
+                            "y": "RunCount",
+                            "chrome": false
+                          }
+                        }
+                      },
+                      {
+                        "title": "Runs",
+                        "value": "RunCount",
+                        "format": "number"
+                      },
+                      {
+                        "title": "Failed",
+                        "value": "RunFailureRate",
+                        "format": "percent"
+                      },
+                      {
+                        "title": "p95",
+                        "value": "DurationP95",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "Lag",
+                        "value": "LagMs",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "CPU / day",
+                        "value": "CpuMsDay",
+                        "format": {
+                          "duration": {
+                            "input": "milliseconds"
+                          }
+                        }
+                      },
+                      {
+                        "title": "Firing",
+                        "value": "FiringInstances",
+                        "format": "number"
+                      }
+                    ],
+                    "row_trigger": {
+                      "link": {
+                        "route": {
+                          "route": {
+                            "@expr/handlebars": "{{#if OwnerFrameId}}{{OwnerFrameId}}/{{/if}}+/detections/workflows/{WorkflowName}"
+                          },
+                          "params": {
+                            "WorkflowName": {
+                              "@expr/get": "Name"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "alerts_rail": {
+        "reference": {
+          "@block/timeline": {
+            "rail": {
+              "id": "detections_alerts_rail",
+              "title": {
+                "@expr/handlebars": "Alerts · {{open_totals.OpenAlerts}} firing at range end"
+              },
+              "description": "Shows alert transitions from workflows owned by this frame or its descendants, including alerts that fired before the range when their `noemata.alert.level` readings continue into it. Alert windows start at firing and end at resolution or when readings go stale. Markers open instance pages. Captions group alerts by observed frame and workflow title; selecting a caption opens matching alerts in a drawer.",
+              "height": "34r",
+              "empty": "No alerts in this time range.",
+              "from": {
+                "@expr/query": {
+                  "union_all": [
+                    {
+                      "query": {
+                        "from": "detection_alerts",
+                        "select": [
+                          "WorkflowRef",
+                          "Instance",
+                          {
+                            "as": {
+                              "at": "Timestamp",
+                              "subject": "SubjectFrameId",
+                              "caption": "if(_host_frame_id != '' AND startsWith(SubjectFrameId, concat(_host_frame_id, '/')), substring(SubjectFrameId, length(_host_frame_id) + 2), if(SubjectFrameId = '', 'No frame', SubjectFrameId))",
+                              "workflow": "WorkflowTitle",
+                              "event": "Label",
+                              "kind": "Transition",
+                              "rank": "LevelRank",
+                              "detail": "Summary",
+                              "severity": "DisplaySeverity",
+                              "before_value": "DisplayBefore",
+                              "after_value": "DisplayAfter",
+                              "is_window": "IsWindow",
+                              "resolved_at": "anyIf(toNullable(Timestamp), Transition IN ('resolved', 'retired')) OVER (PARTITION BY WorkflowRef, Instance, FiredAt)",
+                              "owner_frame_id": "OwnerFrameId",
+                              "target_workflow": "WorkflowName",
+                              "target_key": "InstanceKey",
+                              "shown_at": "Timestamp"
+                            }
+                          }
+                        ],
+                        "order_by": {
+                          "by": {
+                            "at": "desc"
+                          }
+                        },
+                        "limit": 500
+                      }
+                    },
+                    {
+                      "query": {
+                        "from": "alert_readings",
+                        "where": "FiredAt < fromUnixTimestamp64Milli(toInt64(_time_start))",
+                        "select": [
+                          "WorkflowRef",
+                          "Instance",
+                          {
+                            "as": {
+                              "at": "FiredAt",
+                              "subject": "argMax(SubjectFrameId, TimeUnix)",
+                              "caption": "argMax(if(_host_frame_id != '' AND startsWith(SubjectFrameId, concat(_host_frame_id, '/')), substring(SubjectFrameId, length(_host_frame_id) + 2), if(SubjectFrameId = '', 'No frame', SubjectFrameId)), TimeUnix)",
+                              "workflow": "any(WorkflowTitle)",
+                              "event": "any(if(InstanceKey = '~', WorkflowTitle, concat(WorkflowTitle, ' · ', InstanceLabel)))",
+                              "kind": "'carried'",
+                              "rank": "toUInt64(greatest(toUInt8(max(Value)), 1))",
+                              "detail": "concat(if(argMax(Value, TimeUnix) = 0, 'resolved from ', 'firing at '), arrayElement(['info', 'warning', 'critical'], greatest(toUInt8(max(Value)), 1)))",
+                              "severity": "arrayElement(['info', 'warning', 'critical'], greatest(toUInt8(max(Value)), 1))",
+                              "before_value": "''",
+                              "after_value": "''",
+                              "is_window": "true",
+                              "resolved_at": "multiIf(argMax(Value, TimeUnix) = 0, toNullable(max(TimeUnix)), any(IntervalSeconds) IS NOT NULL AND addMilliseconds(max(TimeUnix), toInt64(2 * any(IntervalSeconds) * 1000)) < least(fromUnixTimestamp64Milli(toInt64(_time_end)), now64(3)), toNullable(addMilliseconds(max(TimeUnix), toInt64(any(IntervalSeconds) * 1000))), NULL)",
+                              "owner_frame_id": "argMax(OwnerFrameId, TimeUnix)",
+                              "target_workflow": "any(WorkflowName)",
+                              "target_key": "any(InstanceKey)",
+                              "shown_at": "toDateTime64(min(TimeUnix), 9)"
+                            }
+                          }
+                        ],
+                        "group_by": ["WorkflowRef", "Instance", "FiredAt"],
+                        "limit": 2000
+                      }
+                    }
+                  ]
+                }
+              },
+              "x1": "at",
+              "x2": "resolved_at",
+              "window": "is_window",
+              "label": "event",
+              "severity": "severity",
+              "detail": "detail",
+              "before": "before_value",
+              "after": "after_value",
+              "labels": {
+                "pipeline": [
+                  {
+                    "@expr/query": {
+                      "select": [
+                        {
+                          "as": {
+                            "subject": "subject",
+                            "workflow": "workflow",
+                            "caption": "if(uniqExact(workflow) OVER () > 1, concat(any(caption), ' · ', workflow), any(caption))",
+                            "workflow_name": "if(uniqExact(target_workflow, owner_frame_id) = 1, any(target_workflow), '')",
+                            "workflow_owner_frame_id": "any(owner_frame_id)",
+                            "has_workflow": "workflow_name != ''",
+                            "events": "count()",
+                            "first_at": "min(at)",
+                            "last_at": "max(at)",
+                            "peak": "max(rank)",
+                            "label_at": "min(shown_at)"
+                          }
+                        }
+                      ],
+                      "where": "kind NOT IN ('resolved', 'retired')",
+                      "group_by": ["subject", "workflow"],
+                      "order_by": {
+                        "by": {
+                          "peak": "desc",
+                          "events": "desc"
+                        }
+                      }
+                    }
+                  }
+                ],
+                "text": "caption",
+                "x": "label_at",
+                "count": "events",
+                "on": {
+                  "subject": "subject",
+                  "workflow": "workflow"
+                },
+                "x1": "first_at",
+                "x2": "last_at",
+                "trigger": {
+                  "click": {
+                    "@block/drawer": {
+                      "title": {
+                        "@expr/handlebars": "{{caption}}"
+                      },
+                      "size": "2xl",
+                      "@block/column": {
+                        "gap": "lg",
+                        "items": [
+                          {
+                            "@block/table": {
+                              "chrome": false,
+                              "compact": true,
+                              "content_height": "auto",
+                              "empty": "No alerts from this workflow on this frame in this time range.",
+                              "from": {
+                                "@expr/query": {
+                                  "from": {
+                                    "query": {
+                                      "union_all": [
+                                        {
+                                          "query": {
+                                            "from": "detections",
+                                            "where": "IsAlert AND SubjectFrameId = {subject:String} AND WorkflowTitle = {workflow:String}",
+                                            "select": [
+                                              "WorkflowRef",
+                                              "Instance",
+                                              {
+                                                "as": {
+                                                  "Workflow": "any(WorkflowTitle)",
+                                                  "OwnerFrameId": "argMax(OwnerFrameId, Timestamp)",
+                                                  "TargetWorkflow": "any(WorkflowName)",
+                                                  "TargetKey": "any(InstanceKey)",
+                                                  "AlertLabel": "if(any(InstanceKey) = '~', any(WorkflowTitle), any(InstanceLabel))",
+                                                  "LatestSummary": "argMax(Summary, Timestamp)",
+                                                  "Tone": "argMax(DisplaySeverity, Timestamp)",
+                                                  "RecordCount": "toUInt32(count())",
+                                                  "ArmLastAt": "max(Timestamp)"
+                                                }
+                                              }
+                                            ],
+                                            "group_by": ["WorkflowRef", "Instance"]
+                                          }
+                                        },
+                                        {
+                                          "query": {
+                                            "from": "alert_readings",
+                                            "where": "SubjectFrameId = {subject:String} AND WorkflowTitle = {workflow:String} AND FiredAt < fromUnixTimestamp64Milli(toInt64(_time_start))",
+                                            "select": [
+                                              "WorkflowRef",
+                                              "Instance",
+                                              {
+                                                "as": {
+                                                  "Workflow": "any(WorkflowTitle)",
+                                                  "OwnerFrameId": "argMax(OwnerFrameId, TimeUnix)",
+                                                  "TargetWorkflow": "any(WorkflowName)",
+                                                  "TargetKey": "any(InstanceKey)",
+                                                  "AlertLabel": "if(any(InstanceKey) = '~', any(WorkflowTitle), any(InstanceLabel))",
+                                                  "LatestSummary": "concat(if(argMax(Value, TimeUnix) = 0, 'resolved from ', 'firing at '), arrayElement(['info', 'warning', 'critical'], greatest(toUInt8(max(Value)), 1)))",
+                                                  "Tone": "if(argMax(Value, TimeUnix) = 0, 'neutral', arrayElement(['info', 'warning', 'critical'], greatest(toUInt8(max(Value)), 1)))",
+                                                  "RecordCount": "toUInt32(0)",
+                                                  "ArmLastAt": "toDateTime64(max(TimeUnix), 9)"
+                                                }
+                                              }
+                                            ],
+                                            "group_by": ["WorkflowRef", "Instance"]
+                                          }
+                                        }
+                                      ]
+                                    }
+                                  },
+                                  "select": [
+                                    "WorkflowRef",
+                                    "Instance",
+                                    {
+                                      "as": {
+                                        "Workflow": "any(Workflow)",
+                                        "OwnerFrameId": "argMax(OwnerFrameId, ArmLastAt)",
+                                        "TargetWorkflow": "any(TargetWorkflow)",
+                                        "TargetKey": "any(TargetKey)",
+                                        "AlertLabel": "any(AlertLabel)",
+                                        "LatestSummary": "argMax(LatestSummary, ArmLastAt)",
+                                        "Tone": "argMax(Tone, ArmLastAt)",
+                                        "RecordCount": "toUInt32(sum(RecordCount))",
+                                        "LastAt": "max(ArmLastAt)"
+                                      }
+                                    }
+                                  ],
+                                  "group_by": ["WorkflowRef", "Instance"],
+                                  "order_by": {
+                                    "by": {
+                                      "LastAt": "desc"
+                                    }
+                                  },
+                                  "limit": 200
+                                }
+                              },
+                              "overflow": {
+                                "pagination": {
+                                  "page_size": 10
+                                }
+                              },
+                              "columns": [
+                                {
+                                  "title": "Alert",
+                                  "value": "AlertLabel"
+                                },
+                                {
+                                  "title": "Latest",
+                                  "@block/badge": {
+                                    "variant": "status",
+                                    "title": {
+                                      "@expr/get": "LatestSummary"
+                                    },
+                                    "color": {
+                                      "@expr/case": {
+                                        "lookup": {
+                                          "from": { "@expr/get": "Tone" },
+                                          "cases": {
+                                            "critical": "error",
+                                            "warning": "warning",
+                                            "info": "info"
+                                          },
+                                          "default": "default"
+                                        }
+                                      }
+                                    }
+                                  }
+                                },
+                                {
+                                  "title": "Records",
+                                  "value": "RecordCount",
+                                  "format": "number"
+                                },
+                                {
+                                  "title": "Last record",
+                                  "value": "LastAt",
+                                  "format": "relative"
+                                }
+                              ],
+                              "row_trigger": {
+                                "link": {
+                                  "route": {
+                                    "route": {
+                                      "@expr/handlebars": "{{#if OwnerFrameId}}{{OwnerFrameId}}/{{/if}}+/detections/workflows/{WorkflowName}/instances/{InstanceKey}"
+                                    },
+                                    "params": {
+                                      "WorkflowName": {
+                                        "@expr/get": "TargetWorkflow"
+                                      },
+                                      "InstanceKey": {
+                                        "@expr/get": "TargetKey"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          },
+                          {
+                            "@block/case": {
+                              "lookup": {
+                                "from": { "@expr/get": "has_workflow" },
+                                "cases": {
+                                  "true": {
+                                    "@block/use": {
+                                      "ref": "@frames/@core/workflows.templates.json#/block/workflow_details",
+                                      "params": {
+                                        "owner_frame_id": {
+                                          "@expr/get": "workflow_owner_frame_id"
+                                        },
+                                        "workflow_name": { "@expr/get": "workflow_name" },
+                                        "section": "guide"
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              "event_trigger": {
+                "link": {
+                  "route": {
+                    "route": {
+                      "@expr/handlebars": "{{#if owner_frame_id}}{{owner_frame_id}}/{{/if}}+/detections/workflows/{WorkflowName}/instances/{InstanceKey}"
+                    },
+                    "params": {
+                      "WorkflowName": {
+                        "@expr/get": "target_workflow"
+                      },
+                      "InstanceKey": {
+                        "@expr/get": "target_key"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "open_map": {
+        "reference": {
+          "@block/waffle": {
+            "id": "detections_map",
+            "title": {
+              "@expr/handlebars": "Firing at range end · {{open_totals.OpenAlerts}}"
+            },
+            "description": "Each cell represents an alert instance whose last `noemata.alert.level` point in the selected range is above 0. Color indicates the alert level. Group cells by observed frame or workflow, then select a cell to view details. Alerts that would form a group of one appear in `Other`.",
+            "aside": {
+              "@block/option": {
+                "single": {
+                  "placeholder": "Group",
+                  "options": [
+                    {
+                      "value": "Frame"
+                    },
+                    {
+                      "value": "Workflow"
+                    }
+                  ],
+                  "selected": {
+                    "@expr/context_state": "map_group"
+                  },
+                  "width": "40c"
+                }
+              }
+            },
+            "from": "open_alerts",
+            "entity": "Cell",
+            "group": "GroupLabel",
+            "color": "Level",
+            "shape": "square",
+            "cell_gap": 2,
+            "height": "fill",
+            "scales": {
+              "color": {
+                "domain": ["critical", "warning", "info", "ok", "neutral"],
+                "range": {
+                  "palette": "annotation_severity"
+                }
+              }
+            },
+            "empty": "No alert fires at the end of this range.",
+            "cell_trigger": {
+              "click": {
+                "@block/drawer": {
+                  "title": {
+                    "@expr/handlebars": "{{Title}}"
+                  },
+                  "size": "lg",
+                  "@block/column": {
+                    "gap": "md",
+                    "items": [
+                      {
+                        "@block/text": {
+                          "text": {
+                            "@expr/handlebars": "{{Frame}} · {{Level}}"
+                          },
+                          "size": "sm",
+                          "color": "muted"
+                        }
+                      },
+                      {
+                        "@block/link": {
+                          "route": {
+                            "route": {
+                              "@expr/handlebars": "{{#if OwnerFrameId}}{{OwnerFrameId}}/{{/if}}+/detections/workflows/{WorkflowName}/instances/{InstanceKey}"
+                            },
+                            "params": {
+                              "WorkflowName": {
+                                "@expr/get": "WorkflowName"
+                              },
+                              "InstanceKey": {
+                                "@expr/get": "InstanceKey"
+                              }
+                            },
+                            "text": "Open the instance page"
+                          }
+                        }
+                      },
+                      {
+                        "@block/use": {
+                          "ref": "@frames/@core/workflows.templates.json#/block/workflow_details",
+                          "params": {
+                            "owner_frame_id": {
+                              "@expr/get": "OwnerFrameId"
+                            },
+                            "workflow_name": {
+                              "@expr/get": "WorkflowName"
+                            },
+                            "section": "guide"
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            },
+            "group_trigger": {
+              "link": {
+                "route": {
+                  "route": {
+                    "@expr/handlebars": "{{#if GroupLinkParent}}{{GroupLinkParent}}/{{/if}}{GroupLinkLeaf}{{GroupLinkSuffix}}"
+                  },
+                  "params": {
+                    "GroupLinkLeaf": {
+                      "@expr/get": "GroupLinkLeaf"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "alerts": {
+        "reference": {
+          "@block/column": {
+            "gap": "md",
+            "items": [
+              {
+                "@block/grid": {
+                  "cols": 12,
+                  "default_rows": 1,
+                  "row_height": "66r",
+                  "gap": "md",
+                  "items": [
+                    {
+                      "cols": 8,
+                      "@block/column": {
+                        "gap": "md",
+                        "items": [
+                          {
+                            "@block/use": "@frames/@core/detections.templates.json#/block/alerts_rail"
+                          },
+                          {
+                            "@block/use": "@frames/@core/detections.templates.json#/block/open_map"
+                          }
+                        ],
+                        "height": "fill"
+                      },
+                      "rows": 2
+                    },
+                    {
+                      "cols": 4,
+                      "rows": 1,
+                      "@block/panel": {
+                        "title": "Newest",
+                        "description": "The three alert instances firing at the end of the selected range that started most recently.",
+                        "@block/table": {
+                          "id": "alerts_newest",
+                          "chrome": false,
+                          "compact": true,
+                          "content_height": "auto",
+                          "empty": "No alert fires at the end of this range.",
+                          "from": {
+                            "@expr/query": {
+                              "from": {
+                                "@expr/get": "alert_rows"
+                              },
+                              "where": "Open AND Since IS NOT NULL",
+                              "select": ["*"],
+                              "order_by": {
+                                "by": {
+                                  "Since": "desc"
+                                }
+                              },
+                              "limit": 3
+                            }
+                          },
+                          "overflow": {
+                            "scroll": {}
+                          },
+                          "columns": [
+                            {
+                              "title": "Alert",
+                              "value": "Workflow",
+                              "subtitle": "FrameLeaf"
+                            },
+                            {
+                              "title": "Started",
+                              "value": "Since",
+                              "format": "relative"
+                            }
+                          ],
+                          "row_trigger": {
+                            "link": {
+                              "route": {
+                                "route": {
+                                  "@expr/handlebars": "{{#if OwnerFrameId}}{{OwnerFrameId}}/{{/if}}+/detections/workflows/{WorkflowName}/instances/{InstanceKey}"
+                                },
+                                "params": {
+                                  "WorkflowName": {
+                                    "@expr/get": "WorkflowName"
+                                  },
+                                  "InstanceKey": {
+                                    "@expr/get": "InstanceKey"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    },
+                    {
+                      "cols": 4,
+                      "rows": 1,
+                      "@block/panel": {
+                        "title": "Flapping",
+                        "description": "The three instances with the most fired or escalated transitions in the selected range. An instance is flapping after three or more such transitions.",
+                        "@block/table": {
+                          "id": "alerts_flapping",
+                          "chrome": false,
+                          "compact": true,
+                          "content_height": "auto",
+                          "empty": "No alert is flapping.",
+                          "from": {
+                            "@expr/query": {
+                              "from": {
+                                "@expr/get": "alert_rows"
+                              },
+                              "where": "Flapping",
+                              "select": ["*"],
+                              "order_by": {
+                                "by": {
+                                  "FiredCount": "desc",
+                                  "LastAt": "desc"
+                                }
+                              },
+                              "limit": 3
+                            }
+                          },
+                          "overflow": {
+                            "scroll": {}
+                          },
+                          "columns": [
+                            {
+                              "title": "Alert",
+                              "value": "Workflow",
+                              "subtitle": "FrameLeaf"
+                            },
+                            {
+                              "title": "Fired",
+                              "value": "FiredCount"
+                            }
+                          ],
+                          "row_trigger": {
+                            "link": {
+                              "route": {
+                                "route": {
+                                  "@expr/handlebars": "{{#if OwnerFrameId}}{{OwnerFrameId}}/{{/if}}+/detections/workflows/{WorkflowName}/instances/{InstanceKey}"
+                                },
+                                "params": {
+                                  "WorkflowName": {
+                                    "@expr/get": "WorkflowName"
+                                  },
+                                  "InstanceKey": {
+                                    "@expr/get": "InstanceKey"
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "@block/panel": {
+                  "title": "Alert instances",
+                  "description": "Lists alert instances that fire at the end of the selected range or had a transition in it. The table sorts by status, level, and start time. Level in range draws the instance's `noemata.alert.level` readings over the selected range. A reading holds until the next one, for at most twice the rule's usual interval. Grey means not firing, or no reading for longer than that. Select a row to open the instance.",
+                  "aside": {
+                    "@block/option": {
+                      "single": {
+                        "placeholder": "Show",
+                        "options": [
+                          {
+                            "value": "Firing at range end"
+                          },
+                          {
+                            "value": "Flapping"
+                          },
+                          {
+                            "value": "All in range"
+                          }
+                        ],
+                        "selected": {
+                          "@expr/context_state": "alert_filter"
+                        },
+                        "width": "40c"
+                      }
+                    }
+                  },
+                  "@block/table": {
+                    "id": "alerts_instances",
+                    "chrome": false,
+                    "compact": true,
+                    "content_height": "auto",
+                    "empty": "No alert instance matches.",
+                    "from": {
+                      "@expr/query": {
+                        "from": {
+                          "@expr/get": "alert_rows"
+                        },
+                        "where": {
+                          "@expr/case": {
+                            "lookup": {
+                              "from": { "@expr/get": "alert_filter" },
+                              "cases": { "Flapping": "Flapping", "All in range": "1" },
+                              "default": "Open"
+                            }
+                          }
+                        },
+                        "select": ["*"],
+                        "order_by": {
+                          "by": {
+                            "StatusOrder": "asc",
+                            "LevelOrder": "asc",
+                            "Since": "asc"
+                          }
+                        }
+                      }
+                    },
+                    "overflow": {
+                      "pagination": {
+                        "page_size": 10
+                      }
+                    },
+                    "defer": {
+                      "levels": {
+                        "from": {
+                          "@expr/nest": [
+                            {
+                              "@expr/query": {
+                                "from": "workflow_readings",
+                                "where": "MetricName = 'noemata.alert.level' AND Value > 0 AND LevelSince IS NOT NULL AND IntervalSeconds IS NOT NULL",
+                                "select": [
+                                  "WorkflowRef",
+                                  "Instance",
+                                  {
+                                    "as": {
+                                      "BucketLevel": "arrayElement(['info', 'warning', 'critical'], toUInt8(Value))",
+                                      "Baseline": "'neutral'",
+                                      "range_start": "fromUnixTimestamp64Milli(toInt64(_time_start))",
+                                      "range_end": "fromUnixTimestamp64Milli(toInt64(_time_end))",
+                                      "x1": "greatest(LevelSince, fromUnixTimestamp64Milli(toInt64(_time_start)))",
+                                      "x2": "least(addMilliseconds(max(TimeUnix), toInt64(IntervalSeconds * 1000)), fromUnixTimestamp64Milli(toInt64(_time_end)))"
+                                    }
+                                  }
+                                ],
+                                "group_by": [
+                                  "WorkflowRef",
+                                  "Instance",
+                                  "LevelSince",
+                                  "Value",
+                                  "IntervalSeconds"
+                                ]
+                              }
+                            },
+                            {
+                              "by": ["WorkflowRef", "Instance"],
+                              "into": "level_series"
+                            }
+                          ]
+                        },
+                        "on": {
+                          "WorkflowRef": "WorkflowRef",
+                          "Instance": "Instance"
+                        }
+                      }
+                    },
+                    "columns": [
+                      {
+                        "title": "Alert",
+                        "@block/link": {
+                          "route": {
+                            "route": {
+                              "@expr/handlebars": "{{#if OwnerFrameId}}{{OwnerFrameId}}/{{/if}}+/detections/workflows/{WorkflowName}"
+                            },
+                            "params": {
+                              "WorkflowName": {
+                                "@expr/get": "WorkflowName"
+                              }
+                            },
+                            "icon": false,
+                            "text": {
+                              "@expr/get": "Workflow"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "title": "Level",
+                        "@block/badge": {
+                          "variant": "status",
+                          "title": {
+                            "@expr/get": "Tone"
+                          },
+                          "color": {
+                            "@expr/case": {
+                              "lookup": {
+                                "from": { "@expr/get": "Tone" },
+                                "cases": { "critical": "error", "warning": "warning" },
+                                "default": "info"
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "title": "Status",
+                        "@block/badge": {
+                          "variant": "status",
+                          "title": {
+                            "@expr/get": "Status"
+                          },
+                          "color": {
+                            "@expr/case": {
+                              "lookup": {
+                                "from": { "@expr/get": "Status" },
+                                "cases": { "flapping": "warning", "resolved": "success" },
+                                "default": "default"
+                              }
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "title": "Level in range",
+                        "@block/plot": {
+                          "multi": {
+                            "compact": true,
+                            "chrome": false,
+                            "content_width": "23c",
+                            "scales": {
+                              "color": {
+                                "domain": ["critical", "warning", "info", "ok", "neutral"],
+                                "range": {
+                                  "palette": "annotation_severity"
+                                }
+                              }
+                            },
+                            "marks": [
+                              {
+                                "rect": {
+                                  "from": "level_series",
+                                  "x1": "range_start",
+                                  "x2": "range_end",
+                                  "color": "Baseline",
+                                  "inset": 1
+                                }
+                              },
+                              {
+                                "rect": {
+                                  "from": "level_series",
+                                  "x1": "x1",
+                                  "x2": "x2",
+                                  "color": "BucketLevel",
+                                  "inset": 1
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      {
+                        "title": "Frame",
+                        "@block/link": {
+                          "frame_id": {
+                            "frame_id": {
+                              "@expr/get": "SubjectFrameId"
+                            },
+                            "icon": false,
+                            "text": {
+                              "@expr/get": "Frame"
+                            }
+                          }
+                        }
+                      },
+                      {
+                        "title": "Started",
+                        "value": "Since",
+                        "format": "relative"
+                      },
+                      {
+                        "title": "Fired",
+                        "value": "FiredCount"
+                      },
+                      {
+                        "title": "Last transition",
+                        "value": "LastAt",
+                        "format": "relative"
+                      }
+                    ],
+                    "row_trigger": {
+                      "link": {
+                        "route": {
+                          "route": {
+                            "@expr/handlebars": "{{#if OwnerFrameId}}{{OwnerFrameId}}/{{/if}}+/detections/workflows/{WorkflowName}/instances/{InstanceKey}"
+                          },
+                          "params": {
+                            "WorkflowName": {
+                              "@expr/get": "WorkflowName"
+                            },
+                            "InstanceKey": {
+                              "@expr/get": "InstanceKey"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "caption_feed": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "events": {
+                "description": "Matching detection rows with at, resolved_at, is_window, event, severity, detail, before_value, after_value, owner_frame_id, target_workflow and target_key columns."
+              }
+            },
+            "required": ["events"],
+            "additionalProperties": false
+          },
+          "template": {
+            "@block/timeline": {
+              "tall": {
+                "empty": "No matching events in this time range.",
+                "x1": "at",
+                "x2": "resolved_at",
+                "window": "is_window",
+                "label": "event",
+                "severity": "severity",
+                "detail": "detail",
+                "before": "before_value",
+                "after": "after_value",
+                "event_trigger": {
+                  "link": {
+                    "route": {
+                      "route": {
+                        "@expr/handlebars": "{{#if owner_frame_id}}{{owner_frame_id}}/{{/if}}+/detections/workflows/{WorkflowName}/instances/{InstanceKey}"
+                      },
+                      "params": {
+                        "WorkflowName": {
+                          "@expr/get": "target_workflow"
+                        },
+                        "InstanceKey": {
+                          "@expr/get": "target_key"
+                        }
+                      }
+                    }
+                  }
+                },
+                "compact": true,
+                "overflow": {
+                  "cap": {
+                    "rows": 500
+                  }
+                },
+                "from": {
+                  "@expr/get_context": "events"
+                }
+              }
+            }
+          }
+        }
+      },
+      "rule_drawer": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "rule_instance": {
+                "@expr/query": {
+                  "from": "caption_events",
+                  "where": "rule = {rule:String}",
+                  "select": [
+                    {
+                      "as": {
+                        "Key": "if(uniqExact(target_key) = 1 AND countIf(target_key IS NULL) = 0, any(target_key), NULL)"
+                      }
+                    }
+                  ]
+                }
+              }
+            },
+            "@block/column": {
+              "gap": "lg",
+              "items": [
+                {
+                  "@block/case": {
+                    "lookup": {
+                      "from": { "@expr/get": "has_workflow" },
+                      "cases": {
+                        "true": {
+                          "@block/column": {
+                            "height": "60r",
+                            "items": [
+                              {
+                                "@block/use": {
+                                  "ref": "@frames/@core/workflows.templates.json#/block/workflow_details",
+                                  "params": {
+                                    "owner_frame_id": { "@expr/get": "owner_frame_id" },
+                                    "workflow_name": { "@expr/get": "rule_name" },
+                                    "section": "facts"
+                                  }
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "@block/timeline": {
+                    "rail": {
+                      "id": "entity_detections_rule_rail",
+                      "title": "Instances",
+                      "height": "30r",
+                      "description": "Shows events for this rule in the selected range on one track, with one caption per instance. Select a caption or marker to open the instance page.",
+                      "empty": "No event was recorded for this rule in this time range.",
+                      "from": {
+                        "@expr/query": {
+                          "from": "caption_events",
+                          "select": [
+                            "*",
+                            {
+                              "as": {
+                                "instance": "multiIf(target_key IS NULL, event, target_key = '~', rule, target_key)"
+                              }
+                            }
+                          ],
+                          "where": "rule = {rule:String}",
+                          "order_by": {
+                            "by": {
+                              "at": "desc"
+                            }
+                          }
+                        }
+                      },
+                      "x1": "at",
+                      "x2": "resolved_at",
+                      "window": "is_window",
+                      "label": "event",
+                      "severity": "severity",
+                      "detail": "detail",
+                      "before": "before_value",
+                      "after": "after_value",
+                      "labels": {
+                        "pipeline": [
+                          {
+                            "@expr/query": {
+                              "select": [
+                                {
+                                  "as": {
+                                    "instance": "instance",
+                                    "owner_frame_id": "owner_frame_id",
+                                    "target_workflow": "any(target_workflow)",
+                                    "target_key": "any(target_key)",
+                                    "event_count": "count()",
+                                    "first_at": "min(at)",
+                                    "label_at": "min(shown_at)",
+                                    "last_at": "max(at)",
+                                    "peak": "max(rank)"
+                                  }
+                                }
+                              ],
+                              "where": "kind NOT IN ('resolved', 'retired')",
+                              "group_by": ["owner_frame_id", "instance"],
+                              "order_by": {
+                                "by": {
+                                  "peak": "desc",
+                                  "event_count": "desc"
+                                }
+                              }
+                            }
+                          }
+                        ],
+                        "text": "instance",
+                        "count": "event_count",
+                        "x": "label_at",
+                        "on": {
+                          "owner_frame_id": "owner_frame_id",
+                          "instance": "instance"
+                        },
+                        "x1": "first_at",
+                        "x2": "last_at",
+                        "trigger": {
+                          "link": {
+                            "route": {
+                              "route": {
+                                "@expr/handlebars": "{{#if target_workflow}}{{owner_frame_id}}/+/detections/workflows/{WorkflowName}/instances/{InstanceKey}{{else}}{{owner_frame_id}}{{/if}}"
+                              },
+                              "params": {
+                                "WorkflowName": {
+                                  "@expr/get": "target_workflow"
+                                },
+                                "InstanceKey": {
+                                  "@expr/get": "target_key"
+                                }
+                              }
+                            }
+                          }
+                        }
+                      },
+                      "event_trigger": {
+                        "link": {
+                          "route": {
+                            "route": {
+                              "@expr/handlebars": "{{#if target_workflow}}{{owner_frame_id}}/+/detections/workflows/{WorkflowName}/instances/{InstanceKey}{{else}}{{owner_frame_id}}{{/if}}"
+                            },
+                            "params": {
+                              "WorkflowName": {
+                                "@expr/get": "target_workflow"
+                              },
+                              "InstanceKey": {
+                                "@expr/get": "target_key"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                {
+                  "@block/case": {
+                    "lookup": {
+                      "from": { "@expr/get": "has_workflow" },
+                      "cases": {
+                        "true": {
+                          "@block/use": {
+                            "ref": "@frames/@core/workflows.templates.json#/block/workflow_details",
+                            "params": {
+                              "owner_frame_id": { "@expr/get": "owner_frame_id" },
+                              "workflow_name": { "@expr/get": "rule_name" },
+                              "section": "guide",
+                              "instance_key": { "@expr/get": "rule_instance.Key" }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "detections_rail": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "description": "Reads rail rows from the `caption_events` context entry. Rows include `at`, `resolved_at`, `is_window`, `row`, `rule`, `event`, `kind`, `rank`, `severity`, `detail`, `before_value`, `after_value`, `owner_frame_id`, `target_workflow`, `target_key`, and `shown_at`. The rail can show its loading skeleton while the query runs because it reads rows by name; a query passed as a template parameter delays rendering until it resolves. The title links to `entity_frame/+/detections/alerts`. Selecting a rule label opens a drawer with workflow facts, an Instances rail, and the guide when the rule has a workflow.",
+            "properties": {
+              "rows": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "default": ["Alerts", "Changes"],
+                "description": "Row names, in display order, matched against the `row` column."
+              },
+              "description": {
+                "type": "string",
+                "default": "When a rule fired, resolved, or recorded a change for this page or anything beneath it. A bar spans the time an alert was firing; a marker is a recorded change. Select a marker to open its record."
+              },
+              "empty": {
+                "type": "string",
+                "default": "No alert or change was recorded here in this time range.",
+                "description": "Text shown when the rail has no rows."
+              },
+              "compact": {
+                "type": "boolean",
+                "default": false,
+                "description": "Draws every event on one untitled row, 14r shorter than the two-row rail. The rows must carry a `lane` column holding the empty string, as `#/expr/rail_events` rows do."
+              }
+            },
+            "additionalProperties": false
+          },
+          "template": {
+            "@block/timeline": {
+              "rail": {
+                "title": "Alerts and changes",
+                "description": {
+                  "@expr/get_context": "description"
+                },
+                "link": {
+                  "route": {
+                    "route": {
+                      "@expr/handlebars": "{{entity_frame}}/+/detections/alerts"
+                    }
+                  }
+                },
+                "aside": {
+                  "@block/context": {
+                    "extend": {
+                      "rail_totals": {
+                        "@expr/query": {
+                          "from": { "@expr/get": "caption_events" },
+                          "select": [
+                            {
+                              "as": {
+                                "NewCount": "countIf(is_window AND shown_at = at)",
+                                "FiringCount": "countIf(is_window AND resolved_at IS NULL)",
+                                "Label": "concat(if(NewCount > 0, concat(toString(NewCount), ' new · '), ''), if(FiringCount > 0, concat(toString(FiringCount), ' firing'), 'none firing'))",
+                                "Tone": "multiIf(countIf(is_window AND resolved_at IS NULL AND severity = 'critical') > 0, 'error', countIf(is_window AND resolved_at IS NULL AND severity = 'warning') > 0, 'warning', FiringCount > 0, 'info', 'success')"
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    },
+                    "@block/tooltip": {
+                      "content": "A new alert fired inside the selected range. A firing alert has no resolution in the range. The counts cover the rows the rail draws.",
+                      "@block/badge": {
+                        "variant": "status",
+                        "color": { "@expr/get": "rail_totals.Tone" },
+                        "title": { "@expr/handlebars": "{{rail_totals.Label}}" }
+                      }
+                    }
+                  }
+                },
+                "height": {
+                  "@expr/case": {
+                    "lookup": {
+                      "from": { "@expr/get_context": "compact" },
+                      "cases": { "true": "39r" },
+                      "default": "53r"
+                    }
+                  }
+                },
+                "empty": {
+                  "@expr/get_context": "empty"
+                },
+                "from": "caption_events",
+                "fy": {
+                  "@expr/case": {
+                    "lookup": {
+                      "from": { "@expr/get_context": "compact" },
+                      "cases": { "true": "lane" },
+                      "default": "row"
+                    }
+                  }
+                },
+                "scales": {
+                  "fy": {
+                    "domain": {
+                      "@expr/case": {
+                        "lookup": {
+                          "from": { "@expr/get_context": "compact" },
+                          "cases": { "true": [""] },
+                          "default": { "@expr/get_context": "rows" }
+                        }
+                      }
+                    }
+                  }
+                },
+                "x1": "at",
+                "x2": "resolved_at",
+                "window": "is_window",
+                "label": "event",
+                "severity": "severity",
+                "detail": "detail",
+                "before": "before_value",
+                "after": "after_value",
+                "labels": {
+                  "pipeline": [
+                    {
+                      "@expr/query": {
+                        "select": [
+                          {
+                            "as": {
+                              "rule": "rule",
+                              "rule_name": "any(target_workflow)",
+                              "has_workflow": "ifNull(rule_name, '') != ''",
+                              "owner_frame_id": "any(owner_frame_id)",
+                              "event_count": "count()",
+                              "first_at": "min(at)",
+                              "label_at": "min(shown_at)",
+                              "last_at": "max(at)",
+                              "peak": "max(rank)"
+                            }
+                          }
+                        ],
+                        "where": "kind NOT IN ('resolved', 'retired')",
+                        "group_by": "rule",
+                        "order_by": {
+                          "by": {
+                            "peak": "desc",
+                            "event_count": "desc"
+                          }
+                        }
+                      }
+                    }
+                  ],
+                  "text": "rule",
+                  "count": "event_count",
+                  "x": "label_at",
+                  "on": "rule",
+                  "x1": "first_at",
+                  "x2": "last_at",
+                  "trigger": {
+                    "peek": {
+                      "click": {
+                        "@block/drawer": {
+                          "title": {
+                            "@expr/handlebars": "{{rule}} in this window"
+                          },
+                          "size": "xl",
+                          "@block/use": "@frames/@core/detections.templates.json#/block/rule_drawer"
+                        }
+                      },
+                      "link": {
+                        "route": {
+                          "route": {
+                            "@expr/handlebars": "{{owner_frame_id}}/+/detections/workflows/{WorkflowName}"
+                          },
+                          "params": {
+                            "WorkflowName": {
+                              "@expr/get": "rule_name"
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                },
+                "event_trigger": {
+                  "link": {
+                    "route": {
+                      "route": {
+                        "@expr/handlebars": "{{#if target_workflow}}{{owner_frame_id}}/+/detections/workflows/{WorkflowName}/instances/{InstanceKey}{{else}}{{owner_frame_id}}{{/if}}"
+                      },
+                      "params": {
+                        "WorkflowName": {
+                          "@expr/get": "target_workflow"
+                        },
+                        "InstanceKey": {
+                          "@expr/get": "target_key"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "frame_rail": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "description": "Renders `#/block/detections_rail` over `#/expr/rail_events`. The host frame imports `detections` and `alert_readings` from `@core/views/detections`.",
+            "properties": {
+              "frame": {
+                "type": "string",
+                "description": "Frame ID whose `+/detections/alerts` section the rail title links to."
+              },
+              "where": {
+                "type": "string",
+                "default": "",
+                "description": "SQL predicate over the `#/expr/rail_events` rows, such as a condition on `subject_frame_id`. Empty keeps every row of the frame."
+              },
+              "compact": {
+                "type": "boolean",
+                "default": false,
+                "description": "Draws alerts and changes on one row, 14r shorter than the two-row rail."
+              },
+              "description": {
+                "type": "string",
+                "default": "When a rule fired, resolved, or recorded a change for this page or anything beneath it. A bar spans the time an alert was firing; a marker is a recorded change such as a deploy, a new error signature, a restart, or a step in a rate. Bars come from the `noemata.alert.level` gauge, so an alert that was already firing when the window starts draws from the left edge. A grey bar is a stale alert: its rule stopped evaluating while the alert was firing. Select a marker to open its record."
+              },
+              "empty": {
+                "type": "string",
+                "default": "No alert or change was recorded here in this time range.",
+                "description": "Text shown when the rail has no rows."
+              }
+            },
+            "required": ["frame"],
+            "additionalProperties": false
+          },
+          "template": {
+            "@block/context": {
+              "extend": {
+                "entity_frame": { "@expr/get_context": "frame" },
+                "caption_events": {
+                  "@expr/query": {
+                    "from": {
+                      "@expr/use": "@frames/@core/detections.templates.json#/expr/rail_events"
+                    },
+                    "where": { "@expr/get_context": "where" },
+                    "order_by": { "by": { "is_firing": "desc", "at": "desc" } },
+                    "limit": 500
+                  }
+                }
+              },
+              "@block/use": {
+                "ref": "@frames/@core/detections.templates.json#/block/detections_rail",
+                "params": {
+                  "compact": { "@expr/get_context": "compact" },
+                  "description": { "@expr/get_context": "description" },
+                  "empty": { "@expr/get_context": "empty" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "expressions": {
+      "detection_group": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": ["name"]
+          },
+          "template": {
+            "@expr/case": {
+              "lookup": {
+                "from": { "@expr/get": "instance_key" },
+                "null": { "@expr/data_table": [{ "Value": "" }] },
+                "default": {
+                  "@expr/query": {
+                    "from": {
+                      "query": {
+                        "from": "detections",
+                        "where": "WorkflowRef = {workflow_ref:String} AND InstanceKey = {instance_key:String}",
+                        "select": [
+                          {
+                            "as": {
+                              "Key": "1",
+                              "Value": "argMax(LogAttributes[concat('noemata.detection.group.', {name:String})], Timestamp)"
+                            }
+                          }
+                        ]
+                      }
+                    },
+                    "as": "k",
+                    "full_join": {
+                      "from": {
+                        "query": {
+                          "from": "workflow_readings",
+                          "where": "MetricName = 'noemata.alert.level' AND WorkflowRef = {workflow_ref:String} AND InstanceKey = {instance_key:String}",
+                          "select": [
+                            {
+                              "as": {
+                                "Key": "1",
+                                "Value": "argMax(Attributes[concat('noemata.detection.group.', {name:String})], TimeUnix)"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "as": "g",
+                      "using": ["Key"]
+                    },
+                    "select": [
+                      {
+                        "as": {
+                          "Value": "if(ifNull(k.Value, '') != '', k.Value, ifNull(g.Value, ''))"
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "firing_windows": {
+        "reference": {
+          "@expr/query": {
+            "from": {
+              "query": {
+                "from": "detections",
+                "where": "WorkflowRef = {workflow_ref:String} AND InstanceKey = {instance_key:String}",
+                "select": [
+                  {
+                    "as": {
+                      "Start": "Timestamp",
+                      "IsWindow": "IsWindow",
+                      "End": "ifNull(anyIf(toNullable(Timestamp), Transition IN ('resolved', 'retired')) OVER (PARTITION BY WorkflowRef, Instance, FiredAt), now64(3))",
+                      "Label": "Summary",
+                      "Severity": "DisplaySeverity"
+                    }
+                  }
+                ],
+                "limit": 500
+              }
+            },
+            "where": "IsWindow",
+            "select": ["Start", "End", "Label", "Severity"]
+          }
+        }
+      },
+      "detection_changes": {
+        "reference": {
+          "@expr/query": {
+            "from": "detections",
+            "where": "IsChange AND WorkflowRef = {workflow_ref:String} AND InstanceKey = {instance_key:String}",
+            "select": [
+              {
+                "as": {
+                  "At": "Timestamp",
+                  "Label": "Summary",
+                  "Before": "toFloat64OrNull(ValueBefore)",
+                  "After": "toFloat64OrNull(ValueAfter)"
+                }
+              }
+            ],
+            "order_by": {
+              "by": {
+                "At": "asc"
+              }
+            },
+            "limit": 500
+          }
+        }
+      },
+      "detection_readings": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "metric": {
+                "type": "string"
+              }
+            },
+            "required": ["metric"]
+          },
+          "template": {
+            "@expr/query": {
+              "from": "workflow_readings",
+              "where": "MetricName = {metric:String} AND WorkflowRef = {workflow_ref:String} AND InstanceKey = {instance_key:String}",
+              "select": [
+                {
+                  "as": {
+                    "At": "toDateTime64(TimeUnix, 9)",
+                    "Value": "Value",
+                    "WindowSeconds": "toUInt32OrNull(Attributes['noemata.burn_rate.window_seconds'])"
+                  }
+                }
+              ],
+              "order_by": {
+                "by": {
+                  "At": "asc"
+                }
+              }
+            }
+          }
+        }
+      },
+      "alert_episodes": {
+        "reference": {
+          "@expr/query": {
+            "from": "alert_readings",
+            "select": [
+              "WorkflowRef",
+              "Instance",
+              "FiredAt",
+              "SubjectFrameId",
+              "OwnerFrameId",
+              "WorkflowName",
+              "InstanceKey",
+              "IntervalSeconds",
+              {
+                "as": {
+                  "Rule": "if(WorkflowTitle != '', WorkflowTitle, WorkflowName)",
+                  "InstanceLabel": "any(InstanceLabel)",
+                  "Event": "if(InstanceKey = '~', Rule, concat(Rule, ' · ', InstanceLabel))",
+                  "LastLevel": "toUInt8(AlertLevel)",
+                  "PeakLevel": "toUInt8(PeakAlertLevel)",
+                  "Level": "arrayElement(['info', 'warning', 'critical'], if(LastLevel > 0, LastLevel, PeakLevel))",
+                  "FirstReadingAt": "toDateTime64(min(TimeUnix), 9)",
+                  "LastReadingAt": "toDateTime64(max(TimeUnix), 9)",
+                  "Status": "multiIf(LastLevel = 0, 'resolved', IntervalSeconds IS NOT NULL AND addMilliseconds(LastReadingAt, toInt64(2 * IntervalSeconds * 1000)) < least(fromUnixTimestamp64Milli(toInt64(_time_end)), now64(3)), 'stale', 'firing')",
+                  "EndedAt": "multiIf(Status = 'resolved', toNullable(LastReadingAt), Status = 'stale', toNullable(addMilliseconds(LastReadingAt, toInt64(IntervalSeconds * 1000))), NULL)"
+                }
+              }
+            ],
+            "group_by": [
+              "WorkflowRef",
+              "Instance",
+              "FiredAt",
+              "SubjectFrameId",
+              "OwnerFrameId",
+              "WorkflowName",
+              "WorkflowTitle",
+              "InstanceKey",
+              "IntervalSeconds"
+            ],
+            "limit": 5000
+          }
+        }
+      },
+      "rail_events": {
+        "reference": {
+          "@expr/query": {
+            "union_all": [
+              {
+                "query": {
+                  "from": "detections",
+                  "where": "RecommendationName = '' AND NOT IsWindow",
+                  "select": [
+                    {
+                      "as": {
+                        "at": "Timestamp",
+                        "rule": "WorkflowTitle",
+                        "event": "Label",
+                        "kind": "Transition",
+                        "rank": "LevelRank",
+                        "detail": "Summary",
+                        "severity": "DisplaySeverity",
+                        "before_value": "multiIf(match(DisplayBefore, '^[0-9]{15,}$'), '', toFloat64OrNull(DisplayBefore) IS NOT NULL AND position(DisplayBefore, '.') > 0, toString(round(toFloat64OrNull(DisplayBefore), 1)), DisplayBefore)",
+                        "after_value": "multiIf(match(DisplayAfter, '^[0-9]{15,}$'), '', toFloat64OrNull(DisplayAfter) IS NOT NULL AND position(DisplayAfter, '.') > 0, toString(round(toFloat64OrNull(DisplayAfter), 1)), DisplayAfter)",
+                        "owner_frame_id": "OwnerFrameId",
+                        "target_workflow": "WorkflowName",
+                        "target_key": "InstanceKey",
+                        "is_window": "IsWindow",
+                        "resolved_at": "CAST(NULL, 'Nullable(DateTime64(9))')",
+                        "row": "DisplayRow",
+                        "shown_at": "greatest(at, fromUnixTimestamp64Milli(_time_start))",
+                        "subject_frame_id": "SubjectFrameId",
+                        "lane": "''",
+                        "is_firing": "false"
+                      }
+                    }
+                  ]
+                }
+              },
+              {
+                "query": {
+                  "from": {
+                    "@expr/use": "@frames/@core/detections.templates.json#/expr/alert_episodes"
+                  },
+                  "select": [
+                    {
+                      "as": {
+                        "at": "ifNull(FiredAt, FirstReadingAt)",
+                        "rule": "Rule",
+                        "event": "Event",
+                        "kind": "'fired'",
+                        "rank": "PeakLevel",
+                        "detail": "multiIf(Level = '', 'resolved', Status = 'stale', concat('fired at ', Level, '; no evaluation since ', formatDateTime(LastReadingAt, '%Y-%m-%d %H:%i')), concat('fired at ', Level))",
+                        "severity": "if(Status = 'stale' OR Level = '', 'neutral', Level)",
+                        "before_value": "''",
+                        "after_value": "''",
+                        "owner_frame_id": "OwnerFrameId",
+                        "target_workflow": "WorkflowName",
+                        "target_key": "InstanceKey",
+                        "is_window": "true",
+                        "resolved_at": "EndedAt",
+                        "row": "'Alerts'",
+                        "shown_at": "greatest(at, fromUnixTimestamp64Milli(_time_start))",
+                        "subject_frame_id": "SubjectFrameId",
+                        "lane": "''",
+                        "is_firing": "Status = 'firing'"
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,649 @@
+{
+  "templates": {
+    "blocks": {
+      "via_badge": {
+        "reference": {
+          "@block/case": {
+            "lookup": {
+              "from": { "@expr/get": "Via" },
+              "cases": {
+                "cli": {
+                  "@block/badge": { "color": "default", "title": "CLI", "variant": "outline" }
+                },
+                "claude-desktop": {
+                  "@block/badge": { "color": "info", "title": "desktop", "variant": "outline" }
+                },
+                "claude-vscode": {
+                  "@block/badge": { "color": "info", "title": "vscode", "variant": "outline" }
+                },
+                "sdk-ts": {
+                  "@block/badge": { "color": "warning", "title": "SDK", "variant": "outline" }
+                },
+                "sdk-cli": {
+                  "@block/badge": { "color": "warning", "title": "SDK", "variant": "outline" }
+                }
+              },
+              "default": {
+                "@block/badge": {
+                  "color": "muted",
+                  "title": { "@expr/handlebars": "{{Via}}" },
+                  "variant": "outline"
+                }
+              }
+            }
+          }
+        }
+      },
+      "tool_kind_badge": {
+        "reference": {
+          "@block/case": {
+            "lookup": {
+              "from": { "@expr/get": "IsMcp" },
+              "cases": {
+                "true": {
+                  "@block/badge": { "color": "info", "title": "MCP", "variant": "outline" }
+                }
+              },
+              "default": {
+                "@block/badge": { "color": "muted", "title": "built-in", "variant": "outline" }
+              }
+            }
+          }
+        }
+      },
+      "outcome_badge": {
+        "reference": {
+          "@block/case": {
+            "lookup": {
+              "from": { "@expr/get": "Outcome" },
+              "cases": {
+                "PR": {
+                  "@block/badge": { "color": "success", "title": "PR", "variant": "outline" }
+                },
+                "commits": {
+                  "@block/badge": { "color": "info", "title": "commits", "variant": "outline" }
+                }
+              },
+              "default": {
+                "@block/badge": { "color": "muted", "title": "—", "variant": "outline" }
+              }
+            }
+          }
+        }
+      },
+      "session_peek": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "session_usage": {
+                "@expr/unbound_query": {
+                  "from": "metrics_sum",
+                  "select": [
+                    "CostOrNull",
+                    "TokensOrNull",
+                    "ModelList",
+                    {
+                      "as": {
+                        "Outcome": "multiIf(PullRequestCount > 0, 'PR', CommitCount > 0, 'commits', '—')"
+                      }
+                    }
+                  ],
+                  "where": "SessionId = {SessionId:String}"
+                }
+              },
+              "Outcome": {
+                "@expr/get": "session_usage.Outcome"
+              }
+            },
+            "@block/column": {
+              "items": [
+                {
+                  "@block/kv": {
+                    "from": {
+                      "@expr/unbound_query": {
+                        "from": "transcripts",
+                        "select": [
+                          "SessionId",
+                          "SessionLabel",
+                          "SessionWorkspace",
+                          "SessionBranch",
+                          {
+                            "as": {
+                              "Via": "SessionEntrypoint"
+                            }
+                          },
+                          "MessageCount",
+                          "LastActive",
+                          "OpenSeconds"
+                        ],
+                        "where": "SessionId = {SessionId:String}",
+                        "group_by": "SessionId"
+                      }
+                    },
+                    "empty": "No transcript records for this session — it may have aged out of the retention window, or this event carries no session id.",
+                    "chrome": false,
+                    "sections": [
+                      {
+                        "title": "Session",
+                        "columns": [
+                          {
+                            "title": "Session",
+                            "value": "SessionLabel"
+                          },
+                          {
+                            "title": "Last active",
+                            "value": "LastActive",
+                            "format": "relative"
+                          },
+                          {
+                            "title": "Workspace",
+                            "value": "SessionWorkspace",
+                            "column": "Workspace"
+                          },
+                          {
+                            "title": "Branch",
+                            "value": "SessionBranch",
+                            "column": "GitBranch"
+                          },
+                          {
+                            "title": "Entrypoint",
+                            "@block/use": "@frames/@claude_code/claude_code.templates.json#/block/via_badge"
+                          },
+                          {
+                            "title": "Open for",
+                            "value": "OpenSeconds",
+                            "format": {
+                              "duration": {
+                                "input": "seconds"
+                              }
+                            }
+                          },
+                          {
+                            "title": "Messages",
+                            "value": "MessageCount",
+                            "format": {
+                              "number": {
+                                "compact": true
+                              }
+                            }
+                          }
+                        ]
+                      },
+                      {
+                        "title": "Usage",
+                        "columns": [
+                          {
+                            "title": "Models",
+                            "value": {
+                              "@expr/get": "session_usage.ModelList"
+                            }
+                          },
+                          {
+                            "title": "Tokens",
+                            "value": {
+                              "@expr/get": "session_usage.TokensOrNull"
+                            },
+                            "format": {
+                              "number": {
+                                "compact": true
+                              }
+                            }
+                          },
+                          {
+                            "title": "Cost",
+                            "value": {
+                              "@expr/get": "session_usage.CostOrNull"
+                            },
+                            "format": {
+                              "currency": "USD"
+                            }
+                          },
+                          {
+                            "title": "Outcome",
+                            "@block/use": "@frames/@claude_code/claude_code.templates.json#/block/outcome_badge"
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/grid": {
+                    "cols": 1,
+                    "default_rows": 3,
+                    "items": [
+                      {
+                        "@block/use": "@frames/@claude_code/sessions/session.templates.json#/block/cumulative_cost"
+                      }
+                    ]
+                  }
+                },
+                {
+                  "@block/link": {
+                    "route": {
+                      "route": "@claude_code/sessions/{SessionId}",
+                      "params": {
+                        "SessionId": {
+                          "@expr/get_context": "SessionId"
+                        }
+                      },
+                      "display": "button",
+                      "text": "Open the full session"
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "sessions_table": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "page_size": {
+                "type": "number"
+              },
+              "link_to_all": {
+                "type": "boolean"
+              }
+            },
+            "required": ["page_size", "link_to_all"]
+          },
+          "template": {
+            "@block/table": {
+              "id": "sessions_table",
+              "overflow": {
+                "pagination": {
+                  "page_size": {
+                    "@expr/state": {
+                      "defaults": {
+                        "@expr/get_context": "page_size"
+                      }
+                    }
+                  }
+                }
+              },
+              "from": {
+                "query": {
+                  "from": "transcripts",
+                  "select": ["SessionId", "LastActive"],
+                  "group_by": "SessionId",
+                  "order_by": {
+                    "by": {
+                      "LastActive": "desc"
+                    }
+                  }
+                }
+              },
+              "defer": {
+                "details": {
+                  "from": {
+                    "@expr/query": {
+                      "from": "transcripts",
+                      "select": ["SessionId", "SessionLabel", "MessageCount", "SessionBranch"],
+                      "where": "SessionId IN (SELECT SessionId FROM visible)",
+                      "group_by": "SessionId"
+                    }
+                  },
+                  "on": "SessionId"
+                },
+                "usage": {
+                  "from": {
+                    "@expr/query": {
+                      "from": "metrics_sum",
+                      "select": [
+                        "SessionId",
+                        {
+                          "as": {
+                            "CostShare": "coalesce(CostOrNull / max(CostOrNull) OVER (), 0)",
+                            "TokensShare": "coalesce(TokensOrNull / max(TokensOrNull) OVER (), 0)",
+                            "CostLabel": "multiIf(isNull(CostOrNull), '', CostOrNull >= 1e9, concat('$', toString(round(CostOrNull / 1e9, 1)), 'B'), CostOrNull >= 1e6, concat('$', toString(round(CostOrNull / 1e6, 1)), 'M'), CostOrNull >= 1e3, concat('$', toString(round(CostOrNull / 1e3, 1)), 'K'), concat('$', toString(round(CostOrNull, 2))))",
+                            "TokensLabel": "multiIf(isNull(TokensOrNull), '', TokensOrNull >= 1e9, concat('', toString(round(TokensOrNull / 1e9, 1)), 'B'), TokensOrNull >= 1e6, concat('', toString(round(TokensOrNull / 1e6, 1)), 'M'), TokensOrNull >= 1e3, concat('', toString(round(TokensOrNull / 1e3, 1)), 'K'), concat('', toString(round(TokensOrNull, 0))))"
+                          }
+                        }
+                      ],
+                      "group_by": "SessionId"
+                    }
+                  },
+                  "on": "SessionId"
+                }
+              },
+              "columns": [
+                {
+                  "title": "Last active",
+                  "value": "LastActive",
+                  "format": "relative"
+                },
+                {
+                  "title": "Title",
+                  "value": "SessionLabel"
+                },
+                {
+                  "title": "Branch",
+                  "value": "SessionBranch"
+                },
+                {
+                  "title": "Messages",
+                  "value": "MessageCount",
+                  "format": {
+                    "number": {
+                      "compact": true
+                    }
+                  }
+                },
+                {
+                  "title": "Tokens",
+                  "@block/progress": {
+                    "value": {
+                      "@expr/get": "TokensShare"
+                    },
+                    "size": "sm",
+                    "append": {
+                      "@expr/get": "TokensLabel"
+                    }
+                  }
+                },
+                {
+                  "title": "Cost",
+                  "@block/progress": {
+                    "value": {
+                      "@expr/get": "CostShare"
+                    },
+                    "size": "sm",
+                    "append": {
+                      "@expr/get": "CostLabel"
+                    }
+                  }
+                }
+              ],
+              "title": "Sessions",
+              "description": "Sessions with transcript activity in the window. Titles and usage metrics load after the rows. Select a row to open the session page.",
+              "aside": {
+                "@block/case": {
+                  "lookup": {
+                    "from": { "@expr/get": "link_to_all" },
+                    "cases": {
+                      "true": {
+                        "@block/link": {
+                          "route": { "route": "@claude_code/sessions", "text": "All sessions" }
+                        }
+                      }
+                    },
+                    "default": { "@block/fragment": null }
+                  }
+                }
+              },
+              "row_trigger": {
+                "link": {
+                  "route": {
+                    "route": "@claude_code/sessions/{SessionId}",
+                    "params": {
+                      "SessionId": {
+                        "@expr/get": "SessionId"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "tool_kpis": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "tool_totals": {
+                "@expr/paired_query": {
+                  "from": "tool_executions",
+                  "select": [
+                    "ToolCallCount",
+                    {
+                      "McpShare": "countIf(IsMcpToolCall) / nullif(count(), 0)"
+                    }
+                  ],
+                  "resolution": "none",
+                  "background": {
+                    "timerange": {
+                      "transform": {
+                        "shift": "previous_period"
+                      }
+                    }
+                  }
+                }
+              },
+              "blocked_totals": {
+                "@expr/paired_query": {
+                  "from": "approval_waits",
+                  "select": ["BlockedSeconds"],
+                  "resolution": "none",
+                  "background": {
+                    "timerange": {
+                      "transform": {
+                        "shift": "previous_period"
+                      }
+                    }
+                  }
+                }
+              },
+              "edit_totals": {
+                "@expr/paired_query": {
+                  "from": "code_edits",
+                  "select": ["EditAcceptRate"],
+                  "resolution": "none",
+                  "background": {
+                    "timerange": {
+                      "transform": {
+                        "shift": "previous_period"
+                      }
+                    }
+                  }
+                }
+              }
+            },
+            "@block/grid": {
+              "cols": 4,
+              "default_rows": 1,
+              "items": [
+                {
+                  "@block/stat": {
+                    "id": "stat_tool_calls",
+                    "title": "Tool calls",
+                    "format": {
+                      "number": {
+                        "compact": true
+                      }
+                    },
+                    "from": "tool_totals",
+                    "value": "ToolCallCount"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_mcp_share",
+                    "title": "MCP share",
+                    "format": "percent",
+                    "from": "tool_totals",
+                    "value": "McpShare",
+                    "polarity": "neutral"
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_blocked_time",
+                    "title": "Waiting on approval",
+                    "format": {
+                      "duration": {
+                        "input": "seconds"
+                      }
+                    },
+                    "from": "blocked_totals",
+                    "value": "BlockedSeconds",
+                    "polarity": "negative",
+                    "empty": "No blocked_on_user spans — approval wait is span-derived, so it needs the traces beta (CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1 with OTEL_TRACES_EXPORTER=otlp)."
+                  }
+                },
+                {
+                  "@block/stat": {
+                    "id": "stat_tools_edit_accept_rate",
+                    "title": "Edit accept rate",
+                    "format": "percent",
+                    "from": "edit_totals",
+                    "value": "EditAcceptRate",
+                    "polarity": "positive"
+                  }
+                }
+              ]
+            }
+          }
+        }
+      },
+      "tool_activity": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "link_to_all": {
+                "type": "boolean"
+              }
+            },
+            "required": ["link_to_all"]
+          },
+          "template": {
+            "@block/context": {
+              "extend": {
+                "tool_calls_by": {
+                  "@expr/url_state": {
+                    "key": "tool_calls_by",
+                    "schema": {
+                      "type": "string"
+                    },
+                    "defaults": "By kind"
+                  }
+                }
+              },
+              "block": {
+                "@block/plot": {
+                  "bar_y": {
+                    "id": "tool_calls_over_time",
+                    "empty": "No tool spans in the window — tool timing comes from spans, so this needs the traces beta (CLAUDE_CODE_ENHANCED_TELEMETRY_BETA=1 with OTEL_TRACES_EXPORTER=otlp).",
+                    "from": {
+                      "@expr/timeseries_query": {
+                        "from": "tool_spans",
+                        "select": {
+                          "@expr/case": {
+                            "lookup": {
+                              "from": { "@expr/get": "tool_calls_by" },
+                              "cases": {
+                                "By MCP server": [
+                                  { "as": { "CallCount": "ToolCallCount" } },
+                                  { "as": { "Key": "if(IsMcpTool, McpServerName, 'built-in')" } }
+                                ],
+                                "By entrypoint": [
+                                  { "as": { "CallCount": "ToolCallCount" } },
+                                  { "as": { "Key": "EntrypointLabel" } }
+                                ],
+                                "None": [
+                                  { "as": { "CallCount": "ToolCallCount" } },
+                                  { "as": { "Key": "'all calls'" } }
+                                ]
+                              },
+                              "default": [
+                                { "as": { "CallCount": "ToolCallCount" } },
+                                { "as": { "Key": "if(IsMcpTool, 'MCP', 'built-in')" } }
+                              ]
+                            }
+                          }
+                        },
+                        "group_by": {
+                          "@expr/case": {
+                            "lookup": {
+                              "from": { "@expr/get": "tool_calls_by" },
+                              "cases": { "None": "" },
+                              "default": "Key"
+                            }
+                          }
+                        }
+                      }
+                    },
+                    "y": "CallCount",
+                    "color": "Key",
+                    "scales": {
+                      "y": {
+                        "label": "Calls"
+                      }
+                    },
+                    "title": "Tool calls over time",
+                    "description": "Tool spans dispatched by the agent, stacked by the selected breakdown.",
+                    "aside": {
+                      "@block/row": [
+                        {
+                          "@block/option": {
+                            "single": {
+                              "placeholder": "Breakdown",
+                              "options": [
+                                {
+                                  "value": "By kind"
+                                },
+                                {
+                                  "value": "By MCP server"
+                                },
+                                {
+                                  "value": "By entrypoint"
+                                },
+                                {
+                                  "value": "None"
+                                }
+                              ],
+                              "selected": {
+                                "@expr/context_state": "tool_calls_by"
+                              }
+                            }
+                          }
+                        },
+                        {
+                          "@block/case": {
+                            "lookup": {
+                              "from": { "@expr/get": "link_to_all" },
+                              "cases": {
+                                "true": {
+                                  "@block/link": {
+                                    "route": { "route": "@claude_code/tools", "text": "All tools" }
+                                  }
+                                }
+                              },
+                              "default": { "@block/fragment": null }
+                            }
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "session_link": {
+        "reference": {
+          "@block/link": {
+            "route": {
+              "route": "@claude_code/sessions/{SessionId}",
+              "params": {
+                "SessionId": {
+                  "@expr/get": "SessionId"
+                }
+              },
+              "text": {
+                "@expr/get": "SessionId"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

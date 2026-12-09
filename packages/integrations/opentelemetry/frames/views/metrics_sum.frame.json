@@ -1,0 +1,884 @@
+{
+  "view": {
+    "tables": {
+      "metrics_sum": {
+        "timeseries": {
+          "from": "otel_metrics_sum",
+          "timestamp": "TimeUnix",
+          "identity": ["ServiceName", "ResourceAttributes", "MetricName", "Attributes"],
+          "with": {
+            "ServiceNamespace": "ResourceAttributes['service.namespace']",
+            "ServiceInstanceId": "ResourceAttributes['service.instance.id']",
+            "ServiceVersion": "ResourceAttributes['service.version']",
+            "DeploymentEnvironment": "coalesce(nullif(ResourceAttributes['deployment.environment.name'], ''), ResourceAttributes['deployment.environment'])",
+            "TelemetrySdkLanguage": "ResourceAttributes['telemetry.sdk.language']",
+            "ProcessRuntimeName": "ResourceAttributes['process.runtime.name']",
+            "ProcessRuntimeVersion": "ResourceAttributes['process.runtime.version']",
+            "HostName": "coalesce(nullif(ResourceAttributes['k8s.node.name'], ''), ResourceAttributes['host.name'])",
+            "HostId": "ResourceAttributes['host.id']",
+            "HostArch": "ResourceAttributes['host.arch']",
+            "OsType": "ResourceAttributes['os.type']",
+            "K8sClusterName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.cluster.name']",
+                "title": "Cluster"
+              }
+            },
+            "K8sClusterUid": "ResourceAttributes['k8s.cluster.uid']",
+            "K8sNamespaceName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.namespace.name']",
+                "title": "Namespace"
+              }
+            },
+            "K8sNodeName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.node.name']",
+                "title": "Node"
+              }
+            },
+            "K8sNodeUid": "ResourceAttributes['k8s.node.uid']",
+            "K8sPodName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.pod.name']",
+                "title": "Pod"
+              }
+            },
+            "K8sPodUid": "ResourceAttributes['k8s.pod.uid']",
+            "K8sPodIp": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.pod.ip']",
+                "title": "Pod IP"
+              }
+            },
+            "K8sContainerName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.container.name']",
+                "title": "Container"
+              }
+            },
+            "K8sWorkloadKind": {
+              "value": {
+                "expression": "multiIf(ResourceAttributes['k8s.deployment.name'] != '', 'Deployment', ResourceAttributes['k8s.statefulset.name'] != '', 'StatefulSet', ResourceAttributes['k8s.daemonset.name'] != '', 'DaemonSet', ResourceAttributes['k8s.cronjob.name'] != '', 'CronJob', ResourceAttributes['k8s.job.name'] != '', 'Job', ResourceAttributes['k8s.replicaset.name'] != '', 'ReplicaSet', '')",
+                "title": "Workload kind"
+              }
+            },
+            "K8sWorkloadName": {
+              "value": {
+                "expression": "coalesce(nullif(ResourceAttributes['k8s.deployment.name'], ''), nullif(ResourceAttributes['k8s.statefulset.name'], ''), nullif(ResourceAttributes['k8s.daemonset.name'], ''), nullif(ResourceAttributes['k8s.cronjob.name'], ''), nullif(ResourceAttributes['k8s.job.name'], ''), nullif(ResourceAttributes['k8s.replicaset.name'], ''), '')",
+                "title": "Workload"
+              }
+            },
+            "K8sWorkloadUid": "coalesce(nullif(ResourceAttributes['k8s.deployment.uid'], ''), nullif(ResourceAttributes['k8s.statefulset.uid'], ''), nullif(ResourceAttributes['k8s.daemonset.uid'], ''), nullif(ResourceAttributes['k8s.cronjob.uid'], ''), nullif(ResourceAttributes['k8s.job.uid'], ''), nullif(ResourceAttributes['k8s.replicaset.uid'], ''), '')",
+            "K8sDeploymentName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.deployment.name']",
+                "title": "Deployment"
+              }
+            },
+            "K8sDeploymentUid": "ResourceAttributes['k8s.deployment.uid']",
+            "K8sStatefulSetName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.statefulset.name']",
+                "title": "StatefulSet"
+              }
+            },
+            "K8sStatefulSetUid": "ResourceAttributes['k8s.statefulset.uid']",
+            "K8sDaemonSetName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.daemonset.name']",
+                "title": "DaemonSet"
+              }
+            },
+            "K8sDaemonSetUid": "ResourceAttributes['k8s.daemonset.uid']",
+            "K8sCronJobName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.cronjob.name']",
+                "title": "CronJob"
+              }
+            },
+            "K8sCronJobUid": "ResourceAttributes['k8s.cronjob.uid']",
+            "K8sJobName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.job.name']",
+                "title": "Job"
+              }
+            },
+            "K8sJobUid": "ResourceAttributes['k8s.job.uid']",
+            "K8sReplicaSetName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.replicaset.name']",
+                "title": "ReplicaSet"
+              }
+            },
+            "K8sReplicaSetUid": "ResourceAttributes['k8s.replicaset.uid']",
+            "K8sPodQosClass": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.pod.qos_class']",
+                "title": "QoS class"
+              }
+            },
+            "K8sPodAppName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.pod.label.app.kubernetes.io/name']",
+                "title": "App"
+              }
+            },
+            "K8sPodStartTime": {
+              "value": {
+                "expression": "parseDateTime64BestEffortOrNull(ResourceAttributes['k8s.pod.start_time'], 3)",
+                "title": "Started",
+                "format": "relative"
+              }
+            },
+            "K8sContainerLastTerminatedReason": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.container.status.last_terminated_reason']",
+                "title": "Last terminated reason"
+              }
+            },
+            "K8sHpaName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.hpa.name']",
+                "title": "HPA"
+              }
+            },
+            "K8sHpaUid": "ResourceAttributes['k8s.hpa.uid']",
+            "K8sHpaTargetKind": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.hpa.scaletargetref.kind']",
+                "title": "Target kind"
+              }
+            },
+            "K8sHpaTargetName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.hpa.scaletargetref.name']",
+                "title": "Target"
+              }
+            },
+            "K8sServiceName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.service.name']",
+                "title": "Service"
+              }
+            },
+            "K8sServiceUid": "ResourceAttributes['k8s.service.uid']",
+            "K8sServiceType": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.service.type']",
+                "title": "Service type"
+              }
+            },
+            "K8sResourceQuotaName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.resourcequota.name']",
+                "title": "Resource quota"
+              }
+            },
+            "K8sResourceQuotaUid": "ResourceAttributes['k8s.resourcequota.uid']",
+            "K8sPersistentVolumeName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.persistentvolume.name']",
+                "title": "Persistent volume"
+              }
+            },
+            "K8sPersistentVolumeUid": "ResourceAttributes['k8s.persistentvolume.uid']",
+            "K8sPersistentVolumeReclaimPolicy": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.persistentvolume.reclaim_policy']",
+                "title": "Reclaim policy"
+              }
+            },
+            "K8sPersistentVolumeClaimName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.persistentvolumeclaim.name']",
+                "title": "Claim"
+              }
+            },
+            "K8sPersistentVolumeClaimUid": "ResourceAttributes['k8s.persistentvolumeclaim.uid']",
+            "K8sStorageClassName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.storageclass.name']",
+                "title": "Storage class"
+              }
+            },
+            "K8sVolumeName": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.volume.name']",
+                "title": "Volume"
+              }
+            },
+            "K8sVolumeType": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.volume.type']",
+                "title": "Volume type"
+              }
+            },
+            "K8sNodeKubeletVersion": {
+              "value": {
+                "expression": "ResourceAttributes['k8s.kubelet.version']",
+                "title": "Kubelet"
+              }
+            },
+            "K8sNodeOsDescription": {
+              "value": {
+                "expression": "ResourceAttributes['os.description']",
+                "title": "OS"
+              }
+            },
+            "K8sNodeContainerRuntime": {
+              "value": {
+                "expression": "concat(ResourceAttributes['container.runtime'], ' ', ResourceAttributes['container.runtime.version'])",
+                "title": "Container runtime"
+              }
+            },
+            "CloudProvider": {
+              "value": {
+                "expression": "ResourceAttributes['cloud.provider']",
+                "title": "Cloud provider"
+              }
+            },
+            "CloudRegion": {
+              "value": {
+                "expression": "ResourceAttributes['cloud.region']",
+                "title": "Region"
+              }
+            },
+            "CloudAvailabilityZone": {
+              "value": {
+                "expression": "ResourceAttributes['cloud.availability_zone']",
+                "title": "Zone"
+              }
+            },
+            "CloudAccountId": "ResourceAttributes['cloud.account.id']",
+            "HostType": {
+              "value": {
+                "expression": "ResourceAttributes['host.type']",
+                "title": "Instance type"
+              }
+            },
+            "HostFamily": {
+              "value": {
+                "expression": "if(startsWith(HostType, 'Standard_'), concat(extract(HostType, '^Standard_([A-Z]+)'), extract(HostType, '^Standard_[A-Z]+[0-9]+([a-z]*)_'), extract(HostType, '_(v[0-9]+)$')), splitByRegexp('[-.]', HostType)[1])",
+                "title": "Instance family"
+              }
+            },
+            "SampleSpanSeconds": {
+              "value": {
+                "expression": "nullif(dateDiff('nanosecond', minOrNull(TimeUnix), maxOrNull(TimeUnix)) / 1e9, 0)",
+                "title": "Sample span (s)"
+              }
+            }
+          },
+          "accumulation_start": "StartTimeUnix"
+        }
+      },
+      "k8s_pod_usage_counters": {
+        "table": {
+          "from": "metrics_sum",
+          "where": "MetricName IN ('k8s.pod.cpu.time', 'k8s.pod.network.io', 'k8s.pod.network.errors')",
+          "with": {
+            "Direction": "Attributes['direction']",
+            "NetworkInterface": {
+              "value": {
+                "expression": "Attributes['interface']",
+                "title": "Interface"
+              }
+            }
+          }
+        }
+      },
+      "k8s_container_usage_counters": {
+        "table": {
+          "from": "metrics_sum",
+          "where": "MetricName = 'container.cpu.time'",
+          "with": {}
+        }
+      },
+      "k8s_node_usage_counters": {
+        "table": {
+          "from": "metrics_sum",
+          "where": "MetricName IN ('k8s.node.cpu.time', 'k8s.node.network.io', 'k8s.node.network.errors')",
+          "with": {
+            "Direction": "Attributes['direction']",
+            "NetworkInterface": {
+              "value": {
+                "expression": "Attributes['interface']",
+                "title": "Interface"
+              }
+            }
+          }
+        }
+      },
+      "k8s_container_state": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_sum"
+          },
+          "identity": [
+            "ServiceName",
+            "K8sPodUid",
+            "K8sContainerName",
+            "MetricName",
+            "K8sContainerStatusReason"
+          ],
+          "where": "MetricName = 'k8s.container.status.reason'",
+          "with": {
+            "K8sContainerStatusReason": "Attributes['k8s.container.status.reason']",
+            "ContainerStatusActive": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.container.status.reason'",
+                "reduce": "max",
+                "combine": "max",
+                "title": "Active"
+              }
+            }
+          }
+        }
+      },
+      "kafka_broker": {
+        "table": {
+          "from": "metrics_sum",
+          "where": "MetricName LIKE 'kafka.%' AND MetricName NOT LIKE 'kafka.consumer.%'",
+          "with": {
+            "KafkaRequestType": {
+              "value": {
+                "expression": "Attributes['type']",
+                "title": "Request type"
+              }
+            },
+            "KafkaNetworkDirection": {
+              "value": {
+                "expression": "Attributes['direction']",
+                "title": "Direction"
+              }
+            },
+            "KafkaIsrOperation": {
+              "value": {
+                "expression": "Attributes['operation']",
+                "title": "ISR operation"
+              }
+            }
+          }
+        }
+      },
+      "kafka_consumer_counters": {
+        "table": {
+          "from": "metrics_sum",
+          "where": "MetricName LIKE 'kafka.consumer.%'",
+          "with": {
+            "KafkaClientId": {
+              "value": {
+                "expression": "Attributes['client-id']",
+                "title": "Client ID"
+              }
+            },
+            "KafkaNodeId": {
+              "value": {
+                "expression": "Attributes['node-id']",
+                "title": "Broker node"
+              }
+            },
+            "KafkaTopic": {
+              "value": {
+                "expression": "Attributes['topic']",
+                "title": "Topic"
+              }
+            }
+          }
+        }
+      },
+      "k8s_container_status_state": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_sum"
+          },
+          "identity": [
+            "ServiceName",
+            "K8sPodUid",
+            "K8sContainerName",
+            "MetricName",
+            "K8sContainerState"
+          ],
+          "where": "MetricName = 'k8s.container.status.state'",
+          "with": {
+            "K8sContainerState": {
+              "value": {
+                "expression": "Attributes['k8s.container.status.state']",
+                "title": "State"
+              }
+            },
+            "ContainerStateActive": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.container.status.state'",
+                "combine": "max",
+                "title": "In state",
+                "reduce": "max"
+              }
+            }
+          }
+        }
+      },
+      "k8s_persistent_volumes": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_sum"
+          },
+          "identity": [
+            "ServiceName",
+            "K8sClusterName",
+            "K8sPersistentVolumeName",
+            "MetricName",
+            "K8sPersistentVolumePhase"
+          ],
+          "where": "MetricName IN ('k8s.persistentvolume.status.phase', 'k8s.persistentvolume.storage.capacity')",
+          "with": {
+            "K8sPersistentVolumePhase": {
+              "value": {
+                "expression": "Attributes['k8s.persistentvolume.status.phase']",
+                "title": "Phase"
+              }
+            },
+            "PvPhaseActive": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.persistentvolume.status.phase'",
+                "combine": "max",
+                "title": "In phase",
+                "reduce": "max"
+              }
+            },
+            "PvCapacity": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.persistentvolume.storage.capacity'",
+                "combine": "max",
+                "title": "Capacity",
+                "format": "bytes"
+              }
+            }
+          }
+        }
+      },
+      "k8s_pvc_status": {
+        "timeseries": {
+          "from": {
+            "extend": "metrics_sum"
+          },
+          "identity": [
+            "ServiceName",
+            "K8sClusterName",
+            "K8sNamespaceName",
+            "K8sPersistentVolumeClaimName",
+            "MetricName",
+            "K8sPersistentVolumeClaimPhase"
+          ],
+          "where": "MetricName IN ('k8s.persistentvolumeclaim.status.phase', 'k8s.persistentvolumeclaim.storage.capacity', 'k8s.persistentvolumeclaim.storage.request')",
+          "with": {
+            "K8sPersistentVolumeClaimPhase": {
+              "value": {
+                "expression": "Attributes['k8s.persistentvolumeclaim.status.phase']",
+                "title": "Phase"
+              }
+            },
+            "PvcPhaseActive": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.persistentvolumeclaim.status.phase'",
+                "combine": "max",
+                "title": "In phase",
+                "reduce": "max"
+              }
+            },
+            "PvcCapacity": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.persistentvolumeclaim.storage.capacity'",
+                "combine": "max",
+                "title": "Capacity",
+                "format": "bytes"
+              }
+            },
+            "PvcRequest": {
+              "level": {
+                "value": "Value",
+                "where": "MetricName = 'k8s.persistentvolumeclaim.storage.request'",
+                "combine": "max",
+                "title": "Requested",
+                "format": "bytes"
+              }
+            }
+          }
+        }
+      },
+      "network_flows": {
+        "timeseries": {
+          "from": "otel_metrics_sum",
+          "timestamp": "TimeUnix",
+          "identity": ["ServiceName", "ResourceAttributes", "MetricName", "Attributes"],
+          "accumulation_start": "StartTimeUnix",
+          "where": "MetricName IN ('obi.network.flow.bytes', 'obi.network.flow.packets')",
+          "with": {
+            "K8sClusterName": {
+              "value": {
+                "expression": "Attributes['k8s.cluster.name']",
+                "title": "Cluster"
+              }
+            },
+            "K8sSrcNamespace": {
+              "value": {
+                "expression": "Attributes['k8s.src.namespace']",
+                "title": "Source namespace"
+              }
+            },
+            "K8sSrcOwnerName": {
+              "value": {
+                "expression": "Attributes['k8s.src.owner.name']",
+                "title": "Source owner"
+              }
+            },
+            "K8sSrcOwnerType": {
+              "value": {
+                "expression": "Attributes['k8s.src.owner.type']",
+                "title": "Source owner kind"
+              }
+            },
+            "K8sDstNamespace": {
+              "value": {
+                "expression": "Attributes['k8s.dst.namespace']",
+                "title": "Destination namespace"
+              }
+            },
+            "K8sDstOwnerName": {
+              "value": {
+                "expression": "Attributes['k8s.dst.owner.name']",
+                "title": "Destination owner"
+              }
+            },
+            "K8sDstOwnerType": {
+              "value": {
+                "expression": "Attributes['k8s.dst.owner.type']",
+                "title": "Destination owner kind"
+              }
+            },
+            "ObiIp": {
+              "value": {
+                "expression": "Attributes['obi.ip']",
+                "title": "Reporting OBI address"
+              }
+            },
+            "K8sSrcNodeName": {
+              "value": {
+                "expression": "if(K8sSrcOwnerType = 'Node', K8sSrcOwnerName, Attributes['k8s.src.node.name'])",
+                "title": "Source node"
+              }
+            },
+            "K8sDstNodeName": {
+              "value": {
+                "expression": "if(K8sDstOwnerType = 'Node', K8sDstOwnerName, Attributes['k8s.dst.node.name'])",
+                "title": "Destination node"
+              }
+            },
+            "IsCrossNode": {
+              "value": {
+                "expression": "K8sSrcNodeName != '' AND K8sDstNodeName != '' AND K8sSrcNodeName != K8sDstNodeName",
+                "title": "Cross-node"
+              }
+            },
+            "IsNodeToNode": {
+              "value": {
+                "expression": "K8sSrcOwnerType = 'Node' AND K8sDstOwnerType = 'Node'",
+                "title": "Node to node"
+              }
+            },
+            "SrcZone": {
+              "value": {
+                "expression": "Attributes['src.zone']",
+                "title": "Source zone"
+              }
+            },
+            "DstZone": {
+              "value": {
+                "expression": "Attributes['dst.zone']",
+                "title": "Destination zone"
+              }
+            },
+            "IsInterZone": {
+              "value": {
+                "expression": "SrcZone != '' AND DstZone != '' AND SrcZone != DstZone",
+                "title": "Cross-zone"
+              }
+            },
+            "FlowDirection": {
+              "value": {
+                "expression": "Attributes['direction']",
+                "title": "Direction"
+              }
+            },
+            "ClientNamespace": {
+              "value": {
+                "expression": "if(FlowDirection = 'response', K8sDstNamespace, K8sSrcNamespace)",
+                "title": "Client namespace"
+              }
+            },
+            "ClientOwnerName": {
+              "value": {
+                "expression": "if(FlowDirection = 'response', K8sDstOwnerName, K8sSrcOwnerName)",
+                "title": "Client owner"
+              }
+            },
+            "ClientOwnerType": {
+              "value": {
+                "expression": "if(FlowDirection = 'response', K8sDstOwnerType, K8sSrcOwnerType)",
+                "title": "Client owner kind"
+              }
+            },
+            "ServerNamespace": {
+              "value": {
+                "expression": "if(FlowDirection = 'response', K8sSrcNamespace, K8sDstNamespace)",
+                "title": "Server namespace"
+              }
+            },
+            "ServerOwnerName": {
+              "value": {
+                "expression": "if(FlowDirection = 'response', K8sSrcOwnerName, K8sDstOwnerName)",
+                "title": "Server owner"
+              }
+            },
+            "ServerOwnerType": {
+              "value": {
+                "expression": "if(FlowDirection = 'response', K8sSrcOwnerType, K8sDstOwnerType)",
+                "title": "Server owner kind"
+              }
+            },
+            "IsServiceAddressed": {
+              "value": {
+                "expression": "K8sSrcOwnerType = 'Service' OR K8sDstOwnerType = 'Service'",
+                "title": "Service address"
+              }
+            },
+            "FlowBytesDelta": {
+              "counter": {
+                "value": "if(IsCrossNode, Value / 2, Value)",
+                "where": "MetricName = 'obi.network.flow.bytes'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Bytes",
+                "format": "bytes"
+              }
+            },
+            "FlowRequestBytesDelta": {
+              "counter": {
+                "value": "if(IsCrossNode, Value / 2, Value)",
+                "where": "MetricName = 'obi.network.flow.bytes' AND FlowDirection = 'request'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Request bytes",
+                "format": "bytes"
+              }
+            },
+            "FlowResponseBytesDelta": {
+              "counter": {
+                "value": "if(IsCrossNode, Value / 2, Value)",
+                "where": "MetricName = 'obi.network.flow.bytes' AND FlowDirection = 'response'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Response bytes",
+                "format": "bytes"
+              }
+            },
+            "InterZoneBytesDelta": {
+              "counter": {
+                "value": "if(IsCrossNode, Value / 2, Value)",
+                "where": "MetricName = 'obi.network.flow.bytes' AND IsInterZone AND NOT IsNodeToNode",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Cross-zone bytes",
+                "format": "bytes"
+              }
+            },
+            "FlowPacketsDelta": {
+              "counter": {
+                "value": "if(IsCrossNode, Value / 2, Value)",
+                "where": "MetricName = 'obi.network.flow.packets'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Packets"
+              }
+            },
+            "FlowByteRate": {
+              "rate": {
+                "of": "FlowBytesDelta",
+                "title": "Bytes / s",
+                "format": "bytes"
+              }
+            }
+          }
+        }
+      },
+      "tcp_connections": {
+        "timeseries": {
+          "from": "otel_metrics_sum",
+          "timestamp": "TimeUnix",
+          "identity": ["ServiceName", "ResourceAttributes", "MetricName", "Attributes"],
+          "accumulation_start": "StartTimeUnix",
+          "where": "MetricName IN ('obi.stat.tcp.successful.connections', 'obi.stat.tcp.failed.connections', 'obi.stat.tcp.retransmits')",
+          "with": {
+            "K8sClusterName": {
+              "value": {
+                "expression": "Attributes['k8s.cluster.name']",
+                "title": "Cluster"
+              }
+            },
+            "K8sSrcNamespace": {
+              "value": {
+                "expression": "Attributes['k8s.src.namespace']",
+                "title": "Source namespace"
+              }
+            },
+            "K8sSrcOwnerName": {
+              "value": {
+                "expression": "Attributes['k8s.src.owner.name']",
+                "title": "Source owner"
+              }
+            },
+            "K8sSrcOwnerType": {
+              "value": {
+                "expression": "Attributes['k8s.src.owner.type']",
+                "title": "Source owner kind"
+              }
+            },
+            "K8sDstNamespace": {
+              "value": {
+                "expression": "Attributes['k8s.dst.namespace']",
+                "title": "Destination namespace"
+              }
+            },
+            "K8sDstOwnerName": {
+              "value": {
+                "expression": "Attributes['k8s.dst.owner.name']",
+                "title": "Destination owner"
+              }
+            },
+            "K8sDstOwnerType": {
+              "value": {
+                "expression": "Attributes['k8s.dst.owner.type']",
+                "title": "Destination owner kind"
+              }
+            },
+            "ObiIp": {
+              "value": {
+                "expression": "Attributes['obi.ip']",
+                "title": "Reporting OBI address"
+              }
+            },
+            "SrcZone": {
+              "value": {
+                "expression": "Attributes['src.zone']",
+                "title": "Source zone"
+              }
+            },
+            "DstZone": {
+              "value": {
+                "expression": "Attributes['dst.zone']",
+                "title": "Destination zone"
+              }
+            },
+            "IsInterZone": {
+              "value": {
+                "expression": "SrcZone != '' AND DstZone != '' AND SrcZone != DstZone",
+                "title": "Cross-zone"
+              }
+            },
+            "TcpHandshakeRole": {
+              "value": {
+                "expression": "Attributes['network.tcp.handshake.role']",
+                "title": "Handshake role"
+              }
+            },
+            "TcpFailedConnectionReason": {
+              "value": {
+                "expression": "Attributes['reason']",
+                "title": "Failure reason"
+              }
+            },
+            "ClientNamespace": {
+              "value": {
+                "expression": "multiIf(TcpHandshakeRole = 'server', K8sDstNamespace, TcpHandshakeRole = 'client', K8sSrcNamespace, '')",
+                "title": "Client namespace"
+              }
+            },
+            "ClientOwnerName": {
+              "value": {
+                "expression": "multiIf(TcpHandshakeRole = 'server', K8sDstOwnerName, TcpHandshakeRole = 'client', K8sSrcOwnerName, '')",
+                "title": "Client owner"
+              }
+            },
+            "ClientOwnerType": {
+              "value": {
+                "expression": "multiIf(TcpHandshakeRole = 'server', K8sDstOwnerType, TcpHandshakeRole = 'client', K8sSrcOwnerType, '')",
+                "title": "Client owner kind"
+              }
+            },
+            "ServerNamespace": {
+              "value": {
+                "expression": "multiIf(TcpHandshakeRole = 'server', K8sSrcNamespace, TcpHandshakeRole = 'client', K8sDstNamespace, '')",
+                "title": "Server namespace"
+              }
+            },
+            "ServerOwnerName": {
+              "value": {
+                "expression": "multiIf(TcpHandshakeRole = 'server', K8sSrcOwnerName, TcpHandshakeRole = 'client', K8sDstOwnerName, '')",
+                "title": "Server owner"
+              }
+            },
+            "ServerOwnerType": {
+              "value": {
+                "expression": "multiIf(TcpHandshakeRole = 'server', K8sSrcOwnerType, TcpHandshakeRole = 'client', K8sDstOwnerType, '')",
+                "title": "Server owner kind"
+              }
+            },
+            "TcpConnectionsAcceptedDelta": {
+              "counter": {
+                "value": "Value",
+                "where": "MetricName = 'obi.stat.tcp.successful.connections' AND TcpHandshakeRole = 'server'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Connections accepted"
+              }
+            },
+            "TcpConnectionsOpenedDelta": {
+              "counter": {
+                "value": "Value",
+                "where": "MetricName = 'obi.stat.tcp.successful.connections' AND TcpHandshakeRole = 'client'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Connections opened"
+              }
+            },
+            "TcpConnectionsFailedDelta": {
+              "counter": {
+                "value": "Value",
+                "where": "MetricName = 'obi.stat.tcp.failed.connections'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Failed connections"
+              }
+            },
+            "TcpRetransmitsDelta": {
+              "counter": {
+                "value": "Value",
+                "where": "MetricName = 'obi.stat.tcp.retransmits'",
+                "temporality": "cumulative",
+                "nullable": false,
+                "title": "Retransmits"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

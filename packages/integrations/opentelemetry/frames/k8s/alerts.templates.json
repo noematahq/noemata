@@ -1,0 +1,215 @@
+{
+  "templates": {
+    "expressions": {
+      "cluster_alerts": {
+        "reference": {
+          "@expr/query": {
+            "from": {
+              "query": {
+                "from": {
+                  "@expr/use": "@frames/@core/detections.templates.json#/expr/alert_episodes"
+                },
+                "where": "startsWith(SubjectFrameId, concat('@opentelemetry/k8s/', {K8sClusterName:String}, '/'))",
+                "select": [
+                  "WorkflowRef",
+                  "Instance",
+                  {
+                    "as": {
+                      "AlertSubject": "any(SubjectFrameId)",
+                      "LatestStatus": "argMax(Status, LastReadingAt)",
+                      "LatestLevel": "argMax(Level, LastReadingAt)"
+                    }
+                  }
+                ],
+                "group_by": ["WorkflowRef", "Instance"]
+              }
+            },
+            "select": [
+              {
+                "as": {
+                  "SubjectFrameId": "AlertSubject",
+                  "Kind": "multiIf(match(AlertSubject, '/nodes/[^/]+$'), 'Node', match(AlertSubject, '/pvs/[^/]+$'), 'PersistentVolume', match(AlertSubject, '^@opentelemetry/k8s/[^/]+/namespaces/[^/]+$'), 'Namespace', match(AlertSubject, '/workloads/[^/]+/[^/]+$'), 'Workload', match(AlertSubject, '/pods/[^/]+$'), 'Pod', match(AlertSubject, '/pods/[^/]+/containers/[^/]+$'), 'Container', match(AlertSubject, '/services/[^/]+$'), 'Service', match(AlertSubject, '/hpas/[^/]+$'), 'HorizontalPodAutoscaler', match(AlertSubject, '/pvcs/[^/]+$'), 'PersistentVolumeClaim', 'Other')",
+                  "Namespace": "decodeURLComponent(extract(AlertSubject, '/namespaces/([^/]+)'))",
+                  "Name": "decodeURLComponent(extract(AlertSubject, '([^/]+)$'))",
+                  "NodeName": "decodeURLComponent(extract(AlertSubject, '/nodes/([^/]+)$'))",
+                  "PodName": "decodeURLComponent(extract(AlertSubject, '/pods/([^/]+)'))",
+                  "WorkloadKind": "decodeURLComponent(extract(AlertSubject, '/workloads/([^/]+)/[^/]+$'))",
+                  "WorkloadName": "decodeURLComponent(extract(AlertSubject, '/workloads/[^/]+/([^/]+)$'))",
+                  "OpenAlerts": "toUInt32(countIf(LatestStatus = 'firing'))",
+                  "Status": "multiIf(countIf(LatestStatus = 'firing' AND LatestLevel = 'critical') > 0, 'critical', countIf(LatestStatus = 'firing' AND LatestLevel = 'warning') > 0, 'warning', countIf(LatestStatus = 'firing') > 0, 'info', countIf(LatestStatus = 'stale') > 0, 'stale', 'resolved')",
+                  "Tone": "multiIf(Status = 'critical', 'error', Status = 'warning', 'warning', Status = 'info', 'info', '')",
+                  "Label": "if(OpenAlerts > 0, concat(Kind, ' ', Name, ' · ', toString(OpenAlerts), ' open'), concat(Kind, ' ', Name))"
+                }
+              }
+            ],
+            "group_by": "AlertSubject",
+            "limit": 1000
+          }
+        }
+      },
+      "object_alerts": {
+        "partial": {
+          "parameters": {
+            "type": "object",
+            "description": "Open alerts per object of one `Kind` in the cluster, keyed by `Namespace` and `Name`, from the `cluster_alerts` context entry. A pod row adds the alerts of its containers.",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "description": "A `Kind` value of `cluster_alerts`: Node, Namespace, Workload, Pod, Service, HorizontalPodAutoscaler, PersistentVolumeClaim or PersistentVolume."
+              }
+            },
+            "required": ["kind"],
+            "additionalProperties": false
+          },
+          "template": {
+            "@expr/query": {
+              "from": "cluster_alerts",
+              "where": "Kind = {kind:String} OR ({kind:String} = 'Pod' AND Kind = 'Container')",
+              "select": [
+                {
+                  "as": {
+                    "Namespace": "Namespace",
+                    "Name": "if({kind:String} = 'Pod', PodName, Name)",
+                    "OpenAlerts": "toUInt32(sum(OpenAlerts))",
+                    "AlertTone": "multiIf(countIf(Status = 'critical') > 0, 'error', countIf(Status = 'warning') > 0, 'warning', countIf(Status = 'info') > 0, 'info', '')"
+                  }
+                }
+              ],
+              "group_by": ["Namespace", "Name"]
+            }
+          }
+        }
+      },
+      "workload_alerts": {
+        "reference": {
+          "@expr/query": {
+            "from": {
+              "query": {
+                "union_all": [
+                  {
+                    "query": {
+                      "from": "cluster_alerts",
+                      "where": "Kind = 'Workload'",
+                      "select": [
+                        "Namespace",
+                        {
+                          "as": {
+                            "Name": "WorkloadName",
+                            "OpenAlerts": "OpenAlerts",
+                            "Status": "Status"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "query": {
+                      "from": "cluster_alerts",
+                      "where": "Kind IN ('Pod', 'Container')",
+                      "select": [
+                        "Namespace",
+                        {
+                          "as": {
+                            "Name": "arrayJoin(arrayDistinct([replaceRegexpOne(PodName, '-[a-z0-9]+$', ''), replaceRegexpOne(PodName, '-[a-z0-9]+-[a-z0-9]+$', '')]))",
+                            "OpenAlerts": "OpenAlerts",
+                            "Status": "Status"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                ]
+              }
+            },
+            "select": [
+              "Namespace",
+              "Name",
+              {
+                "as": {
+                  "OpenAlerts": "toUInt32(sum(OpenAlerts))",
+                  "AlertTone": "multiIf(countIf(Status = 'critical') > 0, 'error', countIf(Status = 'warning') > 0, 'warning', countIf(Status = 'info') > 0, 'info', '')"
+                }
+              }
+            ],
+            "group_by": ["Namespace", "Name"]
+          }
+        }
+      }
+    },
+    "blocks": {
+      "alert_map": {
+        "reference": {
+          "@block/waffle": {
+            "id": "k8s_alert_map",
+            "from": "cluster_alerts",
+            "entity": "SubjectFrameId",
+            "label": "Label",
+            "group": "Kind",
+            "color": "Status",
+            "cell_gap": 2,
+            "scales": {
+              "color": {
+                "domain": ["critical", "warning", "info", "stale", "resolved"],
+                "range": {
+                  "palette": "annotation_severity",
+                  "aliases": {
+                    "resolved": "ok",
+                    "stale": "neutral"
+                  }
+                }
+              }
+            },
+            "empty": "No rule had an alert open for an object in this cluster in this window.",
+            "cell_trigger": {
+              "link": {
+                "route": {
+                  "route": {
+                    "@expr/get": "SubjectFrameId"
+                  },
+                  "label": {
+                    "@expr/handlebars": "Open {{Label}}"
+                  }
+                }
+              }
+            },
+            "title": "Active alerts",
+            "description": "One cell per Kubernetes object with an alert-level reading in this cluster and window, grouped by kind. The cell shows the most severe firing level, `stale` if an alert's rule stopped evaluating while it was firing, or `resolved` if every alert resolved. Hover to see the object and its open-alert count. Click to open the object page."
+          }
+        }
+      },
+      "open_alerts_cell": {
+        "reference": {
+          "@block/case": {
+            "lookup": {
+              "from": { "@expr/get": "AlertTone" },
+              "cases": {
+                "error": {
+                  "@block/badge": {
+                    "color": "error",
+                    "variant": "status",
+                    "title": { "@expr/handlebars": "{{OpenAlerts}}" }
+                  }
+                },
+                "warning": {
+                  "@block/badge": {
+                    "color": "warning",
+                    "variant": "status",
+                    "title": { "@expr/handlebars": "{{OpenAlerts}}" }
+                  }
+                },
+                "info": {
+                  "@block/badge": {
+                    "color": "info",
+                    "variant": "status",
+                    "title": { "@expr/handlebars": "{{OpenAlerts}}" }
+                  }
+                }
+              },
+              "default": { "@block/text": "" }
+            }
+          }
+        }
+      }
+    }
+  }
+}
