@@ -18,6 +18,7 @@ export function checkSecretParameterBindings(
     if (name in supplied && !isSecretReference(supplied[name])) {
       throw new TemplateParameterError(
         `${kind} template parameter "${name}" is a secret; bind it to { "@expr/secret": "<path>.secret.json" }.`,
+        { parameter: name },
       );
     }
   }

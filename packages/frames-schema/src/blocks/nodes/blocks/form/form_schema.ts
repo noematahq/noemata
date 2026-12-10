@@ -2,8 +2,12 @@ import type { Schema } from '@noemata/tinyschema';
 import { ts } from '@noemata/tinyschema';
 import { formConfigureSchema, type FormConfigure } from '../../../../forms/form_definition.ts';
 import { blocksDocument } from '../../../../schema_documents.ts';
-import type { Expressible, ExpressibleString } from '../../expressible.ts';
-import { asExpressibleSchema, expressibleStringSchema } from '../../expressible.ts';
+import type { Expressible, ExpressibleString, ExpressibleUnknown } from '../../expressible.ts';
+import {
+  asExpressibleSchema,
+  expressibleStringSchema,
+  expressibleUnknownSchema,
+} from '../../expressible.ts';
 import { triggerableSchema, type Triggerable } from '../../triggerable.ts';
 import { blockSchema, type Block } from '../index.ts';
 import {
@@ -23,16 +27,34 @@ export interface BlockFormSubmitStepOwnProps extends Pick<
   BlockStepOwnProps,
   'title' | 'description'
 > {
-  /** Runs from the step's button with the field values bound as `values`. */
+  /**
+   * Runs with the field values bound as `values` when the step's button is
+   * pressed. The button stays busy until an action settles. An action success
+   * renders `success`; an action failure follows the same field mapping as a
+   * failed `check`.
+   */
   submit: Triggerable;
   /** Label of the step's button. Defaults to `Submit`. */
   submit_title?: ExpressibleString;
+  /**
+   * Evaluates with field values bound as `values` when the step opens. The
+   * child block reads the result as `check`. The submit button stays disabled
+   * until the expression and the work it started finish without failing, so a
+   * command check enables it once the command finishes. A failure message
+   * replaces the child block.
+   */
+  check?: ExpressibleUnknown;
+  /**
+   * Renders after an action `submit` succeeds. The block receives the field
+   * values as `values` and the action output as `run`. Without `success`, the
+   * form is enabled again after the action succeeds.
+   */
+  success?: Block;
 }
 
 /**
- * A final wizard step that the form's submit button opens instead of running a
- * triggerable. The step's child block and its `submit` see the field values
- * bound as `values`.
+ * A final wizard step opened before the form runs its submit triggerable. The
+ * child block, `submit`, and `check` receive field values as `values`.
  */
 export type BlockFormSubmitStep = {
   step: WithBlock<BlockFormSubmitStepOwnProps, Block>;
@@ -82,6 +104,8 @@ const submitStepSchema = ts.exact<BlockFormSubmitStep>()(
             ...stepHeaderFields,
             submit: ts.lazy(() => triggerableSchema),
             submit_title: expressibleStringSchema,
+            check: expressibleUnknownSchema,
+            success: ts.lazy(() => blockSchema),
           },
           { required: ['title', 'submit'] },
         ),

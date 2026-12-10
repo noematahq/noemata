@@ -1,9 +1,11 @@
 import {
+  coalesceSchemaErrors,
   createValidatorFromJSONSchema,
   type JSONSchemaObjectType,
   ValidationError,
 } from '@noemata/tinyschema';
 import { isPlainObject } from '@noemata/std/is_plain_object.ts';
+import { unescapePointerSegment } from '@noemata/cwd/json';
 import type { TemplateDefinition } from '@noemata/frames-schema/templates/templates_definition.ts';
 import { SecretHandle } from '@noemata/secrets/shared/secret_handle.ts';
 import {
@@ -86,8 +88,18 @@ export function checkAuthoredTemplateParameters(
     withOpenProperties({ ...schema, required: [] }, secrets),
   ).validate(supplied);
   if (validation.errors.length > 0) {
+    // The first segment of the issue's pointer is the parameter.
+    const [issue] = coalesceSchemaErrors(validation.errors);
+    const parameter = issue?.pointer.split('/')[1];
+    if (issue === undefined || parameter === undefined || parameter === '') {
+      throw new TemplateParameterError(
+        `The parameters do not match the template: ${new ValidationError(validation.errors).message}`,
+      );
+    }
+    const name = unescapePointerSegment(decodeURIComponent(parameter));
     throw new TemplateParameterError(
-      `The parameters do not match the template: ${new ValidationError(validation.errors).message}`,
+      `Parameter "${name}" does not match the template: ${issue.message}`,
+      { parameter: name },
     );
   }
 }

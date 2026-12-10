@@ -25,7 +25,7 @@ export function formFieldValueError(
     return field.required === true ? 'A value is required.' : null;
   }
   if ('text' in field) {
-    return typeof value === 'string' ? null : 'Enter text.';
+    return typeof value === 'string' ? textFieldError(field.text, value) : 'Enter text.';
   }
   if ('number' in field) {
     return typeof value === 'number' ? numberPromptError(field.number, value) : 'Enter a number.';
@@ -54,6 +54,13 @@ export function formFieldValueError(
     value.every((item) => typeof item === 'string' && offered(options, item))
     ? null
     : 'Select distinct values from the offered options.';
+}
+
+/** Returns a validation message when `value` fails the text field's `pattern`, or `null`. */
+export function textFieldError(text: { pattern?: string }, value: string): string | null {
+  return text.pattern === undefined || new RegExp(text.pattern, 'u').test(value)
+    ? null
+    : `Enter a value that matches the pattern ${text.pattern}.`;
 }
 
 function isEmpty(value: unknown): boolean {

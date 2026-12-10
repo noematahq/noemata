@@ -36,7 +36,7 @@ open apps/tray/.build/Noemata.app
 
 Publishing `noemata` runs `build:release`, which builds the app with `--release`. Release builds require macOS and both signing variables. `build_cli.ts --release` also requires Gatekeeper to accept the bundled app as notarized. `build:dist` and the pre-push build do not require signing or notarization credentials.
 
-Set both variables before `pnpm release` or `pnpm release:snapshot`, or to build a notarized app on its own:
+Set both variables before `pnpm release:publish` or `pnpm release:snapshot`, or to build a notarized app on its own:
 
 ```bash
 NOEMATA_TRAY_SIGNING_IDENTITY="Developer ID Application: <name> (<team ID>)" \

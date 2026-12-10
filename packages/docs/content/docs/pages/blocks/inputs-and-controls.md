@@ -186,7 +186,13 @@ Submit validates every field. Required fields need values. Numbers must meet the
 }
 ```
 
-Setting `submit` to `{ "step": … }` adds a final wizard step, such as a review, before running the submit triggerable. The form's button defaults to **Next** and opens the step after every field is valid. The step's child block renders with the field values bound as `values`. The step's `submit` runs with the same `values`, and `submit_title` sets its button label beside **Back**. A single form with a `step` submit shows as a wizard whose first step is titled `Configure`:
+Setting `submit` to `{ "step": … }` adds a final wizard step, such as a review, before running the submit triggerable. The form's button defaults to **Next** and opens the step after every field is valid. The step's child block renders with the field values bound as `values`. The step's `submit` runs with the same `values`, and `submit_title` sets its button label beside **Back**. A single form with a `step` submit shows as a wizard whose first step is titled `Configure`.
+
+The optional `check` expression is evaluated with the same `values` when the step opens. For example, `check` can dry-run the command that `submit` runs. The child block reads the result as `check`. The step's button stays disabled while `check` is pending or failed.
+
+When `submit` is an expression, the form runs it with `values` bound. The button shows as busy, and the fields and step navigation stay disabled until the run settles. After success, the form renders the optional `success` block below the buttons with the output bound as `run`, and keeps the button disabled. Use [`@block/redirect`](control-flow.md#blockredirect) in `success` to leave the form. Without `success`, the form becomes available again. A `@block/drawer` submit opens a drawer instead.
+
+When `check` or the run fails with an `@expr/command` error whose option matches a field key, such as `name` or `params.owner`, the form returns to that field's step. The field shows the error until its value changes. Create commands identify the option for an existing entry name, a file of the wrong kind or owned by a pack, and a parameter that fails validation. Other failures appear in the submit step with an **Edit** button for each field step. Returning to the submit step evaluates `check` again:
 
 ```json
 {
@@ -203,6 +209,23 @@ Setting `submit` to `{ "step": … }` adds a final wizard step, such as a review
             "template": "@frames/@opentelemetry/workflows.templates.json#service_error_budget",
             "params": { "@expr/get_context": "values" }
           }
+        }
+      },
+      "check": {
+        "@expr/command": {
+          "workflow/create": {
+            "path": "@frames/mine/alerts.workflows.json",
+            "name": "service_error_budget",
+            "template": "@frames/@opentelemetry/workflows.templates.json#service_error_budget",
+            "params": { "@expr/get_context": "values" },
+            "dry_run": true
+          }
+        }
+      },
+      "success": {
+        "@block/redirect": {
+          "target": { "frame_id": "+/manage/workflows" },
+          "notify": { "success": { "message": "Created the workflow service_error_budget." } }
         }
       },
       "@block/text": {

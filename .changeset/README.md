@@ -18,18 +18,63 @@ one.)
 
 ## Publishing
 
-Two channels, each a single top-level command so the npm dist-tag is never set
-by hand.
+Releases publish to `latest`; snapshots publish to `canary` or another chosen
+dist-tag.
 
-**`latest` — real releases.** Two steps, because the version bump is deliberate
-and reviewed:
+**`latest` — releases.** `<base>` is `main` for a minor release and
+`release/<major>.<minor>` for a patch release.
 
-1. `pnpm version-packages` — rehearse upgrades from the last canary and every
-   release (`pnpm upgrade:history`), then consume pending changesets, bump the
-   version, write the changelog. Commit this (the "Version Packages" change).
-2. `pnpm release` — `changeset publish` to the `latest` dist-tag and create git
-   tags. Runs the package's `prepack` → `build:dist`, which bundles the CLI and
-   vendors the prebuilt UI into `apps/noemata-cli/.build/dist/`.
+Every pull request against `main` carries exactly one of the labels `patch` and
+`next-minor`. `patch` means the change also ships in the next patch release;
+the pre-push guard refuses a push to an open pull request against `main`
+without exactly one. Before a patch release, bring the `patch` pull requests
+onto the release branch:
+
+- `pnpm release:backport` cherry-picks the commit of each `patch` pull request
+  that the latest release branch lacks, in the order of `main`, onto
+  `backport/<release branch>-<release branch tip>`, then opens a backport pull
+  request or updates the existing one. The command works in a temporary
+  worktree and leaves the invoking checkout unchanged. It stops and lists
+  merged pull requests that do not have exactly one release label. After a
+  conflict, resolve it in the named worktree, run `git cherry-pick --continue`
+  there, and run the command again. Merge the backport pull request.
+
+Then two commands with a reviewed pull request between them:
+
+1. `pnpm release:prepare [--base <base>]` checks out `origin/<base>` and checks
+   the pending changesets against the versioning rules in `AGENTS.md`. It runs
+   `pnpm version-packages`: the upgrade rehearsal from the last canary and every
+   release (`pnpm upgrade:history`), `changeset version`, and the schema-version
+   release record. It commits the result on `version-packages/<release>` and
+   opens the release pull request. Merge that pull request.
+2. `pnpm release:publish [--base <base>]` publishes the tip of `origin/<base>`.
+   Run it in a terminal with `npm login` done and the tray signing variables set
+   (`apps/tray/README.md`); npm asks for an approval per package. The script:
+   - creates the release commit in a clone of the public repository
+     `noematahq/noemata`, with the release tree and the previous public commit
+     as its only parent;
+   - packs every package whose version is not on npm, then asks for
+     confirmation and uploads the tarballs to the `latest` dist-tag;
+   - pushes the release commit and a `<package>@<version>` tag per package to
+     the public repository, and the same tags to the development repository,
+     where a minor release also gets its `release/<major>.<minor>` branch;
+   - deploys the website to both Cloudflare Pages projects and creates the
+     GitHub Release of `noemata`.
+
+   `--dry-run` uploads, pushes, and deploys nothing. Run the script again after
+   a failure: each step skips what an earlier run completed.
+
+After a patch release, `pnpm release:forward-port` cherry-picks its release
+commit onto `forward-port/<release branch>-<release commit>` and opens a pull
+request against `main`. The release commit removes the changesets consumed by
+the patch release. This keeps the next minor release from listing them again.
+`pnpm release:prepare` refuses a patch release while a `patch` pull request is
+missing from the release branch. It also refuses any release while `main` lacks
+the last patch release.
+
+After a minor release, add its tag to `sources` in
+`apps/noemata-cli/src/upgrade/testing/history_rehearsal.ts`. The demo rollout
+is a separate step: `./deploy.sh gke <tag>` in `noemata-demo`.
 
 **Canary — per-commit snapshots.** One command:
 

@@ -1,15 +1,16 @@
-import { describe, expect, test } from 'vitest';
-import { BehaviorSubject, Observable, of, Subject, throwError } from 'rxjs';
+import { describe, expect, test, vi } from 'vitest';
+import { BehaviorSubject, firstValueFrom, Observable, of, Subject, throwError } from 'rxjs';
 import { Table } from '@noemata/table/table.ts';
 import type { Triggerable } from '@noemata/frames-schema/blocks/nodes/triggerable.ts';
 import type { FormField } from '@noemata/frames-schema/forms/form_definition.ts';
-import type { CommandRunner } from '../../../../commands/command_runner.ts';
+import type { CommandRunEvent, CommandRunner } from '../../../../commands/command_runner.ts';
 import { frameRuntimeResolver } from '../../testing/frame_runtime_resolver.ts';
 import { createMockFrameRuntime } from '../../testing/create_mock_db_runtime.ts';
 import type { Engine } from '../../../runtime/engine.ts';
 import { BlockSuspendSignal } from '../../../runtime/engine_errors.ts';
 import type { SnapshotNode } from '../../../runtime/snapshot.ts';
 import { createTestEngine, renderAndSettle } from '../../testing/create_test_engine.ts';
+import { CommandFailedError } from '../../expressions/command/command_errors.ts';
 import type { ElementForm, ElementFormField } from './form_element.ts';
 import { FormKeyConflictError } from './form_errors.ts';
 
@@ -270,6 +271,465 @@ describe('@block/form', () => {
       review: ['review alerts'],
       detail: ['Submitted', 'name=alerts count='],
     });
+    engine.dispose();
+  });
+
+  test('binds the submit step check to the values and enables the submit once it resolves', async () => {
+    const engine = await createTestEngine();
+    await renderAndSettle(engine, {
+      '@block/form': {
+        form: { form: { fields: [NAME] } },
+        values: { name: 'alerts' },
+        submit: {
+          step: {
+            title: 'Review',
+            submit: SUBMIT,
+            check: { '@expr/handlebars': 'checked {{values.name}}' },
+            '@block/text': { '@expr/get_context': 'check' },
+          },
+        },
+      },
+    });
+    formOf(engine).submit.onSubmit();
+    await engine.waitUntilSettled();
+    const review = formOf(engine);
+    review.submitStep!.submit.onSubmit();
+    await engine.waitUntilSettled();
+
+    expect({
+      disabled: review.submitStep?.submit.disabled,
+      error: review.submitStep?.error,
+      review: texts(review.children?.submitStep),
+      detail: texts(formOf(engine).children?.detail),
+    }).toEqual({
+      disabled: false,
+      error: undefined,
+      review: ['checked alerts'],
+      detail: ['Submitted', 'name=alerts count='],
+    });
+    engine.dispose();
+  });
+
+  test('shows a failed submit step check in place of the step block until an edited value passes', async () => {
+    const engine = await createTestEngine();
+    engine.getRootContext().set(
+      'verdict',
+      throwError(() => new Error('"index.connectors.json" already defines "a".')),
+    );
+    await renderAndSettle(engine, {
+      '@block/form': {
+        form: { form: { fields: [NAME] } },
+        values: { name: 'a' },
+        submit: {
+          step: {
+            title: 'Review',
+            submit: SUBMIT,
+            check: {
+              '@expr/case': {
+                lookup: {
+                  from: { '@expr/get': 'values.name' },
+                  cases: { a: { '@expr/get_context': 'verdict' } },
+                  default: 'ok',
+                },
+              },
+            },
+            '@block/text': 'preview',
+          },
+        },
+      },
+    });
+    formOf(engine).submit.onSubmit();
+    await engine.waitUntilSettled();
+    const review = formOf(engine);
+    review.submitStep!.submit.onSubmit();
+    await engine.waitUntilSettled();
+    const failed = {
+      active: review.wizard?.active,
+      disabled: review.submitStep?.submit.disabled,
+      error: review.submitStep?.error,
+      review: texts(review.children?.submitStep),
+      detail: formOf(engine).children?.detail,
+    };
+    review.wizard!.edit(0);
+    await engine.waitUntilSettled();
+    fieldOf(formOf(engine), 'name').setValue('b');
+    await engine.waitUntilSettled();
+    formOf(engine).submit.onSubmit();
+    await engine.waitUntilSettled();
+    const fixed = formOf(engine);
+
+    expect({
+      failed,
+      fixed: {
+        active: fixed.wizard?.active,
+        disabled: fixed.submitStep?.submit.disabled,
+        error: fixed.submitStep?.error,
+        review: texts(fixed.children?.submitStep),
+      },
+    }).toEqual({
+      failed: {
+        active: 1,
+        disabled: true,
+        error: expect.stringContaining('already defines "a".'),
+        review: [],
+        detail: [],
+      },
+      fixed: { active: 1, disabled: false, error: undefined, review: ['preview'] },
+    });
+    engine.dispose();
+  });
+
+  test('keeps the submit disabled until a command check completes and shows its later failure', async () => {
+    const check = new Subject<CommandRunEvent>();
+    const commands: CommandRunner = { run: () => check };
+    const runtime = createMockFrameRuntime();
+    const engine = await createTestEngine(undefined, undefined, undefined, runtime, {
+      ...frameRuntimeResolver(runtime),
+      commands,
+    });
+    await renderAndSettle(engine, {
+      '@block/form': {
+        form: { form: { fields: [NAME] } },
+        values: { name: 'a' },
+        submit: {
+          step: {
+            title: 'Review',
+            submit: SUBMIT,
+            check: { '@expr/command': { 'secret/set': { path: 'a', value: 'v' } } },
+            '@block/context': {
+              extend: {
+                latest: {
+                  '@expr/query': {
+                    from: { '@expr/get_context': 'check' },
+                    select: ['Message'],
+                    limit: 1,
+                  },
+                },
+              },
+              '@block/text': { '@expr/get': 'latest.Message' },
+            },
+          },
+        },
+      },
+    });
+    formOf(engine).submit.onSubmit();
+    await firstValueFrom(engine.renderComplete$);
+    check.next({ log: 'validating' });
+    const logged = await vi.waitFor(() => {
+      const form = formOf(engine);
+      expect(texts(form.children?.submitStep)).toEqual(['validating']);
+      return form;
+    });
+    check.error(new Error('"a" already exists.'));
+    const failed = await vi.waitFor(() => {
+      const form = formOf(engine);
+      expect(form.submitStep?.error).toBeDefined();
+      return form;
+    });
+
+    expect({
+      logged: logged.submitStep?.submit.disabled,
+      failed: { disabled: failed.submitStep?.submit.disabled, error: failed.submitStep?.error },
+    }).toEqual({
+      logged: true,
+      failed: { disabled: true, error: expect.stringContaining('"a" already exists.') },
+    });
+    engine.dispose();
+  });
+
+  test('shows a check that fails to compile as the step error', async () => {
+    const engine = await createTestEngine();
+    await renderAndSettle(engine, {
+      '@block/form': {
+        form: { form: { fields: [NAME] } },
+        values: { name: 'a' },
+        submit: {
+          step: {
+            title: 'Review',
+            submit: SUBMIT,
+            check: { '@expr/cel': 'values.name ==' },
+            '@block/text': 'preview',
+          },
+        },
+      },
+    });
+    formOf(engine).submit.onSubmit();
+    await engine.waitUntilSettled();
+    const review = formOf(engine);
+
+    expect({
+      active: review.wizard?.active,
+      disabled: review.submitStep?.submit.disabled,
+      error: typeof review.submitStep?.error,
+      edit: typeof review.wizard?.edit,
+    }).toEqual({ active: 1, disabled: true, error: 'string', edit: 'function' });
+    engine.dispose();
+  });
+
+  test('returns to the step of the field that a failed check names and shows the message under it', async () => {
+    const engine = await createTestEngine();
+    engine.getRootContext().set(
+      'verdict',
+      throwError(() => new CommandFailedError({ message: 'Already defines "a".', option: 'name' })),
+    );
+    await renderAndSettle(engine, {
+      '@block/form': {
+        form: {
+          wizard: {
+            steps: [
+              { title: 'Basics', fields: [NAME] },
+              { title: 'More', fields: [COUNT] },
+            ],
+          },
+        },
+        values: { name: 'a' },
+        submit: {
+          step: {
+            title: 'Review',
+            submit: SUBMIT,
+            check: {
+              '@expr/case': {
+                lookup: {
+                  from: { '@expr/get': 'values.name' },
+                  cases: { a: { '@expr/get_context': 'verdict' } },
+                  default: 'ok',
+                },
+              },
+            },
+            '@block/text': 'preview',
+          },
+        },
+      },
+    });
+    formOf(engine).wizard!.next();
+    await engine.waitUntilSettled();
+    formOf(engine).submit.onSubmit();
+    await engine.waitUntilSettled();
+    const returned = formOf(engine);
+    fieldOf(returned, 'name').setValue('b');
+    await engine.waitUntilSettled();
+    const edited = formOf(engine);
+    edited.wizard!.next();
+    await engine.waitUntilSettled();
+    formOf(engine).submit.onSubmit();
+    await engine.waitUntilSettled();
+    const review = formOf(engine);
+
+    expect({
+      returned: { active: returned.wizard?.active, values: valuesOf(returned) },
+      edited: valuesOf(edited),
+      review: { active: review.wizard?.active, disabled: review.submitStep?.submit.disabled },
+    }).toEqual({
+      returned: {
+        active: 0,
+        values: [{ name: ['a', 'Already defines "a".'] }, { count: [undefined, null] }],
+      },
+      edited: [{ name: ['b', null] }, { count: [undefined, null] }],
+      review: { active: 2, disabled: false },
+    });
+    engine.dispose();
+  });
+
+  test('runs an action submit in the form, returns to a field it names, and renders success after it succeeds', async () => {
+    const calls: unknown[] = [];
+    const commands: CommandRunner = {
+      run(_command, args) {
+        calls.push(args);
+        return of<CommandRunEvent>(
+          calls.length === 1
+            ? { failed: { message: '"a" already exists.', option: 'name' } }
+            : { outcome: {} },
+        );
+      },
+    };
+    const runtime = createMockFrameRuntime();
+    const engine = await createTestEngine(undefined, undefined, undefined, runtime, {
+      ...frameRuntimeResolver(runtime),
+      commands,
+    });
+    await renderAndSettle(engine, {
+      '@block/form': {
+        form: { form: { fields: [NAME] } },
+        values: { name: 'a' },
+        submit: {
+          step: {
+            title: 'Review',
+            submit: {
+              '@expr/command': { 'secret/create': { path: { '@expr/get': 'values.name' } } },
+            },
+            success: { '@block/text': { '@expr/handlebars': 'created {{values.name}}' } },
+            '@block/text': 'preview',
+          },
+        },
+      },
+    });
+    const create = async () => {
+      formOf(engine).submit.onSubmit();
+      await engine.waitUntilSettled();
+      formOf(engine).submitStep!.submit.onSubmit();
+      await engine.waitUntilSettled();
+      return formOf(engine);
+    };
+    const failed = await create();
+    fieldOf(failed, 'name').setValue('b');
+    await engine.waitUntilSettled();
+    const created = await create();
+
+    expect({
+      calls,
+      failed: { active: failed.wizard?.active, values: valuesOf(failed) },
+      failedSuccess: failed.children?.success,
+      created: {
+        active: created.wizard?.active,
+        disabled: created.submitStep?.submit.disabled,
+        error: created.submitStep?.error,
+        success: texts(created.children?.success),
+      },
+    }).toEqual({
+      calls: [{ path: 'a' }, { path: 'b' }],
+      failed: { active: 0, values: [{ name: ['a', '"a" already exists.'] }] },
+      failedSuccess: undefined,
+      created: { active: 1, disabled: true, error: undefined, success: ['created b'] },
+    });
+    engine.dispose();
+  });
+
+  test('ignores step navigation and a new submit while the submit step runs', async () => {
+    const create = new Subject<CommandRunEvent>();
+    let cancelled = false;
+    const commands: CommandRunner = {
+      run: () =>
+        new Observable<CommandRunEvent>((subscriber) => {
+          const subscription = create.subscribe(subscriber);
+          return () => {
+            cancelled = !subscriber.closed;
+            subscription.unsubscribe();
+          };
+        }),
+    };
+    const runtime = createMockFrameRuntime();
+    const engine = await createTestEngine(undefined, undefined, undefined, runtime, {
+      ...frameRuntimeResolver(runtime),
+      commands,
+    });
+    await renderAndSettle(engine, {
+      '@block/form': {
+        form: { form: { fields: [NAME] } },
+        values: { name: 'a' },
+        submit: {
+          step: {
+            title: 'Review',
+            submit: {
+              '@expr/command': { 'secret/create': { path: { '@expr/get': 'values.name' } } },
+            },
+            success: { '@block/text': 'created' },
+            '@block/text': 'preview',
+          },
+        },
+      },
+    });
+    formOf(engine).submit.onSubmit();
+    await engine.waitUntilSettled();
+    formOf(engine).submitStep!.submit.onSubmit();
+    const running = await vi.waitFor(() => {
+      const form = formOf(engine);
+      expect(form.submitStep?.submit.busy).toBe(true);
+      return form;
+    });
+    running.wizard!.edit(0);
+    running.wizard!.back();
+    running.submit.onSubmit();
+    create.next({ outcome: {} });
+    create.complete();
+    const created = await vi.waitFor(() => {
+      const form = formOf(engine);
+      expect(form.children?.success).toBeDefined();
+      return form;
+    });
+
+    expect({
+      running: {
+        busy: running.wizard?.busy,
+        fieldsSubmitDisabled: running.submit.disabled,
+      },
+      cancelled,
+      created: {
+        active: created.wizard?.active,
+        busy: created.wizard?.busy,
+        success: texts(created.children?.success),
+      },
+    }).toEqual({
+      running: { busy: true, fieldsSubmitDisabled: true },
+      cancelled: false,
+      created: { active: 1, busy: false, success: ['created'] },
+    });
+    engine.dispose();
+  });
+
+  test('succeeds an action submit while other work in the form is still pending', async () => {
+    const commands: CommandRunner = {
+      run(command) {
+        // The field options report an outcome but never complete, which keeps
+        // the form's own zone unsettled.
+        return command === 'secret/set'
+          ? new Observable<CommandRunEvent>((subscriber) => {
+              subscriber.next({ outcome: {} });
+            })
+          : of<CommandRunEvent>({ outcome: {} });
+      },
+    };
+    const runtime = createMockFrameRuntime();
+    const engine = await createTestEngine(undefined, undefined, undefined, runtime, {
+      ...frameRuntimeResolver(runtime),
+      commands,
+    });
+    engine.render({
+      '@block/form': {
+        form: {
+          form: {
+            fields: [
+              NAME,
+              {
+                key: 'channel',
+                select: {
+                  options: { '@expr/command': { 'secret/set': { path: 'pending', value: 'v' } } },
+                },
+              },
+            ],
+          },
+        },
+        values: { name: 'a' },
+        submit: {
+          step: {
+            title: 'Review',
+            submit: {
+              '@expr/command': { 'secret/create': { path: { '@expr/get': 'values.name' } } },
+            },
+            success: { '@block/text': 'created' },
+            '@block/text': 'preview',
+          },
+        },
+      },
+    });
+    (await vi.waitFor(() => formOf(engine))).submit.onSubmit();
+    const review = await vi.waitFor(() => {
+      const form = formOf(engine);
+      expect(form.children?.submitStep).toBeDefined();
+      return form;
+    });
+    review.submitStep!.submit.onSubmit();
+    // The form never settles, so wait for the run to report success.
+    const created = await vi.waitFor(() => {
+      const form = formOf(engine);
+      expect(form.children?.success).toBeDefined();
+      return form;
+    });
+
+    expect({
+      reviewDisabled: review.submitStep?.submit.disabled,
+      busy: created.submitStep?.submit.busy,
+      success: texts(created.children?.success),
+    }).toEqual({ reviewDisabled: false, busy: false, success: ['created'] });
     engine.dispose();
   });
 
@@ -593,6 +1053,67 @@ describe('@block/form', () => {
       failed: expect.stringContaining('The credential store is unavailable.'),
       error: undefined,
       value: { '@expr/secret': '@frames/mine/token.secret.json' },
+    });
+    engine.dispose();
+  });
+
+  test('reports a secret creation outcome in the render that receives it, before the run completes', async () => {
+    const runs = new Map<string, Subject<CommandRunEvent>>();
+    const commands: CommandRunner = {
+      run(command) {
+        const run = new Subject<CommandRunEvent>();
+        runs.set(command, run);
+        return run;
+      },
+    };
+    const runtime = createMockFrameRuntime();
+    const engine = await createTestEngine(undefined, undefined, undefined, runtime, {
+      ...frameRuntimeResolver(runtime),
+      commands,
+    });
+    await renderAndSettle(engine, {
+      '@block/form': { form: { form: { fields: [{ key: 'token', secret: {} }] } }, submit: SUBMIT },
+    });
+    const fieldState = () => {
+      const { input, value } = fieldOf(formOf(engine), 'token');
+      if (!('secret' in input)) {
+        throw new Error('Expected a secret field.');
+      }
+      const { busy, error } = input.secret.creation;
+      return { busy, error: error?.message, value };
+    };
+    // The runs never complete, so no settle follows the outcome.
+    const outcome = async (command: string, event: CommandRunEvent) => {
+      const rendered = firstValueFrom(engine.renderComplete$);
+      runs.get(command)!.next(event);
+      await rendered;
+      return fieldState();
+    };
+    const create = (path: string) => {
+      const { input } = fieldOf(formOf(engine), 'token');
+      if ('secret' in input) {
+        input.secret.creation.create({ path, env: null, value: null });
+      }
+    };
+    create('@frames/mine/token.secret.json');
+    await firstValueFrom(engine.renderComplete$);
+    const pending = fieldState();
+    const created = await outcome('secret/create', { outcome: {} });
+    create('@frames/mine/other.secret.json');
+    await firstValueFrom(engine.renderComplete$);
+    const failed = await outcome('secret/create', { failed: { message: 'Already exists.' } });
+    expect({ pending, created, failed }).toEqual({
+      pending: { busy: true, error: undefined, value: undefined },
+      created: {
+        busy: false,
+        error: undefined,
+        value: { '@expr/secret': '@frames/mine/token.secret.json' },
+      },
+      failed: {
+        busy: false,
+        error: expect.stringContaining('Already exists.'),
+        value: { '@expr/secret': '@frames/mine/token.secret.json' },
+      },
     });
     engine.dispose();
   });

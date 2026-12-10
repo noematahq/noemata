@@ -34,6 +34,10 @@ import {
 } from './migrations/0012_resource_references.ts';
 import { upgradeCaseLookup, CASE_LOOKUP_MIGRATION } from './migrations/0013_case_lookup.ts';
 import { upgradeBlockForeach, BLOCK_FOREACH_MIGRATION } from './migrations/0014_block_foreach.ts';
+import {
+  upgradeMetricLogCurrentDefault,
+  METRIC_LOG_CURRENT_DEFAULT_MIGRATION,
+} from './migrations/0015_metric_log_current_default.ts';
 
 /**
  * An authored-file migration. A `file` script converts one file and keeps its
@@ -61,6 +65,7 @@ export const UPGRADE_SCRIPTS: readonly UpgradeScript[] = [
   { id: RESOURCE_REFERENCES_MIGRATION, file: upgradeResourceReferences },
   { id: CASE_LOOKUP_MIGRATION, file: upgradeCaseLookup },
   { id: BLOCK_FOREACH_MIGRATION, file: upgradeBlockForeach },
+  { id: METRIC_LOG_CURRENT_DEFAULT_MIGRATION, file: upgradeMetricLogCurrentDefault },
 ];
 
 /** The scripts that convert one file at a time. */

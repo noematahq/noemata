@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { PUBLISHABLE } from './publishable_packages.mts';
 import { snapshotVersion } from './snapshot_version.mts';
 
 /**
@@ -52,52 +53,15 @@ import { snapshotVersion } from './snapshot_version.mts';
  * The tree is restored afterwards either way.
  */
 
-interface PublishablePackage {
-  /** Package name as published on npm — passed to `pnpm --filter`. */
-  name: string;
-  /** Workspace-relative path to the package's manifest. */
-  manifestPath: string;
-  /** Workspace-relative path to the package's directory (for `git clean`). */
-  dir: string;
-}
-
-/**
- * The packages this script snapshots, in publish order — dependencies before
- * their dependents, so `noemata` is not published before its integration
- * dependencies are available on the registry.
- */
-const PUBLISHABLE: readonly PublishablePackage[] = [
-  {
-    name: '@noemata/integration-sdk',
-    manifestPath: 'packages/integration-sdk/package.json',
-    dir: 'packages/integration-sdk',
-  },
-  {
-    name: '@noemata/integration-docker',
-    manifestPath: 'packages/integration-docker/package.json',
-    dir: 'packages/integration-docker',
-  },
-  {
-    name: '@noemata/integrations',
-    manifestPath: 'packages/integrations/package.json',
-    dir: 'packages/integrations',
-  },
-  {
-    name: '@noemata/vitest-instrumentation',
-    manifestPath: 'packages/instrumentations/vitest/package.json',
-    dir: 'packages/instrumentations/vitest',
-  },
-  { name: '@noemata/demo', manifestPath: 'packages/demo/package.json', dir: 'packages/demo' },
-  { name: 'noemata', manifestPath: 'apps/noemata-cli/package.json', dir: 'apps/noemata-cli' },
-];
-
 const rootDir = path.resolve(import.meta.dirname, '../../..');
 const args = process.argv.slice(2);
 const dryRun = args.includes('--dry-run');
 const tag = args.find((arg) => !arg.startsWith('--')) ?? 'canary';
 
 if (tag === 'latest') {
-  throw new Error('Refusing to snapshot under the `latest` dist-tag; use `pnpm release` for that.');
+  throw new Error(
+    'Refusing to snapshot under the `latest` dist-tag; use `pnpm release:publish` for that.',
+  );
 }
 if (!/^[a-z0-9][a-z0-9._-]*$/i.test(tag)) {
   throw new Error(`Invalid dist-tag \`${tag}\`: use letters, digits, \`.\`, \`-\`, or \`_\`.`);

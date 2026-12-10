@@ -7,10 +7,13 @@ import { useLinkAnchor } from '../link/use_link_anchor.ts';
 
 /**
  * Renders a pencil button for a done step. The button either reopens the step
- * through `onClick` or links to the page that edits it through `to`.
+ * through `onClick` or links to the page that edits it through `to`. A
+ * disabled link renders as a disabled button without an `href`.
  */
 export function StepEditButton(
-  props: { title: string } & ({ onClick: () => void } | { to: ResolvedLinkTarget | undefined }),
+  props: { title: string; disabled: boolean } & (
+    { onClick: () => void } | { to: ResolvedLinkTarget | undefined }
+  ),
 ) {
   const anchor = useLinkAnchor('to' in props ? (props.to ?? null) : null);
   const label = `Edit ${props.title}`;
@@ -24,12 +27,18 @@ export function StepEditButton(
   let control: ReactNode;
   if ('onClick' in props) {
     control = (
-      <IconButton {...button} onClick={props.onClick}>
+      <IconButton {...button} disabled={props.disabled} onClick={props.onClick}>
         <LuPencil />
       </IconButton>
     );
   } else if (anchor === undefined) {
     return null;
+  } else if (props.disabled) {
+    control = (
+      <IconButton {...button} disabled>
+        <LuPencil />
+      </IconButton>
+    );
   } else {
     control = (
       <IconButton {...button} asChild>

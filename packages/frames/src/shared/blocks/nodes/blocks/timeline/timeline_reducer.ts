@@ -477,6 +477,7 @@ function reduceTimeline(input: BlockTimelineInput) {
     // The cap control is shown when the events overflow the cap; a headless
     // render opens it in the same state.
     useMemo(() => () => (data.items.length > cap ? { row: {} } : null), [data, cap]),
+    'notify',
   );
   const onMoreClick = useMemo(
     () =>

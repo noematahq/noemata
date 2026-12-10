@@ -37,6 +37,8 @@ import type { BlockPanel } from '@noemata/frames-schema/blocks/nodes/blocks/pane
 import { blockPanelSchema } from '@noemata/frames-schema/blocks/nodes/blocks/panel/panel_schema.ts';
 import type { BlockProgress } from '@noemata/frames-schema/blocks/nodes/blocks/progress/progress_schema.ts';
 import { blockProgressSchema } from '@noemata/frames-schema/blocks/nodes/blocks/progress/progress_schema.ts';
+import type { BlockRedirect } from '@noemata/frames-schema/blocks/nodes/blocks/redirect/redirect_schema.ts';
+import { blockRedirectSchema } from '@noemata/frames-schema/blocks/nodes/blocks/redirect/redirect_schema.ts';
 import type { BlockSidebar } from '@noemata/frames-schema/blocks/nodes/blocks/sidebar/sidebar_schema.ts';
 import { blockSidebarSchema } from '@noemata/frames-schema/blocks/nodes/blocks/sidebar/sidebar_schema.ts';
 import type { BlockStack } from '@noemata/frames-schema/blocks/nodes/blocks/stack/stack_schema.ts';
@@ -164,6 +166,7 @@ export type Block =
   | BlockPanel
   | BlockPlot
   | BlockProgress
+  | BlockRedirect
   | BlockRow
   | BlockSidebar
   | BlockStack
@@ -231,6 +234,7 @@ export const blockSchema: Definition<Block> = ts.exact<Block>()(
         blockPanelSchema,
         blockPlotSchema,
         blockProgressSchema,
+        blockRedirectSchema,
         blockRowSchema,
         blockSidebarSchema,
         blockStackSchema,

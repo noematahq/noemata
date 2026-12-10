@@ -35,6 +35,7 @@ export default createInspectableElementReducer<BlockCheckboxInput, ElementCheckb
       checkedOf,
       // A headless render activates the change a click would make.
       useMemo(() => () => !checked, [checked]),
+      'notify',
     );
 
   const setChecked = useMemo((): StateSetter<boolean> | undefined => {

@@ -19,7 +19,7 @@ describe('isCommandSkipped', () => {
   });
 
   it('keeps every other failure', () => {
-    const failed = new CommandFailedError('exit 1');
+    const failed = new CommandFailedError({ message: 'exit 1' });
     expect({
       other: isCommandSkipped(failed),
       mixed: isCommandSkipped(new AggregateError([skipped, failed])),

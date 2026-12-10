@@ -24,6 +24,7 @@ import type { ElementMd } from '@noemata/frames/shared/blocks/nodes/blocks/md/md
 import type { ElementPage } from '@noemata/frames/shared/blocks/nodes/blocks/page/page_element.ts';
 import type { ElementPanel } from '@noemata/frames/shared/blocks/nodes/blocks/panel/panel_element.ts';
 import type { ElementProgress } from '@noemata/frames/shared/blocks/nodes/blocks/progress/progress_element.ts';
+import type { ElementRedirect } from '@noemata/frames/shared/blocks/nodes/blocks/redirect/redirect_element.ts';
 import type { ElementSidebar } from '@noemata/frames/shared/blocks/nodes/blocks/sidebar/sidebar_element.ts';
 import type { ElementStack } from '@noemata/frames/shared/blocks/nodes/blocks/stack/stack_element.ts';
 import type { ElementSwitch } from '@noemata/frames/shared/blocks/nodes/blocks/switch/switch_element.ts';
@@ -75,6 +76,7 @@ export type Element =
   | ElementPanel
   | ElementPlot
   | ElementProgress
+  | ElementRedirect
   | ElementSidebar
   | ElementStack
   | ElementSteps

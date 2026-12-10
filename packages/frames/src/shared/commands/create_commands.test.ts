@@ -162,6 +162,16 @@ async function failures(runs: Promise<unknown>[]) {
   );
 }
 
+/** Each rejection as its status, message, and the option it names. */
+async function optionFailures(runs: Promise<unknown>[]) {
+  const attempts = await Promise.allSettled(runs);
+  return attempts.map((attempt) =>
+    attempt.status === 'rejected' && CommandFailedError.is(attempt.reason)
+      ? [attempt.reason.statusCode, attempt.reason.message, attempt.reason.option]
+      : attempt,
+  );
+}
+
 describe('createEntry', () => {
   it('adds an entry to an existing file and keeps its formatting', async () => {
     const fixture = await createFrameFixture(FILES);
@@ -360,7 +370,7 @@ describe('createEntry', () => {
     const template = '@frames/mine/rules.templates.json#burst';
     const titled = { name: 'x', template, title: 'Bursts', schedule: false as const };
     expect(
-      await failures([
+      await optionFailures([
         run(fixture, createWorkflow, {
           ...titled,
           path: '@frames/acme/alerts.workflows.json',
@@ -388,12 +398,17 @@ describe('createEntry', () => {
       [
         400,
         '"@frames/acme/alerts.workflows.json" is managed by the "acme" pack. Create the workflow in a file you own.',
+        'path',
       ],
-      [400, '"@frames/mine/index.frame.json" is not a `*.workflows.json` file.'],
-      [400, 'No workflow template "@frames/mine/rules.templates.json#missing".'],
-      [400, 'Workflow template has no parameter "other".'],
-      [400, expect.stringContaining('The parameters do not match the template')],
-      [409, '"@frames/mine/alerts.workflows.json" already defines "check".'],
+      [400, '"@frames/mine/index.frame.json" is not a `*.workflows.json` file.', 'path'],
+      [400, 'No workflow template "@frames/mine/rules.templates.json#missing".', null],
+      [400, 'Workflow template has no parameter "other".', 'params'],
+      [
+        400,
+        'Parameter "threshold" does not match the template: Instance type "string" is invalid. Expected "number".',
+        'params.threshold',
+      ],
+      [409, '"@frames/mine/alerts.workflows.json" already defines "check".', 'name'],
     ]);
   });
 

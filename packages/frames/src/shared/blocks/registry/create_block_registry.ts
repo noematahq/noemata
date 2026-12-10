@@ -62,6 +62,7 @@ const blockLoaders: Record<BlockKeys, (() => Promise<{ default: Reducer }>) | Co
   '@block/pagination': core('@block/pagination'),
   '@block/panel': core('@block/panel'),
   '@block/progress': core('@block/progress'),
+  '@block/redirect': core('@block/redirect'),
   '@block/query_bar': core('@block/query_bar'),
   '@block/row': core('@block/row'),
   '@block/sidebar': core('@block/sidebar'),

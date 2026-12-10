@@ -35,7 +35,7 @@ function registry(onSignal?: (signal: AbortSignal) => void) {
       context.emit({ step: 1 });
       context.io.outro('Greeted.');
       if (context.args.ok === false) {
-        throw new CommandFailedError('Nobody to greet.');
+        throw new CommandFailedError('Nobody to greet.', { option: 'ok' });
       }
       return { greeted: context.host.name };
     },
@@ -63,10 +63,10 @@ describe('createRegistryCommandRunner', () => {
     ]);
   });
 
-  test('ends a run that throws a command failure with its message', async () => {
+  test('ends a run that throws a command failure with its message and option', async () => {
     const runner = createRegistryCommandRunner(registry(), () => ({ name: 'dev' }));
     expect((await events(runner, { ok: false })).at(-1)).toEqual({
-      failed: { message: 'Nobody to greet.' },
+      failed: { message: 'Nobody to greet.', option: 'ok' },
     });
   });
 

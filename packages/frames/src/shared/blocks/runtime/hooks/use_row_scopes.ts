@@ -182,7 +182,7 @@ export function useRowScopes(
   const hooks = getCurrentHooks();
   const slot = hooks.getHook<RowScopes>('row_scopes');
   if (!slot.state) {
-    const created = new RowScopes(new ScopePool<RowKey>(hooks, slot.key), hooks.batch);
+    const created = new RowScopes(new ScopePool<RowKey>(hooks, slot.key, false), hooks.batch);
     slot.state = created;
     const cleanup = (): void => created.dispose();
     slot.cleanup = cleanup;

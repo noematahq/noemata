@@ -1,5 +1,6 @@
 import { execFile, execFileSync } from 'node:child_process';
 import { promisify } from 'node:util';
+import { RELEASE_LABELS, releaseLabels } from '../release/release_labels.mts';
 import { rootDir } from './git_state.mts';
 
 /**
@@ -12,6 +13,9 @@ export type BranchPrInfo = {
   number: number;
   state: PrState;
   url: string;
+  /** The branch the PR targets. */
+  base: string;
+  labels: string[];
 };
 
 /**
@@ -61,7 +65,7 @@ async function fetchPrForBranch(branch: string): Promise<BranchPrInfo | undefine
         '--limit',
         String(HEAD_LOOKUP_LIMIT),
         '--json',
-        'number,state,url',
+        'number,state,url,baseRefName,labels',
       ],
       { cwd: rootDir, env: sanitizedGitEnv(), encoding: 'utf8' },
     );
@@ -136,7 +140,7 @@ export function fetchMergedHeadRefs(limit = 2000): MergedHeadRefs {
   return { byBranch, truncated: entries.length >= limit };
 }
 
-/** Parses `gh pr list --json number,state,url` output. */
+/** Parses `gh pr list --json number,state,url,baseRefName,labels` output. */
 export function parsePrList(stdout: string): BranchPrInfo[] {
   const raw = safeParseArray(stdout);
   const out: BranchPrInfo[] = [];
@@ -146,10 +150,24 @@ export function parsePrList(stdout: string): BranchPrInfo[] {
       entry !== null &&
       typeof (entry as { number?: unknown }).number === 'number' &&
       isPrState((entry as { state?: unknown }).state) &&
-      typeof (entry as { url?: unknown }).url === 'string'
+      typeof (entry as { url?: unknown }).url === 'string' &&
+      typeof (entry as { baseRefName?: unknown }).baseRefName === 'string' &&
+      Array.isArray((entry as { labels?: unknown }).labels)
     ) {
-      const record = entry as { number: number; state: PrState; url: string };
-      out.push({ number: record.number, state: record.state, url: record.url });
+      const record = entry as {
+        number: number;
+        state: PrState;
+        url: string;
+        baseRefName: string;
+        labels: { name: string }[];
+      };
+      out.push({
+        number: record.number,
+        state: record.state,
+        url: record.url,
+        base: record.baseRefName,
+        labels: record.labels.map(({ name }) => name),
+      });
     }
   }
   return out;
@@ -210,6 +228,28 @@ export function evaluatePrStateGate({ branch, pr }: PrStateGateInput): string | 
 }
 
 /**
+ * Pure decision: a rejection reason when an open PR against `main` lacks
+ * exactly one release label, or undefined when the push may proceed.
+ * `pnpm release:backport` picks the `patch` PRs onto the release branch, so
+ * each PR against `main` states which release it ships in. A PR against
+ * another branch, such as the parent of a stacked change, needs no label yet.
+ */
+export function evaluateReleaseLabelGate({ branch, pr }: PrStateGateInput): string | undefined {
+  if (branch === undefined || pr === undefined || pr.state !== 'OPEN' || pr.base !== 'main') {
+    return undefined;
+  }
+  const found = releaseLabels(pr.labels);
+  if (found.length === 1) {
+    return undefined;
+  }
+  return (
+    `PR #${pr.number} for '${branch}' has ${found.length === 0 ? 'no release label' : `the labels ${found.join(' and ')}`} (${pr.url}). ` +
+    `Give it exactly one: \`gh pr edit ${pr.number} --add-label ${RELEASE_LABELS.patch}\` for a change that ` +
+    `also ships in the next patch release, or \`--add-label ${RELEASE_LABELS.nextMinor}\` otherwise.`
+  );
+}
+
+/**
  * Looks up each named branch's PR concurrently and returns the first blocking
  * reason. Returns undefined when no branch is blocked or `gh` cannot answer;
  * the guard then fails open.
@@ -220,6 +260,10 @@ export async function checkPrStateGates(
   const named = branches.filter((branch) => branch !== undefined);
   const prs = await Promise.all(named.map(fetchPrForBranch));
   return named
-    .map((branch, index) => evaluatePrStateGate({ branch, pr: prs[index] }))
+    .map(
+      (branch, index) =>
+        evaluatePrStateGate({ branch, pr: prs[index] }) ??
+        evaluateReleaseLabelGate({ branch, pr: prs[index] }),
+    )
     .find((block) => block !== undefined);
 }

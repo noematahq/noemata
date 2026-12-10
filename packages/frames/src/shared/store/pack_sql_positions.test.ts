@@ -72,7 +72,7 @@ test('all shipped fragment declarations have a specific SQL role', () => {
     order_by: 6,
     predicate: 1874,
     relation: 2778,
-    select_item: 6614,
+    select_item: 6613,
     statement: 82,
   });
 });

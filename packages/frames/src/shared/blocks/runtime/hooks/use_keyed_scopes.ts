@@ -42,11 +42,25 @@ interface KeyedScopesState {
 }
 
 export function useKeyedScopes(keys: Iterable<string>): KeyedScopes {
+  return usePooledScopes('keyed_scopes', keys, false);
+}
+
+/**
+ * Creates keyed scopes that own their zones. Use these when a caller must
+ * track whether work started by one key has settled, such as an action
+ * activation. The caller's zone still tracks the child work and receives its
+ * invalidations. Dropping a key cancels that scope's pending tasks.
+ */
+export function useActivationScopes(keys: Iterable<string>): KeyedScopes {
+  return usePooledScopes('activation_scopes', keys, true);
+}
+
+function usePooledScopes(type: string, keys: Iterable<string>, ownZones: boolean): KeyedScopes {
   const hooks = getCurrentHooks();
-  const slot = hooks.getHook<KeyedScopesState>('keyed_scopes');
+  const slot = hooks.getHook<KeyedScopesState>(type);
 
   if (!slot.state) {
-    const pool = new ScopePool<string>(hooks, slot.key);
+    const pool = new ScopePool<string>(hooks, slot.key, ownZones);
     const state: KeyedScopesState = {
       pool,
       live: new Set<string>(),

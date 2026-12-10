@@ -48,6 +48,14 @@ or "switched approach to Z"). Re-assess the full change on every review pass.
   DDL, or shared workflow state. Remove snapshots that would misread the
   files. `pnpm all` detects generated schema changes only when a release
   serves that version.
+- **Release label.** Give the PR exactly one of the labels `patch` and
+  `next-minor` with `gh pr edit <number> --add-label <label>`. Use `patch` when
+  the change also belongs in the next patch release: its changesets are `patch`
+  or absent, and it does not depend on a change the latest release lacks.
+  `pnpm release:backport` cherry-picks `patch` PRs onto the release branch. A PR
+  with a `minor` changeset, a migration, or a schema-version change is
+  `next-minor`. The pre-push guard requires exactly one release label on every
+  open PR against `main`.
 - **Migration label.** If the PR adds a migration script, apply the `migration`
   label with `gh pr edit <number> --add-label migration`.
 - **ClickHouse / SQL & the `noemata-clickhouse` skill.** For any non-mundane

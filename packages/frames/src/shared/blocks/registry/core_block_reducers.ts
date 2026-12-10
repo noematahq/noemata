@@ -22,6 +22,7 @@ import pageReducer from '../nodes/blocks/page/page_reducer.ts';
 import paginationReducer from '../nodes/blocks/pagination/pagination_reducer.ts';
 import panelReducer from '../nodes/blocks/panel/panel_reducer.ts';
 import progressReducer from '../nodes/blocks/progress/progress_reducer.ts';
+import redirectReducer from '../nodes/blocks/redirect/redirect_reducer.ts';
 import queryBarReducer from '../nodes/blocks/query_bar/query_bar_reducer.ts';
 import rowReducer from '../nodes/blocks/row/row_reducer.ts';
 import sidebarReducer from '../nodes/blocks/sidebar/sidebar_reducer.ts';
@@ -57,6 +58,7 @@ export const coreBlockReducers = {
   '@block/pagination': paginationReducer,
   '@block/panel': panelReducer,
   '@block/progress': progressReducer,
+  '@block/redirect': redirectReducer,
   '@block/query_bar': queryBarReducer,
   '@block/row': rowReducer,
   '@block/sidebar': sidebarReducer,

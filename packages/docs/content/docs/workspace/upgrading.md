@@ -177,3 +177,11 @@ The command refuses a name it cannot replace with an expression over the same ta
 `2026-11-24-block-foreach` converts `@block/for` blocks in schema version 15 or earlier to the `fragment` variant of `@block/foreach`. The migration renames `each` to `from` and maps `as` and `index_as` to `as: { "row": …, "index": … }`. Omitted keys default to `item` and `index`. A string `each` becomes a one-element array because `from` reads strings as table names. The child block stays unchanged.
 
 The command refuses a block that sets both `@block/for` and `@block/foreach`. Keep one of them, then rerun the upgrade. A `@block/for` without `each` is unchanged, and validation reports it.
+
+## Migrations dated 2026-12-10
+
+### Metric log default migration
+
+The `@clickhouse` pack enables `metric_log_current`, which reads `system.metric_log`, and disables `metric_log`, which reads `merge('system', '^metric_log(_[0-9]+)?$')`. Migration `2026-12-10-metric-log-current-default` preserves an override's selection when it sets `enabled` on `metric_log`, `metric_log_all`, or `metric_log_current`. For entries whose `enabled` value the override leaves unset, the migration writes the previous default when that default changed: `true` for `metric_log` and `false` for `metric_log_current`. For example, an override that only disables `metric_log_all` continues to read `metric_log`. Writing these defaults preserves the override’s previous selection as the pack defaults change. The migration leaves other files and overrides unchanged.
+
+Without an override that changes these entries, the workspace reads `system.metric_log`. Rows written before the last ClickHouse schema upgrade are excluded from server metrics views. To include them, run `noemata resource enable @frames/@clickhouse/views/metrics/system_logs.resources.json#metric_log` and `noemata resource disable @frames/@clickhouse/views/metrics/system_logs.resources.json#metric_log_current`.

@@ -1,4 +1,4 @@
-import { BehaviorSubject } from 'rxjs';
+import { BehaviorSubject, of } from 'rxjs';
 import { fromExternalVariant } from '@noemata/std/variant.ts';
 import { expr } from '@noemata/frames-schema/blocks/expression.ts';
 import {
@@ -20,6 +20,7 @@ import { useEffect } from '../../runtime/hooks/use_effect.ts';
 import { useMemo } from '../../runtime/hooks/use_memo.ts';
 import { useObservable } from '../../runtime/hooks/use_observable.ts';
 import { BLOCK_ACTION } from '../../runtime/node.ts';
+import { useActionRun, type ActionActivation, type ActionRun } from './action/use_action_run.ts';
 import { literalExtend } from './context/literal_extend.ts';
 
 /** Sequence behind each trigger's registration id. */
@@ -49,6 +50,16 @@ export function triggerableDetail(
   };
 }
 
+/**
+ * How an activator reports an action. `notify` mounts the action as a detail
+ * node: a failure goes to the host notifier and the engine error channel, and
+ * the activation ends when the action settles or fails. `inline` runs the
+ * action in the activator and returns the run in `run`, so the activator shows
+ * its output and failure itself; the run is kept until the next activation or
+ * `clear`.
+ */
+export type ActionReporting = 'notify' | 'inline';
+
 /** State and callbacks for one triggerable selection. */
 export interface TriggerableSelection<T> {
   /** Activate the triggerable for this selection. Absent without a trigger. */
@@ -70,6 +81,10 @@ export interface TriggerableSelection<T> {
   selected$: BehaviorSubject<T | null>;
   /** Whether an action is running for the current selection. */
   busy: boolean;
+  /** The action's run with `inline` reporting, or `null` without one. */
+  run: ActionRun | null;
+  /** Clears the selection, which closes a surface and drops an inline run. */
+  clear(): void;
 }
 
 /**
@@ -90,6 +105,7 @@ export function useTriggerableSelection<T>(
   trigger: Triggerable | undefined,
   rowOf: (selection: T) => Record<string, unknown>,
   sample: (() => T | null) | null,
+  reporting: ActionReporting,
 ): TriggerableSelection<T> {
   const arm = useMemo<TriggerableArm | undefined>(
     () => (trigger === undefined ? undefined : triggerableArm(trigger)),
@@ -158,14 +174,33 @@ export function useTriggerableSelection<T>(
   const ariaHasPopup = useMemo(() => (arm ? triggerableAriaHasPopup(arm) : undefined), [arm]);
   const openExpr = useMemo(() => expr('@expr/raw', open$), [open$]);
 
+  const inlineAction =
+    reporting === 'inline' && arm !== undefined && 'action' in arm ? arm.action : null;
+  const run = useActionRun(
+    inlineAction,
+    useMemo(
+      (): ActionActivation | null =>
+        inlineAction === null || selected === null
+          ? null
+          : {
+              key: String(activation),
+              context: new Map(
+                Object.entries(rowOf(selected)).map(([name, value]) => [name, of(value)]),
+              ),
+            },
+      [inlineAction, selected, rowOf, activation],
+    ),
+  );
+
   const detail = useMemo(
     (): Node | null =>
-      arm && selected !== null
+      arm && selected !== null && inlineAction === null
         ? triggerableDetail(arm, rowOf(selected), openExpr, activation)
         : null,
-    [arm, selected, rowOf, openExpr, activation],
+    [arm, selected, rowOf, openExpr, activation, inlineAction],
   );
   const children = useMemo(() => (detail === null ? [] : [detail]), [detail]);
+  const clear = useMemo(() => () => open$.next(false), [open$]);
 
   return {
     onActivate,
@@ -175,6 +210,11 @@ export function useTriggerableSelection<T>(
     children,
     selected,
     selected$,
-    busy: arm !== undefined && 'action' in arm && selected !== null,
+    busy:
+      inlineAction === null
+        ? arm !== undefined && 'action' in arm && selected !== null
+        : run.running,
+    run: inlineAction === null ? null : run,
+    clear,
   };
 }

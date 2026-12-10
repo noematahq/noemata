@@ -91,7 +91,7 @@ export function useRowInteraction<T>(options: {
   sample: (() => T | null) | null;
 }): RowInteraction<T> {
   const { click, link, rowOf, sample } = options;
-  const selection = useTriggerableSelection<T>(click, rowOf, sample);
+  const selection = useTriggerableSelection<T>(click, rowOf, sample, 'notify');
   const { target, rows, defaultLabel, labelSize } = link;
   const links = useMemo(
     () => (target === undefined ? null : rowLinkNodes(target, rows, defaultLabel, labelSize)),

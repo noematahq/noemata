@@ -62,7 +62,7 @@ Expressions provide blocks with database results, state, and other values. Query
 - **[Inputs & controls](inputs-and-controls.md)** — let the reader steer: time ranges, search, filters, switches, buttons.
 - **[Content & media](content-and-media.md)** — text and static content: Markdown, code, icons, badges, banners, tooltips, links.
 - **[Composition & reuse](composition-and-reuse.md)** — embed frames and pull in reusable pieces and context.
-- **[Control flow](control-flow.md)** — shape the tree itself: repeat per row, branch on a value, defer until scrolled to.
+- **[Control flow](control-flow.md)** — shape the tree itself: repeat per row, branch on a value, defer until scrolled to, or redirect.
 
 ## Next
 

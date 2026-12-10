@@ -26,7 +26,7 @@ export function effectiveConfigure(definition: TemplateDefinition<unknown>): For
  *
  * - a string with `enum` is a `select`; `format: "secret"` is a `secret`;
  *   `format: "date"` or `"date-time"` is a `date`; `format: "duration"` or
- *   the duration pattern is a `duration`; any other string is `text`
+ *   the duration pattern is a `duration`; any other string is `text` and retains its `pattern`
  * - `number` is `number`, with `minimum` and `maximum`; `multipleOf: 1` makes it an integer
  * - `boolean` is `confirm`
  * - an array of strings with `items.enum` is a `multiselect`
@@ -89,7 +89,12 @@ function deriveFieldKind(property: JSONSchemaTypeObject): FormFieldInput | null 
       if (property.format === 'duration' || property.pattern === DURATION_PATTERN) {
         return { duration: withDefault };
       }
-      return { text: withDefault };
+      return {
+        text: {
+          ...withDefault,
+          ...(property.pattern !== undefined && { pattern: property.pattern }),
+        },
+      };
     }
     case 'number':
       return {

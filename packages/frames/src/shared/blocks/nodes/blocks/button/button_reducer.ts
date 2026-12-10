@@ -41,6 +41,7 @@ export default createBlockToElementReducer<BlockButtonInput, ElementButton>((pro
     props.click,
     noFields,
     clickSample,
+    'notify',
   );
   const onClick = useMemo(() => () => onActivate?.(true), [onActivate]);
 

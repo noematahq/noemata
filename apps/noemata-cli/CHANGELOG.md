@@ -1,5 +1,35 @@
 # noemata
 
+## 0.3.0
+
+### Minor Changes
+
+- c546800: Create forms under **Manage** validate fields and show command results as they arrive.
+
+  - Secret fields select a created secret after its command succeeds. A failed command shows its error in the field, which users can submit again.
+  - Text fields accept a `pattern`, including patterns derived from template parameters. A value that does not match shows an error beside the field and blocks form advancement. The GitHub connector template documents the accepted characters for `owner` and `repo`.
+  - A form submit step can validate its values with `check`. The button stays disabled while the check is pending or failed. If a failed check or submit identifies a field, the form returns to that field's step and shows the error there. Other failures appear in the submit step, with an **Edit** button for each field step. Returning to the submit step runs `check` again. Create forms dry-run the command during **Review**, so invalid parameters and existing entry names block **Create**.
+  - A submit step can run an expression. The button stays busy until the run settles, and the fields and step navigation stay disabled until then. After success, the form renders the optional `success` block with the output available as `run`, and keeps the button disabled. Without a `success` block, the form becomes available again. Create forms open the entry kind's list page after **Create** and show a notification naming the created entry and file.
+  - `@block/redirect` navigates to a link target when it renders and can show a `success` or `error` notification. The redirect replaces the current history entry.
+
+  The `pattern`, `check`, and `success` fields and `@block/redirect` raise `schema_version` to 18.
+
+- 207de2e: The `@clickhouse` pack enables the `metric_log_current` inline view, which reads `system.metric_log`, and disables `metric_log`, which reads `merge('system', '^metric_log(_[0-9]+)?$')`. ClickHouse retains renamed `metric_log` tables, and `merge` reads the full `metrics` map from each table. On the demo, an observed 4-hour `server_metrics` panel used 48 ms of CPU through `metric_log_current` and 520 ms through `metric_log` across eight versions.
+
+  The default excludes rows written before the last ClickHouse schema upgrade from server metrics views. To include those rows, enable `metric_log` and disable `metric_log_current`. The upgrade migration preserves overrides that set `enabled` on any of the three `metric_log` entries. See "Metric log default migration" in the upgrade guide.
+
+### Patch Changes
+
+- Updated dependencies [c546800]
+- Updated dependencies [207de2e]
+  - @noemata/integrations@0.3.0
+  - @noemata/noemata-app@0.0.3
+  - @noemata/integration-sdk@0.3.0
+  - @noemata/demo@0.3.0
+  - @noemata/clickhouse@1.0.3
+  - @noemata/deployment@1.0.3
+  - @noemata/noemata-api@1.0.3
+
 ## 0.2.1
 
 ### Patch Changes

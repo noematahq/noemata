@@ -8,6 +8,7 @@ it('derives one field per parameter from the schema vocabulary', () => {
       type: 'object',
       properties: {
         name: { type: 'string', description: 'Entry name' },
+        owner: { type: 'string', pattern: '^[a-z]+$' },
         level: { type: 'string', enum: ['warning', 'critical'], default: 'warning' },
         token: { type: 'string', format: 'secret' },
         from: { type: 'string', format: 'date-time' },
@@ -25,6 +26,7 @@ it('derives one field per parameter from the schema vocabulary', () => {
     form: {
       fields: [
         { key: 'params.name', title: 'name', description: 'Entry name', required: true, text: {} },
+        { key: 'params.owner', title: 'owner', text: { pattern: '^[a-z]+$' } },
         {
           key: 'params.level',
           title: 'level',

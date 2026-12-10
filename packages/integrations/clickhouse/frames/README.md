@@ -46,21 +46,23 @@ Two kinds of `system.*` tables feed the views:
    table is missing.
    The views read each history log through the inline view of the same name
    in `views/<view>/system_logs.resources.json`. Each log has three entries:
-   - `<log>` (enabled) reads `merge('system', '^<log>(_[0-9]+)?$')`. After a
-     schema upgrade, ClickHouse renames the old table to `<log>_<n>` and keeps
-     it; the old rows stay readable until their TTL ends.
-   - `<log>_current` (disabled) reads `system.<log>` only. Rows written before
-     the last schema upgrade drop out of the views.
+   - `<log>` reads `merge('system', '^<log>(_[0-9]+)?$')`. After a
+     schema upgrade, ClickHouse renames the old table to `<log>_<n>` and retains
+     it. Its rows remain readable until their TTL expires. This entry is
+     enabled for every log except `metric_log`.
+   - `<log>_current` reads only `system.<log>`. Rows written before the last
+     schema upgrade are excluded from the views. This entry is enabled only
+     for `metric_log`.
    - `<log>_all` (disabled) reads `system.all_<log>`, which ClickHouse 26.10
      creates over the same tables as the `merge` entry.
 
-   Run `noemata resource enable` on one entry and `noemata resource disable`
-   on `<log>` to switch. Measured on the demo (ClickHouse 26.10, one replica,
-   every older version empty), the `merge` entry adds 4–9 ms to a query that
-   reads no rows. `metric_log` is the exception. ClickHouse keeps every
-   renamed version (8 on the demo, about 2,000 columns each).
-   A 4-hour `server_metrics` panel used 520 ms of CPU through `metric_log`
-   and 48 ms through `metric_log_current`.
+   To switch sources, enable one entry and disable the currently enabled
+   entry with `noemata resource enable` and `noemata resource disable`. On the
+   demo (ClickHouse 26.10, one replica, with every older version empty), the
+   `merge` entry added 4–9 ms to a query that reads no rows. `metric_log` has
+   higher costs: ClickHouse retains eight renamed versions on the demo, each
+   with about 2,000 columns. A 4-hour `server_metrics` panel used 520 ms of
+   CPU through `metric_log` and 48 ms through `metric_log_current`.
    `opentelemetry_span_log` reads about 20 times as many rows through `merge`,
    because the older version has a different sorting key. A `ProfileEvent_*`
    alias of the bucketed `metric_log` reads the whole `metrics` map when the

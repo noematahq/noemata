@@ -67,7 +67,13 @@ interface StringDefault {
  * form context, so it can read other fields; an unedited field follows it.
  */
 export type FormFieldInput =
-  | { text: StringDefault & { placeholder?: string } }
+  | {
+      text: StringDefault & {
+        placeholder?: string;
+        /** An ECMAScript regular expression that the text value must match. */
+        pattern?: string;
+      };
+    }
   | {
       number: {
         default?: ExpressibleNumber;
@@ -156,7 +162,10 @@ function fieldVariant<K extends FormFieldKind, P>(kind: K, props: Schema<P>) {
 export const formFieldSchema: Definition<FormField> = blocksDocument.def(
   'FormField',
   ts.oneOf([
-    fieldVariant('text', ts.object({ ...stringDefault, placeholder: ts.string() }, closed)),
+    fieldVariant(
+      'text',
+      ts.object({ ...stringDefault, placeholder: ts.string(), pattern: ts.string() }, closed),
+    ),
     fieldVariant(
       'number',
       ts.object(

@@ -3,7 +3,8 @@ import { createTestHooks } from './hooks_test_utils.ts';
 import { UndeclaredScopeKeyError } from './hooks_errors.ts';
 import { useEffect } from './use_effect.ts';
 import { useMemo } from './use_memo.ts';
-import { useBranchScope, useKeyedScopes } from './use_keyed_scopes.ts';
+import { getCurrentHooks } from './hooks_context.ts';
+import { useActivationScopes, useBranchScope, useKeyedScopes } from './use_keyed_scopes.ts';
 
 describe('useKeyedScopes', () => {
   test('runs a callback in its key’s scope, reusing it across cycles', () => {
@@ -160,6 +161,58 @@ describe('useBranchScope', () => {
     expect(cleanup).toHaveBeenCalledTimes(2);
     expect(initialised).toBe(3);
 
+    hooks.dispose();
+  });
+});
+
+describe('useActivationScopes', () => {
+  test('settles each scope on its own tasks and cancels them when its key is dropped', async () => {
+    const { hooks, zone } = createTestHooks();
+    let release = (): void => {};
+    const started: { signal: AbortSignal | null } = { signal: null };
+    const parentTask = zone.run(
+      () =>
+        new Promise<void>((resolve) => {
+          release = resolve;
+        }),
+    );
+    const cycle = (keys: string[], start: boolean) =>
+      hooks.cycle(() => {
+        const scopes = useActivationScopes(keys);
+        return keys.map((key) =>
+          scopes.run(key, () => {
+            const scopeZone = getCurrentHooks().zone;
+            if (start) {
+              void scopeZone.run(({ signal }: { signal: AbortSignal }) => {
+                started.signal = signal;
+                return new Promise<void>(() => {});
+              });
+            }
+            return scopeZone.isSettled();
+          }),
+        );
+      });
+
+    const idle = cycle(['a'], false);
+    const running = cycle(['a', 'b'], true);
+    const parentSettled = zone.isSettled();
+    cycle([], false);
+    release();
+    await parentTask;
+
+    expect({
+      idle,
+      running,
+      parentSettled,
+      aborted: started.signal?.aborted,
+      settledAfterDrop: zone.isSettled(),
+    }).toEqual({
+      idle: [true],
+      running: [false, false],
+      parentSettled: false,
+      aborted: true,
+      settledAfterDrop: true,
+    });
     hooks.dispose();
   });
 });

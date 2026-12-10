@@ -9,7 +9,14 @@ import type { CommandFormat } from '@noemata/commands/command_results.ts';
  * `Table` for `arrow`.
  */
 export type CommandRunEvent =
-  { log: string } | CommandProgressEvent | { outcome: unknown } | { failed: { message: string } };
+  { log: string } | CommandProgressEvent | { outcome: unknown } | { failed: CommandFailure };
+
+/** A failed run: the message, and the command option it concerns when the command names one. */
+export interface CommandFailure {
+  message: string;
+  /** The option as a dotted path, such as `name` or `params.owner`. */
+  option?: string;
+}
 
 /** Runs a named command with its arguments and emits run events. */
 export interface CommandRunner {

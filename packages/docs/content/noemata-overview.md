@@ -172,7 +172,7 @@ installed frames plus the reference are the source of truth.
     - `pages/blocks/index.md` — **Blocks** — Blocks are the `@block/*` components a page is built from — they arrange other blocks, draw charts, take input, or branch on a condition.
       - `pages/blocks/composition-and-reuse.md` — **Composition & reuse** — Blocks for embedding frames, reusing templates, and providing context to child blocks.
       - `pages/blocks/content-and-media.md` — **Content & media** — Blocks for text and static content — Markdown, code, icons, badges, banners, tooltips, links.
-      - `pages/blocks/control-flow.md` — **Control flow** — Blocks that shape the tree itself — repeat per row, branch on a value, defer until scrolled to.
+      - `pages/blocks/control-flow.md` — **Control flow** — Blocks that shape the tree itself — repeat per row, branch on a value, defer until scrolled to, or redirect.
       - `pages/blocks/inputs-and-controls.md` — **Inputs & controls** — Blocks that let the reader steer — time ranges, search, filters, switches, buttons.
       - `pages/blocks/layout-and-containers.md` — **Layout & containers** — Blocks that arrange and group other blocks — stacks, grids, panels, tabs, drawers.
       - `pages/blocks/visualization.md` — **Visualization** — Blocks that draw your data — plots, stats, tables, arcs, treemaps, graphs.
@@ -239,7 +239,7 @@ this set or a workflow effect. Other types throw
 
 <!-- BEGIN GENERATED: block-expression-types -->
 
-**Blocks** (59) — @block/accordion, @block/arc, @block/badge, @block/banner, @block/box, @block/button, @block/case, @block/checkbox, @block/code, @block/column, @block/context, @block/crosshair, @block/cycle, @block/drawer, @block/facet, @block/field_filter, @block/filter_bar, @block/filter_context, @block/foreach, @block/form, @block/fragment, @block/frame, @block/from_block_json, @block/graph, @block/grid, @block/icon, @block/kv, @block/layers, @block/lazy, @block/link, @block/md, @block/option, @block/outlet, @block/page, @block/pagination, @block/panel, @block/plot, @block/progress, @block/query_bar, @block/row, @block/search, @block/session, @block/sidebar, @block/stack, @block/stat, @block/steps, @block/switch, @block/table, @block/tabs, @block/text, @block/timeline, @block/timerange, @block/tooltip, @block/treemap, @block/use, @block/use_lazy, @block/waffle, @block/waterfall, @block/workflows.
+**Blocks** (60) — @block/accordion, @block/arc, @block/badge, @block/banner, @block/box, @block/button, @block/case, @block/checkbox, @block/code, @block/column, @block/context, @block/crosshair, @block/cycle, @block/drawer, @block/facet, @block/field_filter, @block/filter_bar, @block/filter_context, @block/foreach, @block/form, @block/fragment, @block/frame, @block/from_block_json, @block/graph, @block/grid, @block/icon, @block/kv, @block/layers, @block/lazy, @block/link, @block/md, @block/option, @block/outlet, @block/page, @block/pagination, @block/panel, @block/plot, @block/progress, @block/query_bar, @block/redirect, @block/row, @block/search, @block/session, @block/sidebar, @block/stack, @block/stat, @block/steps, @block/switch, @block/table, @block/tabs, @block/text, @block/timeline, @block/timerange, @block/tooltip, @block/treemap, @block/use, @block/use_lazy, @block/waffle, @block/waterfall, @block/workflows.
 
 **Expressions** (66) — @expr/_derive, @expr/_fn, @expr/autocomplete, @expr/baseline, @expr/case, @expr/cel, @expr/changes, @expr/color, @expr/combine_latest, @expr/command, @expr/concat, @expr/context, @expr/context_state, @expr/data_table, @expr/densify, @expr/derive, @expr/empty_table, @expr/filter, @expr/from_arrays, @expr/from_arrow, @expr/from_columns, @expr/from_connectors, @expr/from_csv, @expr/from_expression_json, @expr/from_json, @expr/from_resources, @expr/from_rows, @expr/from_secrets, @expr/from_settings, @expr/from_templates, @expr/from_view_measures, @expr/from_view_tables, @expr/from_workflows, @expr/get, @expr/get_context, @expr/grouping_set, @expr/handlebars, @expr/json_parse, @expr/literal, @expr/local_state, @expr/map, @expr/merge_map, @expr/nest, @expr/object, @expr/omit, @expr/paired_query, @expr/pick, @expr/pipeline, @expr/query, @expr/range_query, @expr/raw, @expr/resolve, @expr/scalar, @expr/set_context, @expr/set_workflow_state, @expr/spread, @expr/state, @expr/struct/query, @expr/timerange, @expr/timeseries_query, @expr/unbound_query, @expr/unnest, @expr/url_state, @expr/use, @expr/use_lazy, @expr/workflow_state.
 
@@ -258,7 +258,7 @@ aggregation and declares no objective. See `frames/measures.md`.
 ### Reference names the view or query already defines
 
 Use a value only once it exists in the view's scalars or the query's `select`
-— add it there first, and match the names in the file exactly. An undefined
+— add it there first, and match its name exactly. An undefined
 name throws `Unknown expression identifier`. In `select`/`group_by` a string
 is SQL (`m.MetricName` qualifies, yielding a column named `MetricName`);
 `{ "identifier": "a.b" }` names one column.

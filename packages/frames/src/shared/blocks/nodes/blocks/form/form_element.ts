@@ -64,6 +64,8 @@ export interface ElementFormStep {
 export interface ElementFormWizard {
   /** Index of the step being filled, or the length of `steps` while the submit step shows. */
   active: number;
+  /** Whether the submit step's run is in progress. Navigation does nothing until it ends. */
+  busy: boolean;
   /** Advances when every active field is valid and shows messages for invalid fields. */
   next(): void;
   back(): void;
@@ -78,6 +80,12 @@ export interface ElementFormSubmit {
   onSubmit(): void;
   /** Whether the submit action is running; the form is disabled while it runs. */
   busy: boolean;
+  /**
+   * Whether the button is disabled. The submit step's button is disabled while
+   * its `check` is pending or failed, and the form's button while the submit
+   * step's run is in progress.
+   */
+  disabled: boolean;
   /** `aria-haspopup` value advertised when `submit` opens a surface. */
   ariaHasPopup?: TriggerableAriaHasPopup;
   /** Whether the submit surface is open. */
@@ -89,7 +97,12 @@ type ElementFormInput = {
   wizard: ElementFormWizard | null;
   /** The final step that the submit button opens, or `null` when it runs the submit triggerable. */
   submitStep:
-    (Pick<ElementStepProps, 'title' | 'description'> & { submit: ElementFormSubmit }) | null;
+    | (Pick<ElementStepProps, 'title' | 'description'> & {
+        submit: ElementFormSubmit;
+        /** The message of a failed `check` or `submit` that names no field. */
+        error?: string;
+      })
+    | null;
   /** Steps finished before the form, shown as done above the wizard's steps. */
   completedSteps: ElementStepProps[];
   steps: ElementFormStep[];
@@ -105,6 +118,8 @@ type ElementFormInput = {
     preview?: Node;
     /** The submit step's block, with the submitted values bound, while the step shows. */
     submitStep?: Node;
+    /** The submit step's `success`, rendered after an action `submit` succeeds with its output bound as `run`. */
+    success?: Node;
     /** Each completed step's summary block, keyed by index. */
     completed?: Record<string, Node>;
     /** Each step's `preview` and the `preview` of each of its fields, by field key. */

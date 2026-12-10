@@ -1,5 +1,14 @@
 # @noemata/noemata-app
 
+## 0.0.3
+
+### Patch Changes
+
+- @noemata/clickhouse@1.0.3
+- @noemata/deployment@1.0.3
+- @noemata/noemata-api@1.0.3
+- @noemata/noemata-scheduler@1.0.3
+
 ## 0.0.2
 
 ### Patch Changes

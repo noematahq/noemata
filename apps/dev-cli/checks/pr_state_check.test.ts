@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   evaluatePrStateGate,
+  evaluateReleaseLabelGate,
   parseMergedHeadList,
   parsePrList,
   pickNewest,
@@ -13,16 +14,22 @@ const OPEN_PR: BranchPrInfo = {
   number: 42,
   state: 'OPEN',
   url: 'https://github.com/org/repo/pull/42',
+  base: 'main',
+  labels: ['next-minor'],
 };
 const MERGED_PR: BranchPrInfo = {
   number: 42,
   state: 'MERGED',
   url: 'https://github.com/org/repo/pull/42',
+  base: 'main',
+  labels: ['next-minor'],
 };
 const CLOSED_PR: BranchPrInfo = {
   number: 42,
   state: 'CLOSED',
   url: 'https://github.com/org/repo/pull/42',
+  base: 'main',
+  labels: ['next-minor'],
 };
 
 describe('evaluatePrStateGate', () => {
@@ -51,14 +58,63 @@ describe('evaluatePrStateGate', () => {
   });
 });
 
+describe('evaluateReleaseLabelGate', () => {
+  it('allows an open PR against main with exactly one release label', () => {
+    expect({
+      nextMinor: evaluateReleaseLabelGate({ branch: BRANCH, pr: OPEN_PR }),
+      patch: evaluateReleaseLabelGate({
+        branch: BRANCH,
+        pr: { ...OPEN_PR, labels: ['migration', 'patch'] },
+      }),
+    }).toEqual({ nextMinor: undefined, patch: undefined });
+  });
+
+  it('blocks an open PR against main without a release label, or with both', () => {
+    expect({
+      none: evaluateReleaseLabelGate({ branch: BRANCH, pr: { ...OPEN_PR, labels: ['migration'] } }),
+      both: evaluateReleaseLabelGate({
+        branch: BRANCH,
+        pr: { ...OPEN_PR, labels: ['patch', 'next-minor'] },
+      }),
+    }).toEqual({
+      none:
+        "PR #42 for 'claude/feature' has no release label (https://github.com/org/repo/pull/42). " +
+        'Give it exactly one: `gh pr edit 42 --add-label patch` for a change that also ships in the next patch release, or `--add-label next-minor` otherwise.',
+      both:
+        "PR #42 for 'claude/feature' has the labels patch and next-minor (https://github.com/org/repo/pull/42). " +
+        'Give it exactly one: `gh pr edit 42 --add-label patch` for a change that also ships in the next patch release, or `--add-label next-minor` otherwise.',
+    });
+  });
+
+  it('allows a PR against another branch, a branch without a PR, and a merged PR', () => {
+    expect({
+      stacked: evaluateReleaseLabelGate({
+        branch: BRANCH,
+        pr: { ...OPEN_PR, base: 'claude/parent', labels: [] },
+      }),
+      releaseBranch: evaluateReleaseLabelGate({
+        branch: BRANCH,
+        pr: { ...OPEN_PR, base: 'release/0.2', labels: [] },
+      }),
+      none: evaluateReleaseLabelGate({ branch: BRANCH, pr: undefined }),
+      merged: evaluateReleaseLabelGate({ branch: BRANCH, pr: { ...MERGED_PR, labels: [] } }),
+    }).toEqual({
+      stacked: undefined,
+      releaseBranch: undefined,
+      none: undefined,
+      merged: undefined,
+    });
+  });
+});
+
 describe('pickNewest', () => {
   it('returns undefined for an empty list', () => {
     expect(pickNewest([])).toBeUndefined();
   });
 
   it('picks the PR with the highest number', () => {
-    const older: BranchPrInfo = { number: 100, state: 'MERGED', url: 'u1' };
-    const newer: BranchPrInfo = { number: 150, state: 'OPEN', url: 'u2' };
+    const older: BranchPrInfo = { ...MERGED_PR, number: 100, url: 'u1' };
+    const newer: BranchPrInfo = { ...OPEN_PR, number: 150, url: 'u2' };
     expect(pickNewest([older, newer])).toEqual(newer);
     expect(pickNewest([newer, older])).toEqual(newer);
   });
@@ -67,20 +123,37 @@ describe('pickNewest', () => {
 describe('parsePrList', () => {
   it('parses a valid entry', () => {
     const parsed = parsePrList(
-      JSON.stringify([{ number: 7, state: 'MERGED', url: 'https://example/pull/7' }]),
+      JSON.stringify([
+        {
+          number: 7,
+          state: 'MERGED',
+          url: 'https://example/pull/7',
+          baseRefName: 'main',
+          labels: [{ name: 'patch' }],
+        },
+      ]),
     );
-    expect(parsed).toEqual([{ number: 7, state: 'MERGED', url: 'https://example/pull/7' }]);
+    expect(parsed).toEqual([
+      {
+        number: 7,
+        state: 'MERGED',
+        url: 'https://example/pull/7',
+        base: 'main',
+        labels: ['patch'],
+      },
+    ]);
   });
 
   it('drops malformed entries and unknown states', () => {
     const parsed = parsePrList(
       JSON.stringify([
-        { number: 'nope', state: 'MERGED', url: 'x' },
-        { number: 1, state: 'DRAFT', url: 'x' },
-        { number: 2, state: 'OPEN', url: 'y' },
+        { number: 'nope', state: 'MERGED', url: 'x', baseRefName: 'main', labels: [] },
+        { number: 1, state: 'DRAFT', url: 'x', baseRefName: 'main', labels: [] },
+        { number: 3, state: 'OPEN', url: 'z' },
+        { number: 2, state: 'OPEN', url: 'y', baseRefName: 'main', labels: [] },
       ]),
     );
-    expect(parsed).toEqual([{ number: 2, state: 'OPEN', url: 'y' }]);
+    expect(parsed).toEqual([{ number: 2, state: 'OPEN', url: 'y', base: 'main', labels: [] }]);
   });
 
   it('returns an empty list on unparseable output', () => {

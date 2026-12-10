@@ -31,7 +31,7 @@ function createMemoArrayState<TItem, TValue>(
 ): MemoArrayHookState<TItem, TValue> {
   const state: MemoArrayHookState<TItem, TValue> = {
     entries: [],
-    scopes: new ScopePool<number>(hooks, slot.key),
+    scopes: new ScopePool<number>(hooks, slot.key, false),
     out: [],
     deps,
   };

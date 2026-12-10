@@ -1,5 +1,6 @@
 import { Box, Button, Flex, Grid, HStack, Stack, Text } from '@chakra-ui/react';
 import { Fragment, type ReactNode } from 'react';
+import { LuCircleX } from 'react-icons/lu';
 import type { ComponentElement } from '@noemata/frames/browser/components/component.ts';
 import type {
   ElementForm,
@@ -8,6 +9,7 @@ import type {
   ElementFormStep,
 } from '@noemata/frames/shared/blocks/nodes/blocks/form/form_element.ts';
 import { isSecretReference } from '@noemata/frames-schema/secrets/secret_reference.ts';
+import { Banner } from '../../banner/banner.tsx';
 import { FormFieldControl } from './form_field_control.tsx';
 import { FormStepper, StepContent, type StepperStep } from './form_stepper.tsx';
 import { StepEditButton } from './step_edit_button.tsx';
@@ -56,6 +58,48 @@ function StepSummary({ step }: { step: ElementFormStep }) {
   );
 }
 
+/**
+ * Shows a submit-step error and a button for each field step. Each button
+ * returns to that step while keeping its values.
+ */
+function StepError({
+  message,
+  returnTo,
+  steps,
+  onEdit,
+  disabled,
+}: {
+  message: string;
+  /** Title of the submit step, which the user returns to after editing. */
+  returnTo: string;
+  steps: ElementFormStep[];
+  onEdit: (step: number) => void;
+  disabled: boolean;
+}) {
+  return (
+    <Banner tone="error" role="alert" icon={<LuCircleX />} title={message}>
+      <Stack gap="sm">
+        <Text textStyle="sm" color="fg.muted">
+          Change the values in a step and continue to {returnTo} again.
+        </Text>
+        <HStack gap="sm" wrap="wrap">
+          {steps.map((step, index) => (
+            <Button
+              key={index}
+              size="xs"
+              variant="secondary"
+              disabled={disabled}
+              onClick={() => onEdit(index)}
+            >
+              Edit {step.title}
+            </Button>
+          ))}
+        </HStack>
+      </Stack>
+    </Banner>
+  );
+}
+
 /** A primary button that runs `submit`. */
 function SubmitButton({ submit }: { submit: ElementFormSubmit }) {
   return (
@@ -63,6 +107,7 @@ function SubmitButton({ submit }: { submit: ElementFormSubmit }) {
       size="sm"
       variant="primary"
       loading={submit.busy}
+      disabled={submit.disabled}
       onClick={submit.onSubmit}
       aria-haspopup={submit.ariaHasPopup}
       aria-expanded={submit.ariaExpanded}
@@ -80,7 +125,8 @@ export const FormComponent: ComponentElement<ElementForm> = ({
   submit,
   children,
 }) => {
-  const disabled = submit.busy || submitStep?.submit.busy === true;
+  // A running submit locks the fields and every control that leaves the current step.
+  const disabled = submit.busy || submitStep?.submit.busy === true || wizard?.busy === true;
   const fieldsOf = (index: number): ReactNode => {
     const step = steps[index]!;
     const nodes = children?.steps?.[String(index)];
@@ -145,7 +191,7 @@ export const FormComponent: ComponentElement<ElementForm> = ({
             state: 'done',
             content: null,
             summary: children?.completed?.[String(index)],
-            edit: <StepEditButton title={step.title} to={step.edit} />,
+            edit: <StepEditButton title={step.title} disabled={disabled} to={step.edit} />,
           })),
           ...steps.map((step, index): StepperStep => {
             const state =
@@ -172,7 +218,13 @@ export const FormComponent: ComponentElement<ElementForm> = ({
                 </StepContent>
               ),
               summary: <StepSummary step={step} />,
-              edit: <StepEditButton title={step.title} onClick={() => wizard.edit(index)} />,
+              edit: (
+                <StepEditButton
+                  title={step.title}
+                  disabled={disabled}
+                  onClick={() => wizard.edit(index)}
+                />
+              ),
             };
           }),
           ...(submitStep === null
@@ -188,10 +240,20 @@ export const FormComponent: ComponentElement<ElementForm> = ({
                   content: (
                     <StepContent description={submitStep.description} gap="lg">
                       {children?.submitStep}
+                      {submitStep.error !== undefined && (
+                        <StepError
+                          message={submitStep.error}
+                          returnTo={submitStep.title}
+                          steps={steps}
+                          onEdit={wizard.edit}
+                          disabled={disabled}
+                        />
+                      )}
                       <HStack gap="sm" paddingTop="md">
                         {backButton}
                         <SubmitButton submit={submitStep.submit} />
                       </HStack>
+                      {children?.success}
                     </StepContent>
                   ),
                   summary: null,

@@ -25,6 +25,7 @@ import { SECRET_ENV_NAME_PATTERN } from '@noemata/frames-schema/secrets/secret_e
 import { newSecretRevision } from '@noemata/frames-schema/secrets/secret_revision.ts';
 import type { WorkflowSchedule } from '@noemata/frames-schema/workflows/workflow_schedule.ts';
 import { effectiveConfigure } from '@noemata/frames-schema/forms/derive_form_configure.ts';
+import { textFieldError } from '@noemata/frames-schema/forms/form_field_errors.ts';
 import {
   formFieldsOf,
   parameterNameOf,
@@ -118,7 +119,7 @@ export async function createSecret(
   const path = secretPathArgument(args.path);
   await assertOwnedFile(store, path, 'declaration');
   if (store.getFrameTree().entries.has(path)) {
-    throw new CommandFailedError(`"${path}" already exists.`, { statusCode: 409 });
+    throw new CommandFailedError(`"${path}" already exists.`, { statusCode: 409, option: 'path' });
   }
   const env = args.env ?? (await askSecretEnv(io));
   const declaration: SecretDefinition = {
@@ -144,6 +145,7 @@ async function assertOwnedFile(store: FrameStore, path: string, what: string): P
   if (pack !== null) {
     throw new CommandFailedError(
       `"${path}" is managed by the "${pack.integrationId}" pack. Create the ${what} in a file you own.`,
+      { option: 'path' },
     );
   }
 }
@@ -190,14 +192,17 @@ async function createEntry(
   const { key, fileKind, suffix } = ENTRY_KINDS[kind];
   const { path } = args;
   if (fileKindOf(path)?.kind !== fileKind) {
-    throw new CommandFailedError(`"${path}" is not a \`*${suffix}\` file.`);
+    throw new CommandFailedError(`"${path}" is not a \`*${suffix}\` file.`, { option: 'path' });
   }
   await assertOwnedFile(store, path, kind);
   const template = await findTemplate(store, io, kind, path, args.template, signal);
   const name = args.name ?? (await askName(io, kind));
   const base = await readIndexed(directory, path, store.getFrameTree().entries.get(path), signal);
   if (base !== null && definesEntry(base, key, name)) {
-    throw new CommandFailedError(`"${path}" already defines "${name}".`, { statusCode: 409 });
+    throw new CommandFailedError(`"${path}" already defines "${name}".`, {
+      statusCode: 409,
+      option: 'name',
+    });
   }
   const { parameters } = templateBodyAndParameters(template.definition);
   const params = await collectParams(io, template, parameters, args.params ?? {});
@@ -354,6 +359,7 @@ async function askField(io: CommandIO, field: FormField, name: string): Promise<
       ...prompt(literal(field.text.default, 'string')),
       required,
       placeholder: field.text.placeholder,
+      validate: (value) => (value === '' ? null : textFieldError(field.text, value)),
     });
   }
   if ('number' in field) {
@@ -436,7 +442,10 @@ function checkParams(
     checkAuthoredTemplateParameters(parameters, params, kind);
   } catch (error) {
     if (TemplateParameterError.is(error)) {
-      throw new CommandFailedError(error.message, { cause: error });
+      throw new CommandFailedError(error.message, {
+        cause: error,
+        option: error.parameter === null ? 'params' : `params.${error.parameter}`,
+      });
     }
     throw error;
   }

@@ -105,7 +105,7 @@ function eventRow(
       Progress: 1,
     };
   }
-  throw new CommandFailedError(event.failed.message);
+  throw new CommandFailedError(event.failed);
 }
 
 /**
@@ -166,7 +166,7 @@ function runCommandResult$(
   return runEvents$(runner, command, args$, 'arrow', progress).pipe(
     mergeMap((event) => {
       if ('failed' in event) {
-        throw new CommandFailedError(event.failed.message);
+        throw new CommandFailedError(event.failed);
       }
       if (!('outcome' in event)) {
         return EMPTY;

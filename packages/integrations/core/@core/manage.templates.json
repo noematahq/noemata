@@ -1204,95 +1204,6 @@
           }
         }
       },
-      "command_run": {
-        "reference": {
-          "@block/context": {
-            "extend": {
-              "latest": {
-                "@expr/query": {
-                  "from": {
-                    "@expr/get": "run"
-                  },
-                  "select": ["Progress", "Kind"],
-                  "order_by": {
-                    "by": {
-                      "Time": "desc"
-                    }
-                  },
-                  "limit": 1
-                }
-              }
-            },
-            "@block/column": {
-              "gap": "sm",
-              "items": [
-                {
-                  "@block/text": {
-                    "text": "Closing this drawer cancels the command run.",
-                    "size": "sm",
-                    "color": "muted"
-                  }
-                },
-                {
-                  "@block/progress": {
-                    "value": {
-                      "@expr/get": "latest.Progress"
-                    },
-                    "size": "sm",
-                    "prepend": "Progress"
-                  }
-                },
-                {
-                  "@block/foreach": {
-                    "fragment": {
-                      "from": {
-                        "@expr/get": "run"
-                      },
-                      "as": "event",
-                      "@block/row": {
-                        "gap": "sm",
-                        "align_items": "center",
-                        "items": [
-                          {
-                            "@block/badge": {
-                              "title": {
-                                "@expr/get": "event.Kind"
-                              },
-                              "variant": "status",
-                              "color": {
-                                "@expr/case": {
-                                  "lookup": {
-                                    "from": {
-                                      "@expr/get": "event.Kind"
-                                    },
-                                    "cases": {
-                                      "outcome": "success",
-                                      "progress": "info"
-                                    },
-                                    "default": "muted"
-                                  }
-                                }
-                              }
-                            }
-                          },
-                          {
-                            "@block/text": {
-                              "text": {
-                                "@expr/get": "event.Message"
-                              },
-                              "size": "sm"
-                            }
-                          }
-                        ]
-                      }
-                    }
-                  }
-                }
-              ]
-            }
-          }
-        }
-      },
       "connectors": {
         "reference": {
           "@block/context": {
@@ -2798,56 +2709,45 @@
                             "description": "Preview the entry before it is written.",
                             "submit_title": "Create",
                             "submit": {
-                              "@block/drawer": {
-                                "title": "Create",
-                                "size": "md",
-                                "@block/context": {
-                                  "extend": {
-                                    "run": {
-                                      "@expr/use": {
-                                        "ref": "@frames/@core/manage.templates.json#/expr/create_command",
-                                        "params": {
-                                          "kind": {
-                                            "@expr/get_context": "kind"
-                                          },
-                                          "template": {
-                                            "@expr/get_context": "template"
-                                          },
-                                          "values": {
-                                            "@expr/get_context": "values"
-                                          },
-                                          "dry_run": false
-                                        }
-                                      }
-                                    }
+                              "@expr/use": {
+                                "ref": "@frames/@core/manage.templates.json#/expr/create_command",
+                                "params": {
+                                  "kind": {
+                                    "@expr/get_context": "kind"
                                   },
-                                  "@block/use": "@frames/@core/manage.templates.json#/block/command_run"
+                                  "template": {
+                                    "@expr/get_context": "template"
+                                  },
+                                  "values": {
+                                    "@expr/get_context": "values"
+                                  },
+                                  "dry_run": false
+                                }
+                              }
+                            },
+                            "check": {
+                              "@expr/use": {
+                                "ref": "@frames/@core/manage.templates.json#/expr/create_command",
+                                "params": {
+                                  "kind": {
+                                    "@expr/get_context": "kind"
+                                  },
+                                  "template": {
+                                    "@expr/get_context": "template"
+                                  },
+                                  "values": {
+                                    "@expr/get_context": "values"
+                                  },
+                                  "dry_run": true
                                 }
                               }
                             },
                             "@block/context": {
                               "extend": {
-                                "preview": {
-                                  "@expr/use": {
-                                    "ref": "@frames/@core/manage.templates.json#/expr/create_command",
-                                    "params": {
-                                      "kind": {
-                                        "@expr/get_context": "kind"
-                                      },
-                                      "template": {
-                                        "@expr/get_context": "template"
-                                      },
-                                      "values": {
-                                        "@expr/get_context": "values"
-                                      },
-                                      "dry_run": true
-                                    }
-                                  }
-                                },
                                 "outcome": {
                                   "@expr/query": {
                                     "from": {
-                                      "@expr/get": "preview"
+                                      "@expr/get_context": "check"
                                     },
                                     "where": "Kind = 'outcome'",
                                     "select": ["Message"],
@@ -2872,6 +2772,22 @@
                                 "wrap": true,
                                 "max_lines": 24,
                                 "copy": true
+                              }
+                            },
+                            "success": {
+                              "@block/redirect": {
+                                "target": {
+                                  "frame_id": {
+                                    "@expr/get": "route.ListId"
+                                  }
+                                },
+                                "notify": {
+                                  "success": {
+                                    "message": {
+                                      "@expr/handlebars": "Created the {{kind}} {{values.name}} in {{values.path}}."
+                                    }
+                                  }
+                                }
                               }
                             }
                           }
@@ -3188,7 +3104,7 @@
         "partial": {
           "parameters": {
             "type": "object",
-            "description": "The create routes of an entry kind under the current host: `NewId` lists the templates, and `TemplateId` creates from the template in its `{TemplateRef}` param.",
+            "description": "The routes of an entry kind under the current host: `ListId` lists the entries, `NewId` lists the templates, and `TemplateId` creates from the template in its `{TemplateRef}` param.",
             "properties": {
               "kind": {
                 "type": "string",
@@ -3208,7 +3124,8 @@
               "select": [
                 {
                   "as": {
-                    "NewId": "if(_host_frame_id = '', concat('+/manage/', {kind:String}, 's/new'), concat(_host_frame_id, '/+/manage/', {kind:String}, 's/new'))",
+                    "ListId": "if(_host_frame_id = '', concat('+/manage/', {kind:String}, 's'), concat(_host_frame_id, '/+/manage/', {kind:String}, 's'))",
+                    "NewId": "concat(ListId, '/new')",
                     "TemplateId": "concat(NewId, '/{TemplateRef}')"
                   }
                 }

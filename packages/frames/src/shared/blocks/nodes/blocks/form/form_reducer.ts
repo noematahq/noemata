@@ -1,18 +1,22 @@
-import { BehaviorSubject, map, of, skip, type Observable, type Subscription } from 'rxjs';
-import { ensureError } from '@noemata/std/error.ts';
+import { BehaviorSubject, map, of, skip, tap, type Observable, type Subscription } from 'rxjs';
+import { ensureError, someError } from '@noemata/std/error.ts';
 import { isPlainObject } from '@noemata/std/is_plain_object.ts';
-import { expr } from '@noemata/frames-schema/blocks/expression.ts';
+import { expr, isExpression } from '@noemata/frames-schema/blocks/expression.ts';
 import type { ContextExtend } from '@noemata/frames-schema/blocks/nodes/blocks/context/context_extend_schema.ts';
 import type {
   BlockFormProps,
   FormValues,
 } from '@noemata/frames-schema/blocks/nodes/blocks/form/form_schema.ts';
 import type { Block } from '@noemata/frames-schema/blocks/nodes/blocks/index.ts';
+import type { Expression } from '@noemata/frames-schema/blocks/nodes/expressions/index.ts';
 import type {
   BlockOptionItem,
   ExpressibleBlockOptionItems,
 } from '@noemata/frames-schema/blocks/nodes/blocks/option/option_schema.ts';
-import type { ExpressibleValue } from '@noemata/frames-schema/blocks/nodes/expressible.ts';
+import type {
+  ExpressibleUnknown,
+  ExpressibleValue,
+} from '@noemata/frames-schema/blocks/nodes/expressible.ts';
 import {
   CONFIGURE_STEP,
   FORM_FIELD_KINDS,
@@ -46,8 +50,10 @@ import { literalExtend } from '../context/literal_extend.ts';
 import { usePublishContext } from '../context/use_extended_values.ts';
 import type { ElementOptionItem } from '../option/option_element.ts';
 import { resolveOptionItems, type OptionItemsSource } from '../option/resolve_option_items.ts';
+import { type ActionActivation, useActionRun } from '../action/use_action_run.ts';
 import { useSteps } from '../steps/use_steps.ts';
 import { type TriggerableSelection, useTriggerableSelection } from '../use_triggerable_detail.ts';
+import { CommandFailedError } from '../../expressions/command/command_errors.ts';
 import type {
   ElementForm,
   ElementFormField,
@@ -76,11 +82,13 @@ function elementSubmitOf(
   title: string,
   selection: TriggerableSelection<FormValues>,
   onSubmit: () => void,
+  disabled: boolean,
 ): ElementFormSubmit {
   return {
     title,
     onSubmit,
     busy: selection.busy,
+    disabled,
     ...(selection.ariaHasPopup !== undefined && { ariaHasPopup: selection.ariaHasPopup }),
     ariaExpanded: selection.ariaExpanded,
   };
@@ -289,113 +297,219 @@ function useResolvedOptions(
 
 /**
  * A requested secret declaration. `attempt` distinguishes repeated requests
- * for the same path; `stage` is the command that runs, and a `set` stage
- * carries the value that `create` was given.
+ * for the same path. `create` is `false` for a path that this field already
+ * created, which runs only `secret/set`.
  */
-type SecretCreationRequest = { path: string; attempt: number } & (
-  { stage: 'create'; env: string | null; value: string | null } | { stage: 'set'; value: string }
-);
+interface SecretCreationRequest {
+  path: string;
+  env: string | null;
+  value: string | null;
+  create: boolean;
+  attempt: number;
+}
 
-/** The `@expr/command` input of a request's current stage. */
-function secretCommandOf(request: SecretCreationRequest) {
-  return request.stage === 'create'
-    ? expr('@expr/command', {
-        'secret/create': {
-          path: request.path,
-          ...(request.env !== null && { env: request.env }),
-        },
-      })
-    : expr('@expr/command', { 'secret/set': { path: request.path, value: request.value } });
+/** The state of one command of a secret creation. */
+interface SecretCommandRun {
+  done: boolean;
+  error: Error | null;
+}
+
+const SKIPPED_RUN: SecretCommandRun = { done: true, error: null };
+const WAITING_RUN: SecretCommandRun = { done: false, error: null };
+
+/**
+ * Runs `command` and calls `onDone` when its outcome row arrives. A `null`
+ * command is already done.
+ */
+function useSecretCommand(
+  key: string,
+  command: Expression | null,
+  context: Context,
+  onDone: (() => void) | null,
+): SecretCommandRun {
+  const compile = useCompiler();
+  const { table$, failure } = useMemo((): { table$: Observable<Table>; failure: unknown } => {
+    if (command === null) {
+      return { table$: of<Table>(), failure: NO_FAILURE };
+    }
+    try {
+      return {
+        table$: compile<Table>(key, command, context).pipe(
+          tap((table) => {
+            if (onDone !== null && isOutcome(table)) {
+              onDone();
+            }
+          }),
+        ),
+        failure: NO_FAILURE,
+      };
+    } catch (error) {
+      return { table$: of<Table>(), failure: error };
+    }
+  }, [key, command, compile, context, onDone]);
+  const result = useObservable(table$);
+  if (command === null) {
+    return SKIPPED_RUN;
+  }
+  const error = result.state === 'rejected' ? result.error : failure;
+  if (error !== NO_FAILURE) {
+    return { done: false, error: ensureError(error) };
+  }
+  return result.state === 'resolved' && isOutcome(result.value) ? SKIPPED_RUN : WAITING_RUN;
+}
+
+/** Whether a command run table holds the outcome row. */
+function isOutcome(table: Table): boolean {
+  return table.toRecords().some((row) => row['Kind'] === 'outcome');
 }
 
 /**
- * Runs `secret/create` for a requested declaration, then `secret/set` when
- * the request carries a value, and sets the field to the created path through
- * `select`. A path created earlier in the form skips `secret/create`, so a
- * failed `secret/set` can be retried. Created paths appear in the field before
- * the catalog lists them.
+ * Creates a secret declaration, sets its value when provided, and selects the
+ * path after the last command succeeds. A path already created in the form
+ * skips `secret/create`, allowing a failed `secret/set` to be retried. The
+ * field can show a created path before the catalog lists it.
  */
 function useSecretCreation(
-  compile: CompileFn,
   context: Context,
   select: (path: string) => void,
 ): { creation: ElementSecretCreation; created: string[] } {
   const [request, setRequest] = useState<SecretCreationRequest | null>(null);
   const [created, setCreated] = useState<string[]>([]);
-  const [lastError, setLastError] = useState<Error | null>(null);
   const attempts = useRef(0);
-  const keys = request === null ? [] : [`${request.attempt}:${request.stage}`];
+  const keys = request === null ? [] : [String(request.attempt)];
   const scopes = useKeyedScopes(keys);
   const run =
     request === null
       ? null
       : scopes.run(keys[0]!, () => {
-          const { table$, failure } = useMemo((): {
-            table$: Observable<Table>;
-            failure: unknown;
-          } => {
-            try {
-              return {
-                table$: compile<Table>(secretCommandOf(request), context),
-                failure: NO_FAILURE,
-              };
-            } catch (error) {
-              return { table$: of<Table>(), failure: error };
-            }
-          }, [request, compile, context]);
-          const result = useObservable(table$);
-          const error = result.state === 'rejected' ? result.error : failure;
-          const done =
-            result.state === 'resolved' &&
-            result.value.toRecords().some((row) => row['Kind'] === 'outcome');
-          return { error: error === NO_FAILURE ? null : ensureError(error), done };
+          const commands = useMemo(
+            () => ({
+              create: request.create
+                ? expr('@expr/command', {
+                    'secret/create': {
+                      path: request.path,
+                      ...(request.env !== null && { env: request.env }),
+                    },
+                  })
+                : null,
+              set:
+                request.value === null
+                  ? null
+                  : expr('@expr/command', {
+                      'secret/set': { path: request.path, value: request.value },
+                    }),
+            }),
+            [request],
+          );
+          const finish = useMemo(() => () => select(request.path), [request, select]);
+          const create = useSecretCommand(
+            'create',
+            commands.create,
+            context,
+            commands.set === null ? finish : null,
+          );
+          const set = useSecretCommand('set', create.done ? commands.set : null, context, finish);
+          return {
+            created: commands.create !== null && create.done ? request.path : null,
+            done: create.done && set.done,
+            error: create.error ?? set.error,
+          };
         });
-  const done = run?.done === true;
-  const error = run?.error ?? null;
-  useEffect(() => {
-    if (request === null) {
-      return;
-    }
-    if (done) {
-      if (request.stage === 'create') {
-        setCreated((paths) => [...paths, request.path]);
-      }
-      if (request.stage === 'create' && request.value !== null) {
-        setRequest({
-          path: request.path,
-          attempt: request.attempt,
-          stage: 'set',
-          value: request.value,
-        });
-      } else {
-        select(request.path);
-        setRequest(null);
-      }
-    } else if (error !== null) {
-      setLastError(error);
-      setRequest(null);
-    }
-  }, [request, done, error, select]);
+  // The state write takes effect in this cycle through `paths`; later cycles read it.
+  const paths =
+    run !== null && run.created !== null && !created.includes(run.created)
+      ? [...created, run.created]
+      : created;
+  if (paths !== created) {
+    setCreated(paths);
+  }
+  // A finished request has selected its path, so its commands can be dropped.
+  if (run !== null && run.done) {
+    setRequest(null);
+  }
   return {
     creation: {
       create: ({ path, env, value }) => {
-        setLastError(null);
-        attempts.current += 1;
-        const attempt = attempts.current;
-        // A declaration created earlier in this form only needs `secret/set`.
-        if (!created.includes(path)) {
-          setRequest({ path, env, value, attempt, stage: 'create' });
-        } else if (value !== null) {
-          setRequest({ path, attempt, stage: 'set', value });
-        } else {
+        if (paths.includes(path) && value === null) {
           select(path);
+          setRequest(null);
+          return;
         }
+        attempts.current += 1;
+        setRequest({ path, env, value, create: !paths.includes(path), attempt: attempts.current });
       },
-      busy: request !== null,
-      ...(lastError !== null && { error: lastError }),
+      busy: run !== null && !run.done && run.error === null,
+      ...(run !== null && run.error !== null && { error: run.error }),
     },
-    created,
+    created: paths,
   };
+}
+
+/** The state of a submit step's `check` for the values bound in the step. */
+interface SubmitCheck {
+  /** The compiled check, or `null` without a `check` or before the step opens. */
+  output$: Observable<unknown> | null;
+  /** `true` without a `check`, and once the check resolves and its work settles. */
+  passed: boolean;
+  error: Error | null;
+}
+
+/** A failure that names a form field, with the step that shows the field. */
+interface FieldFailure {
+  error: Error;
+  key: string;
+  step: number;
+}
+
+/**
+ * Returns the form field named by a failed `@expr/command`, or `null` when the
+ * error has no option matching a field key such as `name` or `params.owner`.
+ */
+function fieldFailureOf(
+  error: Error | null,
+  slots: readonly FormSlot[],
+  steps: readonly FormStep[],
+): FieldFailure | null {
+  let option: string | null = null;
+  if (
+    error === null ||
+    !someError(error, (cause) => {
+      option = CommandFailedError.is(cause) ? cause.option : null;
+      return option !== null;
+    })
+  ) {
+    return null;
+  }
+  const slot = slots.find(({ field }) => field.key === option);
+  return slot === undefined ? null : { error, key: slot.field.key, step: steps.indexOf(slot.step) };
+}
+
+/**
+ * Runs the submit step's `check` with `values` bound each time the step opens.
+ * The check passes once its output resolves and the work it started settles,
+ * so a command passes at completion, not at its first event table. A compile
+ * failure is reported as the check's error. The button is enabled when no
+ * `check` is configured.
+ */
+function useSubmitCheck(
+  check: ExpressibleUnknown | undefined,
+  values: FormValues | null,
+): SubmitCheck {
+  const opened = useRef(0);
+  const activation = useMemo((): ActionActivation | null => {
+    if (values === null) {
+      return null;
+    }
+    opened.current += 1;
+    return { key: String(opened.current), context: new Map([['values', of(values)]]) };
+  }, [values]);
+  const expression =
+    check === undefined ? null : isExpression(check) ? check : expr('@expr/literal', check);
+  const run = useActionRun(expression, activation);
+  if (run.output$ === null) {
+    return { output$: null, passed: true, error: null };
+  }
+  return { output$: run.output$, passed: run.succeeded, error: run.error };
 }
 
 /** Resolves the input for `field` using a hook branch selected by its kind. */
@@ -421,7 +535,7 @@ function useFieldInput(
         () => (path: string) => setValue({ '@expr/secret': path }),
         [setValue],
       );
-      const { creation, created } = useSecretCreation(compile, context, select);
+      const { creation, created } = useSecretCreation(context, select);
       const items$ = useMemo(
         () =>
           compile<Table>('secrets', secretOptions, context).pipe(
@@ -618,19 +732,59 @@ const reducer: Reducer<BlockFormProps> = {
 
     const wizard = 'wizard' in form || submitStep !== null;
     const [activeStep, setActiveStep] = useState(0);
-    // A submit step sits after the field steps, at index `steps.length`.
-    const active = Math.min(activeStep, submitStep === null ? steps.length - 1 : steps.length);
     // The values bound in the submit step, captured when the step opens.
     const [stepValues, setStepValues] = useState<FormValues | null>(null);
     // Show messages after a step's first advance attempt or after submit.
     const [checked, setChecked] = useState<ReadonlySet<number>>(new Set());
+    // The step reports an action `submit` inline, so it can show the run's
+    // failure beside a field and render `success` after it. A surface opens as a detail.
+    const stepSelection = useTriggerableSelection<FormValues>(
+      submitStep?.submit,
+      valuesOf,
+      null,
+      'inline',
+    );
+    const run = stepSelection.run;
+    // Navigating or submitting the fields again would clear the running submit,
+    // which can discard a write already underway.
+    const submitting = run?.running === true;
+    const check = useSubmitCheck(submitStep?.check, stepValues);
+    const stepError = run?.error ?? check.error;
+    const failure = fieldFailureOf(stepError, slots, steps);
+    // A failure that names a field returns to the field's step once.
+    const returned = useRef<Error | null>(null);
+    let shownStep = activeStep;
+    if (failure !== null && returned.current !== failure.error) {
+      returned.current = failure.error;
+      shownStep = failure.step;
+      // The cycle reads `shownStep`; the state keeps the step for later cycles.
+      setActiveStep(failure.step);
+    }
+    // A submit step sits after the field steps, at index `steps.length`.
+    const active = Math.min(shownStep, submitStep === null ? steps.length - 1 : steps.length);
+    /** The failure's message for the field it names, until the field's value changes. */
+    const checkErrorOf = (state: FieldState): string | null =>
+      failure !== null &&
+      failure.key === state.field.key &&
+      stepValues !== null &&
+      sameValue(state.subject.value, seedOf(state.field, stepValues))
+        ? failure.error.message
+        : null;
     const stepValid = (index: number) =>
       stepStates[index]!.every((state) => errorOf(state) === null);
 
     // A submit carries the values the user typed, so there is no
     // representative selection for a headless render to activate.
-    const selection = useTriggerableSelection<FormValues>(submitTriggerable, valuesOf, null);
+    const selection = useTriggerableSelection<FormValues>(
+      submitTriggerable,
+      valuesOf,
+      null,
+      'notify',
+    );
     const onSubmit = () => {
+      if (submitting) {
+        return;
+      }
       setChecked(new Set(steps.keys()));
       if (!steps.every((_, index) => stepValid(index))) {
         return;
@@ -638,6 +792,7 @@ const reducer: Reducer<BlockFormProps> = {
       if (submitStep === null) {
         selection.onActivate?.(submittedValues(states));
       } else {
+        stepSelection.clear();
         setStepValues(submittedValues(states));
         setActiveStep(steps.length);
       }
@@ -648,14 +803,35 @@ const reducer: Reducer<BlockFormProps> = {
           ? null
           : {
               '@block/context': {
-                extend: literalExtend(valuesOf(stepValues)),
+                extend: {
+                  ...literalExtend(valuesOf(stepValues)),
+                  ...(check.output$ !== null && { check: asExpression(check.output$) }),
+                },
                 block: submitStepChild,
               },
             },
-      [submitStepChild, stepValues],
+      [submitStepChild, stepValues, check.output$],
     );
-    const stepSelection = useTriggerableSelection<FormValues>(submitStep?.submit, valuesOf, null);
+    const success = submitStep?.success;
+    const successNode = useMemo(
+      (): Block | null =>
+        success === undefined || stepValues === null || run === null || run.output$ === null
+          ? null
+          : {
+              '@block/context': {
+                extend: {
+                  ...literalExtend(valuesOf(stepValues)),
+                  run: asExpression(run.output$),
+                },
+                block: success,
+              },
+            },
+      [success, stepValues, run],
+    );
     const next = () => {
+      if (submitting) {
+        return;
+      }
       setChecked((shown) => new Set([...shown, active]));
       if (stepValid(active)) {
         setActiveStep(Math.min(active + 1, steps.length - 1));
@@ -670,9 +846,18 @@ const reducer: Reducer<BlockFormProps> = {
         wizard: wizard
           ? {
               active,
+              busy: submitting,
               next,
-              back: () => setActiveStep(Math.max(active - 1, 0)),
-              edit: (step) => setActiveStep(Math.min(step, active)),
+              back: () => {
+                if (!submitting) {
+                  setActiveStep(Math.max(active - 1, 0));
+                }
+              },
+              edit: (step) => {
+                if (!submitting) {
+                  setActiveStep(Math.min(step, active));
+                }
+              },
             }
           : null,
         submitStep:
@@ -683,11 +868,18 @@ const reducer: Reducer<BlockFormProps> = {
                 ...(submitStep.description !== undefined && {
                   description: submitStep.description,
                 }),
-                submit: elementSubmitOf(stepSubmitTitle ?? 'Submit', stepSelection, () => {
-                  if (stepValues !== null) {
-                    stepSelection.onActivate?.(stepValues);
-                  }
-                }),
+                submit: elementSubmitOf(
+                  stepSubmitTitle ?? 'Submit',
+                  stepSelection,
+                  () => {
+                    if (stepValues !== null && check.passed) {
+                      stepSelection.onActivate?.(stepValues);
+                    }
+                  },
+                  // A success block takes over after a run succeeds, such as a redirect.
+                  !check.passed || (run?.succeeded === true && submitStep.success !== undefined),
+                ),
+                ...(stepError !== null && { error: stepError.message }),
               },
         completedSteps: completed.steps,
         steps: steps.map((step, index) => ({
@@ -704,7 +896,7 @@ const reducer: Reducer<BlockFormProps> = {
               input: state.input,
               value: state.value,
               setValue: state.setValue,
-              error: checked.has(index) ? errorOf(state) : null,
+              error: (checked.has(index) ? errorOf(state) : null) ?? checkErrorOf(state),
             };
           }),
         })),
@@ -712,12 +904,18 @@ const reducer: Reducer<BlockFormProps> = {
           submitTitle ?? (submitStep === null ? 'Submit' : 'Next'),
           selection,
           onSubmit,
+          submitting,
         ),
         children: {
           ...(child !== null && { block: child }),
           ...(formPreview !== undefined && { preview: formPreview }),
           completed: completed.children,
-          ...(submitStepNode !== null && active === steps.length && { submitStep: submitStepNode }),
+          ...(submitStepNode !== null &&
+            active === steps.length &&
+            check.error === null && { submitStep: submitStepNode }),
+          ...(successNode !== null &&
+            active === steps.length &&
+            run?.succeeded === true && { success: successNode }),
           steps: Object.fromEntries(
             steps.map((step, index) => [
               String(index),

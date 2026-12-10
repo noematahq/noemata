@@ -18,7 +18,7 @@ export const StepsComponent: ComponentElement<ElementSteps> = ({ steps, children
           </StepContent>
         ),
         summary: block,
-        edit: <StepEditButton title={step.title} to={step.edit} />,
+        edit: <StepEditButton title={step.title} disabled={false} to={step.edit} />,
       };
     })}
   />

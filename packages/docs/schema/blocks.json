@@ -31162,6 +31162,7 @@
           "@block/panel",
           "@block/plot",
           "@block/progress",
+          "@block/redirect",
           "@block/row",
           "@block/sidebar",
           "@block/stack",
@@ -31267,6 +31268,9 @@
         },
         "@block/progress": {
           "$ref": "#/$defs/BlockProgress"
+        },
+        "@block/redirect": {
+          "$ref": "#/$defs/BlockRedirect"
         },
         "@block/row": {
           "$ref": "#/$defs/BlockRow"
@@ -31567,6 +31571,9 @@
         },
         "@block/progress": {
           "$ref": "#/$defs/BlockProgressProps"
+        },
+        "@block/redirect": {
+          "$ref": "#/$defs/BlockRedirectProps"
         },
         "@block/row": {
           "$ref": "#/$defs/BlockRowInput"
@@ -32753,6 +32760,15 @@
           "properties": {
             "@block/progress": {
               "suggestSortText": "0_@block/progress"
+            }
+          }
+        },
+        {
+          "required": ["@block/redirect"],
+          "type": "object",
+          "properties": {
+            "@block/redirect": {
+              "suggestSortText": "0_@block/redirect"
             }
           }
         },
@@ -34418,6 +34434,9 @@
             },
             "placeholder": {
               "type": "string"
+            },
+            "pattern": {
+              "type": "string"
             }
           },
           "suggestSortText": "0_text"
@@ -35424,6 +35443,12 @@
             },
             "submit_title": {
               "$ref": "#/$defs/ExpressibleString"
+            },
+            "check": {
+              "$ref": "#/$defs/ExpressibleUnknown"
+            },
+            "success": {
+              "$ref": "#/$defs/Block"
             }
           }
         },
@@ -41503,6 +41528,73 @@
         }
       }
     },
+    "BlockRedirectProps": {
+      "required": ["target"],
+      "additionalProperties": false,
+      "type": "object",
+      "properties": {
+        "target": {
+          "$ref": "#/$defs/LinkTarget",
+          "suggestSortText": "0_target"
+        },
+        "notify": {
+          "$ref": "#/$defs/RedirectNotification"
+        }
+      }
+    },
+    "RedirectNotification": {
+      "type": "object",
+      "minProperties": 1,
+      "maxProperties": 1,
+      "propertyNames": {
+        "type": "string",
+        "enum": ["success", "error"]
+      },
+      "dependentSchemas": {
+        "success": {
+          "$ref": "#/$defs/RedirectNotificationSuccess"
+        },
+        "error": {
+          "$ref": "#/$defs/RedirectNotificationError"
+        }
+      }
+    },
+    "RedirectNotificationSuccess": {
+      "required": ["success"],
+      "type": "object",
+      "properties": {
+        "success": {
+          "required": ["message"],
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "message": {
+              "$ref": "#/$defs/ExpressibleString",
+              "suggestSortText": "0_message"
+            }
+          },
+          "suggestSortText": "0_success"
+        }
+      }
+    },
+    "RedirectNotificationError": {
+      "required": ["error"],
+      "type": "object",
+      "properties": {
+        "error": {
+          "required": ["message"],
+          "additionalProperties": false,
+          "type": "object",
+          "properties": {
+            "message": {
+              "$ref": "#/$defs/ExpressibleString",
+              "suggestSortText": "0_message"
+            }
+          },
+          "suggestSortText": "0_error"
+        }
+      }
+    },
     "BlockRowInput": {
       "oneOf": [
         {
@@ -45614,6 +45706,16 @@
         "@block/progress": {
           "$ref": "#/$defs/BlockProgressProps",
           "suggestSortText": "0_@block/progress"
+        }
+      }
+    },
+    "BlockRedirect": {
+      "required": ["@block/redirect"],
+      "type": "object",
+      "properties": {
+        "@block/redirect": {
+          "$ref": "#/$defs/BlockRedirectProps",
+          "suggestSortText": "0_@block/redirect"
         }
       }
     },

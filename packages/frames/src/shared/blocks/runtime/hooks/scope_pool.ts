@@ -23,10 +23,13 @@ export class ScopePool<K> {
   private readonly parent: Hooks;
   /** Distinguishes this pool's children from any sibling pool's, in their ids. */
   private readonly label: string;
+  /** Whether each child scope owns its zone; see {@link Hooks.childScope}. */
+  private readonly ownZones: boolean;
 
-  constructor(parent: Hooks, label: string | number) {
+  constructor(parent: Hooks, label: string | number, ownZones: boolean) {
     this.parent = parent;
     this.label = String(label);
+    this.ownZones = ownZones;
   }
 
   /**
@@ -50,7 +53,7 @@ export class ScopePool<K> {
       return existing.hooks;
     }
 
-    const created = this.parent.childScope(`$${this.label}[${String(key)}]`);
+    const created = this.parent.childScope(`$${this.label}[${String(key)}]`, this.ownZones);
     this.scopes.set(key, { hooks: created, occupant });
     return created;
   }

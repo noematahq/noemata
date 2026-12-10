@@ -51,7 +51,12 @@ export function createRegistryCommandRunner<H>(
               return;
             }
             if (CommandFailedError.is(error)) {
-              subscriber.next({ failed: { message: error.message } });
+              subscriber.next({
+                failed: {
+                  message: error.message,
+                  ...(error.option !== null && { option: error.option }),
+                },
+              });
               subscriber.complete();
             } else {
               subscriber.error(error);

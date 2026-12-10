@@ -253,7 +253,8 @@ describe('workspace upgrades', () => {
       tracked: await checkoutDraft(project.dir, lifetime.signal).revision(lifetime.signal),
     }).toEqual({
       migrations: ids,
-      version: SERVED_SCHEMA_VERSIONS.newest,
+      // The upgrade records the lowest served version whose schemas accept the files.
+      version: SERVED_SCHEMA_VERSIONS.oldest,
       author: { name: 'operator', username: 'operator' },
       files: ['.settings.json', 'published.md', 'unpublished.md'],
       tracked: first.revision?.id,

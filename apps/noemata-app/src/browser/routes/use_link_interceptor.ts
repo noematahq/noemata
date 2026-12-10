@@ -1,6 +1,7 @@
 import { useRouter } from '@tanstack/react-router';
 import { useEffect } from 'react';
 import { interceptedAnchor } from './intercepted_anchor.ts';
+import { isKnownRoute } from './is_known_route.ts';
 
 /**
  * Routes clicks on same-origin anchors through TanStack Router instead of a
@@ -19,10 +20,7 @@ export function useLinkInterceptor() {
       }
 
       const href = `${anchor.pathname}${anchor.search}${anchor.hash}`;
-      const matchedRoutes = router.matchRoutes(href, {});
-      const isKnownRoute = matchedRoutes.some((match) => match.routeId !== '__root__');
-
-      if (!isKnownRoute) {
+      if (!isKnownRoute(router, href)) {
         return;
       }
 

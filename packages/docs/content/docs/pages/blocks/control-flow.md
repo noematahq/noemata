@@ -1,6 +1,6 @@
 ---
 title: 'Control flow'
-description: 'Blocks that shape the tree itself — repeat per row, branch on a value, defer until scrolled to.'
+description: 'Blocks that shape the tree itself — repeat per row, branch on a value, defer until scrolled to, or redirect.'
 ---
 
 Most blocks are static structure. These let the block tree depend on data — repeat a block per row, or pick a block by value — so a page can adapt to what the query returns, or hold part of it back until the reader gets there.
@@ -111,3 +111,22 @@ Once mounted the child stays mounted — scrolling back past it doesn't tear dow
 An omitted `placeholder` leaves the slot empty, which collapses to zero height. Several empty lazy blocks in a row therefore all sit inside the first screenful and mount together, which defeats the point — give each one a placeholder roughly the size of its child.
 
 Deferring needs a viewport to report the child on screen. A render with none — `noemata run`, `noemata test` — mounts every lazy child up front instead, so validation and screenshots see the whole page rather than a stack of placeholders.
+
+## `@block/redirect`
+
+Navigates to `target` when it renders and renders nothing. The target accepts the same fields as [`@block/link`](content-and-media.md#blocklink), except `text`: `route`, `frame_id`, `to`, `file`, or `ref`. The redirect replaces the current history entry, so **Back** skips the page that redirected. An empty target does nothing. A render without a browser, such as `noemata run`, does not navigate.
+
+`notify` displays a notification after navigation. Use `{ "success": { "message": … } }` or `{ "error": { "message": … } }`; `message` can be an expression.
+
+Render a redirect from a branch that is taken once, such as the `success` block of a form submit step:
+
+```json
+{
+  "@block/redirect": {
+    "target": { "frame_id": "+/manage/connectors" },
+    "notify": {
+      "success": { "message": { "@expr/handlebars": "Created the connector {{values.name}}." } }
+    }
+  }
+}
+```

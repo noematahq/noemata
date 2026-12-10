@@ -10,7 +10,7 @@ const SAME = 'occupant';
 describe('ScopePool', () => {
   test('creates a scope per key and reuses it across acquires', () => {
     const { hooks } = createTestHooks();
-    const pool = new ScopePool<string>(hooks, 0);
+    const pool = new ScopePool<string>(hooks, 0, false);
 
     const first = pool.acquire('a', SAME);
     expect(pool.acquire('a', SAME)).toBe(first);
@@ -22,7 +22,7 @@ describe('ScopePool', () => {
 
   test('derives child ids from the parent and slot key', () => {
     const { hooks } = createTestHooks();
-    const pool = new ScopePool<number>(hooks, 3);
+    const pool = new ScopePool<number>(hooks, 3, false);
 
     expect(pool.acquire(1, SAME).id).toBe(`${hooks.id}/$3[1]`);
 
@@ -31,7 +31,7 @@ describe('ScopePool', () => {
 
   test('a new occupant wipes the scope hook state; the same one resumes over it', () => {
     const { hooks } = createTestHooks();
-    const pool = new ScopePool<string>(hooks, 0);
+    const pool = new ScopePool<string>(hooks, 0, false);
     const seen: number[] = [];
 
     const run = (occupant: string, seed: number) => {
@@ -54,7 +54,7 @@ describe('ScopePool', () => {
     // The throw case: effects registered before the throw must not be
     // registered a second time by the retry.
     const { hooks } = createTestHooks();
-    const pool = new ScopePool<string>(hooks, 0);
+    const pool = new ScopePool<string>(hooks, 0, false);
     const setups = vi.fn();
     let fail = true;
 
@@ -79,7 +79,7 @@ describe('ScopePool', () => {
 
   test('prune disposes and drops scopes that are no longer live', () => {
     const { hooks } = createTestHooks();
-    const pool = new ScopePool<string>(hooks, 0);
+    const pool = new ScopePool<string>(hooks, 0, false);
     const cleanup = vi.fn();
 
     for (const key of ['a', 'b', 'c']) {
@@ -104,7 +104,7 @@ describe('ScopePool', () => {
 
   test('prune reports false when every scope is still live', () => {
     const { hooks } = createTestHooks();
-    const pool = new ScopePool<number>(hooks, 0);
+    const pool = new ScopePool<number>(hooks, 0, false);
     pool.acquire(0, SAME);
     pool.acquire(1, SAME);
 
@@ -116,7 +116,7 @@ describe('ScopePool', () => {
 
   test('dispose tears every scope down and empties the pool', () => {
     const { hooks } = createTestHooks();
-    const pool = new ScopePool<string>(hooks, 0);
+    const pool = new ScopePool<string>(hooks, 0, false);
     const cleanup = vi.fn();
 
     for (const key of ['a', 'b']) {

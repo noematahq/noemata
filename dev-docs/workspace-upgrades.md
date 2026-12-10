@@ -153,7 +153,7 @@
 - The sources are `sources` in `apps/noemata-cli/src/upgrade/testing/history_rehearsal.ts`:
   commit `6368d78ae4`, published as the last canary before the first release, and
   the tag of every minor release from `noemata@0.2.0`. Add the tag of a minor
-  release to `sources` after `pnpm release` creates it. Fetch a missing ref with
+  release to `sources` after `pnpm release:publish` creates it. Fetch a missing ref with
   `git fetch origin --tags`. The canary commit exists only in the development
   repository. A checkout without that commit, such as a clone of the public
   repository, skips the canary source and rehearses the releases.

@@ -47,6 +47,7 @@ const componentLoaders: ComponentLoaders = {
   '@element/pagination': core('@element/pagination'),
   '@element/panel': core('@element/panel'),
   '@element/progress': core('@element/progress'),
+  '@element/redirect': core('@element/redirect'),
   '@element/sidebar': core('@element/sidebar'),
   '@element/stack': core('@element/stack'),
   '@element/switch': core('@element/switch'),

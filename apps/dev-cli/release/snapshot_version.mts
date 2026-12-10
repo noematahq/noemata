@@ -1,5 +1,5 @@
 /** The branch of a released minor version, such as `release/0.2`. */
-const RELEASE_BRANCH = /^release\/\d+\.\d+$/;
+export const RELEASE_BRANCH = /^release\/\d+\.\d+$/;
 
 /** What {@link snapshotVersion} computes a snapshot version from. */
 export interface SnapshotVersionInput {

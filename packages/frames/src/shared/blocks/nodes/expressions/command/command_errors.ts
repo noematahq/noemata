@@ -1,3 +1,5 @@
+import type { CommandFailure } from '../../../../commands/command_runner.ts';
+
 /** The frame resolver does not provide a command runner for `@expr/command`. */
 export class CommandRunnerUnavailableError extends Error {
   constructor(command: string) {
@@ -12,9 +14,13 @@ export class CommandRunnerUnavailableError extends Error {
 
 /** The command reported a failed outcome. */
 export class CommandFailedError extends Error {
-  constructor(message: string) {
-    super(message);
+  /** The command option the failure concerns, or `null` when the command names none. */
+  readonly option: string | null;
+
+  constructor(failure: CommandFailure) {
+    super(failure.message);
     this.name = 'CommandFailedError';
+    this.option = failure.option ?? null;
   }
 
   static is(error: unknown): error is CommandFailedError {

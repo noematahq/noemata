@@ -57,6 +57,8 @@ export interface HookSlot<TState = unknown> {
 export class Hooks {
   private readonly _id: string;
   private readonly _zone: BlockRuntimeZone;
+  /** Whether this scope owns `_zone` and disposes it on teardown. */
+  private readonly ownsZone: boolean;
   private readonly _context: ReadableContext;
 
   private hookIndex: number = 0;
@@ -108,9 +110,12 @@ export class Hooks {
     registry?: Registry<ExpressionInstanceClass>;
     /** The batch to share; a scope without one creates its own. */
     batch?: UpdateBatch;
+    /** Whether this scope disposes `zone` with itself. */
+    ownsZone?: boolean;
   }) {
     this._id = options.id;
     this._zone = options.zone;
+    this.ownsZone = options.ownsZone ?? false;
     this._context = options.context;
     this.registry = options.registry;
     this.batch = options.batch ?? new UpdateBatch();
@@ -234,7 +239,7 @@ export class Hooks {
       return this;
     }
     this.pendingSlot = null;
-    const child = this.childScope(`$${slot.key}`);
+    const child = this.childScope(`$${slot.key}`, false);
     child.initializing = !slot.hookless;
     child.running = true;
     slot.child = child;
@@ -303,21 +308,33 @@ export class Hooks {
   }
 
   /**
-   * A fresh child scope carrying this one's zone and context, its id this one's
-   * with `suffix` appended. The single place a child `Hooks` is built, so every
-   * scope in a tree shares one id grammar.
+   * Creates a child scope with this scope's context and an ID ending in
+   * `suffix`.
+   *
+   * The child shares this scope's zone unless `ownZone` is true. An owned
+   * child zone settles when its own work settles; the parent zone still tracks
+   * that work and receives its invalidations.
    */
-  childScope(suffix: string): Hooks {
+  childScope(suffix: string, ownZone: boolean): Hooks {
     return new Hooks({
       id: `${this._id}/${suffix}`,
-      zone: this._zone,
+      zone: ownZone ? this._zone.child() : this._zone,
       context: this._context,
       registry: this.registry,
       batch: this.batch,
+      ownsZone: ownZone,
     });
   }
 
   dispose(): void {
+    this.disposeState();
+    if (this.ownsZone) {
+      this._zone.dispose();
+    }
+  }
+
+  /** Disposes every slot and expression bridge, keeping the zone. */
+  private disposeState(): void {
     for (let key = 0; key < this.slots.length; key++) {
       this.disposeSlot(this.slots[key]);
     }
@@ -340,7 +357,10 @@ export class Hooks {
    * starts as if it were running for the first time.
    */
   reset(): void {
-    this.dispose();
+    this.disposeState();
+    if (this.ownsZone) {
+      this._zone.cancelPendingTasks();
+    }
     this.hookIndex = 0;
     this.implicitHookCount = 0;
     this.initializing = true;

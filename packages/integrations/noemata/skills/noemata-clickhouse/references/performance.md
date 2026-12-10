@@ -23,7 +23,11 @@ The usual dominant costs, roughly in order:
    compiler reads an installed `MATERIALIZED` column over `m['k']` in place of
    the subscript in a view table's scalars, `where` and aggregates, so read the
    key through a view scalar. A subscript a query writes itself reads the map,
-   and ClickHouse does not substitute the column.
+   and ClickHouse does not substitute the column. A direct, non-clustered
+   query against `system.metric_log` reads only the
+   requested bucket of its bucketed `metrics` map. Queries through
+   `merge(…)`, `system.all_<log>`, or `clusterAllReplicas(…)` read the whole
+   map.
 3. **A wide selector or `SELECT *` over a wide table is analysis cost, not scan
    cost** — `max_execution_time` does not bound it, and ClickHouse pays it
    before pruning columns. On 26.10, `COLUMNS('^(ProfileEvent_|CurrentMetric_)')`

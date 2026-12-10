@@ -19,6 +19,7 @@ import { PageComponent } from './page/page_component.tsx';
 import { PaginationComponent } from './pagination/pagination_component.tsx';
 import { PanelComponent } from './panel/panel_component.tsx';
 import { ProgressComponent } from './progress/progress_component.tsx';
+import { RedirectComponent } from './redirect/redirect_component.tsx';
 import { SidebarComponent } from './sidebar/sidebar_component.tsx';
 import { StackComponent } from './stack/stack_component.tsx';
 import { SwitchComponent } from './switch/switch_component.tsx';
@@ -52,6 +53,7 @@ export const coreComponents = {
   '@element/pagination': PaginationComponent,
   '@element/panel': PanelComponent,
   '@element/progress': ProgressComponent,
+  '@element/redirect': RedirectComponent,
   '@element/sidebar': SidebarComponent,
   '@element/stack': StackComponent,
   '@element/switch': SwitchComponent,

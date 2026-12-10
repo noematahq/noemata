@@ -74,10 +74,10 @@ it.each([
 );
 
 it.each([
-  ['default', "clusterAllReplicas(_cluster_name, merge('system', '^metric_log(_[0-9]+)?$'))"],
-  [null, "merge('system', '^metric_log(_[0-9]+)?$')"],
+  ['default', 'clusterAllReplicas(_cluster_name, system.metric_log)'],
+  [null, 'system.metric_log'],
 ])(
-  'compiles the metric log with a selector for the required column and cluster %s',
+  'compiles the current metric log with a selector for the required column and cluster %s',
   async (cluster, source) => {
     const { sql } = await compiled('SELECT ProcessCpuSeconds FROM server_metrics', cluster);
     expect({
