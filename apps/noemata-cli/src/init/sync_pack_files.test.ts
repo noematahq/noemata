@@ -93,6 +93,18 @@ describe('syncPackFiles: published manifest', () => {
     expect(await published()).toBeNull();
   });
 
+  it('drops the recorded manifest of a deleted pack directory', async () => {
+    await syncPackFiles(projectDir);
+    await fsp.rm(installDir, { recursive: true });
+
+    await syncPackFiles(projectDir);
+
+    expect({
+      installDir: await fsp.readdir(installDir).catch(() => null),
+      cacheDir: await fsp.readdir(cacheDir).catch(() => null),
+    }).toEqual({ installDir: null, cacheDir: null });
+  });
+
   it('reports edited and deleted pack files when validating the checkout', async () => {
     await fsp.writeFile(
       path.join(packDir(), 'services', 'logs.page.json'),

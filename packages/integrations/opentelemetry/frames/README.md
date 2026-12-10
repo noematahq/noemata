@@ -25,8 +25,13 @@ hostmetrics, dockerstats, Kafka JMX and browser RUM).
 
 The pack declares the seven tables written by the collector's ClickHouse
 exporter as `table` entries in `tables.resources.json` files. The entries
-match the layouts created by collectors 0.158.0 and 0.160.0 on ClickHouse
-26.10.
+match the columns, types, and sort keys of the tables created by collectors
+0.158.0 through 0.166.0 on ClickHouse 26.10. Collectors 0.165.0 and later
+create every column with `ZSTD(3)` instead of the declared `ZSTD(1)`, and
+collectors 0.164.0 and later add the skip index `idx_event_name` to
+`otel_logs`. When the deployment adopts a table that such a collector
+created, publication reports each column whose codec differs as a notice and
+changes nothing.
 
 | Table                                | Signal                     | Entry in                   | Declared sort key                                                                      |
 | ------------------------------------ | -------------------------- | -------------------------- | -------------------------------------------------------------------------------------- |
@@ -254,10 +259,13 @@ Import level carries identity, span shape and every measure:
   `DEADLINE_EXCEEDED`, `UNIMPLEMENTED`, `INTERNAL`, `UNAVAILABLE`, or
   `DATA_LOSS` on a server span). `HttpStatusCode`, `HttpStatusClass`
   (`2xx`…`5xx`) and `GrpcStatusCode` are import-level because `IsError` uses
-  them.
+  them. `GrpcStatusCode` reads the number in `rpc.grpc.status_code`, or, on a
+  span whose RPC system is `grpc`, converts the status name in
+  `rpc.status_code` (SemConv 1.45) or `rpc.response.status_code` (SemConv
+  1.40) to its number. Names outside the 17 gRPC codes produce NULL.
 - **Outcome vocabulary** — `ResponseStatus` decodes one span's outcome per row
   (the HTTP code where it carries one, the gRPC status **name** where it
-  carries an `rpc.grpc.status_code`, the span's own `StatusCode` otherwise),
+  carries a gRPC status, the span's own `StatusCode` otherwise),
   `ResponseStatusClass` buckets the same thing (`2xx`…`5xx` / status name), and
   `StatusMessagePattern` masks digits out of `StatusMessage` so a thousand
   failures collapse to the handful of ways a service actually breaks. They are
@@ -1391,8 +1399,20 @@ One scalar owns each entity's identity. Read these before deriving your own:
 - **`InstanceId`** falls back `service.instance.id` → `k8s.pod.name` →
   `host.name`; instance counts use it because `service.instance.id` is often
   absent.
-- **`PeerService`** falls back `peer.service` → `rpc.service` →
+- **`PeerService`** falls back `peer.service` → `RpcService` →
   `db.system(.name)` → `server.address` → `net.peer.name`.
+- **`RpcSystem`, `RpcService`, `RpcMethod`** read both RPC conventions.
+  `RpcSystem` uses `rpc.system.name` (SemConv 1.40) before `rpc.system`.
+  SemConv 1.40 removes `rpc.service` and puts `<service>/<method>` in
+  `rpc.method`. For the systems whose method names cannot contain `/`
+  (`grpc`, `connectrpc`, `connect_rpc`, `dubbo`, `apache_dubbo`), `RpcService`
+  uses `rpc.service` when present and otherwise the part of `rpc.method`
+  before its last `/`, and `RpcMethod` is the part after the last `/`. For
+  every other system, such as `jsonrpc`, whose method names may contain `/`,
+  `RpcService` is `rpc.service` and `RpcMethod` is `rpc.method`. The
+  `SpanMethod`, `SpanTarget`, and
+  `SpanProtocolStatus` columns in `spans.templates.json#/expr/trace_spans`
+  read the same keys.
 
 ## Relations & shared partials
 
@@ -1546,10 +1566,11 @@ Each stored-column entry is named `<table>_<attribute key>`:
   `deployment_environment_name`, `deployment_environment`,
   `telemetry_sdk_language`, `telemetry_sdk_version`, `service_namespace`,
   `host_name`, `k8s_node_name`, `k8s_namespace_name`, `k8s_pod_name`), status codes
-  (`http_response_status_code`, `http_status_code`, `rpc_grpc_status_code`),
-  HTTP and RPC (`http_request_method`, `http_method`, `http_route`,
-  `url_path`, `http_target`, `url_full`, `http_url`, `rpc_system`,
-  `rpc_service`), peers
+  (`http_response_status_code`, `http_status_code`, `rpc_grpc_status_code`,
+  `rpc_status_code`, `rpc_response_status_code`), HTTP and RPC
+  (`http_request_method`, `http_method`, `http_route`, `url_path`,
+  `http_target`, `url_full`, `http_url`, `rpc_system_name`, `rpc_system`,
+  `rpc_service`, `rpc_method`), peers
   (`peer_service`, `server_address`, `net_peer_name`), database
   (`db_system_name`, `db_system`, `db_namespace`, `db_name`,
   `db_operation_name`, `db_operation`, `db_collection_name`, `db_sql_table`),
@@ -1597,7 +1618,7 @@ kept 30 days, `15m` kept 90 days and `1h` kept 400 days:
 
 | Entry                 | From                  | Dimensions                                                                    | Stores measures for                                                                                                                          |
 | --------------------- | --------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `entry_requests`      | `entry_requests`      | `ServiceName`, `Operation`, `ServiceVersion`, `IsError`, `IsBrowser`          | RED charts, operations table                                                                                                                 |
+| `entry_requests`      | `entry_requests`      | `ServiceName`, `Operation`, `ServiceVersion`, `IsError`, `IsBrowser`          | RED charts, operations table, the service Overview's grouping sets                                                                           |
 | `entry_latency`       | `entry_requests`      | `ServiceName`, `IsRootSpan`, `DurationBucket`                                 | latency heatmaps (service backend tab, traces page)                                                                                          |
 | `operation_latency`   | `entry_requests`      | `ServiceName`, `Operation`, `OperationDurationBucket`                         | operation page latency heatmap (buckets from 0.1 ms)                                                                                         |
 | `outbound_calls`      | `outbound_calls`      | `ServiceName`, `PeerService`                                                  | dependencies                                                                                                                                 |
@@ -2105,7 +2126,14 @@ by kind:
   percentiles, traffic, versions and where-the-time-goes panels share one
   `GROUP BY GROUPING SETS` scan of `entry_requests` (`svc_entry_sets`), and
   each reads its set with `@expr/grouping_set`; the stat row keeps its own
-  paired query.
+  paired query. With the `entry_requests` rollup enabled, the grouping-sets
+  query reads the rollup. `OperationLabel` is a row expression over
+  `Operation`. `Transport` reads the stored `RpcSpanCount`, `AnyRpcSystem`,
+  `HttpSpanCount` and `AnySpanKind` states. In a four-hour demo query for
+  `frontend`, the raw-span query used 1,087 ms of CPU. A hand-written query
+  over the installed 1m rollup used 103 ms of CPU and decompressed 6.5 MB; the
+  new targets were not installed on the demo, so this measurement estimates
+  their performance.
 - **browser** — Overview (the rail; page load p75, sessions, JS errors and
   sessions with an error; the LCP / INP / CLS p75 tiles, each stating when no
   `webvitals` span carried its metric; page views per bucket beside
@@ -2263,12 +2291,11 @@ own trace; the failure digest is absent entirely when there is nothing in it.
 On a root-only operation this drops the page from 131 MB to 38 MB read at
 24 h, because the caller self-join never runs.
 
-Responses are decoded per row, not per operation: the HTTP status class where
-the span carries an HTTP status, the gRPC status **name** where it carries an
-`rpc.grpc.status_code`, the span's own `StatusCode` otherwise. The failure
-digest clusters failed requests by that decoded status plus their
-`StatusMessage` with digits masked, the same idiom the exception digest uses
-— live, checkout's 1.3 k failures collapse to two rows.
+Responses are decoded per span: the HTTP status class when an HTTP status is
+present, the gRPC status name when `GrpcStatusCode` is present, and the span's
+own `StatusCode` otherwise. The failure digest groups failed requests by the
+decoded status and `StatusMessage` with digits masked. Live, checkout's 1.3 k
+failures collapse to two rows, as they do in the exception digest.
 
 ## Detection rules (`detectors.workflows.json`)
 

@@ -118,7 +118,7 @@ Commands that manage the local machine run in the CLI.
 - Browser runs from the command center or a page such as Publish use
   `CommandRunTranscript` (`apps/noemata-app/src/browser/commands/run/`) as
   interactive `CommandIO`. The flyout shows `intro`, logs, progress, `note`
-  (noematahq/noemata#3324), and `outro` in order. The pending prompt appears
+  (noematahq/noemata-internal#3324), and `outro` in order. The pending prompt appears
   as a form; answered prompts show their question and answer, with secrets masked.
 - One prompt is pending at a time. The transcript validates an answer with the
   same `prompt_validation.ts` checks as the terminal and keeps the prompt

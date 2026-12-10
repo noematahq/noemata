@@ -11,6 +11,8 @@ import { normalizePageContent } from '@noemata/frames/shared/document/page_defin
 import { pageOf } from '@noemata/frames/shared/document/route_document.ts';
 import type { NodeSourceLocation } from '@noemata/frames/shared/blocks/runtime/node_source_location.ts';
 import { stringify } from '@noemata/std/stringify.ts';
+import { BUILTIN_DEFAULT_TIMERANGE } from '@noemata/frames/shared/blocks/nodes/seed_timerange.ts';
+import type { ExprTimerangeInput } from '@noemata/frames-schema/blocks/nodes/expressions/timerange/timerange_schema.ts';
 import type { FrameTitleRenderer } from '@noemata/frames/shared/document/render_frame_title.ts';
 import { Banner } from '../../components/banner/banner.tsx';
 import { TopBarScope } from '../../components/chrome/top_bar/top_bar_scope.tsx';
@@ -18,6 +20,7 @@ import { TopBarInspect } from '../../components/chrome/top_bar/top_bar_inspect.t
 import { TopBarDebug } from '../../components/chrome/top_bar/top_bar_debug.tsx';
 import { CurrentViewScope } from '../../components/current_view/current_view_scope.tsx';
 import { CurrentFrameScope } from '../../components/current_view/current_frame_scope.tsx';
+import { useSetRouteTimerangeDefault } from '../../components/current_view/use_route_timerange.ts';
 import type { AgentView } from '../../components/current_view/current_view_context.ts';
 import { buildAgentViewFile } from '../../components/current_view/agent_view_file.ts';
 import { useFileEditorContext } from '../../components/editor_panel/use_file_editor_context.ts';
@@ -37,13 +40,28 @@ import { useInspectCommand } from './inspect/use_inspect_command.tsx';
 import { useInspectMode } from './inspect/use_inspect_mode.ts';
 import { useAddBlocksToChat } from './use_add_blocks_to_chat.ts';
 import { FrameHomePage } from './frame_home_page.tsx';
-import { buildFrameHref, buildFrameLink } from './frame_url.ts';
+import { ambientParams, buildFrameHref, useAmbientSearch } from './frame_url.ts';
 import { useRecentFrames } from './use_recent_frames.ts';
 import { useRouteRenderExtend } from './use_route_render_extend.ts';
 import { INDEX_FRAME_ID, useFrameView, type FrameViewState } from './use_frame_view.ts';
 
 /** Stable empty params reference for renders before the view resolves. */
 const EMPTY_PARAMS: Record<string, string> = {};
+
+/**
+ * Returns the route's `settings.default_timerange`, or the built-in range when
+ * its frame chain declares none. Returns `null` for the home page and Markdown
+ * pages outside a frame, and `undefined` while the route resolves.
+ */
+function routeTimerangeDefaultOf(state: FrameViewState): ExprTimerangeInput | null | undefined {
+  if (state.status !== 'ready') {
+    return undefined;
+  }
+  if (state.type === 'home' || state.view === null) {
+    return null;
+  }
+  return state.view.page.settings.default_timerange ?? BUILTIN_DEFAULT_TIMERANGE;
+}
 
 /** Project the resolved route state onto the agent-facing {@link AgentView}. */
 function toCurrentView(
@@ -55,8 +73,8 @@ function toCurrentView(
   if (state.status !== 'ready' || state.type === 'home') {
     return null;
   }
-  const { from, to } = searchParams;
-  const timerange = from && to ? { from, to } : null;
+  const { from, to } = ambientParams(searchParams, routeTimerangeDefaultOf(state) ?? null);
+  const timerange = from !== undefined && to !== undefined ? { from, to } : null;
   const view = state.view;
 
   const file = buildAgentViewFile({
@@ -127,6 +145,18 @@ export function FrameDetailPage() {
   const routePath = isRoot ? INDEX_FRAME_ID : splat;
 
   const state = useFrameView(frameStore, routePath, isRoot, searchParams);
+
+  // Keep the resolved route default available to links while the route renders.
+  // During navigation, retain the previous default until the next route resolves.
+  const setRouteTimerangeDefault = useSetRouteTimerangeDefault();
+  useEffect(() => {
+    const defaultTimerange = routeTimerangeDefaultOf(state);
+    if (defaultTimerange !== undefined) {
+      setRouteTimerangeDefault(defaultTimerange);
+    }
+  }, [state, setRouteTimerangeDefault]);
+  useEffect(() => () => setRouteTimerangeDefault(null), [setRouteTimerangeDefault]);
+  const ambient = useAmbientSearch();
 
   // Track every successfully resolved frame as recently opened, so the
   // home page can offer quick re-entry. Keyed on the resolved view, so it fires
@@ -355,7 +385,7 @@ export function FrameDetailPage() {
               href={
                 pageOf(state.view.page.document) === undefined
                   ? undefined
-                  : buildFrameLink(state.view.page.route.frameId)
+                  : buildFrameHref(state.view.page.route.frameId, ambient)
               }
             >
               {fileCrumb}

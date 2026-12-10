@@ -30,8 +30,6 @@ const config: KnipConfig = {
     'packages/clickhouse/src/shared/db/clickhouse_functions/index.ts': ['exports'],
     // The PWA assets generator reads the config's default export.
     'apps/noemata-app/pwa_assets.config.ts': ['exports'],
-    // Cloudflare Pages finds each function by its handler export name.
-    'apps/website/functions/**/*.ts': ['exports'],
   },
   workspaces: {
     '.': {
@@ -99,7 +97,7 @@ const config: KnipConfig = {
     },
     'apps/website': {
       // `starlight.css` is referenced from astro.config.mjs `customCss`.
-      entry: ['functions/**/*.ts', 'src/styles/starlight.css'],
+      entry: ['src/styles/starlight.css'],
     },
     'packages/watcher': {
       // These hook modules are loaded at runtime via `--import` in

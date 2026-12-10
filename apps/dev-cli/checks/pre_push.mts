@@ -85,9 +85,11 @@ if (resolvePrePushBase(changedBase) === undefined) {
 
 /**
  * Returns the pre-push steps in order: `all`, affected unit tests, affected
- * ClickHouse integration tests against in-process chDB, and the distributable
- * build. The build runs last because it takes about 20 seconds and fail-fast
- * avoids it when an earlier step fails. `all` does not build the distributable.
+ * ClickHouse integration tests against in-process chDB, the distributable
+ * build, and the upgrade rehearsal. The build takes about 20 seconds. The
+ * rehearsal takes about 75 seconds. Both run last, so fail-fast skips them
+ * when an earlier step fails. `all` does not build the distributable. The
+ * rehearsal runs when a path in `upgrade_history_inputs.mts` changed.
  *
  * The first failing step stops the run, and later steps are reported as skipped.
  * `all` runs its tasks concurrently and reports every failure in one pass.
@@ -139,6 +141,13 @@ function prePushSteps({ checks, tests, testsLabel, build }: PassRefs): Step[] {
         './apps/dev-cli/checks/build_check.mts',
         ...(build === null ? [] : [`--changed=${build}`]),
       ],
+    },
+    {
+      name: 'upgrade:history',
+      description:
+        'Rehearse upgrades from the last canary and each release if an upgrade input changed',
+      command: 'node',
+      args: ['./apps/dev-cli/checks/upgrade_history.mts', `--changed=${tests}`],
     },
   ];
 }

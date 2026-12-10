@@ -1,5 +1,20 @@
 # @noemata/integrations
 
+## 0.2.1
+
+### Patch Changes
+
+- 169cc41: The failure-cluster drawer on the `@opentelemetry` service and operation pages failed to open for services with failed requests. Its contrast query used `{Outcome}` and `{FailurePattern}`, but the parent tables provide `ResponseStatus` and `StatusMessagePattern`. The query now uses those column names, and the **Failures** tile reads the cluster's `RequestCount`.
+- 0a9982b: The Manage page shows the workflow icon on the Workflows panel and the round key icon on the Secrets panel, the same icons the Workflows and Secrets pages use.
+- 41010c3: The `@opentelemetry` traces view reads both the earlier RPC attributes and those introduced in SemConv 1.40 and later. `RpcSystem` uses `rpc.system.name` before `rpc.system`. For gRPC, Connect, and Dubbo spans, `RpcService` uses `rpc.service` when present; otherwise, it uses the part of `rpc.method` before its last `/`. `RpcMethod` uses the part after that slash. Other RPC systems, including JSON-RPC, keep `rpc.method` whole because their method names may contain `/`. For gRPC spans, `GrpcStatusCode` converts names in `rpc.status_code` or `rpc.response.status_code` to numbers. `IsError`, `ResponseStatus`, and `ResponseStatusClass` use the decoded status. `PeerService` and the span table columns for method, target, and protocol status use the same RPC keys. Traces acceleration resources add disabled columns for `rpc.system.name`, `rpc.method`, `rpc.response.status_code`, and `rpc.status_code`.
+- 169cc41: The workflow page `+/detections/workflows/{WorkflowName}` lists instances of the selected workflow under its owning frame. **Instances** and **Firing at range end** previously included firing instances from every workflow in the deployment. The instance page shows firing state, threshold values, and burn rates for the selected instance.
+
+  `@core/views/workflows` adds `frame_workflow_readings`, which applies route scope to workflow gauge readings. `workflow_readings` reads the same gauges without route scope.
+
+- 2027777: The `@opentelemetry` service Overview reads the `entry_requests` rollup when it is enabled. Its percentiles, outcomes, versions and top-operations panels share one grouping-sets statement. The statement now reads the rollup because `OperationLabel` is a row expression and the rollup stores the aggregate states used by `Transport`.
+
+  In a four-hour demo query for `frontend`, the raw-span query used 1,087 ms of CPU. A hand-written query over the installed 1m rollup used 103 ms of CPU and decompressed 6.5 MB. The new targets are not installed on the demo, so the rollup measurement estimates their performance. A deployment with `entry_requests` enabled installs and backfills the new targets on its next publication.
+
 ## 0.2.0
 
 ### Minor Changes

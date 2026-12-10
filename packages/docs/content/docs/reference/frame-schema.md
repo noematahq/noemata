@@ -77,7 +77,7 @@ A frame holds neither a page nor a title: the `*.page.json` beside it carries bo
 
 `default_timerange` takes the [`@expr/timerange`](../pages/expressions/state-and-context.md#exprtimerange) fields. `comparison` sets the initial [comparison window](../pages/expressions/queries.md#comparison-windows) (`{ "from": "now-4h", "comparison": { "value": -1, "unit": "days" } }`); without it, the comparison is off.
 
-`default_timerange` is only the **initial** value: it seeds the URL-synced `from`/`to`/`compare`, so a link that already carries a window wins, the picker stays writable, and following a link from one frame to another keeps the window you were looking at. A link with `from`/`to` but no `compare` keeps the route's default comparison. With nothing declared anywhere in the chain, the window is the last 15 minutes.
+`default_timerange` seeds the URL-synced `from`/`to`/`compare` values when the URL has no complete range. A complete range in the URL takes precedence, and changes in the picker update the URL. Links between frames carry the range shown on the source page, including its default range and its comparison: a link from a page without a comparison carries `compare=off`. A URL with `from` and `to` but no `compare` uses the route's default comparison. If no range is declared in the route chain, the default is the last 15 minutes.
 
 In the app, pages, notebook cells, and panels resolve `now` in relative time ranges against one shared instant. Pages with the same `default_timerange` or relative `from`/`to` URL bounds therefore use the same `start` and `end`. Applying a range in the time picker, pressing its refresh button, or reloading the page sets the instant to the current time.
 

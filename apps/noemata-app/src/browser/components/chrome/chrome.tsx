@@ -12,6 +12,7 @@ import { DBEngineProvider } from '../../db/db_engine_provider.tsx';
 import { WorkspaceProvider } from '../../workspace/workspace_provider.tsx';
 import type { WorkspaceInjection } from '../../workspace/workspace_types.ts';
 import { CurrentFrameProvider } from '../current_view/current_frame_provider.tsx';
+import { RouteTimerangeProvider } from '../current_view/route_timerange_provider.tsx';
 import { AgentModelsProvider } from '../agent_panel/agent_models_provider.tsx';
 import { AgentAttachmentsProvider } from '../agent_attachments/agent_attachments_provider.tsx';
 import { CurrentViewProvider } from '../current_view/current_view_provider.tsx';
@@ -40,11 +41,11 @@ import {
   useSidePanelLayout,
 } from '../side_panel/use_side_panel_layout.ts';
 import { usePanelToggleCommand } from '../side_panel/use_panel_toggle_command.ts';
-import { CommandProvider } from '../command/command_provider.tsx';
 import { useCacheCommands } from '../../cache/use_cache_commands.tsx';
 import { DraftStatusProvider } from '../../draft_status/draft_status_provider.tsx';
 import { WorkspaceDraftProvider } from '../../pages/workspace/workspace_draft_provider.tsx';
 import { useDraftStatus } from '../../draft_status/use_draft_status.ts';
+import { AppCommandProvider } from './app_command_provider.tsx';
 import { NavBar } from './nav_bar/nav_bar.tsx';
 import { useNavBarOpen } from './nav_bar/use_nav_bar_open.ts';
 import { TopBar } from './top_bar/top_bar.tsx';
@@ -233,37 +234,39 @@ export function AppProviders({
   return (
     <AuthBootstrapContext value={bootstrap}>
       <BrowserCommandRegistryProvider>
-        <CommandProvider>
-          <CacheCommands />
-          <SidePanelProvider availability={availability}>
-            <DBEngineProvider deployment={deployment}>
-              <WorkspaceProvider injection={injection}>
-                <CurrentViewProvider>
-                  <NotebookSessionProvider>
-                    <FileEditorProvider>
-                      <CurrentFrameProvider>
-                        <RuntimeRegistryProvider>
-                          {/* App-wide node-id channels: the debug panel highlights /
-                          reveals rendered blocks across the frame ↔ side-panel
-                          trees, which are siblings below these providers. */}
-                          <NodeHighlightProvider>
-                            <DebugNavigationProvider>
-                              <AgentModelsProvider>
-                                <AgentAttachmentsProvider>
-                                  <TimerangeClockProvider>{children}</TimerangeClockProvider>
-                                </AgentAttachmentsProvider>
-                              </AgentModelsProvider>
-                            </DebugNavigationProvider>
-                          </NodeHighlightProvider>
-                        </RuntimeRegistryProvider>
-                      </CurrentFrameProvider>
-                    </FileEditorProvider>
-                  </NotebookSessionProvider>
-                </CurrentViewProvider>
-              </WorkspaceProvider>
-            </DBEngineProvider>
-          </SidePanelProvider>
-        </CommandProvider>
+        <RouteTimerangeProvider>
+          <AppCommandProvider>
+            <CacheCommands />
+            <SidePanelProvider availability={availability}>
+              <DBEngineProvider deployment={deployment}>
+                <WorkspaceProvider injection={injection}>
+                  <CurrentViewProvider>
+                    <NotebookSessionProvider>
+                      <FileEditorProvider>
+                        <CurrentFrameProvider>
+                          <RuntimeRegistryProvider>
+                            {/* App-wide node-id channels: the debug panel highlights /
+                            reveals rendered blocks across the frame ↔ side-panel
+                            trees, which are siblings below these providers. */}
+                            <NodeHighlightProvider>
+                              <DebugNavigationProvider>
+                                <AgentModelsProvider>
+                                  <AgentAttachmentsProvider>
+                                    <TimerangeClockProvider>{children}</TimerangeClockProvider>
+                                  </AgentAttachmentsProvider>
+                                </AgentModelsProvider>
+                              </DebugNavigationProvider>
+                            </NodeHighlightProvider>
+                          </RuntimeRegistryProvider>
+                        </CurrentFrameProvider>
+                      </FileEditorProvider>
+                    </NotebookSessionProvider>
+                  </CurrentViewProvider>
+                </WorkspaceProvider>
+              </DBEngineProvider>
+            </SidePanelProvider>
+          </AppCommandProvider>
+        </RouteTimerangeProvider>
       </BrowserCommandRegistryProvider>
     </AuthBootstrapContext>
   );

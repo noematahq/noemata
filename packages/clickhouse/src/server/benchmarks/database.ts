@@ -126,7 +126,8 @@ export function withRollupDeclarations(files: Record<string, string>): Record<st
   const { dimensions, measures } = entry.rollup;
   assert(Array.isArray(dimensions) && Array.isArray(measures));
   assert(dimensions.every((value): value is string => typeof value === 'string'));
-  assert(measures.every((value): value is string => typeof value === 'string'));
+  // Page rollups use `as` measures; soak detectors use only named measures.
+  const named = measures.filter((value): value is string => typeof value === 'string');
   const variants = { '1m': { grain: '1m' }, '5m': { grain: '5m' } };
   const declarations: RollupDeclarations = {
     resources: {
@@ -141,7 +142,7 @@ export function withRollupDeclarations(files: Record<string, string>): Record<st
       },
       entries: {
         enabled: true,
-        rollup: { from: 'entry_requests', dimensions, measures, variants },
+        rollup: { from: 'entry_requests', dimensions, measures: named, variants },
       },
     },
   };

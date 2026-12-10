@@ -520,6 +520,16 @@ The workspace root holds `noemata.json` (project config), a gitignored
 `.data/`; frames live under `@frames/`. Command detail:
 `reference/cli-commands.md`.
 
+- **Set up storage and agents.** `noemata init` defaults to managed ClickHouse
+  and `fs.local`. For external ClickHouse with a shared deployment and local
+  agents, choose `fs.remote.disk: true`; the database must support KeeperMap.
+  The CLI configures Keeper coordination for `fs.remote`. Setup writes detected
+  Codex and Claude Code selections to `noemata.local.json`; sign in through each
+  agent's CLI before using the panel. Setup publishes installed packs and creates
+  their managed tables for a new, empty deployment, during `init` for an available
+  external ClickHouse or the first `compose up` for managed ClickHouse. Attaching
+  to an existing deployment preserves its served revision.
+
 - **Validate and test.** Run `noemata validate` for static schema and reference
   checks without a backend. Run `noemata test` for static checks, live schema
   resolution, frame renders, and workflow previews. Whole-workspace
@@ -598,7 +608,7 @@ enable <path>#<name>` and `noemata workflow disable`, with the same commands
   credentials and approve the full workspace publication. Existing unpublished
   edits and repairs are included; local files and config stay local. Use `--yes`
   outside a terminal. When required, drain and stop every workflow runner, then pass
-  `--confirm-workflows-stopped`; resolve saved continuations on the previous build.
+  `--confirm-workflows-stopped`; the upgrade discards saved baseline progress for detectors that are still initializing.
   Review custom SQL, template logic, and external scripts against the documented
   vocabulary changes; upgrade does not analyze these dependencies. Detector version bumps clear saved
   detector state on the next run. This upgrades workspace files and shared deployment state,

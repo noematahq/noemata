@@ -264,7 +264,7 @@ export async function ensureDemoProject(options: EnsureDemoProjectOptions): Prom
   await writeDemoConfig(next, options.demo);
   return applyNonInteractiveConfig(
     next,
-    { checks: 'none', signal: options.signal },
+    { checks: 'none', deferClickHouseCompatibility: true, signal: options.signal },
     options.logger,
   );
 }

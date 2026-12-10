@@ -2,7 +2,12 @@ import { getBucketCount, getResolutionClamp, isFixedResolution } from '../resolu
 import type { Resolution, ResolutionClamp } from '../resolution.ts';
 import { floorToGrid } from './time_grid.ts';
 import { InvalidTimeBoundError } from './timerange_errors.ts';
-import { DATE_MATH_PATTERN, SUFFIX_TO_UNIT, TIME_UNIT_SUFFIXES } from './timerange_types.ts';
+import {
+  DATE_MATH_PATTERN,
+  ISO_DATE_PATTERN,
+  SUFFIX_TO_UNIT,
+  TIME_UNIT_SUFFIXES,
+} from './timerange_types.ts';
 import type {
   AbsoluteTimerange,
   RelativeTimerange,
@@ -184,6 +189,29 @@ export function intervalToMs(interval: TimeInterval): number {
   return interval.value * TIME_UNIT_MS[interval.unit];
 }
 
+/** Units a fractional interval is rewritten in, largest first. */
+const WHOLE_INTERVAL_UNITS: readonly TimeUnit[] = [
+  'weeks',
+  'days',
+  'hours',
+  'minutes',
+  'seconds',
+  'milliseconds',
+];
+
+/**
+ * Returns `interval` in the largest unit that represents it as a whole value.
+ * Fractional milliseconds are rounded to the nearest millisecond.
+ */
+export function wholeTimeInterval(interval: TimeInterval): TimeInterval {
+  if (Number.isInteger(interval.value)) {
+    return interval;
+  }
+  const ms = Math.round(intervalToMs(interval));
+  const unit = WHOLE_INTERVAL_UNITS.find((candidate) => ms % TIME_UNIT_MS[candidate] === 0)!;
+  return { value: ms / TIME_UNIT_MS[unit], unit };
+}
+
 const DATE_MATH_TERM = new RegExp(`([+-])(\\d+)(${TIME_UNIT_SUFFIXES})`, 'g');
 
 /** Resolve a {@link TimeBound} to an absolute unix millisecond timestamp. */
@@ -200,22 +228,38 @@ const ISO_HAS_TIME = /[T ]\d{2}:/;
 const ISO_HAS_TIMEZONE = /(?:Z|[+-]\d{2}:?\d{2})$/;
 
 /**
+ * Parses an ISO value with timezone-less datetimes interpreted as UTC. Bare
+ * dates are already interpreted as UTC by `Date.parse`.
+ */
+function parseUtc(value: string): number {
+  const normalized =
+    ISO_HAS_TIME.test(value) && !ISO_HAS_TIMEZONE.test(value)
+      ? `${value.replace(' ', 'T')}Z`
+      : value;
+  return Date.parse(normalized);
+}
+
+/**
+ * Returns the ISO-8601 time bound as Unix milliseconds, or `undefined` when
+ * `value` is not a valid ISO instant.
+ */
+export function parseIsoInstant(value: string): number | undefined {
+  if (!ISO_DATE_PATTERN.test(value)) {
+    return undefined;
+  }
+  const ms = parseUtc(value);
+  return Number.isNaN(ms) ? undefined : ms;
+}
+
+/**
  * Resolve the string form of a {@link TimeBound} — either date math
  * (`now`, `now-2d`, `now-1d/d`) relative to `now`, or an ISO-8601 timestamp.
- *
- * A timezone-less datetime is normalized to UTC (rather than `Date.parse`'s
- * local-time default) so resolution stays consistent with the rest of the
- * UTC-only model; a bare date is already UTC.
  */
 function resolveTimeBoundString(value: string, now: number): number {
   if (DATE_MATH_PATTERN.test(value)) {
     return resolveDateMath(value, now);
   }
-  const normalized =
-    ISO_HAS_TIME.test(value) && !ISO_HAS_TIMEZONE.test(value)
-      ? `${value.replace(' ', 'T')}Z`
-      : value;
-  const ms = Date.parse(normalized);
+  const ms = parseUtc(value);
   if (Number.isNaN(ms)) {
     throw new InvalidTimeBoundError(value);
   }

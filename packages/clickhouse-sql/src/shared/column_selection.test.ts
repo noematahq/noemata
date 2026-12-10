@@ -126,3 +126,45 @@ test('selects the columns of a COLUMNS matcher that a nested invocation binds, w
   builds.mockRestore();
   expect(selection?.matches).toEqual(['counter_cpu', 'counter_disk']);
 });
+
+test('declines a UNION ALL whose arms select columns by pattern, wrapped or not', () => {
+  const item = (text: string) => q.uncached.selectItem(q.uncached.syntax.expression(text));
+  const projection = (items: string[], table: string) =>
+    q.uncached.select({ items: items.map(item), from: q.uncached.ident(table) });
+  const wrapped = (items: string[], table: string) =>
+    q.uncached.select({
+      with: {
+        entries: [
+          q.uncached.cse(
+            q.uncached.unqualifiedIdentifier('_cluster_name'),
+            q.uncached.placeholder('_cluster_name', 'string'),
+          ),
+        ],
+      },
+      items: [q.uncached.selectStar()],
+      from: projection(items, table),
+    });
+  const narrowed = (arm: typeof projection, left: string[], right: string[]) =>
+    narrowSourceProjection(
+      q.uncached.setOperation({
+        left: arm(left, 'readings'),
+        operator: { union: {} },
+        quantifier: { all: {} },
+        right: arm(right, 'edges'),
+      }),
+      ['B'],
+      clickhouseDialect,
+    );
+  // UNION ALL matches columns by position, and a pattern's columns depend on each arm's table.
+  expect({
+    // Both arms narrow to `B`; the right arm's `C` fills the output column `B`.
+    overlapping: narrowed(wrapped, ["COLUMNS('^(A|B)$')"], ["COLUMNS('^(B|C)$')"]),
+    // The arms narrow to `B, C` and `B`.
+    misaligned: narrowed(wrapped, ["COLUMNS('^A$')", 'B', 'C'], ['B', "COLUMNS('^(A|C)$')"]),
+    // Both arms narrow to `B`; the right arm's `A` fills the output column `B`.
+    dropped: narrowed(projection, ["COLUMNS('^A$')", 'B'], ['B', "COLUMNS('^A$')"]),
+    named:
+      narrowed(wrapped, ['B', 'C'], ['B', 'C']) !== undefined &&
+      narrowed(projection, ['B', 'C'], ['B', 'C']) !== undefined,
+  }).toEqual({ overlapping: undefined, misaligned: undefined, dropped: undefined, named: true });
+});

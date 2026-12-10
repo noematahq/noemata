@@ -8,6 +8,11 @@ import { createCommandStore, type CommandStore } from '../command/command_store.
 import { CommandPalette } from '../command/command_palette.tsx';
 import type { Command, CommandSearchProvider } from '../command/command_types.ts';
 
+/** Returns each link command's href; these stories render outside the app router. */
+function commandHref(command: Command): string | undefined {
+  return command.href;
+}
+
 /**
  * Design stories for the frame search UX: results grouped into headerless
  * blocks (hairline between blocks), capped at three rows per group with an
@@ -137,7 +142,12 @@ function GroupedPalette({ provider }: { provider: CommandSearchProvider }) {
   const store = useStoryStore(provider);
   return (
     <PaletteFrame>
-      <CommandPalette store={store} initialQuery="service" visibleItems={9} />
+      <CommandPalette
+        store={store}
+        commandHref={commandHref}
+        initialQuery="service"
+        visibleItems={9}
+      />
     </PaletteFrame>
   );
 }
@@ -167,7 +177,7 @@ function DefaultHeightPalette() {
   const store = useStoryStore(staticProvider);
   return (
     <PaletteFrame>
-      <CommandPalette store={store} initialQuery="service" />
+      <CommandPalette store={store} commandHref={commandHref} initialQuery="service" />
     </PaletteFrame>
   );
 }
@@ -195,7 +205,12 @@ function OverflowPalette() {
   const store = useStoryStore(overflowProvider);
   return (
     <PaletteFrame>
-      <CommandPalette store={store} initialQuery="service" visibleItems={7} />
+      <CommandPalette
+        store={store}
+        commandHref={commandHref}
+        initialQuery="service"
+        visibleItems={7}
+      />
     </PaletteFrame>
   );
 }

@@ -8,6 +8,8 @@ import { NOEMATA_BIN_DIR } from '../process/bin_dir.ts';
 import { findBinary } from '../process/find_binary.ts';
 import { ServiceUnsupportedError } from '../service_start.ts';
 import { readVersionsLock, satisfies, updateVersionsLock } from '../version_lock.ts';
+import { MissingSystemCertificatesError } from './clickhouse_install_errors.ts';
+import { lacksSystemCertificates } from './system_certificates.ts';
 import { isDowngrade } from './version_compare.ts';
 
 /** Where `curl https://clickhouse.com/cli | sh` drops the binary, if a user ran it. */
@@ -148,6 +150,9 @@ async function installClickHouse(version: string): Promise<{ version: string; bi
     spinner.stop(`ClickHouse ${version} installed.`);
   } catch (err) {
     spinner.stop(`ClickHouse install failed.`);
+    if (await lacksSystemCertificates()) {
+      throw new MissingSystemCertificatesError({ cause: err });
+    }
     throw err;
   }
 

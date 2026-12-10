@@ -40,6 +40,7 @@ function serialize(commands: Command[]) {
     label: command.label,
     description: command.description,
     href: command.href,
+    carriesAmbientSearch: command.href === undefined ? undefined : command.carriesAmbientSearch,
     group: command.group,
   }));
 }
@@ -69,6 +70,7 @@ describe('createFrameSearchProvider', () => {
         label: 'Services',
         description: '@opentelemetry/services',
         href: '/@frames/@opentelemetry/services',
+        carriesAmbientSearch: true,
         group: 'frames',
       },
       {
@@ -76,6 +78,7 @@ describe('createFrameSearchProvider', () => {
         label: 'Hello world',
         description: 'hello-world',
         href: '/@frames/hello-world',
+        carriesAmbientSearch: true,
         group: 'frames',
       },
     ]);
@@ -99,6 +102,7 @@ describe('createFrameSearchProvider', () => {
         label: 'checkout',
         description: 'services/checkout',
         href: '/@frames/services/checkout',
+        carriesAmbientSearch: true,
         group: 'services/{ServiceName}',
       },
     ]);

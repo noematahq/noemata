@@ -29,7 +29,9 @@ Each linked git worktree uses its own port offset, so several checkouts can run 
 
 ## Making a change
 
-The public repository at [github.com/noematahq/noemata](https://github.com/noematahq/noemata) receives one commit per release and has pull requests disabled. Report bugs and propose changes through an [issue](https://github.com/noematahq/noemata/issues). The steps below describe how maintainers contribute in the development repository.
+The public repository at [github.com/noematahq/noemata](https://github.com/noematahq/noemata) receives one commit per release and has pull requests disabled. Report bugs and propose changes through an [issue](https://github.com/noematahq/noemata/issues).
+
+The steps below describe how maintainers contribute in the development repository.
 
 1. Work on a feature branch.
 2. Put tests next to the code in `<filename>.test.ts`.

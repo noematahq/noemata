@@ -83,6 +83,11 @@ export async function runUpgrade(): Promise<void> {
               for (const id of verbose ? localScripts : []) {
                 clack.log.step(`Workspace migration: ${id}`);
               }
+              if (review.initializing.length > 0) {
+                clack.log.warn(
+                  `These detectors are still building their baseline. The upgrade discards that progress, and each detector builds its baseline again on this build before it records anything:\n${review.initializing.join('\n')}`,
+                );
+              }
               if ('planned' in result.publication && result.publication.planned.bump !== null) {
                 clack.log.warn(formatRequiredVersionBump(result.publication.planned.bump));
               }

@@ -23,11 +23,33 @@ import { ROOT_DIR } from '@noemata/workspace/constants.ts';
  * `projects/dev-remote` project uses the demo deployment and is not initialized
  * unattended.
  *
+ * With `--yes`, `projects/dev-ws` upgrades the checkout's scratch deployment
+ * when its head uses a schema version below the newest this build serves. It
+ * runs `noemata upgrade --dry-run` and then `noemata upgrade`, both with `--yes
+ * --confirm-workflows-stopped`, and stops when either fails. The upgrade runs
+ * only when `print_scratch_upgrade_status.ts` reports the deployment as this
+ * checkout's scratch deployment, with workflows disabled and no server running.
+ *
  * In a linked worktree, each command receives `--no-external-edits` to keep
  * integration writes out of host configuration such as `~/.claude/settings.json`.
  */
 const ENCRYPTION_SERVER_KEY = 'NOEMATA_ENCRYPTION_SERVER_KEY';
 const CLI = path.join(ROOT_DIR, 'apps', 'noemata-cli', 'src', 'main.ts');
+const SCRATCH_UPGRADE_STATUS = path.join(
+  ROOT_DIR,
+  'apps',
+  'noemata-cli',
+  'src',
+  'worktree',
+  'print_scratch_upgrade_status.ts',
+);
+const SCRATCH_PROJECT = 'dev-ws';
+
+/** The JSON line `print_scratch_upgrade_status.ts` prints (`ScratchUpgradeStatus`). */
+type ScratchUpgradeStatus =
+  | { outdated: { deployment: string; schema_version: number; served: number } }
+  | { refused: { deployment: string; schema_version: number; reason: string } }
+  | { current: {} };
 
 const NO_INTEGRATION_WATCH = '--no-integration-watch';
 
@@ -69,11 +91,58 @@ function runCLI(...command: string[]): ChildProcess {
   });
 }
 
-if (flags.includes('--yes') && !hasEncryptionKey()) {
-  const [code] = await once(runCLI('init', '--yes'), 'exit');
+/** Runs a CLI command on the project with inherited output, and exits when it fails. */
+async function runOrExit(...command: string[]): Promise<void> {
+  const child = spawn(process.execPath, [CLI, ...command, '--project', projectDir], {
+    stdio: 'inherit',
+  });
+  const [code] = await once(child, 'exit');
   if (code !== 0) {
     process.exit(code ?? 1);
   }
+}
+
+/** Upgrades the scratch deployment of `projects/dev-ws` when it is behind this build. */
+async function upgradeScratchDeployment(): Promise<void> {
+  const reader = spawn(process.execPath, [SCRATCH_UPGRADE_STATUS, '--project', projectDir], {
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  let output = '';
+  reader.stdout.setEncoding('utf-8').on('data', (chunk: string) => {
+    output += chunk;
+  });
+  const [code] = await once(reader, 'exit');
+  if (code !== 0) {
+    process.exit(code ?? 1);
+  }
+  const status = JSON.parse(output) as ScratchUpgradeStatus;
+  if ('current' in status) {
+    return;
+  }
+  if ('refused' in status) {
+    const { deployment, schema_version, reason } = status.refused;
+    process.stderr.write(
+      `The deployment ${deployment} uses schema version ${schema_version}, and ${SCRATCH_PROJECT} does not upgrade it unattended. ${reason}\n`,
+    );
+    return;
+  }
+  const { deployment, schema_version, served } = status.outdated;
+  process.stdout.write(
+    `Upgrading the scratch deployment ${deployment} from schema version ${schema_version} to ${served}.\n`,
+  );
+  await runOrExit('upgrade', '--dry-run', '--yes', '--confirm-workflows-stopped');
+  await runOrExit('upgrade', '--yes', '--confirm-workflows-stopped');
+  process.stdout.write(
+    `Upgraded the scratch deployment ${deployment} from schema version ${schema_version} to ${served}.\n`,
+  );
+}
+
+if (flags.includes('--yes') && !hasEncryptionKey()) {
+  await runOrExit('init', '--yes', ...scope);
+}
+
+if (name === SCRATCH_PROJECT && flags.includes('--yes')) {
+  await upgradeScratchDeployment();
 }
 
 const watch = watchIntegrations ? runCLI('integration', 'watch') : null;

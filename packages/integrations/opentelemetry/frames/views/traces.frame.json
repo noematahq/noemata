@@ -236,7 +236,7 @@
             },
             "GrpcStatusCode": {
               "value": {
-                "expression": "toInt32OrNull(SpanAttributes['rpc.grpc.status_code'])",
+                "expression": "coalesce(toInt32OrNull(SpanAttributes['rpc.grpc.status_code']), if(coalesce(nullif(SpanAttributes['rpc.system.name'], ''), SpanAttributes['rpc.system']) = 'grpc', toInt32(nullif(indexOf(['OK', 'CANCELLED', 'UNKNOWN', 'INVALID_ARGUMENT', 'DEADLINE_EXCEEDED', 'NOT_FOUND', 'ALREADY_EXISTS', 'PERMISSION_DENIED', 'RESOURCE_EXHAUSTED', 'FAILED_PRECONDITION', 'ABORTED', 'OUT_OF_RANGE', 'UNIMPLEMENTED', 'INTERNAL', 'UNAVAILABLE', 'DATA_LOSS', 'UNAUTHENTICATED'], coalesce(nullif(SpanAttributes['rpc.status_code'], ''), SpanAttributes['rpc.response.status_code'])), 0) - 1), NULL))",
                 "title": "gRPC status"
               }
             },
@@ -617,19 +617,19 @@
             },
             "RpcSystem": {
               "value": {
-                "expression": "SpanAttributes['rpc.system']",
+                "expression": "coalesce(nullif(SpanAttributes['rpc.system.name'], ''), SpanAttributes['rpc.system'])",
                 "title": "RPC system"
               }
             },
             "RpcService": {
               "value": {
-                "expression": "SpanAttributes['rpc.service']",
+                "expression": "coalesce(nullif(SpanAttributes['rpc.service'], ''), if(RpcSystem IN ('grpc', 'connectrpc', 'connect_rpc', 'dubbo', 'apache_dubbo'), extract(SpanAttributes['rpc.method'], '^(.+)/[^/]*$'), ''))",
                 "title": "RPC service"
               }
             },
             "RpcMethod": {
               "value": {
-                "expression": "SpanAttributes['rpc.method']",
+                "expression": "if(RpcSystem IN ('grpc', 'connectrpc', 'connect_rpc', 'dubbo', 'apache_dubbo'), extract(SpanAttributes['rpc.method'], '[^/]*$'), SpanAttributes['rpc.method'])",
                 "title": "RPC method"
               }
             }
@@ -641,12 +641,6 @@
           "from": "traces",
           "where": "IsClientSpan OR IsProducerSpan",
           "with": {
-            "PeerService": {
-              "value": {
-                "expression": "coalesce(nullif(SpanAttributes['peer.service'], ''), nullif(SpanAttributes['rpc.service'], ''), nullif(SpanAttributes['db.system.name'], ''), nullif(SpanAttributes['db.system'], ''), nullif(SpanAttributes['server.address'], ''), SpanAttributes['net.peer.name'])",
-                "title": "Peer"
-              }
-            },
             "HttpMethod": {
               "value": {
                 "expression": "coalesce(nullif(SpanAttributes['http.request.method'], ''), SpanAttributes['http.method'])",
@@ -667,20 +661,26 @@
             },
             "RpcSystem": {
               "value": {
-                "expression": "SpanAttributes['rpc.system']",
+                "expression": "coalesce(nullif(SpanAttributes['rpc.system.name'], ''), SpanAttributes['rpc.system'])",
                 "title": "RPC system"
               }
             },
             "RpcService": {
               "value": {
-                "expression": "SpanAttributes['rpc.service']",
+                "expression": "coalesce(nullif(SpanAttributes['rpc.service'], ''), if(RpcSystem IN ('grpc', 'connectrpc', 'connect_rpc', 'dubbo', 'apache_dubbo'), extract(SpanAttributes['rpc.method'], '^(.+)/[^/]*$'), ''))",
                 "title": "RPC service"
               }
             },
             "RpcMethod": {
               "value": {
-                "expression": "SpanAttributes['rpc.method']",
+                "expression": "if(RpcSystem IN ('grpc', 'connectrpc', 'connect_rpc', 'dubbo', 'apache_dubbo'), extract(SpanAttributes['rpc.method'], '[^/]*$'), SpanAttributes['rpc.method'])",
                 "title": "RPC method"
+              }
+            },
+            "PeerService": {
+              "value": {
+                "expression": "coalesce(nullif(SpanAttributes['peer.service'], ''), nullif(RpcService, ''), nullif(SpanAttributes['db.system.name'], ''), nullif(SpanAttributes['db.system'], ''), nullif(SpanAttributes['server.address'], ''), SpanAttributes['net.peer.name'])",
+                "title": "Peer"
               }
             },
             "PeerKind": {

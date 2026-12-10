@@ -94,6 +94,7 @@ export async function buildDist(outDir: string): Promise<void> {
     version: string;
     description: string;
     keywords: string[];
+    author: string;
     license: string;
     homepage: string;
     repository: Record<string, string>;
@@ -114,6 +115,7 @@ export async function buildDist(outDir: string): Promise<void> {
       version: packageJson.version,
       description: packageJson.description,
       keywords: packageJson.keywords,
+      author: packageJson.author,
       license: packageJson.license,
       homepage: packageJson.homepage,
       repository: packageJson.repository,

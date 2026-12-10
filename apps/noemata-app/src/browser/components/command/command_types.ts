@@ -47,6 +47,12 @@ interface CommandBase {
 /** A command that navigates to a URL when selected. */
 export interface CommandLink extends CommandBase {
   href: string;
+  /**
+   * Adds the current page's timerange params to `href` when the command is
+   * followed. Set this on frame links that omit the params, such as frame
+   * search results.
+   */
+  carriesAmbientSearch?: boolean;
   execute?: never;
 }
 

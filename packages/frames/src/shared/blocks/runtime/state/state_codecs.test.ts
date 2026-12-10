@@ -164,6 +164,18 @@ describe('timerangeStateCodec', () => {
     ).toBeUndefined();
   });
 
+  it('leaves numeric bounds beyond the Date range unresolved, alone or beside a relative bound', () => {
+    expect(
+      [
+        { from: 1e20, to: 'now' },
+        { from: 'now-1h', to: -1e20 },
+        { from: Number.POSITIVE_INFINITY, to: 'now' },
+        { from: Number.NaN, to: 'now' },
+        { from: 1e20, to: 1_781_204_400_000 },
+      ].map((slots) => timerangeStateCodec.decode(slots, undefined)),
+    ).toEqual([undefined, undefined, undefined, undefined, undefined]);
+  });
+
   it('still decodes ISO bounds', () => {
     expect(
       timerangeStateCodec.decode(

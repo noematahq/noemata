@@ -599,6 +599,7 @@ These query levels read raw rows:
 - a level that reads a name the rollup defines under `as` and the view table does not define with the same expression;
 - a level with a window function, `*`, `COLUMNS(…)`, SQL text the compiler cannot parse, or a column qualified by another name than its table's;
 - a level with a subquery in an expression, such as `ServiceName IN (SELECT …)`;
+- a level with grouping sets whose keys read a common name, such as `GROUPING SETS ((Model), (ModelLabel))` when `ModelLabel` is defined over `Model`. A grouping-sets level reads a rollup only when one declaration stores the keys of every set and every aggregate the level writes;
 - a level that reads rows without grouping or aggregating them, or that has no time window.
 
 ### Choosing resources

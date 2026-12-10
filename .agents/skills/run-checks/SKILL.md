@@ -122,8 +122,9 @@ Why this shape:
 
 ## The checks lock
 
-`pnpm all`, `pnpm test:run`, `pnpm test:integration`, and `pnpm pre-push` take a
-lock at `<git common dir>/noemata-checks.lock`. Every worktree shares this
+`pnpm all`, `pnpm test:run`, `pnpm test:integration`, `pnpm upgrade:history`,
+and `pnpm pre-push` take a lock at `<git common dir>/noemata-checks.lock`.
+Every worktree shares this
 lock, so only one of these commands runs at a time. Each run sizes its
 parallelism to the whole machine; overlapping runs push tests past their
 timeouts.
@@ -161,11 +162,12 @@ The implementation is `apps/dev-cli/checks/checks_lock.mts`.
 
 ## The pre-push gate
 
-`pnpm pre-push` runs four steps in order and stops at the first failure:
+`pnpm pre-push` runs five steps in order and stops at the first failure:
 `all`, affected unit tests, affected ClickHouse integration tests
-(`test:integration:clickhouse`), and `build`. The gate requires a clean working
-tree. Commit or stash changes first. Set `NOEMATA_PRE_PUSH_BASE=<git-ref>` to
-select another test base. Use the same value for the later `git push`.
+(`test:integration:clickhouse`), `build`, and `upgrade:history`. The gate
+requires a clean working tree. Commit or stash changes first. Set
+`NOEMATA_PRE_PUSH_BASE=<git-ref>` to select another test base. Use the same
+value for the later `git push`.
 
 The gate records passing commits in `noemata-pre-push-ledger.jsonl` in the git
 common directory shared by the worktrees. Each run compares `HEAD` with the
@@ -294,6 +296,17 @@ Two distinct failures:
   it — the diff is the point. A new entry under `runtime_dependencies` is a
   package every `npm install noemata` now downloads, so confirm it genuinely
   cannot be bundled first. Re-run standalone with `pnpm build:snapshot`.
+
+`upgrade:history` rehearses `noemata upgrade` from the last canary and each
+release against a scratch ClickHouse server. A checkout without the canary
+commit, such as a clone of the public repository, rehearses the releases only.
+The rehearsal takes about 75 seconds. It runs when a changed path matches
+`UPGRADE_HISTORY_INPUTS` (`apps/dev-cli/checks/upgrade_history_inputs.mts`) and
+prints the reason when it skips. It installs the pinned ClickHouse version when
+no installed version satisfies the pin. Run it standalone with
+`pnpm upgrade:history`. The
+"Upgrade rehearsal" section in `dev-docs/workspace-upgrades.md` describes its
+sources and fixture.
 
 ## Adding or changing a check
 

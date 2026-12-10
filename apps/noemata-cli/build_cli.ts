@@ -85,6 +85,7 @@ interface PackageJSON {
   readonly name: string;
   readonly version: string;
   readonly description?: string;
+  readonly author?: string;
   readonly license?: string;
   readonly homepage?: string;
   readonly repository?: Readonly<Record<string, string>>;
@@ -305,6 +306,7 @@ function buildPublishManifest(cliPkg: PackageJSON, dependencies: Record<string, 
     name: cliPkg.name,
     version: cliPkg.version,
     description: cliPkg.description,
+    author: cliPkg.author,
     license: cliPkg.license,
     homepage: cliPkg.homepage,
     repository: cliPkg.repository,

@@ -21,6 +21,7 @@ import { TrackedPaths } from '@noemata/cwd/host/tracked_paths';
 import { SILENT_LOGGER } from '@noemata/telemetry/logger';
 import type { Project } from '@noemata/project-config/project_config.ts';
 import type { PublicationCheckReport } from '@noemata/deployment/publication/validate_publication.ts';
+import { UPGRADE_SCRIPTS } from '../../upgrade/migration_registry.ts';
 import { withProjectResources } from '../../resource/with_project_resources.ts';
 import { ProjectDB } from '../db/project_db.ts';
 import { restoreDeploymentHead } from '../../publish/restore_head.ts';
@@ -304,6 +305,8 @@ describe('initializeDeployment on disk', () => {
           generation: 0,
           parent: null,
           schema_version: SERVED_SCHEMA_VERSIONS.newest,
+          // Initialization wrote and validated the files, so this build's migrations are already applied.
+          migrations: UPGRADE_SCRIPTS.map(({ id }) => id),
           noemata_version: '1.2.3',
           message: 'Initial revision',
         },
@@ -582,7 +585,7 @@ describe('initializeDeployment after the head was lost', () => {
     await expect(restore(generation0)).rejects.toSatisfy(DeploymentHeadExistsError.is);
   });
 
-  it('adopts the files again where only generation-0 revisions remain', async () => {
+  it('adopts disk files again where only local generation-0 revisions remain', async () => {
     await init();
     await loseHead();
 

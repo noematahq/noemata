@@ -93,7 +93,7 @@ Credentials are stored in `.env`, not in this file. See [The `.env` file](#the-e
 
 ## `coordination`
 
-Override the coordination backend with `{ "local": { "path": "/absolute/path" } }` or `{ "clickhouse_keeper": {} }`. When omitted, a managed ClickHouse with `fs.remote` uses embedded Keeper; other projects use the project's `.data/coordination` directory.
+Override the coordination backend with `{ "local": { "path": "/absolute/path" } }` or `{ "clickhouse_keeper": {} }`. When omitted, `fs.remote` uses ClickHouse Keeper and `fs.local` uses the project's `.data/coordination` directory. Managed ClickHouse runs embedded Keeper for `fs.remote`; an external ClickHouse must already support KeeperMap.
 
 ## `app`
 

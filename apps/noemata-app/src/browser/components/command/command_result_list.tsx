@@ -11,6 +11,10 @@ import { formatShortcut } from './shortcut_utils.ts';
 interface CommandResultListProps {
   blocks: ResultBlock[];
   highlightedIndex: number;
+  /**
+   * Returns a link command's destination, or `undefined` for an action.
+   */
+  commandHref: (command: Command) => string | undefined;
   onSelect: (command: Command) => void;
   /** Expand a collapsed group in place (its "N more…" row was selected). */
   onExpandGroup: (group: string) => void;
@@ -33,6 +37,7 @@ interface CommandResultListProps {
 export function CommandResultList({
   blocks,
   highlightedIndex,
+  commandHref,
   onSelect,
   onExpandGroup,
   listboxId,
@@ -62,7 +67,7 @@ export function CommandResultList({
                 highlighted={index === highlightedIndex}
                 scrollIntoViewOnHighlight
                 onSelect={() => onSelect(row.command)}
-                href={row.command.href}
+                href={commandHref(row.command)}
                 icon={row.command.icon}
                 label={row.command.label}
                 description={row.command.description}

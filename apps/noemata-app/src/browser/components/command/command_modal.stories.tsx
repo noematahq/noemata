@@ -7,6 +7,11 @@ import { CommandProvider } from './command_provider.tsx';
 import { useCommandContext } from './use_command_context.ts';
 import type { Command, CommandAction, CommandSearchProvider } from './command_types.ts';
 
+/** Returns each link command's href; these stories render outside the app router. */
+function commandHref(command: Command): string | undefined {
+  return command.href;
+}
+
 const sampleCommands: CommandAction[] = [
   {
     id: 'navigate:home',
@@ -71,7 +76,7 @@ const meta = preview.meta({
   parameters: { layout: 'fullscreen' },
   decorators: [
     (Story) => (
-      <CommandProvider>
+      <CommandProvider commandHref={commandHref}>
         <Box padding="xl">
           <Story />
         </Box>

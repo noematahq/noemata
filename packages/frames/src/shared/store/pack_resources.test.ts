@@ -151,7 +151,7 @@ it.for(['noemata', 'collector'] as const)(
         '@frames/@opentelemetry/views/metrics_gauge': { columns: 24, rollupVariants: 64 },
         '@frames/@opentelemetry/views/metrics_histogram': { columns: 3, rollupVariants: 4 },
         '@frames/@opentelemetry/views/metrics_sum': { columns: 22, rollupVariants: 28 },
-        '@frames/@opentelemetry/views/traces': { columns: 39, rollupVariants: 84 },
+        '@frames/@opentelemetry/views/traces': { columns: 43, rollupVariants: 84 },
         '@frames/@otel_collector/views/collector': { columns: 0, rollupVariants: 4 },
         '@frames/@otel_collector/views/logs': { columns: 2, rollupVariants: 0 },
         '@frames/@otel_collector/views/metrics_gauge': { columns: 4, rollupVariants: 4 },

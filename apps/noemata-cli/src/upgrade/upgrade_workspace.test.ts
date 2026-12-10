@@ -10,6 +10,8 @@ import { revisionSchemaOf } from '@noemata/deployment/schema_versions/revision_s
 import type { Project } from '@noemata/project-config/project_config.ts';
 import type { TableAdoptionRequiredError } from '@noemata/clickhouse/shared/db/resources/resource_install_errors.ts';
 import { checkoutLayer } from '@noemata/cwd/host/checkout_layer';
+import { FileWorkflowStore } from '@noemata/workflows/server/store/file_workflow_store.ts';
+import { workflowStoreValue } from '@noemata/workflows/server/store/workflow_store.ts';
 import type { PublicationInstall } from '../resource/with_project_resources.ts';
 import { AdoptionPolicy } from '../resource/confirm_adoption.ts';
 import { withProjectDB } from '../project/db/project_db.ts';
@@ -270,6 +272,50 @@ describe('workspace upgrades', () => {
         'unpublished.md',
       ),
     ).toBe(true);
+  });
+
+  it('reports workflows that are still initializing and discards their progress on application', async () => {
+    const ref = '@frames/detectors.workflows.json#new_service';
+    const state = { entries: { seed: { value: 42 } } };
+    const withStore = <T>(fn: (store: FileWorkflowStore) => Promise<T>) =>
+      withHistory(({ areaLayers }) =>
+        fn(new FileWorkflowStore({ layers: areaLayers, signal: lifetime.signal })),
+      );
+    const saved = () =>
+      withStore(async (store) => {
+        const [position] = await store.list();
+        return {
+          continuing: position!.continuing,
+          saved: workflowStoreValue((await store.load([position!]))[0]!),
+        };
+      });
+    const continuation = { definitionHash: 'hash', window: null, completed: [], progress: state };
+    await withStore(async (store) => {
+      const position = workflowStoreValue((await store.read([ref]))[0]!);
+      const admitted = workflowStoreValue(
+        (await store.admit([{ position, occurrence: new Date().toISOString(), version: 1 }]))[0]!,
+      );
+      await store.commit([
+        { position: admitted, state, continuation, catchUpFrom: null, signal: lifetime.signal },
+      ]);
+    });
+
+    const planned = await upgrade(true);
+    const afterDryRun = await saved();
+    const applied = await upgrade();
+    expect({
+      planned: planned.applied,
+      reviewed: reviews.map(({ initializing }) => initializing),
+      afterDryRun,
+      applied: applied.applied,
+      afterUpgrade: await saved(),
+    }).toEqual({
+      planned: false,
+      reviewed: [[ref], [ref]],
+      afterDryRun: { continuing: true, saved: { state, continuation, catchUpFrom: null } },
+      applied: true,
+      afterUpgrade: { continuing: false, saved: { state, continuation: null, catchUpFrom: null } },
+    });
   });
 
   it('validates resource expressions against the settings of the proposed revision', async () => {

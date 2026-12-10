@@ -17,7 +17,6 @@ import type { ProjectConfig } from '@noemata/project-config/project_config.ts';
 import { ensureInstanceIdentity } from '../../project/instance_identity.ts';
 import { deriveDeploymentName } from '../../project/deployment/deployment_name.ts';
 import { deriveClickHouseConnection } from '../../project/db/derive_clickhouse_db.ts';
-import { runsEmbeddedKeeper } from '../../project/db/embedded_keeper.ts';
 import type { ProjectPaths } from '../../project/project_paths.ts';
 import { getBuildId } from '../../build_id.ts';
 import { getCliVersion } from '../../version.ts';
@@ -63,19 +62,13 @@ export function buildNoemataConfig(
         ...deriveClickHouseConnection(project.db, portOffset),
       },
     };
-    // An `fs.remote` deployment on the managed binary coordinates through the
-    // binary's embedded Keeper, so its head and claims hold across instances.
-    // An external ClickHouse may run no Keeper, and the docker variant cannot
-    // be launched yet.
-    if (runsEmbeddedKeeper(project)) {
-      config.coordination = { clickhouse_keeper: {} };
-    }
   }
-  // Without Keeper the server uses the local coordinator, which keeps its small atomic
-  // files on disk; the CLI knows the project's state directory.
-  config.coordination ??= { local: { path: paths.coordinationDir } };
-
-  config.coordination = project.coordination ?? config.coordination;
+  // Remote deployment heads must be shared, including on an external ClickHouse.
+  config.coordination =
+    project.coordination ??
+    (project.fs && 'remote' in project.fs
+      ? { clickhouse_keeper: {} }
+      : { local: { path: paths.coordinationDir } });
   const api: Record<string, unknown> = {
     // Left unset, the server chooses by its listen address (`defaultAuthentication`).
     ...(project.api?.authentication !== undefined

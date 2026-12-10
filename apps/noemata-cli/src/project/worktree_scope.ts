@@ -41,13 +41,26 @@ function worktreeScope(project: Project): string | null {
  * `noemata.local.json` and the worktree deployment name applied.
  */
 export function worktreeScopedConfig(project: Project): ProjectConfig {
-  return scopeProjectConfig(
-    applyProjectLocalConfig(
-      project.config,
-      project.local,
-      path.join(project.dir, NOEMATA_PROJECT_LOCAL_CONFIG),
-    ),
-    worktreeScope(project),
+  return scopeProjectConfig(localConfig(project), worktreeScope(project));
+}
+
+/**
+ * Returns the deployment name of the checkout's scratch deployment of
+ * `projects/dev-ws`, or `null` when `project` opens another deployment: another
+ * project, a checkout outside the source tree, or a configured
+ * `deployment.name` or `deployment.worktree`.
+ */
+export function scratchDeploymentName(project: Project): string | null {
+  const scope = worktreeScope(project);
+  const config = localConfig(project);
+  return scope !== null && scopeProjectConfig(config, scope) !== config ? scope : null;
+}
+
+function localConfig(project: Project): ProjectConfig {
+  return applyProjectLocalConfig(
+    project.config,
+    project.local,
+    path.join(project.dir, NOEMATA_PROJECT_LOCAL_CONFIG),
   );
 }
 

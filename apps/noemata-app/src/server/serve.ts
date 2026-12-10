@@ -16,6 +16,7 @@ import { resolveServerProjectDir } from '@noemata/app-config/config_files.ts';
 import { draftsOnDisk } from '@noemata/app-config/config/app/fs_config.ts';
 import { fromExternalVariant } from '@noemata/std/variant.ts';
 import { withAbort, withDeadline } from '@noemata/std/abort.ts';
+import { describeError } from '@noemata/std/error.ts';
 import {
   SHUTDOWN_EXIT_HEADROOM_MS,
   shutdownGracePeriodMs,
@@ -116,11 +117,13 @@ export async function serve({
             { createAPIServer },
             { resolveServerCertificate },
             { registerVaryAcceptEncodingHook },
+            { listenOnHost },
             assets,
           ] = await Promise.all([
             import('@noemata/noemata-api/api/create_api_server.ts'),
             import('@noemata/noemata-api/tls.ts'),
             import('@noemata/noemata-api/register_vary_accept_encoding_hook.ts'),
+            import('@noemata/noemata-api/api/listen_on_host.ts'),
             createAssetServer(NOEMATA_UI_ROOT_DIR),
           ]);
           componentLifetime.signal.throwIfAborted();
@@ -147,10 +150,17 @@ export async function serve({
                 ? SERVER_BASE_PORT
                 : configuredPort;
             config.api.server.port = port;
-            await root.listen({ port, host: config.api.server.hostname });
-            logger.info(
-              `API ready at ${certificate ? 'https' : 'http'}://${config.api.server.hostname}:${port}`,
-            );
+            const host = config.api.server.hostname;
+            await listenOnHost(root, {
+              host,
+              port,
+              onUnbound: ({ address, error }) =>
+                logger.warn(
+                  `The server does not accept connections on ${address}:${port}, an address of ${host}: ${describeError(error)}`,
+                ),
+              signal: componentLifetime.signal,
+            });
+            logger.info(`API ready at ${certificate ? 'https' : 'http'}://${host}:${port}`);
           } catch (error) {
             try {
               await root.close();

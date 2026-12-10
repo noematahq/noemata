@@ -29,6 +29,65 @@ test('preserves explicit columns and source context', () => {
   );
 });
 
+test('narrows a projection over a table function as over a table', () => {
+  const relation = q.uncached.select({
+    ...source.body,
+    from: q.uncached.tableFunction('merge', [
+      q.uncached.string('system'),
+      q.uncached.string('^readings(_[0-9]+)?$'),
+    ]),
+  });
+  expect(narrowSourceProjection(relation, ['Value'], structuralDialect)).toEqual(
+    q.uncached.select({
+      ...relation.body,
+      items: [
+        q.uncached.selectItem(q.uncached.ident('Value')),
+        q.uncached.selectItem(q.uncached.ident('Time')),
+      ],
+    }),
+  );
+});
+
+test('narrows beneath a scalar wrap unless a binding shadows a required name', () => {
+  const projection = q.uncached.select({
+    ...source.body,
+    from: q.uncached.tableFunction('clusterAllReplicas', [
+      q.uncached.ident('_cluster_name'),
+      q.uncached.ident('readings'),
+    ]),
+  });
+  // Wrap the projection in a scalar WITH scope, as a clustered level does.
+  const wrap = (name: string) =>
+    q.uncached.select({
+      with: {
+        entries: [
+          q.uncached.cse(
+            q.uncached.unqualifiedIdentifier(name),
+            q.uncached.placeholder(name, 'string'),
+          ),
+        ],
+      },
+      items: [q.uncached.selectStar()],
+      from: projection,
+    });
+  expect({
+    narrowed: narrowSourceProjection(wrap('_cluster_name'), ['Value'], structuralDialect),
+    shadowed: narrowSourceProjection(wrap('Value'), ['Value'], structuralDialect),
+  }).toEqual({
+    narrowed: q.uncached.select({
+      ...wrap('_cluster_name').body,
+      from: q.uncached.select({
+        ...projection.body,
+        items: [
+          q.uncached.selectItem(q.uncached.ident('Value')),
+          q.uncached.selectItem(q.uncached.ident('Time')),
+        ],
+      }),
+    }),
+    shadowed: undefined,
+  });
+});
+
 test.each([
   q.uncached.select({ ...source.body, where: q.uncached.bool(true) }),
   q.uncached.select({ ...source.body, quantifier: { distinct: {} } }),

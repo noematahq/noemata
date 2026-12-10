@@ -96,6 +96,8 @@ export interface ApplyNonInteractiveConfigOptions extends Partial<InstallOptions
   tls?: ProjectAppTLS;
   /** Checks applied to the frame files the integration install writes. */
   checks: InstallChecks;
+  /** Defer the version query when the caller starts ClickHouse after creating the project. */
+  deferClickHouseCompatibility?: boolean;
   /** Aborts when the CLI process shuts down. */
   signal: AbortSignal;
 }
@@ -104,7 +106,7 @@ export interface ApplyNonInteractiveConfigOptions extends Partial<InstallOptions
  * Non-interactive equivalent of the wizard's quick-defaults path: detect and
  * enable the available integrations, fill unset sections via
  * {@link buildNonInteractiveConfig}, record an external ClickHouse release
- * when compatibility is unset, write the project, its `.env`, and managed
+ * unless deferred, write the project, its `.env`, and managed
  * service configs, and install the integrations. The function runs no prompts.
  * `integrations.external_edits` keeps its default (on) unless
  * `--no-external-edits` says otherwise. Each write outside the project is named
@@ -128,15 +130,15 @@ export async function applyNonInteractiveConfig(
     : undefined;
 
   const paths = getProjectPaths(project);
-  const config = await runClickHouseCompatibilityStep(
-    buildNonInteractiveConfig(project.config, { tls: options.tls, integrations }),
-    {
-      envFile: paths.envFile,
-      pendingEnv: null,
-      portOffset: getWorktreePortOffset(project.worktreeName),
-      interactive: false,
-    },
-  );
+  const defaults = buildNonInteractiveConfig(project.config, { tls: options.tls, integrations });
+  const config = options.deferClickHouseCompatibility
+    ? defaults
+    : await runClickHouseCompatibilityStep(defaults, {
+        envFile: paths.envFile,
+        pendingEnv: null,
+        portOffset: getWorktreePortOffset(project.worktreeName),
+        interactive: false,
+      });
   // Advertise the agent panel only where a provider it drives is installed.
   const local = await detectLocalAgents(project);
   const next: Project = { ...project, config, local };

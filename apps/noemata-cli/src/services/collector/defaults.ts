@@ -5,4 +5,4 @@
  * the wizard's confirm summary. Users override by editing
  * `noemata.json`.
  */
-export const DEFAULT_COLLECTOR_VERSION = '0.158.0';
+export const DEFAULT_COLLECTOR_VERSION = '0.166.0';

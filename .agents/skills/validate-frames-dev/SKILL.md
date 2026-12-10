@@ -49,11 +49,17 @@ pnpm cli compose stop --project=projects/dev-local      # stop this project's st
 > `pnpm dev-local` and `pnpm dev-ws` pass `--yes`: in a checkout without a
 > server encryption key in `.env`, such as a new worktree, they run
 > `noemata init --yes` first, and `compose up` initializes their deployments on
-> first start. `pnpm dev-remote` reads the deployment served by
+> first start. `pnpm dev-ws` also upgrades the checkout's scratch deployment
+> when its head uses a schema version below the newest this build serves: it
+> runs `noemata upgrade --dry-run` and then `noemata upgrade`, both with
+> `--yes --confirm-workflows-stopped`, and stops when either fails. It skips
+> the upgrade and prints why when `projects/dev-ws` configures a deployment
+> name, enables workflows, or has a running server; stop the server with
+> `noemata compose stop` and start again. `pnpm dev-remote` reads the deployment served by
 > `demo.noemata.sh` and does not pass `--yes`; without a key it exits and names
 > `noemata init`, which asks for the demo ClickHouse account. If `compose up` lists initialization
 > steps and exits `1`, update the demo before starting this project. Do not run
-> `init`, `publish`, `resource reinstall`, or `resource prune` on
+> `init`, `upgrade`, `publish`, `resource reinstall`, or `resource prune` on
 > `projects/dev-remote` unless you intend to modify the demo.
 
 > Use `compose stop` (project-scoped) for normal teardown. `compose kill` is a cross-worktree

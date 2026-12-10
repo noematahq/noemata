@@ -16,6 +16,10 @@ const MAX_RESULTS = 20;
 
 export interface CommandPaletteProps {
   store: CommandStore;
+  /**
+   * Returns a link command's destination, or `undefined` for an action.
+   */
+  commandHref: (command: Command) => string | undefined;
   initialQuery?: string;
   searchOptions?: UseCommandSearchOptions;
   /** Overrides the search input placeholder. */
@@ -39,6 +43,7 @@ export interface CommandPaletteProps {
  */
 export function CommandPalette({
   store,
+  commandHref,
   initialQuery = '',
   searchOptions,
   placeholder,
@@ -111,11 +116,12 @@ export function CommandPalette({
             break;
           }
           const command = row.command;
-          if (command.href) {
+          const href = commandHref(command);
+          if (href) {
             // Route through the link interceptor (TanStack Router) via the
             // shared helper, then close — mirrors a mouse click on the result,
             // without depending on the rendered anchor's DOM structure.
-            navigateViaAnchor(command.href);
+            navigateViaAnchor(href);
             onClose?.();
           } else {
             handleSelect(command);
@@ -129,7 +135,7 @@ export function CommandPalette({
         }
       }
     },
-    [totalCount, rows, activeIndex, handleSelect, handleExpandGroup, onClose],
+    [totalCount, rows, activeIndex, commandHref, handleSelect, handleExpandGroup, onClose],
   );
 
   const handleQueryChange = useCallback((value: string) => {
@@ -167,6 +173,7 @@ export function CommandPalette({
           }}
         >
           <CommandResultList
+            commandHref={commandHref}
             blocks={blocks}
             highlightedIndex={activeIndex}
             onSelect={handleSelect}

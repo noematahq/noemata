@@ -1,8 +1,8 @@
 import * as clack from '@clack/prompts';
-import type { UpgradeReview } from './upgrade_review.ts';
+import type { UpgradeFileReview } from './upgrade_review.ts';
 
 /** Prints file counts or complete diffs, combining comparisons when both diffs and counts match. */
-export function reportUpgradeFiles(review: UpgradeReview, options: { verbose: boolean }): void {
+export function reportUpgradeFiles(review: UpgradeFileReview, options: { verbose: boolean }): void {
   const identical =
     review.publicationDiff === review.workspaceDiff &&
     review.publicationSummary === review.workspaceSummary;

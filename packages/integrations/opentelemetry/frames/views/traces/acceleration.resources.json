@@ -133,7 +133,15 @@
           "FirstSeen",
           "LastSeen",
           "ExampleErrorTraceId",
-          "RequestCount"
+          "RequestCount",
+          {
+            "as": {
+              "RpcSpanCount": "countIf(RpcSystem != '')",
+              "AnyRpcSystem": "anyIf(RpcSystem, RpcSystem != '')",
+              "HttpSpanCount": "countIf(HttpMethod != '')",
+              "AnySpanKind": "any(SpanKind)"
+            }
+          }
         ],
         "variants": {
           "1m": {
@@ -933,6 +941,20 @@
         "expression": "SpanAttributes['rpc.grpc.status_code']"
       }
     },
+    "traces_rpc_method": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['rpc.method']"
+      }
+    },
+    "traces_rpc_response_status_code": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['rpc.response.status_code']"
+      }
+    },
     "traces_rpc_service": {
       "enabled": false,
       "column": {
@@ -940,11 +962,25 @@
         "expression": "SpanAttributes['rpc.service']"
       }
     },
+    "traces_rpc_status_code": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['rpc.status_code']"
+      }
+    },
     "traces_rpc_system": {
       "enabled": false,
       "column": {
         "table": "traces",
         "expression": "SpanAttributes['rpc.system']"
+      }
+    },
+    "traces_rpc_system_name": {
+      "enabled": false,
+      "column": {
+        "table": "traces",
+        "expression": "SpanAttributes['rpc.system.name']"
       }
     },
     "traces_server_address": {

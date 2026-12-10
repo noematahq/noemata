@@ -1,5 +1,41 @@
 # noemata
 
+## 0.2.1
+
+### Patch Changes
+
+- 41010c3: Managed collectors default to `otelcol-contrib` 0.166.0 when `collect.collector.binary.version` is unset. The minimum supported version remains 0.153.0. Collectors 0.165.0 and later create table columns with `ZSTD(3)`. When publication adopts a table created by one of these collectors, it reports a notice for each column whose codec differs from the declared `ZSTD(1)`.
+- e130a25: An integration install no longer writes `.pack.json` back into a pack directory under `@frames/` that you deleted. It removes the pack's recorded manifest under `.data/packs/` instead. Before this change, a deleted pack, such as `@frames/@my_machine` after its integration was removed, came back as a lone `.pack.json`, and `noemata upgrade` and `noemata publish` then reported every file of the pack as missing.
+- 96d6271: A grouping-sets query with the `{ "grouping": {} }` set label can read a matching rollup when a set key names an output alias. For example, `GROUPING(Outcome)` reads the expression `if(IsError, 'Error', 'Ok')` when the select list defines `Outcome` with that expression.
+- 1f58346: Links between frames carry the source page's current time range, including a range seeded by `settings.default_timerange`. The agent view's `timerange` context includes the page's default range.
+- 169cc41: With TLS and `hostname: localhost`, the server accepts connections on every resolved loopback address. On Linux hosts without a global IPv6 address, `curl` and Node may omit `::1` when resolving `localhost`. The server previously listened only on `::1`, which caused connections to `https://localhost:3210` to be refused.
+
+  When a managed ClickHouse install fails on Linux and the system CA store is missing, the CLI reports that the `ca-certificates` package is required. The quickstart lists the package as a prerequisite.
+
+- fe94d6e: Queries over `@clickhouse` `server_metrics` now select only the metric columns they use when `metric_log` is read through `merge(…)` or `clusterAllReplicas(…)`. Previously, the compiler left the wide selector unpruned, and ClickHouse analyzed about 2,000 metric columns. On the demo, a 4-hour `server_metrics` panel used 520 ms of CPU after the change, down from 710 ms.
+- 169cc41: `noemata upgrade` can proceed while detectors are building their baseline. The plan lists their workflow refs. Applying the upgrade discards their saved initialization progress, so each detector builds its baseline again on the new build. Previously, upgrades could remain blocked for about an hour after startup, or indefinitely if the stack stopped during that period.
+
+  `noemata init` records the current build's migrations in the deployment's first revision. The first upgrade then skips those migrations.
+
+- a585b51: Configure Keeper coordination by default for external ClickHouse deployments with `fs.remote`. Initialize empty remote deployments with the installed packs and their managed telemetry tables so the collector can start without a separate `noemata publish`.
+
+  Preserve stored remote revisions, including generation 0, when the deployment head is missing. Initialization reports the revision to recover instead of replacing its files from the current checkout.
+
+  Offer only supported coding agents in the demo's telemetry prompt. Defer the demo's ClickHouse version check until the database is reachable, and include individual connection failures in warnings about version detection.
+
+- Updated dependencies [169cc41]
+- Updated dependencies [0a9982b]
+- Updated dependencies [41010c3]
+- Updated dependencies [169cc41]
+- Updated dependencies [2027777]
+  - @noemata/integrations@0.2.1
+  - @noemata/noemata-app@0.0.2
+  - @noemata/integration-sdk@0.2.1
+  - @noemata/demo@0.2.1
+  - @noemata/clickhouse@1.0.2
+  - @noemata/deployment@1.0.2
+  - @noemata/noemata-api@1.0.2
+
 ## 0.2.0
 
 ### Minor Changes

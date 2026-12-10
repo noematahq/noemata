@@ -2,13 +2,19 @@ import { createTwoFilesPatch } from 'diff';
 import { textContents } from '@noemata/cwd/file_system';
 import type { File } from '@noemata/cwd/file_system';
 
-export interface UpgradeReview {
+/** The file changes an upgrade proposes. */
+export interface UpgradeFileReview {
   publicationSummary: string;
   workspaceSummary: string;
   /** Complete publication diff, including existing workspace edits. */
   publicationDiff: string;
   /** Changes applied to disk, including fetched files and local config. */
   workspaceDiff: string;
+}
+
+export interface UpgradeReview extends UpgradeFileReview {
+  /** Workflow refs whose saved initialization progress the upgrade will discard. */
+  initializing: readonly string[];
 }
 
 /** Formats every changed text file, with hash summaries for binary changes. */

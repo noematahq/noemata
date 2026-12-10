@@ -24,8 +24,9 @@ by hand.
 **`latest` — real releases.** Two steps, because the version bump is deliberate
 and reviewed:
 
-1. `pnpm version-packages` — consume pending changesets, bump the version, write
-   the changelog. Commit this (the "Version Packages" change).
+1. `pnpm version-packages` — rehearse upgrades from the last canary and every
+   release (`pnpm upgrade:history`), then consume pending changesets, bump the
+   version, write the changelog. Commit this (the "Version Packages" change).
 2. `pnpm release` — `changeset publish` to the `latest` dist-tag and create git
    tags. Runs the package's `prepack` → `build:dist`, which bundles the CLI and
    vendors the prebuilt UI into `apps/noemata-cli/.build/dist/`.

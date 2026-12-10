@@ -11,8 +11,13 @@ import { TEST_NODE_HOST } from '@noemata/frames/shared/testing/test_node_host.ts
 import { CLICKHOUSE_TEST_VIEW_DIALECT } from '../testing/clickhouse_test_view_dialect.ts';
 import { CLICKHOUSE_COMPILER } from '../testing/clickhouse_compiler_driver.ts';
 
-/** The ClickHouse SQL and parameters of a count over `table` in `@clickhouse`, with the given cluster setting. */
-async function compiledCount(table: string, cluster: string | null) {
+/** Compiles a count over `table` in `@clickhouse` with the given cluster setting. */
+function compiledCount(table: string, cluster: string | null) {
+  return compiled(`SELECT count() FROM ${table}`, cluster);
+}
+
+/** Compiles `sql` in `@clickhouse` with the given cluster setting. */
+async function compiled(sql: string, cluster: string | null) {
   const fixture = await createFrameFixture({
     ...packFiles(),
     [DEPLOYMENT_SETTINGS_PATH]: textContents(
@@ -31,13 +36,9 @@ async function compiledCount(table: string, cluster: string | null) {
       TEST_NODE_HOST,
     );
     return renderCompiledQuery(
-      CLICKHOUSE_COMPILER.compile(
-        instance,
-        q.uncached.syntax.statement(`SELECT count() FROM ${table}`),
-        {
-          timerange: { start: Date.UTC(2026, 0, 1), end: Date.UTC(2026, 0, 2) },
-        },
-      ),
+      CLICKHOUSE_COMPILER.compile(instance, q.uncached.syntax.statement(sql), {
+        timerange: { start: Date.UTC(2026, 0, 1), end: Date.UTC(2026, 0, 2) },
+      }),
       clickhouseDialect,
     );
   } finally {
@@ -68,6 +69,23 @@ it.each([
     }).toEqual({
       clustered: { reads: true, cluster: 'default' },
       local: { reads: true, cluster: undefined },
+    });
+  },
+);
+
+it.each([
+  ['default', "clusterAllReplicas(_cluster_name, merge('system', '^metric_log(_[0-9]+)?$'))"],
+  [null, "merge('system', '^metric_log(_[0-9]+)?$')"],
+])(
+  'compiles the metric log with a selector for the required column and cluster %s',
+  async (cluster, source) => {
+    const { sql } = await compiled('SELECT ProcessCpuSeconds FROM server_metrics', cluster);
+    expect({
+      reads: sql.includes(`FROM ${source})`),
+      selectors: sql.match(/COLUMNS\('[^']*'\)/g),
+    }).toEqual({
+      reads: true,
+      selectors: ["COLUMNS('^(ProfileEvent_OSCPUVirtualTimeMicroseconds)$')"],
     });
   },
 );

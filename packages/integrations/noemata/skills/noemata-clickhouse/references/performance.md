@@ -24,11 +24,12 @@ The usual dominant costs, roughly in order:
    the subscript in a view table's scalars, `where` and aggregates, so read the
    key through a view scalar. A subscript a query writes itself reads the map,
    and ClickHouse does not substitute the column.
-3. **Stacked wide `SELECT *` is planning cost, not scan cost** —
-   `max_execution_time` does not bound it. On 26.7.5.10 it is close to linear
-   in depth: each nested wide star over `system.metric_log` (1,911 columns)
-   adds ~0.07 s, and at pack widths (≤32 columns) nesting is unmeasurable.
-   Re-measure before treating nesting as a cost driver; over a wide table,
+3. **A wide selector or `SELECT *` over a wide table is analysis cost, not scan
+   cost** — `max_execution_time` does not bound it, and ClickHouse pays it
+   before pruning columns. On 26.10, `COLUMNS('^(ProfileEvent_|CurrentMetric_)')`
+   over the bucketed `system.metric_log` (about 2,000 `ALIAS` columns) took
+   1.06 s of analysis per statement where an exact-name selector took 22 ms.
+   At pack widths (≤32 columns) the cost is unmeasurable. Over a wide table,
    project explicit columns.
 
 ## Pruning rules

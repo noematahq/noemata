@@ -1,5 +1,6 @@
 import * as clack from '@clack/prompts';
 import type { ProjectDBConfig } from '@noemata/project-config/project_config.ts';
+import { AGENT_PROVIDERS } from '@noemata/specs/model/agent/agent_provider.ts';
 import { probeSelectableIntegrations } from '../integrations/probe_selectable.ts';
 import { answerOrExit } from '../util/answer_or_exit.ts';
 
@@ -18,7 +19,7 @@ export interface DetectedAgentIntegration {
 export type AgentIntegrationChoice = 'ask' | 'all' | 'none';
 
 /**
- * Returns the shipped coding integrations detected on this machine for the
+ * Returns integrations for supported coding agents detected on this machine for the
  * project in `projectDir`, whose worktree port offset is `portOffset`.
  */
 export async function detectAgentIntegrations(
@@ -28,7 +29,7 @@ export async function detectAgentIntegrations(
 ): Promise<DetectedAgentIntegration[]> {
   const selectable = await probeSelectableIntegrations(projectDir, db, portOffset);
   return selectable
-    .filter((integration) => integration.manifest.category === 'coding')
+    .filter((integration) => AGENT_PROVIDERS.some((provider) => provider.id === integration.id))
     .map((integration) => ({ id: integration.id, name: integration.manifest.name }));
 }
 

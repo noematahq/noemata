@@ -8,7 +8,6 @@ import Header from '../../components/Header.astro';
 import ShareLink from '../../components/ShareLink.astro';
 import Base from '../../layouts/base.astro';
 import { formatPostDate, getBlogPosts, postDateAttribute, type BlogPost } from '../../lib/blog.ts';
-import { isPublicSite } from '../../site.ts';
 
 export const getStaticPaths = (async () => {
   const posts = await getBlogPosts();
@@ -17,11 +16,6 @@ export const getStaticPaths = (async () => {
 
 interface Props {
   post: BlogPost;
-}
-
-// The public site has no blog.
-if (isPublicSite) {
-  return Astro.redirect('/');
 }
 
 const { post } = Astro.props;

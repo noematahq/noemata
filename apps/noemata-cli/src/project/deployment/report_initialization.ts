@@ -122,9 +122,9 @@ async function reportPreparedDeployment(
     if ('lost' in outcome) {
       const { revision, stored } = outcome.lost;
       clack.log.error(
-        `The deployment has no head, but its store holds ${stored} revision(s) with a published history. ` +
+        `The deployment has no head, but its store holds ${stored} revision(s). ` +
           `The latest is ${revision.id} (generation ${revision.generation}, ${revision.author.name} at ${revision.timestamp}: "${revision.message}"). ` +
-          `Run \`noemata publish --restore-head ${revision.id}\` to serve it again.`,
+          `Run \`noemata publish --restore-head ${revision.id}\` to install its resources and serve it.`,
       );
       return 'failed';
     }
@@ -180,7 +180,7 @@ function reportDeploymentError(error: unknown): DeploymentInitializationReport {
       clack.log.error(failure.message);
     }
     clack.log.info(
-      'If generation 0 has not been served, run `noemata init` again. For a served revision, run `noemata publish` again or `noemata resource reinstall` to resume installation.',
+      'If generation 0 has not been served, run `noemata init` again and follow any recovery instructions. For a served revision, run `noemata publish` again or `noemata resource reinstall` to resume installation.',
     );
     return 'failed';
   }

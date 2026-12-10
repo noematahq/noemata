@@ -24,6 +24,18 @@ describe('timerange URL format', () => {
     expect(formatTimeBound({ value: 0, unit: 'minutes' })).toBe('now');
   });
 
+  it('writes a fractional offset as a whole one in the largest exact unit', () => {
+    expect({
+      half_hour: formatTimeBound({ value: -0.5, unit: 'hours' }),
+      day_and_a_half: formatTimeBound({ value: -1.5, unit: 'days' }),
+      half_year: formatTimeBound({ value: 0.5, unit: 'years' }),
+    }).toEqual({
+      half_hour: 'now-30m',
+      day_and_a_half: 'now-36h',
+      half_year: 'now+4380h',
+    });
+  });
+
   it('keeps minutes (m) and months (M) distinct', () => {
     expect(parseTimeBound('now-5m')).toEqual({ value: -5, unit: 'minutes' });
     expect(parseTimeBound('now-5M')).toEqual({ value: -5, unit: 'months' });

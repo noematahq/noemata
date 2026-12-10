@@ -24,7 +24,16 @@ const OPEN_SHORTCUT = { key: 'k', meta: true } as const;
  * - Binds global shortcuts for all registered commands
  * - Renders the `CommandModal` when open
  */
-export function CommandProvider({ children }: { children: React.ReactNode }) {
+export function CommandProvider({
+  commandHref,
+  children,
+}: {
+  /**
+   * Returns a link command's destination, or `undefined` for an action.
+   */
+  commandHref: (command: Command) => string | undefined;
+  children: React.ReactNode;
+}) {
   const [store] = useState<CommandStore>(createCommandStore);
   const [isOpen, setIsOpen] = useState(false);
   const [initialQuery, setInitialQuery] = useState('');
@@ -46,17 +55,21 @@ export function CommandProvider({ children }: { children: React.ReactNode }) {
     setOpenOptions({});
   }, []);
 
-  const execute = useCallback((commandId: string, query?: string) => {
-    const snapshot = storeRef.current.getSnapshot();
-    const command = snapshot.commands.get(commandId);
-    if (command) {
-      if (command.href) {
-        navigateViaAnchor(command.href);
-      } else {
-        command.execute?.(query ?? '');
+  const execute = useCallback(
+    (commandId: string, query?: string) => {
+      const snapshot = storeRef.current.getSnapshot();
+      const command = snapshot.commands.get(commandId);
+      if (command) {
+        const href = commandHref(command);
+        if (href) {
+          navigateViaAnchor(href);
+        } else {
+          command.execute?.(query ?? '');
+        }
       }
-    }
-  }, []);
+    },
+    [commandHref],
+  );
 
   const handleExecute = useCallback(
     (command: Command, query: string) => {
@@ -118,8 +131,9 @@ export function CommandProvider({ children }: { children: React.ReactNode }) {
             continue;
           }
           event.preventDefault();
-          if (command.href) {
-            navigateViaAnchor(command.href);
+          const href = commandHref(command);
+          if (href) {
+            navigateViaAnchor(href);
           } else {
             command.execute?.('');
           }
@@ -130,7 +144,7 @@ export function CommandProvider({ children }: { children: React.ReactNode }) {
 
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen]);
+  }, [isOpen, commandHref]);
 
   const contextValue: CommandContextValue = {
     registerCommand,
@@ -149,6 +163,7 @@ export function CommandProvider({ children }: { children: React.ReactNode }) {
         onClose={close}
         onExecute={handleExecute}
         store={store}
+        commandHref={commandHref}
         initialQuery={initialQuery}
         searchOptions={openOptions.filter ? { filter: openOptions.filter } : undefined}
         placeholder={openOptions.placeholder}

@@ -36,17 +36,26 @@ beforeAll(() => {
 afterAll(async () => {
   lifetime.abort();
   await Promise.all(
-    ['wide', 'bucketed'].map((layout) =>
-      client.command({ query: `DROP TABLE IF EXISTS ${prefix}_${layout}` }),
+    ['wide', 'bucketed'].flatMap((layout) =>
+      ['table', 'merge'].map((reads) =>
+        client.command({ query: `DROP TABLE IF EXISTS ${prefix}_${layout}_${reads}` }),
+      ),
     ),
   );
   await client.close();
 });
 
-it.for(['wide', 'bucketed'] as const)(
-  'reads totals, rates, chart buckets, and compiler fallbacks from the %s metric-log layout',
-  async (layout) => {
-    const table = `${prefix}_${layout}`;
+// The pack reads `system.metric_log` or `merge('system', …)`, optionally inside
+// `clusterAllReplicas(…)`. Projection narrowing applies to table functions too.
+it.for([
+  ['wide', 'table'],
+  ['bucketed', 'table'],
+  ['wide', 'merge'],
+  ['bucketed', 'merge'],
+] as const)(
+  'reads totals, rates, chart buckets, and compiler fallbacks from the %s metric-log layout through a %s',
+  async ([layout, reads]) => {
+    const table = `${prefix}_${layout}_${reads}`;
     const column =
       layout === 'wide'
         ? 'ProfileEvent_OSCPUVirtualTimeMicroseconds UInt64'
@@ -77,7 +86,15 @@ it.for(['wide', 'bucketed'] as const)(
         throw new Error(`Unexpected import: ${ref}`);
       },
       clickhouseViewDialect,
-      () => new Map([['metric_log', { from: table }]]),
+      () =>
+        new Map([
+          [
+            'metric_log',
+            {
+              from: reads === 'table' ? table : `merge(currentDatabase(), '^${table}(_[0-9]+)?$')`,
+            },
+          ],
+        ]),
     ).view(document);
     const instance = unroutedInstance(view.parameterize(UNSCOPED));
     const fusedCompiler = new ViewCompiler(CLICKHOUSE_COMPILER_DRIVER, NARROWS_EVERY_COLUMN, {

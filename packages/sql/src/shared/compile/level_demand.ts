@@ -221,9 +221,10 @@ export type LevelDemandResult = { demand: LevelDemand } | { refusal: LevelDemand
  * What `level` reads from its sole table `alias`, whose aggregate scalars are
  * those of `table`, under the bindings of `spec`. The walk reads the level's
  * own clauses once and no scalar or aggregate body. An output alias read in
- * `GROUP BY`, `HAVING` or `ORDER BY` reads as its item. An aggregate call in
- * a select item, `HAVING` or `ORDER BY` is an {@link InlineAggregate} when
- * its arguments read only rows; any other aggregate call refuses the demand.
+ * `GROUP BY`, `HAVING`, `ORDER BY` or an argument of `GROUPING(…)` reads as
+ * its item. An aggregate call in a select item, `HAVING` or `ORDER BY` is an
+ * {@link InlineAggregate} when its arguments read only rows; any other
+ * aggregate call refuses the demand.
  *
  * Under `replaced`, the walk reads the level as the compile rewrites it: an
  * expression outside aggregate calls whose structural key `replaced.rows`
@@ -492,6 +493,10 @@ class DemandWalk {
     if (expression.is('function_call')) {
       const { name } = expression.node.body;
       const leaf = typeof name === 'string' ? name : name[name.length - 1]!;
+      if (leaf.toUpperCase() === 'GROUPING') {
+        this.#groupingKeys(expression);
+        return false;
+      }
       if (this.#dialect.isAggregateFunction(leaf)) {
         this.#aggregateCall(expression);
         return false;
@@ -564,6 +569,19 @@ class DemandWalk {
       new InlineAggregate(call, key, args.rows, this.#withinBindings ?? NO_KEYS),
     );
     this.#withinBindings = undefined;
+  }
+
+  /**
+   * Reads each `GROUPING(…)` argument as a grouping key, resolving output
+   * aliases to their select items.
+   */
+  #groupingKeys(call: NodeRead<QueryExpressionNode>): void {
+    const into = this.#into!;
+    const keys = new Collector(true, false);
+    this.#into = keys;
+    readExpressionsIn(call, this.#visit);
+    this.#into = into;
+    into.addAll(keys);
   }
 
   /** Reads text the dialect only tokenizes, through its facts. */

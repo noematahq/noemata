@@ -2,7 +2,7 @@ import { defaultDatabaseOf } from '@noemata/client/default_database.ts';
 import { ClickHouseChannel } from '@noemata/clickhouse/client/channel.ts';
 import type { BasicAuth } from '@noemata/specs/model/auth/auth.ts';
 import { DEFAULT_CLICKHOUSE_CLUSTER } from '@noemata/specs/model/db/clickhouse_cluster.ts';
-import { describeError } from '@noemata/std/error.ts';
+import { collectErrorMessages } from '@noemata/std/error.ts';
 import type { ProjectClickHouseConfig } from '@noemata/project-config/db/db_clickhouse_config.ts';
 import { compareVersions } from '../../services/clickhouse/version_compare.ts';
 import { deriveClickHouseCluster, deriveClickHouseConnection } from './derive_clickhouse_db.ts';
@@ -40,7 +40,10 @@ export async function detectClickHouseCompatibility(
   } catch (error) {
     signal.throwIfAborted();
     // ClickHouse appends advice on further lines of an error message.
-    return { unreachable: { reason: describeError(error).split('\n')[0]!.trim() } };
+    const reason = collectErrorMessages(error)
+      .map((message) => message.split('\n')[0]!.trim())
+      .join('; ');
+    return { unreachable: { reason: reason || 'Unknown error' } };
   } finally {
     await channel.close();
   }

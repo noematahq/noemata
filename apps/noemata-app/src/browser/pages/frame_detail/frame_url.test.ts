@@ -1,11 +1,11 @@
-import { afterEach, describe, it, expect } from 'vitest';
+import { describe, it, expect } from 'vitest';
+import { defaultParseSearch } from '@tanstack/react-router';
 import {
-  buildRouteHref,
+  ambientParams,
   buildFrameHref,
-  buildFrameLink,
-  buildFrameLinkOptions,
-  buildRouteLink,
-  buildRouteLinkOptions,
+  buildFrameHrefOptions,
+  buildRouteHref,
+  withAmbientSearch,
 } from './frame_url.ts';
 
 describe('buildRouteHref', () => {
@@ -72,50 +72,6 @@ describe('buildFrameHref', () => {
   });
 });
 
-describe('buildFrameLink', () => {
-  afterEach(() => {
-    window.history.replaceState(null, '', '/');
-  });
-
-  it('carries the ambient timerange onto a frame id', () => {
-    window.history.replaceState(null, '', '/?from=now-1h&to=now');
-    expect(buildFrameLink('p/a%2Fb')).toBe('/@frames/p/a%2Fb?from=now-1h&to=now');
-  });
-});
-
-describe('buildRouteLink', () => {
-  afterEach(() => {
-    window.history.replaceState(null, '', '/');
-  });
-
-  function setSearch(search: string): void {
-    window.history.replaceState(null, '', `/${search}`);
-  }
-
-  it('carries the ambient timerange from the live URL onto the target', () => {
-    setSearch('?from=now-1h&to=now');
-    expect(buildRouteLink('service/{ServiceName}', { ServiceName: 'checkout' })).toBe(
-      '/@frames/service/checkout?from=now-1h&to=now',
-    );
-  });
-
-  it('does not carry frame-local view state (only the ambient keys)', () => {
-    setSearch('?from=now-1h&to=now&tab=logs');
-    expect(buildRouteLink('my-frame')).toBe('/@frames/my-frame?from=now-1h&to=now');
-  });
-
-  it('lets explicit params override the ambient timerange', () => {
-    setSearch('?from=now-1h&to=now');
-    expect(buildRouteLink('my-frame', { from: 'now-7d', to: 'now' })).toBe(
-      '/@frames/my-frame?from=now-7d&to=now',
-    );
-  });
-
-  it('is a plain frame href when no ambient state is present', () => {
-    expect(buildRouteLink('my-frame')).toBe('/@frames/my-frame');
-  });
-});
-
 describe('explicit query params', () => {
   it('keeps `params` for placeholders and `query` for the query string', () => {
     expect(
@@ -130,28 +86,80 @@ describe('explicit query params', () => {
   });
 });
 
-describe('link options', () => {
-  afterEach(() => {
-    window.history.replaceState(null, '', '/');
-  });
-
+describe('buildFrameHrefOptions', () => {
   it('keeps path and query apart, so the router can compare the path alone', () => {
-    window.history.replaceState(null, '', '/?from=now-1h&to=now');
-
-    expect(buildRouteLinkOptions('service/{ServiceName}', { ServiceName: 'checkout' })).toEqual({
+    expect(
+      buildFrameHrefOptions(
+        'service/{ServiceName}',
+        { ServiceName: 'checkout' },
+        { from: 'now-1h', to: 'now' },
+      ),
+    ).toEqual({
       to: '/@frames/service/checkout',
       search: { from: 'now-1h', to: 'now' },
     });
-    expect(buildFrameLinkOptions('p/a%2Fb')).toEqual({
-      to: '/@frames/p/a%2Fb',
-      search: { from: 'now-1h', to: 'now' },
+  });
+});
+
+describe('ambientParams', () => {
+  const routeDefault = { from: 'now-24h', comparison: { value: -1, unit: 'days' as const } };
+
+  function read(search: string): Record<string, string> {
+    return Object.fromEntries(new URLSearchParams(search));
+  }
+
+  it('is the window the route shows, by the URL and the route default', () => {
+    expect({
+      no_url_range: ambientParams(read(''), routeDefault),
+      url_range: ambientParams(read('from=now-7d&to=now&tab=logs'), routeDefault),
+      lone_bound: ambientParams(read('from=now-7d'), routeDefault),
+    }).toEqual({
+      no_url_range: { compare: '-1d', from: 'now-24h', to: 'now' },
+      url_range: { compare: '-1w', from: 'now-7d', to: 'now' },
+      lone_bound: { compare: '-1d', from: 'now-24h', to: 'now' },
     });
   });
 
-  it('leaves a frame id untouched, as its href counterpart does', () => {
-    expect(buildFrameLinkOptions('p/a%2Fb', { tab: 'logs' })).toEqual({
-      to: '/@frames/p/a%2Fb',
-      search: { tab: 'logs' },
+  it('keeps epoch-millisecond bounds, which the router parses into numbers', () => {
+    expect({
+      seeded: ambientParams({ from: 1781200800000, to: 1781204400000 }, routeDefault),
+      unseeded: ambientParams({ from: 1781200800000, to: 1781204400000 }, null),
+    }).toEqual({
+      seeded: {
+        compare: '-1d',
+        from: '2026-06-11T18:00:00.000Z',
+        to: '2026-06-11T19:00:00.000Z',
+      },
+      unseeded: { from: '1781200800000', to: '1781204400000' },
     });
+  });
+
+  it('falls back to the route default for a bound beyond the Date range', () => {
+    // The router parses `99999999999999999999` into the number `1e20`.
+    const search = defaultParseSearch('?from=99999999999999999999&to=now');
+    expect(ambientParams(search, routeDefault)).toEqual({
+      compare: '-1d',
+      from: 'now-24h',
+      to: 'now',
+    });
+  });
+
+  it('is the URL params as they are on a route that seeds no timerange', () => {
+    expect(ambientParams(read('from=now-7d&tab=logs'), null)).toEqual({ from: 'now-7d' });
+  });
+});
+
+describe('withAmbientSearch', () => {
+  it('adds the ambient params, sorted, without overriding a param the href holds', () => {
+    expect(
+      withAmbientSearch('/@frames/service/a%2Fb?to=now-1h&Env=prod', {
+        from: 'now-24h',
+        to: 'now',
+      }),
+    ).toBe('/@frames/service/a%2Fb?Env=prod&from=now-24h&to=now-1h');
+  });
+
+  it('leaves an href unchanged without ambient params', () => {
+    expect(withAmbientSearch('/@frames/my-frame', {})).toBe('/@frames/my-frame');
   });
 });

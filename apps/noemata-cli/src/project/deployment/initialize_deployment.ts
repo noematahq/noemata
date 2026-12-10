@@ -40,6 +40,7 @@ import { installationHolder, withProjectResources } from '../../resource/with_pr
 import { checkoutDraft } from '../../checkout/checkout_draft.ts';
 import { withProjectDB } from '../db/project_db.ts';
 import { projectCredentialClient } from '../../secret/read_credential_statuses.ts';
+import { UPGRADE_SCRIPTS } from '../../upgrade/migration_registry.ts';
 import { projectSettings } from './project_deployment_settings.ts';
 import { deriveDeploymentName } from './deployment_name.ts';
 import { SchemaNewerThanBinaryError } from './deployment_errors.ts';
@@ -63,13 +64,12 @@ interface InvalidInitialRevision {
 }
 
 /**
- * The deployment has no head, but its store holds revisions with a published
- * history: the coordinator's storage was lost. Generation 0 would hide that
- * history, so initialization stops and names the revision to restore.
+ * The deployment has no head, but stored revisions require explicit recovery.
+ * Initialization stops and names the revision to restore.
  */
 interface LostHead {
   lost: {
-    /** The highest generation, the newest id among equals: the head most likely lost. */
+    /** The stored revision with the highest generation and newest ID among equals. */
     revision: DeploymentRevision;
     /** How many revision files the store holds. */
     stored: number;
@@ -91,8 +91,8 @@ export interface InitializeDeploymentOptions {
 /**
  * Creates generation 0 with its resources installed, or returns an existing
  * served revision without changing deployment storage. New deployment creation
- * prepares session storage, coordination, and the file-store schema. A lost
- * head with stored published history is reported for explicit recovery.
+ * prepares session storage, coordination, and the file-store schema. A missing
+ * head requires recovery when remote revisions or local generations above 0 exist.
  * Validates generation 0 with the checks used by `noemata publish`. If
  * validation finds errors, initialization reports them without publishing.
  * Generation 0 adopts a table without an owner comment only when
@@ -234,8 +234,9 @@ interface PlannedInitialization {
  * absent. The plan expects no head, so an initialization that publishes
  * between that read and the publication makes this plan stale rather than
  * its parent: the files listed here are older than that revision and must
- * not follow it. A store holding a revision of generation 1 or later had a
- * head that was lost, which is reported instead.
+ * not follow it. Stored remote revisions require explicit recovery, including
+ * generation 0. Local generation 0 can be rebuilt from disk; later revisions
+ * require recovery.
  */
 export async function planInitialization(options: {
   project: Project;
@@ -249,8 +250,8 @@ export async function planInitialization(options: {
     return { current: { revision: await deployment.history.revision(head, signal) } };
   }
   const stored = await deployment.history.storedRevisions(signal);
-  const lost = latestPublishedRevision(stored);
-  if (lost !== null) {
+  const lost = latestStoredRevision(stored);
+  if (lost !== null && (deployment.fileStore !== null || lost.generation > 0)) {
     return { lost: { revision: lost, stored: stored.length } };
   }
   const base = await deployment.history.snapshotAt(null, signal);
@@ -271,27 +272,23 @@ export async function planInitialization(options: {
       message: INITIAL_REVISION_MESSAGE,
       noemataVersion: version,
       schema: revisionSchemaOf(SERVED_SCHEMA_VERSIONS.newest),
+      // This build wrote and validated the files, so its migrations are already applied.
+      migrations: UPGRADE_SCRIPTS.map(({ id }) => id),
     }),
   };
 }
 
 /**
- * The revision a lost head most likely named: the highest generation, the
- * newest id among equals, which a UUIDv7 orders by creation time. `null` when
- * no stored revision has generation 1 or later: generation-0 files are left by
- * an initialization that did not finish or lost a race, and adopting the files
- * again loses nothing.
+ * The stored revision with the highest generation and newest UUIDv7 among
+ * equals, or `null` when no revision is stored.
  */
-function latestPublishedRevision(
-  revisions: readonly DeploymentRevision[],
-): DeploymentRevision | null {
+function latestStoredRevision(revisions: readonly DeploymentRevision[]): DeploymentRevision | null {
   let latest: DeploymentRevision | null = null;
   for (const revision of revisions) {
     if (
-      revision.generation > 0 &&
-      (latest === null ||
-        revision.generation > latest.generation ||
-        (revision.generation === latest.generation && revision.id > latest.id))
+      latest === null ||
+      revision.generation > latest.generation ||
+      (revision.generation === latest.generation && revision.id > latest.id)
     ) {
       latest = revision;
     }
@@ -353,8 +350,8 @@ async function validateInitialRevision(
 
 /**
  * Returns generation 0's files, local file paths it excludes, and a reader
- * for the files. Disk files are read into the plan; store files remain in
- * their namespaces until generation 0 is published.
+ * for the files. An empty store starts from the disk checkout. Existing store
+ * files remain in their namespaces until generation 0 is published.
  */
 async function adoptedContent(
   project: Project,
@@ -364,12 +361,14 @@ async function adoptedContent(
   const { fileStore } = deployment;
   if (fileStore !== null) {
     const { published, local } = await listStoreWorkingFiles(fileStore, signal);
-    return {
-      content: published,
-      local,
-      // The revisions do not hold the working files until generation 0 is published.
-      contents: storeWorkingFilesLayer(fileStore),
-    };
+    if (published.length > 0 || local.length > 0) {
+      return {
+        content: published,
+        local,
+        // The revisions do not hold the working files until generation 0 is published.
+        contents: storeWorkingFilesLayer(fileStore),
+      };
+    }
   }
   const disk = checkoutDraft(project.dir, signal);
   const { published, local } = await listDraft(checkoutLayer(disk), signal);

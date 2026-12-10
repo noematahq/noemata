@@ -4,13 +4,44 @@ import { Code } from 'astro:components';
 import ShowcaseRow from './ShowcaseRow.astro';
 import ShowcaseWindow from './ShowcaseWindow.astro';
 
-/** The packs an install can add under `@frames/`, with the pages each one ships. */
-const PACKS: Array<{ name: string; pages: string }> = [
-  { name: '@claude_code', pages: 'Spend, tokens, sessions, tools, skills, MCP servers' },
-  { name: '@codex', pages: 'Usage, threads, tools, skills, reliability' },
-  { name: '@opentelemetry', pages: 'Services, traces, logs, hosts' },
-  { name: '@clickhouse', pages: 'Queries, parts, and errors from system tables' },
-  { name: '@otel_collector', pages: 'Collector health' },
+/** The contents of the `@opentelemetry` pack, by path under `@frames/@opentelemetry/`. */
+const OPENTELEMETRY_PACK: Array<{ path: string; contents: string }> = [
+  { path: 'services/', contents: 'Services, their entry operations and browser sessions' },
+  { path: 'traces/', contents: 'Trace search and a page for each trace' },
+  { path: 'hosts/', contents: 'Hosts and their processes' },
+  { path: 'k8s/', contents: 'Kubernetes clusters, namespaces, workloads and pods' },
+  {
+    path: 'views/',
+    contents: 'Named columns such as ServiceName, DurationP95 and IsError',
+  },
+  {
+    path: '*.workflows.json',
+    contents: 'Detections such as Version regression, Container OOM-killed and Host CPU outlier',
+  },
+];
+
+/** Optional packs, with the pages and some of the workflows that each one ships. */
+const PACKS: Array<{ name: string; pages: string; workflows: string }> = [
+  {
+    name: '@claude_code',
+    pages: 'Spend, tokens, sessions, tools, skills, MCP servers',
+    workflows: 'API error burst, Compaction storm, Daily agent cost',
+  },
+  {
+    name: '@codex',
+    pages: 'Usage, threads, tools, skills, reliability',
+    workflows: 'Command failures, High rate limit use, Low credit balance',
+  },
+  {
+    name: '@clickhouse',
+    pages: 'Queries, parts and errors from system tables',
+    workflows: 'Disk filling up, Detached parts, Failing query shapes',
+  },
+  {
+    name: '@otel_collector',
+    pages: 'Collector health',
+    workflows: 'Collector dropping telemetry, Exporter queue pressure',
+  },
 ];
 
 const MEASURE = `{
@@ -52,7 +83,7 @@ const WORKFLOW = `{
   }
 }`;
 
-const VERIFY = `# Check schemas and references. This needs no database.
+const VERIFY = `# Validate pages, workflows and queries since the last publish.
 noemata validate --changed
 
 # Render the changed pages against live data.
@@ -66,6 +97,17 @@ noemata screenshot services/checkout
 
 # Serve the new revision to your team.
 noemata publish`;
+
+const PROJECT_CONFIG = `{
+  "db": {
+    "clickhouse": {
+      "external": {
+        "hosts": "https://clickhouse.example.com:8443",
+        "default_database": "default"
+      }
+    }
+  }
+}`;
 
 /** The illustrative `Received / s` line: one point per bucket, as `x,y` in a 600×160 box. */
 const CHART_POINTS = Array.from({ length: 49 }, (_, bucket) => {
@@ -91,19 +133,47 @@ const CHART_AREA = `0,160 ${CHART_LINE} 600,160`;
       </p-->
     </div>
 
-    <ShowcaseRow
-      index={1}
-      label="Integrations"
-      title="Pages for the software you already run"
-      body="Setup detects tools such as Claude Code and Codex on your machine, configures telemetry collection for them, and installs their pages and alerts. The OpenTelemetry and ClickHouse packs are always installed."
-    >
-      <ShowcaseWindow icon={FolderTree} title="@frames/">
+    <ShowcaseRow feature="agents">
+      <Fragment slot="body">
+        <p>
+          Designed to integrate with your local coding agent, Noemata is fully configured through
+          files on disk. UIs, workflows, connectors and interactive notebooks are simply JSON and
+          Markdown on disk.
+        </p>
+        <p>
+          Agents can preview, test and verify changes locally before rolling out the change to a
+          wider public.
+        </p>
+        <p>
+          Noemata's file-based APIs are much more flexible, composable and rich than what
+          traditional WYSIWYG products offer.
+        </p>
+      </Fragment>
+      <ShowcaseWindow icon={SquareTerminal} title="Terminal">
+        <div class="showcase-code">
+          <Code code={VERIFY} lang="bash" theme="css-variables" />
+        </div>
+      </ShowcaseWindow>
+    </ShowcaseRow>
+
+    <ShowcaseRow feature="opentelemetry">
+      <Fragment slot="body">
+        <p>
+          OpenTelemetry and Semantic Conventions are first-class citizens in Noemata. Services,
+          hosts, traces and logs are automatically displayed and monitored.
+        </p>
+        <p>
+          Noemata can monitor software on your device, such as Claude Code, by running a local
+          OpenTelemetry Collector that will scrape your logs and collect its traces.
+        </p>
+      </Fragment>
+      <ShowcaseWindow icon={FolderTree} title="@frames/@opentelemetry/">
         <ul class="divide-y divide-white/10">
           {
-            PACKS.map((pack) => (
+            OPENTELEMETRY_PACK.map((entry) => (
               <li class="flex flex-col gap-1 px-4 py-3 text-sm sm:flex-row sm:items-baseline sm:gap-6 sm:px-5">
-                <span class="shrink-0 font-medium text-white sm:w-44">{pack.name}/</span>
-                <span class="text-xs sm:text-sm font-light text-faint">{pack.pages}</span>
+                <span class="shrink-0 font-medium text-white sm:w-44">{entry.path}</span>
+                <span class="text-xs sm:text-sm font-light text-faint">{entry.contents}</span>
               </li>
             ))
           }
@@ -111,12 +181,55 @@ const CHART_AREA = `0,160 ${CHART_LINE} 600,160`;
       </ShowcaseWindow>
     </ShowcaseRow>
 
-    <ShowcaseRow
-      index={2}
-      label="Frames"
-      title="Define a metric once"
-      body="A measure declares what a metric is: a counter, a rate, a level. Pages and alerts refer to the measure by name, and Noemata writes the SQL for each time range."
-    >
+    <ShowcaseRow feature="integrations">
+      <Fragment slot="body">
+        <p>
+          Integrations are pre-packaged content packs for the software you want to monitor. They
+          include rich UIs, workflows and connectors, getting you started with a single-click.
+        </p>
+        <p>
+          They can be customized to your needs - you can augment its views to adapt it to your own
+          schema, or you can make changes and additions to the UI, and still receive updates as the
+          software evolves.
+        </p>
+      </Fragment>
+      <ShowcaseWindow icon={FolderTree} title="@frames/">
+        <ul class="divide-y divide-white/10">
+          {
+            PACKS.map((pack) => (
+              <li class="flex flex-col gap-1 px-4 py-3 text-sm sm:flex-row sm:items-baseline sm:gap-6 sm:px-5">
+                <span class="shrink-0 font-medium text-white sm:w-44">{pack.name}/</span>
+                <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs sm:text-sm font-light text-faint">
+                  <dt class="text-muted">Pages</dt>
+                  <dd>{pack.pages}</dd>
+                  <dt class="text-muted">Workflows</dt>
+                  <dd>{pack.workflows}</dd>
+                </dl>
+              </li>
+            ))
+          }
+        </ul>
+      </ShowcaseWindow>
+    </ShowcaseRow>
+
+    <ShowcaseRow feature="semantic-layer">
+      <Fragment slot="body">
+        <p>
+          Frames allow you to define entities, and describe its data. Services, hosts, pods and
+          containers; but also users, teams, business units, and whatever you can think of. Its view
+          definition abstracts any underlying storage schema.
+        </p>
+        <p>
+          Define measures such as gauges, counters, or SLIs, and query them like regular columns.
+          Noemata will rewrite those queries into highly optimized ones that handle timeseries
+          identity and resets. Formatting and labeling automatically works throughout the UI.
+        </p>
+        <p>
+          <strong>Automatically speed up your queries by defining rollups and stored columns</strong
+          >. Noemata will opaquely route to a faster rollup from any query, no matter how you write
+          it.
+        </p>
+      </Fragment>
       <ShowcaseWindow icon={FileBraces} title="A measure in a *.frame.json file">
         <div class="flex flex-col">
           <div class="showcase-code min-w-0">
@@ -157,28 +270,46 @@ const CHART_AREA = `0,160 ${CHART_LINE} 600,160`;
       </ShowcaseWindow>
     </ShowcaseRow>
 
-    <ShowcaseRow
-      index={3}
-      label="Workflows"
-      title="Alerts in files beside your dashboards"
-      body="A workflow runs a check on a schedule and emits an alert, a change event, or a report. It queries the same metric definitions as your pages."
-    >
-      <ShowcaseWindow icon={FileBraces} title="services.workflows.json">
+    <ShowcaseRow feature="simple-stack">
+      <Fragment slot="body">
+        <p>
+          Noemata is a tiny Node.js app that only needs ClickHouse and the OpenTelemetry collector
+          you already have running. Nothing else needs to be set up; the only privilege model is
+          ClickHouse its own.
+        </p>
+        <p>
+          A local instance runs with 128mb of memory. A single 1gb instance can run thousands of
+          workflows per minute. Enabled by highly efficient Arrow pipelines and an in-memory SQL
+          engine that runs in worker threads.
+        </p>
+      </Fragment>
+      <ShowcaseWindow icon={FileBraces} title="noemata.json">
         <div class="showcase-code">
-          <Code code={WORKFLOW} lang="json" theme="css-variables" />
+          <Code code={PROJECT_CONFIG} lang="json" theme="css-variables" />
         </div>
       </ShowcaseWindow>
     </ShowcaseRow>
 
-    <ShowcaseRow
-      index={4}
-      label="Agents"
-      title="Made for coding agents to edit"
-      body="Noemata installs skills that teach Claude Code, Codex, and Cursor how its files work. The agent checks each change with the same commands you use, and you review the diff before publishing."
-    >
-      <ShowcaseWindow icon={SquareTerminal} title="Terminal">
+    <ShowcaseRow feature="workflows">
+      <Fragment slot="body">
+        <p>
+          Noemata's workflows enable you to monitor, report and remediate issues in your
+          environments.
+        </p>
+        <ul>
+          <li>- Threshold detectors alert when a value exceeds the given threshold.</li>
+          <li>- Burn rate detectors notify you if your SLO budget is being exhausted.</li>
+          <li>- Visibility detectors monitor when something appeared, disappeared, or changed.</li>
+          <li>- Change point detection tracks spikes, dips and step changes in your timeseries.</li>
+          <li>- Extract detectors allow you to copy important logs or trace events in full.</li>
+        </ul>
+        <p>
+          Connect any detector or custom pipeline to connectors to send data to external systems.
+        </p>
+      </Fragment>
+      <ShowcaseWindow icon={FileBraces} title="services.workflows.json">
         <div class="showcase-code">
-          <Code code={VERIFY} lang="bash" theme="css-variables" />
+          <Code code={WORKFLOW} lang="json" theme="css-variables" />
         </div>
       </ShowcaseWindow>
     </ShowcaseRow>

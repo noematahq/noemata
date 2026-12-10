@@ -73,3 +73,14 @@ it('preserves recorded compatibility when it differs from the running release', 
   const next = await apply(external({ compatibility: '26.6' }));
   expect(next.config.integrations?.installed?.clickhouse).toEqual({ compatibility: '26.6' });
 });
+
+it('defers detection when the caller will start ClickHouse after project setup', async () => {
+  vi.mocked(detectClickHouseCompatibility).mockResolvedValue({ detected: { version: '26.6' } });
+  const next = await applyNonInteractiveConfig(
+    external({}),
+    { checks: 'none', deferClickHouseCompatibility: true, signal: lifetime.signal },
+    logger,
+  );
+  expect(next.config.integrations?.installed?.clickhouse).toEqual({});
+  expect(detectClickHouseCompatibility).not.toHaveBeenCalled();
+});

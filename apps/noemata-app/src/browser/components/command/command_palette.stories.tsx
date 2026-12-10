@@ -15,6 +15,11 @@ import { createCommandStore, type CommandStore } from './command_store.ts';
 import { CommandPalette } from './command_palette.tsx';
 import type { Command, CommandSearchProvider, CommandSearchResult } from './command_types.ts';
 
+/** Returns each link command's href; these stories render outside the app router. */
+function commandHref(command: Command): string | undefined {
+  return command.href;
+}
+
 /* ---------- helpers ---------- */
 
 function useStoryStore(options?: {
@@ -152,7 +157,7 @@ function EmptyPalette() {
   const store = useStoryStore();
   return (
     <PaletteFrame>
-      <CommandPalette store={store} />
+      <CommandPalette store={store} commandHref={commandHref} />
     </PaletteFrame>
   );
 }
@@ -166,7 +171,7 @@ function StaticCommandsPalette() {
   const store = useStoryStore({ commands: sampleCommands });
   return (
     <PaletteFrame>
-      <CommandPalette store={store} />
+      <CommandPalette store={store} commandHref={commandHref} />
     </PaletteFrame>
   );
 }
@@ -180,7 +185,7 @@ function PrefilledQueryPalette() {
   const store = useStoryStore({ commands: sampleCommands });
   return (
     <PaletteFrame>
-      <CommandPalette store={store} initialQuery="dark" />
+      <CommandPalette store={store} commandHref={commandHref} initialQuery="dark" />
     </PaletteFrame>
   );
 }
@@ -197,7 +202,7 @@ function FileSearchPalette() {
   });
   return (
     <PaletteFrame>
-      <CommandPalette store={store} initialQuery="src" />
+      <CommandPalette store={store} commandHref={commandHref} initialQuery="src" />
     </PaletteFrame>
   );
 }
@@ -214,7 +219,7 @@ function SlowProviderPalette() {
   });
   return (
     <PaletteFrame>
-      <CommandPalette store={store} initialQuery="test" />
+      <CommandPalette store={store} commandHref={commandHref} initialQuery="test" />
     </PaletteFrame>
   );
 }
@@ -231,7 +236,7 @@ function FailingProviderPalette() {
   });
   return (
     <PaletteFrame>
-      <CommandPalette store={store} initialQuery="go" />
+      <CommandPalette store={store} commandHref={commandHref} initialQuery="go" />
     </PaletteFrame>
   );
 }
@@ -245,7 +250,7 @@ function NoResultsPalette() {
   const store = useStoryStore({ commands: sampleCommands });
   return (
     <PaletteFrame>
-      <CommandPalette store={store} initialQuery="xyznonexistent" />
+      <CommandPalette store={store} commandHref={commandHref} initialQuery="xyznonexistent" />
     </PaletteFrame>
   );
 }
@@ -266,7 +271,7 @@ function OverflowPalette() {
   const store = useStoryStore({ commands: manyCommands });
   return (
     <PaletteFrame>
-      <CommandPalette store={store} visibleItems={6} />
+      <CommandPalette store={store} commandHref={commandHref} visibleItems={6} />
     </PaletteFrame>
   );
 }
@@ -298,7 +303,7 @@ function OverflowWithErrorPalette() {
   const store = useStoryStore({ commands: manyCommands, providers: [longErrorProvider] });
   return (
     <PaletteFrame>
-      <CommandPalette store={store} visibleItems={5} />
+      <CommandPalette store={store} commandHref={commandHref} visibleItems={5} />
     </PaletteFrame>
   );
 }
@@ -339,7 +344,7 @@ function LinksPalette() {
   const store = useStoryStore({ commands: linkCommands });
   return (
     <PaletteFrame>
-      <CommandPalette store={store} />
+      <CommandPalette store={store} commandHref={commandHref} />
     </PaletteFrame>
   );
 }
@@ -383,7 +388,7 @@ function DoubleLinePalette() {
   const store = useStoryStore({ commands: breadcrumbCommands });
   return (
     <PaletteFrame>
-      <CommandPalette store={store} />
+      <CommandPalette store={store} commandHref={commandHref} />
     </PaletteFrame>
   );
 }
@@ -418,7 +423,7 @@ function MixedLinePalette() {
   const store = useStoryStore({ commands: mixedCommands });
   return (
     <PaletteFrame>
-      <CommandPalette store={store} />
+      <CommandPalette store={store} commandHref={commandHref} />
     </PaletteFrame>
   );
 }
@@ -449,7 +454,7 @@ function OverflowDoubleLinePalette() {
   const store = useStoryStore({ commands: overflowBreadcrumbCommands });
   return (
     <PaletteFrame>
-      <CommandPalette store={store} visibleItems={5} />
+      <CommandPalette store={store} commandHref={commandHref} visibleItems={5} />
     </PaletteFrame>
   );
 }

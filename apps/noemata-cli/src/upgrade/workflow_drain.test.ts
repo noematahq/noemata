@@ -9,7 +9,11 @@ import { withHash } from '@noemata/cwd/file_system';
 import { temporaryLocalCoordinator } from '@noemata/std/server/coordination/testing/temporary_local_coordinator.ts';
 import { FileWorkflowStore } from '@noemata/workflows/server/store/file_workflow_store.ts';
 import { workflowStoreValue } from '@noemata/workflows/server/store/workflow_store.ts';
-import { assertWorkflowsDrained } from './workflow_drain.ts';
+import {
+  assertWorkflowsStopped,
+  discardInitializationProgress,
+  initializingWorkflows,
+} from './workflow_drain.ts';
 
 let directory: string;
 let lifetime: AbortController;
@@ -33,20 +37,17 @@ afterEach(async () => {
   await fs.rm(directory, { recursive: true, force: true });
 });
 
-it('requires acknowledgement once the plan is shown, for an unused workflow deployment', async () => {
-  await expect(
-    assertWorkflowsDrained({ files, store, confirmWorkflowsStopped: false, requireStopped: false }),
-  ).resolves.toBeUndefined();
-  await expect(
-    assertWorkflowsDrained({ files, store, confirmWorkflowsStopped: false, requireStopped: true }),
-  ).rejects.toThrow('--confirm-workflows-stopped');
-  await expect(
-    assertWorkflowsDrained({ files, store, confirmWorkflowsStopped: true, requireStopped: true }),
-  ).resolves.toBeUndefined();
-});
+const continuation = {
+  definitionHash: 'old-hash',
+  window: null,
+  completed: [],
+  progress: { value: 1 },
+};
+const state = { entries: { seed: { value: 42 } } };
 
-it('rejects continuations even after admission consumes the continuing flag, then preserves drained state', async () => {
-  const position = workflowStoreValue((await store.read([ref]))[0]!);
+/** Admits the next occurrence of `ref` and commits a yield with a continuation. */
+async function yieldOnce(workflowRef: string) {
+  const position = workflowStoreValue((await store.read([workflowRef]))[0]!);
   const occurrence = new Date().toISOString();
   const admitted = workflowStoreValue(
     (await store.admit([{ position, occurrence, version: 1 }]))[0]!,
@@ -54,58 +55,57 @@ it('rejects continuations even after admission consumes the continuing flag, the
   const saved = workflowStoreValue(
     (
       await store.commit([
-        {
-          position: admitted,
-          state: { entries: { seed: { value: 42 } } },
-          continuation: {
-            definitionHash: 'old-hash',
-            window: null,
-            completed: [],
-            progress: { value: 1 },
-          },
-          catchUpFrom: null,
-          signal: lifetime.signal,
-        },
+        { position: admitted, state, continuation, catchUpFrom: null, signal: lifetime.signal },
       ])
     )[0]!,
   );
+  return { saved, occurrence };
+}
+
+const initializingRefs = async () =>
+  (await initializingWorkflows(store)).map(({ position }) => position.workflowRef);
+
+it('requires acknowledgement for a deployment whose files declare workflows', async () => {
   await expect(
-    assertWorkflowsDrained({ files, store, confirmWorkflowsStopped: true, requireStopped: false }),
-  ).rejects.toThrow('unfinished continuations');
+    assertWorkflowsStopped({ files, store, confirmWorkflowsStopped: false }),
+  ).rejects.toThrow('--confirm-workflows-stopped');
+  await expect(
+    assertWorkflowsStopped({ files: [], store, confirmWorkflowsStopped: false }),
+  ).resolves.toBeUndefined();
+  await expect(
+    assertWorkflowsStopped({ files, store, confirmWorkflowsStopped: true }),
+  ).resolves.toBeUndefined();
+});
+
+it('lists a continuation that waits for admission and one whose slice was admitted', async () => {
+  const admittedRef = '@frames/b.workflows.json#check';
+  await yieldOnce(ref);
+  const { saved, occurrence } = await yieldOnce(admittedRef);
   const resumed = workflowStoreValue(
     (await store.admit([{ position: saved, occurrence, version: 1 }]))[0]!,
   );
-  expect(resumed.continuing).toBe(false);
-  await expect(
-    assertWorkflowsDrained({ files, store, confirmWorkflowsStopped: true, requireStopped: true }),
-  ).rejects.toThrow('unfinished continuations');
-  const drained = workflowStoreValue(
-    (
-      await store.commit([
-        {
-          position: resumed,
-          state: { entries: { seed: { value: 42 } } },
-          continuation: null,
-          catchUpFrom: null,
-          signal: lifetime.signal,
-        },
-      ])
-    )[0]!,
-  );
-  await assertWorkflowsDrained({
-    files,
-    store,
-    confirmWorkflowsStopped: true,
-    requireStopped: true,
+  expect({ continuing: resumed.continuing, initializing: await initializingRefs() }).toEqual({
+    continuing: false,
+    initializing: [ref, admittedRef],
   });
-  expect(await store.read([ref])).toEqual([{ success: drained }]);
-  expect(await store.load([drained])).toEqual([
-    {
-      success: {
-        state: { entries: { seed: { value: 42 } } },
-        continuation: null,
-        catchUpFrom: null,
-      },
-    },
-  ]);
+});
+
+it('discards initialization progress and keeps the workflow state', async () => {
+  await yieldOnce(ref);
+  await discardInitializationProgress(store, lifetime.signal);
+  const position = workflowStoreValue((await store.read([ref]))[0]!);
+  expect({
+    initializing: await initializingRefs(),
+    continuing: position.continuing,
+    saved: await store.load([position]),
+  }).toEqual({
+    initializing: [],
+    continuing: false,
+    saved: [{ success: { state, continuation: null, catchUpFrom: null } }],
+  });
+});
+
+it('does nothing for a deployment without initialization progress', async () => {
+  await discardInitializationProgress(store, lifetime.signal);
+  expect(await store.list()).toEqual([]);
 });

@@ -142,8 +142,9 @@ is admitted, another instance can resume the saved continuation under the same
 occurrence and run ID. Admission consumes the continuation before a slice starts.
 A slice that fails or is killed after admission is not retried; the next
 scheduled occurrence resumes the last saved progress under a new run ID. A
-definition or borrowed-view change discards incompatible progress. Yields
-produce an info-level run record with `run.outcome: yielded`.
+Definition or borrowed-view changes discard incompatible progress. A
+`noemata upgrade` that changes workflows also discards saved initialization
+progress. Yields produce an info-level run record with `run.outcome: yielded`.
 
 `appears`, `disappears`, and `value_change` seed in batches whose duration defaults
 to the source frame's inherited `settings.default_timerange`, with a fifteen-minute

@@ -141,6 +141,26 @@ describe('levelDemand', () => {
     ).toEqual({ refusal: 'inline_aggregate' });
   });
 
+  test('reads an output alias in a GROUPING argument as its item', () => {
+    const level = q.uncached.select({
+      items: [
+        q.uncached.aliasedSelectItem(
+          q.uncached.selectItem(q.uncached.call('outcome', [ident('IsError')])),
+          q.uncached.unqualifiedIdentifier('Outcome'),
+        ),
+        q.uncached.selectItem(q.uncached.call('GROUPING', [ident('Outcome')])),
+        q.uncached.selectItem(ident('Total')),
+      ],
+      from: ident('t'),
+      group_by: [q.uncached.groupingSets([[ident('Outcome')], []])],
+    });
+    expect(serialize(levelDemand(level, 't', table, spec, structuralDialect, null))).toEqual({
+      rows: ['IsError'],
+      aggregates: ['Total'],
+      bindings: [],
+    });
+  });
+
   test('reads a level through a template invocation', () => {
     const template = q.template('statement', { value: 'expression' }, ({ value }, tq) =>
       tq.select({ items: [tq.selectItem(value)], from: tq.ident('t') }),

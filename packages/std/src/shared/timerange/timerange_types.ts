@@ -154,6 +154,9 @@ const ISO_DATE_SOURCE = `\\d{4}-\\d{2}-\\d{2}(?:[T ]\\d{2}:\\d{2}(?::\\d{2}(?:\\
 /** Matches the date-math form of a {@link TimeBound} string. */
 export const DATE_MATH_PATTERN = new RegExp(`^(?:${DATE_MATH_SOURCE})$`);
 
+/** Matches the ISO-8601 form of a {@link TimeBound} string. */
+export const ISO_DATE_PATTERN = new RegExp(`^(?:${ISO_DATE_SOURCE})$`);
+
 /**
  * Matches the string form of a {@link TimeBound}: either date math
  * (`now`, `now-2d`, `now-1d/d`) or an ISO-8601 date/datetime. Resolution

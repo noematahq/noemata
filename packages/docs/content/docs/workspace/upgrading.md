@@ -86,11 +86,11 @@ Ledger conversion is previewed in memory and applied under the resource installa
 
 ### Workflow drain requirement
 
-Workflow migrations can change definitions and invalidate saved continuations. Finish active runs before upgrading, and stop runners so they cannot write incompatible state during the upgrade.
+Workflow migrations can change workflow definitions and saved state. Finish active runs before upgrading, and stop runners so they cannot write incompatible state during the upgrade.
 
-1. Let active runs and continuations finish on the previous build. Stop every process that runs workflows against this deployment, including local and ad-hoc runners. Do not disable workflow declarations as a drain mechanism: disabling can retire alert state.
-2. Run `noemata upgrade --dry-run --confirm-workflows-stopped`. Without the flag, the dry run prints the plan and fails as the upgrade would. Unfinished continuations must complete on the previous build before retrying. Preserve their state.
-3. Run `noemata upgrade --confirm-workflows-stopped`. Workspaces with pending migrations for `.local` workflows also require the flag after the shared deployment upgrades. The flag confirms that all runs finished and every runner is stopped; the CLI does not stop remote processes or prove that every runner is stopped. It checks stored continuations again before converting resource state.
+1. Let active runs finish on the previous build. Stop every process that runs workflows against this deployment, including local and ad-hoc runners. Do not disable workflow declarations as a drain mechanism: disabling can retire alert state.
+2. Run `noemata upgrade --dry-run --confirm-workflows-stopped`. Without the flag, the dry run prints the plan and fails as the upgrade would. The plan lists workflow refs whose detectors are still building baselines. The upgrade discards their saved progress, and each detector builds its baseline again on the new build before recording anything.
+3. Run `noemata upgrade --confirm-workflows-stopped`. Workspaces with pending migrations for `.local` workflows also require the flag after the shared deployment upgrades. The flag confirms that all runs finished and every runner is stopped; the CLI does not stop remote processes or verify that runners are stopped. The CLI clears saved initialization progress after upgrading deployment storage and before publishing.
 4. Keep runners stopped through retries, then start compatible builds after the shared upgrade completes.
 
 The vocabulary migration preserves completed schedule positions and saved state. Detector version changes described below reset saved detector state on the next run. Workflow names must be unique per owner, including files under `+/`. A collision requires an explicit rename and workflow-state migration; the command does not invent names or reset state.

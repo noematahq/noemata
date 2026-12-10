@@ -1,24 +1,27 @@
 ---
+import { HOME_FEATURES } from '../lib/home_features.ts';
+import type { HomeFeatureId } from '../lib/home_features.ts';
+
 interface Props {
-  /** The row's position in the section, shown as `01`, `02`, … */
-  index: number;
-  /** The Noemata concept the row covers, e.g. `Integrations`. */
-  label: string;
-  title: string;
-  body: string;
+  /** The home page feature that the row explains. The feature's card links to the row. */
+  feature: HomeFeatureId;
 }
 
-const { index, label, title, body } = Astro.props;
+const { feature } = Astro.props;
+const position = HOME_FEATURES.findIndex(({ id }) => id === feature);
+const { icon: Icon, title } = HOME_FEATURES[position];
 ---
 
-<article class="grid grid-cols-1 gap-8 py-12 lg:grid-cols-12 lg:gap-12">
+<article id={feature} class="grid grid-cols-1 gap-8 py-12 lg:grid-cols-12 lg:gap-12">
   <div class="flex flex-col items-start gap-4 lg:col-span-4">
-    <p class="flex items-center gap-3 text-xs font-medium text-faint">
-      <span class="text-pink">{String(index).padStart(2, '0')}</span>
-      {label}
-    </p>
-    <h3 class="text-xl font-normal leading-snug text-white text-balance sm:text-2xl">{title}</h3>
-    <p class="text-sm font-light leading-relaxed text-muted">{body}</p>
+    <h3 class="flex items-center gap-3 text-lg font-normal leading-snug text-white sm:text-xl">
+      <span class="text-xs font-medium text-pink">{String(position + 1).padStart(2, '0')}</span>
+      <Icon class="size-4 shrink-0 text-faint" />
+      {title}
+    </h3>
+    <div class="flex flex-col gap-3 text-sm font-light leading-relaxed text-muted">
+      <slot name="body" />
+    </div>
   </div>
   <div class="min-w-0 lg:col-span-8">
     <slot />

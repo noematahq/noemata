@@ -4,7 +4,11 @@ import type {
   TimeBound,
   Timerange,
 } from '@noemata/std/timerange/timerange_types.ts';
-import { resolveRelativeTimerange } from '@noemata/std/timerange/timerange_utils.ts';
+import {
+  parseIsoInstant,
+  resolveRelativeTimerange,
+  wholeTimeInterval,
+} from '@noemata/std/timerange/timerange_utils.ts';
 import { formatTimeBound, parseTimeBound } from '@noemata/std/timerange/timerange_url_format.ts';
 import { formatTimeInterval } from '@noemata/std/resolution.ts';
 import {
@@ -83,6 +87,14 @@ const EPOCH_MS_PATTERN = /^-?\d+$/;
 const MAX_DATE_MS = 8.64e15;
 
 /**
+ * Returns `epochMs` when it is finite and within `Date`'s range; otherwise
+ * returns `undefined` so the timerange decoder can use its fallback.
+ */
+function inDateRange(epochMs: number): number | undefined {
+  return Number.isFinite(epochMs) && Math.abs(epochMs) <= MAX_DATE_MS ? epochMs : undefined;
+}
+
+/**
  * Resolve an absolute instant from a slot value.
  *
  * Bare integer strings are epoch milliseconds — the Grafana / Kibana URL
@@ -92,32 +104,39 @@ const MAX_DATE_MS = 8.64e15;
  */
 function toMs(value: unknown): number | undefined {
   if (typeof value === 'number') {
-    return value;
+    return inDateRange(value);
   }
   if (typeof value !== 'string') {
     return undefined;
   }
   if (EPOCH_MS_PATTERN.test(value)) {
-    const epochMs = Number(value);
-    // Beyond `Date`'s range the bound is meaningless; leave it unresolved so
-    // the caller falls back to its default window rather than querying garbage.
-    return Math.abs(epochMs) <= MAX_DATE_MS ? epochMs : undefined;
+    return inDateRange(Number(value));
+  }
+  // An ISO bound resolves as an authored one does: a timezone-less datetime is UTC.
+  const iso = parseIsoInstant(value);
+  if (iso !== undefined) {
+    return iso;
   }
   const parsed = Date.parse(value);
   return Number.isNaN(parsed) ? undefined : parsed;
 }
 
+/** An instant as the ISO form of a {@link TimeBound}. */
+function instantBound(ms: number | undefined): TimeBound | undefined {
+  return ms === undefined ? undefined : new Date(ms).toISOString();
+}
+
 /** Explicitly clears an inherited comparison in the URL. */
-const COMPARE_OFF = 'off';
+export const COMPARE_OFF = 'off';
 
 /**
  * Encodes a {@link Timerange} in `from` and `to` slots, with its optional
  * comparison offset in `compare` (for example, `-1w`). Relative ranges use
  * date-math values such as `now-15m` and are resolved on decode with the
- * supplied resolver. Absolute ranges use ISO timestamps. Without a
- * `compare` slot, the decoded range takes the fallback's comparison, matched to
- * its width by `carryComparison`. A range without a comparison whose fallback
- * has one encodes `compare=off`.
+ * supplied resolver. Absolute ranges use ISO timestamps. A relative bound and
+ * an ISO instant decode as a relative range. Without a `compare` slot, the
+ * decoded range uses the fallback comparison, adjusted by `carryComparison`.
+ * A range without a comparison encodes `compare=off` when the fallback has one.
  *
  * Decoding also accepts epoch milliseconds (`?from=1781200800000`) so
  * hand-written and tool-generated links follow the Grafana / Kibana
@@ -137,10 +156,16 @@ function createTimerangeStateCodec(
     }
     const start = toMs(fromRaw);
     const end = toMs(toRaw);
-    if (start !== undefined && end !== undefined) {
-      return { start, end } satisfies AbsoluteTimerange;
+    if (fromBound === undefined && toBound === undefined) {
+      return start !== undefined && end !== undefined
+        ? ({ start, end } satisfies AbsoluteTimerange)
+        : undefined;
     }
-    return undefined;
+    // One relative bound and one instant, as a default such as
+    // `{ from: '2026-12-01T00:00:00Z' }` (ending `now`) encodes.
+    const from = fromBound ?? instantBound(start);
+    const to = toBound ?? instantBound(end);
+    return from !== undefined && to !== undefined ? resolveRelative(from, to) : undefined;
   };
   return {
     subnames: ['from', 'to', 'compare'],
@@ -150,7 +175,7 @@ function createTimerangeStateCodec(
       }
       const compare =
         value.comparison !== undefined
-          ? formatTimeInterval(value.comparison)
+          ? formatTimeInterval(wholeTimeInterval(value.comparison))
           : fallback?.comparison !== undefined
             ? COMPARE_OFF
             : undefined;

@@ -9,6 +9,10 @@ interface CommandModalProps {
   onClose: () => void;
   onExecute: (command: Command, query: string) => void;
   store: CommandStore;
+  /**
+   * Returns a link command's destination, or `undefined` for an action.
+   */
+  commandHref: (command: Command) => string | undefined;
   initialQuery?: string;
   searchOptions?: UseCommandSearchOptions;
   placeholder?: string;
@@ -24,6 +28,7 @@ export function CommandModal({
   onClose,
   onExecute,
   store,
+  commandHref,
   initialQuery = '',
   searchOptions,
   placeholder,
@@ -51,6 +56,7 @@ export function CommandModal({
           >
             <CommandPalette
               store={store}
+              commandHref={commandHref}
               initialQuery={initialQuery}
               searchOptions={searchOptions}
               placeholder={placeholder}

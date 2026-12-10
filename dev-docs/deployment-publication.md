@@ -940,24 +940,25 @@ as one raised by hand, map to the release that first ships them. A canary from
   `initializeDeployment` returns an existing served revision before schema or session-storage writes. `prepareDeployment`, used by configuration and supervised startup, applies storage updates to existing deployments. New deployment creation applies the store schema (`upgradeFileStoreSchema`,
   with the current user's credentials). It then publishes generation 0 with
   `ifAbsent` on the head when the head is absent. Generation 0 contains the
-  files that the deployment served before it had revisions. For `local`, these
-  are the publishable files on disk. Otherwise, they are the result of
-  `listStoreWorkingFiles`: the publishable files of the `shared` namespace over
-  `repository` at the mutable version. Area files, such as the schema marker,
+  publishable files on disk for `local` or a remote store with no working files,
+  including packs installed during setup. A remote store with existing working
+  files preserves the result of `listStoreWorkingFiles`: the publishable files
+  of the `shared` namespace over `repository` at the mutable version. Area files, such as the schema marker,
   and local files are not included. In the store, the adopted entries are
   retained by hash, and their contents are not stored again. Resource declarations in adopted files
   are installed before generation 0 becomes the head. Failed installation leaves the head absent
-  and the draft untracked; `init` retries from the resource ledger. Async work finishes after activation.
+  and the draft untracked. Local `init` retries from the resource ledger;
+  remote `init` reports the stored revision for explicit recovery. Async work finishes after activation.
   `planInitialization` reads the head before it lists the files, and plans
   against the empty snapshot, so the plan expects no head. When another
   initialization publishes in between, the plan is stale, and the older
-  listing never becomes generation 1. When the head is absent but the store has
-  a revision of generation 1 or later, the head was lost (`storedRevisions`,
-  `latestPublishedRevision`). Initialization then publishes nothing and
-  reports the revision with the highest generation.
-  `noemata publish --restore-head <id>` installs the stored revision’s resources and writes the missing head with `ifAbsent` (`DeploymentHistory.restoreHead`). Installation activation must succeed before the head is written. Repeating recovery at the same head resumes resource work; a different head is rejected. Draft files are not published. `--dry-run` plans resources without writing. Revision files of generation 0 without a
-  later generation are left by an initialization that did not finish or lost a
-  race. Initialization then adopts the files again, and nothing is lost. A
+  listing never becomes generation 1. When the head is absent but a remote store
+  has any revision, initialization publishes nothing and reports the revision
+  with the highest generation (`storedRevisions`, `latestStoredRevision`). This
+  protects generation 0 after interrupted setup or loss of Keeper data, including
+  files absent from the current checkout. Local deployments require recovery
+  for generation 1 or later; local generation 0 is rebuilt from disk.
+  `noemata publish --restore-head <id>` installs the stored revision’s resources and writes the missing head with `ifAbsent` (`DeploymentHistory.restoreHead`). Installation activation must succeed before the head is written. Repeating recovery at the same head resumes resource work; a different head is rejected. Draft files are not published. `--dry-run` plans resources without writing. A
   publication stores a revision's tree before its revision file, so every
   stored revision file has its tree. At boot, the server reads the schema
   marker (`readFileStoreSchemaStatus`) and the head (`checkDeploymentAtStartup`,
@@ -1634,10 +1635,6 @@ before the features that use them.
   settings. The collector then binds the default OTLP ports, which another
   stack on the machine may already use. Decide which settings `--yes` may fill
   in an existing project.
-- `noemata init` under `fs.remote` without `disk` publishes an empty
-  generation 0 and ignores the frames in the project directory, so
-  `noemata publish` is a required second step. Decide whether `init` adopts
-  the directory, or reports that it did not.
 - A fresh checkout brings back files that the deployment deleted. Without
   `.data/tracked.json`, a file that is in the checkout but not in the
   deployment has no base. `classifyPublicationPath` classifies it as

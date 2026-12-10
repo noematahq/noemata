@@ -1,18 +1,21 @@
 import { useSearch } from '@tanstack/react-router';
+import { useMemo } from 'react';
 import { encodeFrameIdSegments } from '@noemata/frames/shared/store/frame_id.ts';
 import { resolveFrameLinkTarget } from '@noemata/frames/shared/store/link_target.ts';
 import { timerangeStateCodec } from '@noemata/frames/shared/blocks/runtime/state/state_codecs.ts';
+import { shownTimerangeParams } from '@noemata/frames/shared/blocks/nodes/seed_timerange.ts';
+import type { ExprTimerangeInput } from '@noemata/frames-schema/blocks/nodes/expressions/timerange/timerange_schema.ts';
+import { useRouteTimerangeDefault } from '../../components/current_view/use_route_timerange.ts';
 
 /**
  * Query params that are *ambient view state* — owned by a root-level
  * `@expr/url_state` binding rather than by any one frame — and so carry over
  * when navigating from one frame to another. Today that is exactly the primary
- * timerange (`from` / `to`), which every frame boundary seeds from its route's
- * `settings.default_timerange`; the names are sourced from the timerange codec
- * so this set can't drift from it. Carrying them is also what makes a target's
- * own default a *cold-entry* default: following a link keeps the window you
- * were looking at. Frame-local view state (a `tab`, a secondary range) is
- * intentionally excluded — it must not leak across frames.
+ * timerange (`from` / `to` / `compare`), which every frame boundary seeds from
+ * its route's `settings.default_timerange`. The timerange codec supplies the
+ * parameter names. Links carry the displayed range, including the route's
+ * default range. Frame-local state, such as a tab or secondary range, stays on
+ * its frame.
  *
  * The set is static by choice. A runtime registry — a
  * `scope: 'ambient' | 'frame'` flag on `@expr/url_state`, where `'ambient'`
@@ -24,37 +27,35 @@ import { timerangeStateCodec } from '@noemata/frames/shared/blocks/runtime/state
  */
 const AMBIENT_SEARCH_KEYS: readonly string[] = timerangeStateCodec.subnames;
 
-/** {@link readAmbientSearchParams}' memo — see there. */
-let ambientCache: { search: string; params: Record<string, string> } | null = null;
-
 /**
- * The ambient params (see {@link AMBIENT_SEARCH_KEYS}) present in the live URL,
- * as raw query strings. Empty outside the browser. The values pass through
- * verbatim — {@link frameLinkHref} re-encodes them — so the readable `now-15m`
- * form round-trips unchanged.
- *
- * Memoized on the search string: every link in a render reads the same URL, and
- * the nav rail alone calls this once per row. Callers spread the result, so the
- * shared object is never mutated.
+ * The ambient slots of a router search object, as query strings. TanStack
+ * Router parses a numeric query value into a number, so an epoch-millisecond
+ * bound (`?from=1781200800000`) arrives as one.
  */
-function readAmbientSearchParams(): Record<string, string> {
-  if (typeof window === 'undefined') {
-    return {};
-  }
-  const search = window.location.search;
-  if (ambientCache?.search === search) {
-    return ambientCache.params;
-  }
-  const searchParams = new URLSearchParams(search);
-  const ambient: Record<string, string> = {};
+function ambientSlots(search: Readonly<Record<string, unknown>>): Record<string, string> {
+  const slots: Record<string, string> = {};
   for (const key of AMBIENT_SEARCH_KEYS) {
-    const value = searchParams.get(key);
-    if (value !== null) {
-      ambient[key] = value;
+    const value = search[key];
+    if (typeof value === 'string') {
+      slots[key] = value;
+    } else if (typeof value === 'number' && Number.isFinite(value)) {
+      slots[key] = String(value);
     }
   }
-  ambientCache = { search, params: ambient };
-  return ambient;
+  return slots;
+}
+
+/**
+ * Returns the ambient params of `search`. A route with `defaultTimerange` uses
+ * the range it shows; a route with no timerange seed (`null`) uses its URL
+ * params unchanged.
+ */
+export function ambientParams(
+  search: Readonly<Record<string, unknown>>,
+  defaultTimerange: ExprTimerangeInput | null,
+): Record<string, string> {
+  const slots = ambientSlots(search);
+  return defaultTimerange === null ? slots : shownTimerangeParams(slots, defaultTimerange);
 }
 
 /**
@@ -141,49 +142,8 @@ export function buildFrameHref(frameId: string, query?: Record<string, string>):
 }
 
 /**
- * Build a frame href for *in-app navigation away from the current frame*,
- * carrying the ambient view state (the timerange — see
- * {@link AMBIENT_SEARCH_KEYS}) over to the target so the user keeps their
- * window when they follow a link, breadcrumb, or search result. Anything the
- * caller spells — an explicit `query`, or a leftover `params` key — wins over
- * the ambient params, so a link that pins its own timerange still overrides
- * the inherited one. Use {@link buildRouteHref} directly for context-free
- * hrefs (e.g. the home page's recent list), where pinning the current window
- * would be wrong.
- */
-export function buildRouteLink(
-  name: string,
-  params?: Record<string, string>,
-  query?: Record<string, string>,
-): string {
-  return frameLinkHref(buildRouteLinkOptions(name, params, query));
-}
-
-/**
- * {@link buildRouteLink} for a frame id — carries the
- * ambient view state onto a breadcrumb, recent, or top-bar href built from a
- * `frameId` rather than a pattern.
- */
-export function buildFrameLink(frameId: string, query?: Record<string, string>): string {
-  return frameLinkHref(buildFrameLinkOptions(frameId, query));
-}
-
-/**
- * {@link buildRouteLink} as {@link FrameLinkOptions}, for handing a pattern
- * target to the router rather than to an `href` attribute.
- */
-export function buildRouteLinkOptions(
-  name: string,
-  params?: Record<string, string>,
-  query?: Record<string, string>,
-): FrameLinkOptions {
-  const { encodedPath, leftovers } = routeTarget(name, params);
-  return frameLinkOptions(encodedPath, { ...readAmbientSearchParams(), ...leftovers, ...query });
-}
-
-/**
- * Context-free {@link buildRouteLinkOptions} — the caller supplies the ambient
- * params (from {@link useAmbientSearch}) instead of reading them imperatively.
+ * Returns {@link FrameLinkOptions} for a route. Pass ambient params from
+ * {@link useAmbientSearch} in `query` to carry the displayed range.
  */
 export function buildFrameHrefOptions(
   name: string,
@@ -195,35 +155,37 @@ export function buildFrameHrefOptions(
 }
 
 /**
- * {@link buildFrameLink} as {@link FrameLinkOptions}, for handing an
- * frame id to the router rather than to an `href`
- * attribute.
+ * Adds ambient params (from {@link useAmbientSearch}) to a frame link that was
+ * built without them, such as a command palette result. Params already in
+ * `href` take precedence, as explicit `query` params do in the builders.
  */
-export function buildFrameLinkOptions(
-  frameId: string,
-  query?: Record<string, string>,
-): FrameLinkOptions {
-  return frameLinkOptions(frameId, { ...readAmbientSearchParams(), ...query });
+export function withAmbientSearch(href: string, ambient: Record<string, string>): string {
+  const url = new URL(href, 'http://noemata.invalid');
+  const query: Record<string, string> = { ...ambient };
+  for (const [key, value] of url.searchParams) {
+    query[key] = value;
+  }
+  const search: Record<string, string> = {};
+  for (const key of Object.keys(query).sort()) {
+    search[key] = query[key]!;
+  }
+  return frameLinkHref({ to: url.pathname, search });
 }
 
 /**
- * The ambient params (see {@link AMBIENT_SEARCH_KEYS}) read reactively from
- * TanStack Router's search state, so a component that calls this hook
- * re-renders when `from` / `to` change. Components that render frame-link
- * hrefs should use this hook and pass the result to a context-free builder
- * ({@link buildFrameHref}, {@link buildRouteHref}) so the hrefs
- * update when the timerange changes. The imperative `build*Link` versions
- * read `window.location.search` at call time and are for non-React callers
- * (agent tools, search providers) where the URL is current by construction.
+ * Returns the main content route's ambient params from TanStack Router's
+ * search state and `RouteTimerangeContext`. Pass the result to a frame-link
+ * builder or {@link withAmbientSearch}; the returned params update when the
+ * displayed range changes.
  */
 export function useAmbientSearch(): Record<string, string> {
-  const search = useSearch({ strict: false }) as Record<string, string>;
-  const ambient: Record<string, string> = {};
-  for (const key of AMBIENT_SEARCH_KEYS) {
-    const value = search[key];
-    if (value !== undefined && typeof value === 'string') {
-      ambient[key] = value;
-    }
-  }
-  return ambient;
+  const search = useSearch({ strict: false }) as Record<string, unknown>;
+  const defaultTimerange = useRouteTimerangeDefault();
+  // Keyed on the values, so the result keeps its identity across renders and
+  // the links memoized on it do not rebuild.
+  const slotsKey = JSON.stringify(ambientSlots(search));
+  return useMemo(
+    () => ambientParams(JSON.parse(slotsKey) as Record<string, string>, defaultTimerange),
+    [slotsKey, defaultTimerange],
+  );
 }

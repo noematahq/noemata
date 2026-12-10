@@ -16,7 +16,7 @@ import {
   RESOURCE_LEDGER_AREA,
   areaScope,
 } from '@noemata/cwd/file_store/areas';
-import { withHash, textContents } from '@noemata/cwd/file_system';
+import { textContents } from '@noemata/cwd/file_system';
 import { DeploymentPlan } from '@noemata/cwd/deployment/plan';
 import { FileWorkflowStore } from '@noemata/workflows/server/store/file_workflow_store.ts';
 import { workflowStoreValue } from '@noemata/workflows/server/store/workflow_store.ts';
@@ -31,25 +31,76 @@ import { corePackEntries } from '../../init/core_pack.ts';
 import { checkoutDraft } from '../../checkout/checkout_draft.ts';
 import { readUpgradeFiles } from '../staged_files.ts';
 import { withInterruptSignal } from '../../util/with_interrupt_signal.ts';
+import { ensureClickHouseInstalled } from '../../services/clickhouse/install.ts';
+import { DEFAULT_CLICKHOUSE_VERSION } from '../../services/clickhouse/defaults.ts';
 import { installHistoricalPacks } from './historical_packs.ts';
 import { scratchClickHouse } from './scratch_clickhouse.ts';
 
 const exec = promisify(execFile);
 const repository = fileURLToPath(new URL('../../../../../', import.meta.url));
 const entry = join(repository, 'apps/noemata-cli/src/main.ts');
-const refs = ['8c40926657', 'f6fc8986b6', 'f9b0c93f47', 'c1ddcc9ae3', 'f5dd8db450'];
+/**
+ * The builds the rehearsal upgrades from: the commit of the last canary
+ * published before the first release (`0.1.0-canary-6368d78ae4…`), then every
+ * minor release. `name` forms the scratch database and directory names.
+ *
+ * The public repository holds one commit per release, so it lacks the canary
+ * commit. The rehearsal skips a `developmentOnly` source whose commit is
+ * absent from the checkout.
+ */
+const sources = [
+  { name: 'canary', ref: '6368d78ae4', developmentOnly: true },
+  { name: 'release_0_2_0', ref: 'noemata@0.2.0', developmentOnly: false },
+];
+/** A shipped detector that builds a 30-day baseline, the longest initialization of the packs. */
+const initializingRef =
+  '@frames/@otel_collector/detectors.workflows.json#collector_version_changed';
 const fileHashes = (files: readonly File[]) =>
   Object.fromEntries(files.map(({ path, hash }) => [path, hash]));
-const binary = process.argv[2];
-assert(
-  binary,
-  'Usage: node apps/noemata-cli/src/upgrade/testing/history_rehearsal.ts <clickhouse-binary>',
-);
+
+/** Whether `ref` names a commit in the checkout's repository. */
+async function hasCommit(ref: string): Promise<boolean> {
+  try {
+    await exec('git', ['cat-file', '-e', `${ref}^{commit}`], { cwd: repository });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Reads an authored JSON file without the `$schema` stamp a checkout writes. */
+async function authoredJSON(file: string): Promise<unknown> {
+  const { $schema: _schema, ...authored } = JSON.parse(await readFile(file, 'utf8')) as Record<
+    string,
+    unknown
+  >;
+  return authored;
+}
+
+/**
+ * Lists the tables of every import of `historical` that omits `tables`, from
+ * the same import of `current`. The upgrade refuses such an import and the
+ * operator lists its tables by hand.
+ */
+function listImportTables(historical: string, current: string): string {
+  const frame = JSON.parse(historical) as {
+    view: { imports: Record<string, { tables?: string[] }> };
+  };
+  const listed = (JSON.parse(current) as typeof frame).view.imports;
+  for (const [id, entry] of Object.entries(frame.view.imports)) {
+    entry.tables ??= listed[id]!.tables;
+  }
+  return JSON.stringify(frame, null, 2);
+}
 
 await withInterruptSignal(async (signal) => {
   const root = await mkdtemp(join(tmpdir(), 'noemata-upgrade-history-'));
   process.stdout.write(`Scratch directory: ${root}\n`);
   try {
+    // The binary a new project runs, installed when no installed version satisfies the pin.
+    const binary =
+      process.argv[2] ??
+      (await ensureClickHouseInstalled(DEFAULT_CLICKHOUSE_VERSION, join(root, 'versions.lock')));
     await using server = await scratchClickHouse(binary, join(root, 'server'), signal);
     const channel = new ClickHouseChannel({ hosts: server.url, coordination: 'none' });
     try {
@@ -61,10 +112,16 @@ await withInterruptSignal(async (signal) => {
       process.env.NOEMATA_PASSWORD = '';
       process.env.NOEMATA_INSTANCE_IDENTITY_USERNAME = 'unused_identity';
       process.env.NOEMATA_INSTANCE_IDENTITY_PASSWORD = 'unused_identity';
-      for (const ref of refs) {
-        const archiveRoot = join(root, ref, 'source');
+      for (const { name, ref, developmentOnly } of sources) {
+        if (developmentOnly && !(await hasCommit(ref))) {
+          process.stdout.write(
+            `Skipped ${name}: commit ${ref} exists only in the development repository.\n`,
+          );
+          continue;
+        }
+        const archiveRoot = join(root, name, 'source');
         await mkdir(archiveRoot, { recursive: true });
-        const archive = join(root, ref, 'source.tar');
+        const archive = join(root, name, 'source.tar');
         await exec(
           'git',
           [
@@ -89,11 +146,11 @@ await withInterruptSignal(async (signal) => {
           join(repository, 'packages/integration-docker/node_modules'),
           join(dockerRoot, 'node_modules'),
         );
-        const database = `upgrade_${ref}`;
+        const database = `upgrade_${name}`;
         await sql.command(`CREATE DATABASE ${database}`, signal);
         const project: Project = {
-          name: ref,
-          dir: join(root, ref, 'workspace'),
+          name,
+          dir: join(root, name, 'workspace'),
           config: {
             db: { clickhouse: { external: { hosts: server.url, default_database: database } } },
             deployment: { name: database },
@@ -104,10 +161,10 @@ await withInterruptSignal(async (signal) => {
             integrations: {
               packages: {
                 '@noemata/integrations': {},
-                ...(ref === '8c40926657' ? {} : { '@noemata/integration-docker': {} }),
+                '@noemata/integration-docker': {},
               },
               installed: {
-                ...(ref === '8c40926657' ? {} : { docker: {} }),
+                docker: {},
                 claude_code: {},
                 codex: {},
                 hostmetrics: {},
@@ -156,11 +213,12 @@ await withInterruptSignal(async (signal) => {
         ).schema_version as number;
         await installHistoricalPacks(packs, project.dir, version);
         const custom = '@frames/history';
+        const hooksFrame = 'claude_code/frames/hooks/index.frame.json';
         await put(
           `${custom}/hooks/index.frame.json`,
-          await readFile(
-            join(integrationRoot, 'claude_code/frames/hooks/index.frame.json'),
-            'utf8',
+          listImportTables(
+            await readFile(join(integrationRoot, hooksFrame), 'utf8'),
+            await readFile(join(repository, 'packages/integrations', hooksFrame), 'utf8'),
           ),
         );
         await put(
@@ -183,12 +241,6 @@ await withInterruptSignal(async (signal) => {
             page: {
               '@block/table': {
                 from: { '@expr/query': { from: 'samples', select: ['Value'] } },
-                ...(ref === 'f5dd8db450'
-                  ? {
-                      link: { frame_instance: 'history' },
-                      row_trigger: { link: { frame: { id: 'history' } } },
-                    }
-                  : {}),
               },
             },
           }),
@@ -198,7 +250,7 @@ await withInterruptSignal(async (signal) => {
           JSON.stringify({
             resources: {
               twice: {
-                ...(version > 3 ? { enabled: true } : {}),
+                enabled: true,
                 column: { table: 'samples', expression: 'Value * 2', type: 'UInt64' },
               },
             },
@@ -210,29 +262,10 @@ await withInterruptSignal(async (signal) => {
             workflows: {
               probe: {
                 title: 'Persistent probe',
-                ...(version > 3 ? { enabled: true } : {}),
+                enabled: true,
                 schedule: false,
                 execute: { steps: [{ '@expr/literal': { '@expr/from_secret': 'opaque' } }] },
               },
-              ...(ref === 'f5dd8db450'
-                ? {
-                    changes: {
-                      title: 'Changes',
-                      enabled: true,
-                      schedule: false,
-                      execute: {
-                        changes: {
-                          from: 'samples',
-                          value: 'avg(Value)',
-                          window: '1d',
-                          interval: '1m',
-                          source_retention: '7d',
-                          component_store: { catch_up: { max_source_range: '1d' } },
-                        },
-                      },
-                    },
-                  }
-                : {}),
             },
           }),
         );
@@ -243,22 +276,6 @@ await withInterruptSignal(async (signal) => {
         await sql.command(`INSERT INTO ${database}.samples VALUES (now64(3), 21)`, signal);
         await writeServiceConfigs(project);
         await put('config/server/server.overrides.yml', 'coordination:\n  clickhouse_keeper: {}\n');
-        const demoOverride = '@frames/@opentelemetry/detectors.workflows.overrides.json';
-        if (ref === 'f5dd8db450') {
-          await put(
-            demoOverride,
-            (
-              await exec(
-                'git',
-                [
-                  'show',
-                  `${ref}:packages/demo/frames/@opentelemetry/detectors.workflows.overrides.json`,
-                ],
-                { cwd: repository },
-              )
-            ).stdout,
-          );
-        }
         const draft = checkoutDraft(project.dir, signal);
         const files = await readUpgradeFiles(checkoutLayer(draft), signal);
 
@@ -269,61 +286,13 @@ await withInterruptSignal(async (signal) => {
         await withDeployment(async (deployment) => {
           await deployment.ensureCoordination(signal);
           await upgradeDeploymentStorage(deployment, SILENT_LOGGER, signal);
-          if (ref === 'f5dd8db450') {
-            await sql.command(
-              `ALTER TABLE ${database}.samples ADD COLUMN __nm_legacy_twice UInt64 MATERIALIZED Value * 2 COMMENT '{"noemata":{"declaration":"@frames/history/samples.resources.json#twice","host":"history/samples"}}'`,
-              signal,
-            );
-            const ledger = new LayeredWorkingDirectory({
-              layers: deployment.areaLayers,
-              scope: areaScope(DEFAULT_FILE_STORE_AREAS, RESOURCE_LEDGER_AREA),
-              contents: null,
-              onRefreshError: () => {},
-              signal,
-            });
-            const results = await ledger.mutate(
-              [
-                {
-                  write: withHash({
-                    path: `.shared/resources/${database}.samples.json`,
-                    contents: {
-                      string: JSON.stringify({
-                        format: 2,
-                        resources: [
-                          {
-                            column: {
-                              name: '__nm_legacy_twice',
-                              declaration: '@frames/history/samples.resources.json#twice',
-                              host: 'history/samples',
-                              created_at_ms: 10,
-                              retired_at_ms: null,
-                              retain_until_ms: null,
-                              expression: 'Value * 2',
-                              type: 'UInt64',
-                              materialized_at_ms: 20,
-                            },
-                          },
-                        ],
-                      }),
-                    },
-                    condition: { ifAbsent: {} },
-                  }),
-                },
-              ],
-              signal,
-            );
-            for (const result of results) {
-              if ('error' in result) {
-                throw result.error;
-              }
-            }
-          }
           await deployment.history.publish(
             new DeploymentPlan({
               base: await deployment.history.snapshot(signal),
               content: files,
               author: { name: 'default', username: 'default' },
               message: `Historical packs ${ref}`,
+              // No migrations are recorded, as in a deployment that `noemata init` created at this build.
               noemataVersion: ref,
               schema: { schema_version: version },
             }),
@@ -339,6 +308,19 @@ await withInterruptSignal(async (signal) => {
         });
         await put('noemata.json', legacyConfig);
         const workflowRef = '@frames/history/probe.workflows.json#probe';
+        const baselineState = { entries: { checkpoint: { value: 1 } } };
+        /** The saved state of the initializing detector and whether a continuation is saved. */
+        const initialization = () =>
+          withDeployment(async ({ areaLayers }) => {
+            const store = new FileWorkflowStore({ layers: areaLayers, signal });
+            const position = workflowStoreValue((await store.read([initializingRef]))[0]!);
+            const saved = workflowStoreValue((await store.load([position]))[0]!);
+            return {
+              continuing: position.continuing,
+              continuation: saved.continuation !== null,
+              state: saved.state,
+            };
+          });
         const workflowState = await withDeployment(async ({ areaLayers }) => {
           const store = new FileWorkflowStore({ layers: areaLayers, signal });
           const position = workflowStoreValue((await store.read([workflowRef]))[0]!);
@@ -360,30 +342,32 @@ await withInterruptSignal(async (signal) => {
               ])
             )[0]!,
           );
-          if (ref === 'f5dd8db450') {
-            const resetRef = '@frames/history/probe.workflows.json#changes';
-            const initial = workflowStoreValue((await store.read([resetRef]))[0]!);
-            const started = workflowStoreValue(
-              (
-                await store.admit([
-                  { position: initial, occurrence: '2026-10-10T00:00:00.000Z', version: 1 },
-                ])
-              )[0]!,
-            );
-            workflowStoreValue(
-              (
-                await store.commit([
-                  {
-                    position: started,
-                    state: { entries: { checkpoint: { value: 1 } } },
-                    continuation: null,
-                    catchUpFrom: null,
-                    signal,
+          const initializing = workflowStoreValue((await store.read([initializingRef]))[0]!);
+          const started = workflowStoreValue(
+            (
+              await store.admit([
+                { position: initializing, occurrence: '2026-10-10T00:00:00.000Z', version: 1 },
+              ])
+            )[0]!,
+          );
+          workflowStoreValue(
+            (
+              await store.commit([
+                {
+                  position: started,
+                  state: baselineState,
+                  continuation: {
+                    definitionHash: ref,
+                    window: null,
+                    completed: [],
+                    progress: { value: 1 },
                   },
-                ])
-              )[0]!,
-            );
-          }
+                  catchUpFrom: null,
+                  signal,
+                },
+              ])
+            )[0]!,
+          );
           return store.read([workflowRef]);
         });
         await rm(link);
@@ -393,21 +377,8 @@ await withInterruptSignal(async (signal) => {
         process.stdout.write(
           `${ref}: schema ${version}; ${files.length} files; ${packs.length} linked packs\n`,
         );
-        const second = join(root, ref, 'second-workspace');
+        const second = join(root, name, 'second-workspace');
         await cp(project.dir, second, { recursive: true });
-        const preparedDemo =
-          ref === 'f5dd8db450'
-            ? await readFile(
-                join(
-                  repository,
-                  'packages/demo/frames/@opentelemetry/detectors.workflows.overrides.json',
-                ),
-                'utf8',
-              )
-            : null;
-        if (preparedDemo !== null) {
-          await put(demoOverride, preparedDemo);
-        }
         const cliAt = async (directory: string, ...args: string[]) => {
           try {
             const result = await exec(process.execPath, [entry, ...args, '--project', directory], {
@@ -417,7 +388,7 @@ await withInterruptSignal(async (signal) => {
               signal,
             });
             await writeFile(
-              join(root, ref, `${args.join('-')}.log`),
+              join(root, name, `${args.join('-')}.log`),
               result.stdout + result.stderr,
             );
             return result.stdout;
@@ -454,7 +425,13 @@ await withInterruptSignal(async (signal) => {
             );
           });
         const ledgersBefore = await ledgerText();
-        await cli('upgrade', '--dry-run', '--confirm-workflows-stopped');
+        const plan = await cli('upgrade', '--dry-run', '--confirm-workflows-stopped');
+        assert(plan.includes(initializingRef), 'The plan must list the initializing detector');
+        assert.deepEqual(await initialization(), {
+          continuing: true,
+          continuation: true,
+          state: baselineState,
+        });
         assert.deepEqual(await ledgerText(), ledgersBefore);
         assert.deepEqual(
           fileHashes(await readUpgradeFiles(draft, signal)),
@@ -471,25 +448,23 @@ await withInterruptSignal(async (signal) => {
           tablesBefore,
         );
         assert.equal(await withDeployment(({ history }) => history.headID(signal)), before);
-        if (ref === 'f5dd8db450') {
-          await assert.rejects(
-            exec(
-              process.execPath,
-              [entry, 'upgrade', '--confirm-workflows-stopped', '--project', project.dir],
-              {
-                cwd: repository,
-                timeout: 180_000,
-                maxBuffer: 20_000_000,
-                signal,
-              },
-            ),
-            (error: unknown) => {
-              assert(error !== null && typeof error === 'object' && 'stdout' in error);
-              assert.match(String(error.stdout), /Approval is required/);
-              return true;
+        await assert.rejects(
+          exec(
+            process.execPath,
+            [entry, 'upgrade', '--confirm-workflows-stopped', '--project', project.dir],
+            {
+              cwd: repository,
+              timeout: 180_000,
+              maxBuffer: 20_000_000,
+              signal,
             },
-          );
-        }
+          ),
+          (error: unknown) => {
+            assert(error !== null && typeof error === 'object' && 'stdout' in error);
+            assert.match(String(error.stdout), /Approval is required/);
+            return true;
+          },
+        );
         assert.equal(await withDeployment(({ history }) => history.headID(signal)), before);
         await cli('upgrade', '--confirm-workflows-stopped', '--yes');
         const after = await withDeployment(({ history }) => history.snapshot(signal));
@@ -499,12 +474,12 @@ await withInterruptSignal(async (signal) => {
           UPGRADE_SCRIPTS.map(({ id }) => id),
         );
         assert.equal(after.revision?.author.username, 'default');
-        if (preparedDemo !== null) {
-          assert.equal(
-            after.content.entries.get(demoOverride)?.hash,
-            withHash({ path: demoOverride, contents: { string: preparedDemo } }).hash,
-          );
-        }
+        // The upgrade discards the initialization progress and keeps the detector's state.
+        assert.deepEqual(await initialization(), {
+          continuing: false,
+          continuation: false,
+          state: baselineState,
+        });
 
         assert.deepEqual(
           await withDeployment(({ areaLayers }) =>
@@ -518,57 +493,6 @@ await withInterruptSignal(async (signal) => {
           signal,
         );
         assert(columns.length > 2, 'The enabled column resource must be installed');
-        if (ref === 'f5dd8db450') {
-          assert.deepEqual(
-            columns.map(({ name }) => name),
-            ['Timestamp', 'Value', '__nm_legacy_twice'],
-          );
-          const metadata = JSON.parse(
-            (await ledgerText())[`.shared/resources/${database}.samples.json`]!,
-          );
-          assert.equal(metadata.format, 3);
-          const definitions = JSON.parse(
-            await readFile(join(project.dir, '@frames/history/probe.workflows.json'), 'utf8'),
-          );
-          assert.equal(definitions.workflows.changes.version, 2);
-          assert.equal('component_store' in definitions.workflows.changes.execute.changes, false);
-          await withDeployment(async ({ areaLayers }) => {
-            const store = new FileWorkflowStore({ layers: areaLayers, signal });
-            const resetRef = '@frames/history/probe.workflows.json#changes';
-            const position = workflowStoreValue((await store.read([resetRef]))[0]!);
-            assert.equal(position.version, 1);
-            assert.deepEqual(workflowStoreValue((await store.load([position]))[0]!).state, {
-              entries: { checkpoint: { value: 1 } },
-            });
-            const resumed = workflowStoreValue(
-              (
-                await store.admit([
-                  { position, occurrence: '2026-10-11T00:00:00.000Z', version: 2 },
-                ])
-              )[0]!,
-            );
-            assert.equal(resumed.state, null);
-          });
-          assert.equal(metadata.resources[0].column.materialized_at_ms, 20);
-          assert.equal(metadata.resources[0].column.created_at_ms, 10);
-          assert.equal('host' in metadata.resources[0].column, false);
-          const [column] = await sql.query<{ comment: string }>(
-            `SELECT comment FROM system.columns WHERE database = '${database}' AND table = 'samples' AND name = '__nm_legacy_twice'`,
-            {},
-            signal,
-          );
-          const owner = JSON.parse(column!.comment).noemata;
-          assert.equal(typeof owner.frame_id, 'string');
-          assert.equal('host' in owner, false);
-          assert.deepEqual(
-            await sql.query(
-              `SELECT __nm_legacy_twice AS Twice FROM ${database}.samples`,
-              {},
-              signal,
-            ),
-            [{ Twice: 42 }],
-          );
-        }
         assert.deepEqual(await sql.query(`SELECT Value FROM ${database}.samples`, {}, signal), [
           { Value: 21 },
         ]);
@@ -579,9 +503,10 @@ await withInterruptSignal(async (signal) => {
         );
         await cli('run', 'history', '--json');
         await cliAt(second, 'upgrade', '--yes');
-        assert.equal(
-          await readFile(join(second, '@frames/history/hooks/hooks.templates.json'), 'utf8'),
-          await readFile(join(project.dir, '@frames/history/hooks/hooks.templates.json'), 'utf8'),
+        // The second workspace fetched the file, so only its copy has a `$schema` stamp.
+        assert.deepEqual(
+          await authoredJSON(join(second, '@frames/history/hooks/hooks.templates.json')),
+          await authoredJSON(join(project.dir, '@frames/history/hooks/hooks.templates.json')),
         );
         assert.equal(
           await withDeployment(({ history }) => history.headID(signal)),

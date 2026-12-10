@@ -50,10 +50,13 @@ named module for the current function.
   A bare table provides no such evidence. Unproven binding ownership retains
   the original source, wrapper, and WITH scope through fusion.
 - **Authored source projections** narrow only when they select unchanged columns
-  from one physical table without additional clauses. Every required name must
-  have exactly one possible source item. Explicit source identifiers remain to
-  preserve missing-column errors. The dialect resolves dynamic selectors; unsupported
-  selectors or dependencies preserve the entire original source and wrapper.
+  from one physical table or table function (`merge(…)`, `clusterAllReplicas(…)`)
+  without additional clauses. Narrowing passes through a scalar `WITH` wrap
+  that selects `*` from a subquery, unless a binding could shadow a required
+  name. Every required name must have exactly one possible source item. Explicit
+  source identifiers remain to preserve missing-column errors. The dialect
+  resolves dynamic selectors; unsupported selectors or dependencies preserve
+  the original source and wrapper.
   A narrowed selector retains database enumeration; matching a candidate name
   does not prove that a subcolumn or virtual column is exposed.
   Authored stars keep their database semantics, including ClickHouse's omission

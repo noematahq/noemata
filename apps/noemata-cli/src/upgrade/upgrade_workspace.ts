@@ -47,7 +47,11 @@ import { getCliVersion } from '../version.ts';
 import { ROW_TRIGGERS_MIGRATION } from './migrations/0004_row_triggers.ts';
 import { DETECTOR_ROLLUPS_MIGRATION } from './migrations/0006_detector_rollups.ts';
 import { FRAME_VOCABULARY_MIGRATION } from './migrations/0005_frame_vocabulary/files.ts';
-import { assertWorkflowsDrained } from './workflow_drain.ts';
+import {
+  assertWorkflowsStopped,
+  discardInitializationProgress,
+  initializingWorkflows,
+} from './workflow_drain.ts';
 import { stageResourceState } from './resource_state.ts';
 import { migrateFiles, UPGRADE_SCRIPTS } from './migration_registry.ts';
 import { readUpgradeFiles, stageUpgradeFiles } from './staged_files.ts';
@@ -219,21 +223,20 @@ export async function upgradeWorkspace(
         ({ path }) => isLocalPath(path) && /\.workflows(?:\.overrides)?\.json$/.test(path),
       );
       let workflowChanges = false;
-      const checkWorkflowDrain = async (requireStopped: boolean) => {
-        if (
-          workflowChanges ||
-          workflowMigrations.some((id) => !revision.migrations?.includes(id)) ||
-          (localWorkflows.length > 0 && workflowMigrations.some((id) => !completed.includes(id)))
-        ) {
-          await assertWorkflowsDrained({
+      /** Whether the upgrade can change workflow definitions or saved workflow state. */
+      const changesWorkflows = () =>
+        workflowChanges ||
+        workflowMigrations.some((id) => !revision.migrations?.includes(id)) ||
+        (localWorkflows.length > 0 && workflowMigrations.some((id) => !completed.includes(id)));
+      const checkWorkflowsStopped = async () => {
+        if (changesWorkflows()) {
+          await assertWorkflowsStopped({
             files: [...beforeShared, ...localWorkflows],
             store: workflowStore,
             confirmWorkflowsStopped: options.confirmWorkflowsStopped,
-            requireStopped,
           });
         }
       };
-      await checkWorkflowDrain(false);
       const resourceState = await stageResourceState(deployment.areaLayers, signal);
       const assertInputsUnchanged = async () => {
         const [current, config, head, currentBases] = await Promise.all([
@@ -295,7 +298,7 @@ export async function upgradeWorkspace(
             previewLayers: resourceState.previewLayers,
             apply: async (signal) => {
               await assertInputsUnchanged();
-              await checkWorkflowDrain(true);
+              await checkWorkflowsStopped();
               await resourceState.apply(signal);
             },
           },
@@ -337,6 +340,7 @@ export async function upgradeWorkspace(
             });
           assertPublication(planned);
           workflowChanges = (planned.workflows?.changes.length ?? 0) > 0;
+          const initializing = changesWorkflows() ? await initializingWorkflows(workflowStore) : [];
           const workspaceBefore = [
             ...beforeLocal,
             withHash({ path: 'noemata.json', contents: { string: configBefore } }),
@@ -353,21 +357,25 @@ export async function upgradeWorkspace(
               workspaceSummary: upgradeSummary(workspaceBefore, workspaceAfter),
               publicationDiff: upgradeDiff(beforeShared, sharedFiles),
               workspaceDiff: upgradeDiff(workspaceBefore, workspaceAfter),
+              initializing: initializing.map(({ position }) => position.workflowRef),
             },
           );
-          // A dry run refuses an unconfirmed workflow drain as the upgrade does,
-          // after the plan is shown and before the upgrade asks for approval.
-          await checkWorkflowDrain(true);
+          // A dry run refuses unconfirmed runners as the upgrade does, after
+          // the plan is shown and before the upgrade asks for approval.
+          await checkWorkflowsStopped();
           if (dryRun || !(await options.confirm())) {
             return;
           }
           options.onStatus('Applying upgrade and publishing workspace');
           await assertInputsUnchanged();
-          await checkWorkflowDrain(true);
+          await checkWorkflowsStopped();
           // Storage changes are idempotent and can survive a failed head swap.
           await ensureSessionTable({ db, signal });
           await deployment.ensureCoordination(signal);
           await upgradeDeploymentStorage(deployment, logger, signal);
+          if (changesWorkflows()) {
+            await discardInitializationProgress(workflowStore, signal);
+          }
           const published = await publish(false, options.adoption.approval);
           assertPublication(published);
           applied = true;

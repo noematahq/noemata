@@ -15,13 +15,15 @@ import { isChDBEngine } from '@noemata/clickhouse/shared/testing/test_engine.ts'
 import { CoordinationNotInitializedError } from '@noemata/std/coordination/coordination_errors.ts';
 import { SILENT_LOGGER } from '@noemata/telemetry/logger';
 import { withHash } from '@noemata/cwd/file_system';
+import { VERSION_MUTABLE } from '@noemata/cwd/file_store';
 import { TrackedPaths } from '@noemata/cwd/host/tracked_paths';
 import { DeploymentPlan } from '@noemata/cwd/deployment/plan';
 import type { Project } from '@noemata/project-config/project_config.ts';
 import { SERVED_SCHEMA_VERSIONS } from '@noemata/cwd/deployment/schema_version';
 import { withProjectDB } from '../db/project_db.ts';
-import { writeServiceConfigs } from '../../services/write_service_configs.ts';
+import { frameJSON } from '../../testing/frame_json.ts';
 import { withProjectDeployment } from './with_project_deployment.ts';
+import { upgradeDeploymentStorage } from './initialize_deployment.ts';
 
 const exec = promisify(execFile);
 const entry = fileURLToPath(new URL('../../main.ts', import.meta.url));
@@ -67,12 +69,6 @@ async function instance(name: string, disk = true): Promise<Project> {
     worktreeName: null,
   };
   await put(instance, 'noemata.json', JSON.stringify(instance.config));
-  await writeServiceConfigs(instance);
-  await put(
-    instance,
-    'config/server/server.overrides.yml',
-    'coordination:\n  clickhouse_keeper: {}\n',
-  );
   return instance;
 }
 
@@ -86,11 +82,22 @@ async function cli(instance: Project, command: string, ...args: string[]) {
       NOEMATA_INSTANCE_IDENTITY_USERNAME: auth.username,
       NOEMATA_INSTANCE_IDENTITY_PASSWORD: auth.password,
     },
+  }).catch((error: Error & { stdout: string; stderr: string }) => {
+    error.message += `\n${error.stdout}\n${error.stderr}`;
+    throw error;
   });
 }
 
 async function init(instance: Project): Promise<void> {
-  await cli(instance, 'init', '--yes', '--no-external-edits', '--no-skills', '--no-validate');
+  await cli(
+    instance,
+    'init',
+    '--yes',
+    '--no-external-edits',
+    '--no-skills',
+    '--no-validate',
+    '--no-register',
+  );
 }
 
 async function failedPublication(): Promise<string> {
@@ -145,6 +152,15 @@ async function served(): Promise<Record<string, string>> {
       );
     }),
   );
+}
+
+async function telemetryTables(): Promise<string[]> {
+  const rows = await sql.query<{ name: string }>(
+    `SELECT name FROM system.tables WHERE database = '${database}' AND startsWith(name, 'otel_') ORDER BY name`,
+    {},
+    signal,
+  );
+  return rows.map(({ name }) => name);
 }
 
 async function rollup(async: boolean): Promise<void> {
@@ -249,7 +265,6 @@ describe.skipIf(isChDBEngine())('remote deployment with ClickHouse Keeper', () =
     database = `cli_keeper_${randomUUID().replaceAll('-', '')}`;
     await sql.command(`CREATE DATABASE ${database}`, signal);
     project = await instance('publisher');
-    await init(project);
   }, 60_000);
 
   afterAll(async () => {
@@ -260,19 +275,185 @@ describe.skipIf(isChDBEngine())('remote deployment with ClickHouse Keeper', () =
     if (root) await rm(root, { recursive: true, force: true });
   });
 
+  it.each([false, true])(
+    'initializes installed packs and telemetry tables with disk=%s',
+    async (disk) => {
+      project = await instance('publisher', disk);
+      await put(project, '@frames/.local/private.frame.json', frameJSON('Private'));
+      await put(project, 'noemata.local.json', JSON.stringify({ agents: false }));
+      await init(project);
+
+      const initial = await state();
+      expect(initial.revisions).toEqual([{ id: initial.head, generation: 0 }]);
+      const files = await served();
+      expect(Object.keys(files)).toEqual(
+        expect.arrayContaining([
+          '.settings.json',
+          '@frames/@opentelemetry/services/index.frame.json',
+        ]),
+      );
+      expect(
+        Object.keys(files).filter(
+          (path) =>
+            path.includes('/.local/') ||
+            ['.env', 'noemata.json', 'noemata.local.json'].includes(path),
+        ),
+      ).toEqual([]);
+      expect(await telemetryTables()).toEqual([
+        'otel_logs',
+        'otel_metrics_exponential_histogram',
+        'otel_metrics_gauge',
+        'otel_metrics_histogram',
+        'otel_metrics_sum',
+        'otel_metrics_summary',
+        'otel_traces',
+      ]);
+      const tracked = await new TrackedPaths(project.dir).read();
+      expect(tracked.revision).toBe(disk ? initial.head : null);
+      expect([...tracked.paths.keys()]).toEqual(expect.arrayContaining(Object.keys(files)));
+      expect((await cli(project, 'status')).stdout).toContain('The draft changes 0 file(s).');
+
+      await put(project, '@frames/unpublished.frame.json', frameJSON('Draft'));
+      await init(project);
+      expect(await state()).toEqual(initial);
+      expect(await served()).toEqual(files);
+    },
+    120_000,
+  );
+
+  it('refuses invalid initial files and installs the corrected draft on retry', async () => {
+    const path = '@frames/invalid.frame.json';
+    await put(project, path, JSON.stringify({ title: 123 }));
+    await expect(init(project)).rejects.toMatchObject({
+      code: 1,
+      stdout: expect.stringContaining('Fix them, then repeat'),
+    });
+    expect(await state()).toMatchObject({ head: null, revisions: [] });
+    expect(await telemetryTables()).toEqual([]);
+
+    await put(project, path, frameJSON('Corrected'));
+    await init(project);
+    expect(JSON.parse((await served())[path]!)).toMatchObject(JSON.parse(frameJSON('Corrected')));
+    expect(await telemetryTables()).toContain('otel_logs');
+  }, 120_000);
+
+  it.each(['@frames/stored.frame.json', '@frames/.local/stored.frame.json'])(
+    'preserves existing remote working files at %s instead of publishing the checkout',
+    async (path) => {
+      const contents = frameJSON('Stored');
+      await withProjectDB({ project, logger: SILENT_LOGGER }, (db) =>
+        withProjectDeployment({ db, reads: 'serving', signal }, async (deployment) => {
+          await deployment.ensureCoordination(signal);
+          await upgradeDeploymentStorage(deployment, SILENT_LOGGER, signal);
+          await deployment.fileStore!.write(
+            withHash({
+              path,
+              contents: { string: contents },
+              condition: { ifAbsent: {} },
+              namespace: 'shared',
+              version: VERSION_MUTABLE,
+            }),
+            signal,
+          );
+        }),
+      );
+      await put(project, '@frames/unpublished.frame.json', frameJSON('Draft'));
+      await init(project);
+      const files = await served();
+      expect(Object.keys(files).sort()).toEqual(
+        path.includes('/.local/') ? ['.settings.json'] : ['.settings.json', path],
+      );
+      if (!path.includes('/.local/')) {
+        expect(files[path]).toBe(contents);
+      }
+      expect(await telemetryTables()).toEqual([]);
+    },
+    120_000,
+  );
+
+  it.each([false, true])(
+    'recovers generation 0 from a fresh checkout after losing the head with disk=%s',
+    async (disk) => {
+      project = await instance('publisher', disk);
+      const path = '@frames/original.frame.json';
+      await put(project, path, frameJSON('Original'));
+      await init(project);
+      const initial = await state();
+      const files = await served();
+      expect(initial.revisions).toEqual([{ id: initial.head, generation: 0 }]);
+
+      await sql.command(`DROP TABLE ${database}.noemata_coordination SYNC`, signal);
+      const fresh = await instance('fresh', disk);
+      await put(fresh, '@frames/unpublished.frame.json', frameJSON('Draft'));
+      await expect(init(fresh)).rejects.toMatchObject({
+        code: 1,
+        stdout: expect.stringContaining(`publish --restore-head ${initial.head}`),
+      });
+      expect(await state()).toEqual({ ...initial, head: null });
+      await expect(readFile(join(fresh.dir, path))).rejects.toMatchObject({ code: 'ENOENT' });
+
+      await cli(fresh, 'publish', '--restore-head', initial.head!);
+      expect(await state()).toEqual(initial);
+      expect(await served()).toEqual(files);
+    },
+    180_000,
+  );
+
+  it('recovers interrupted remote initialization from its stored generation 0', async () => {
+    await rollup(false);
+    await expect(init(project)).rejects.toMatchObject({
+      code: 1,
+      stdout: expect.stringContaining("Cannot parse string 'bad' as UInt64"),
+    });
+    const interrupted = await state();
+    expect(interrupted).toEqual({
+      head: null,
+      revisions: [{ id: expect.any(String), generation: 0 }],
+      rollups: ['backfilling'],
+    });
+    const revision = interrupted.revisions[0]!.id;
+    const fresh = await instance('fresh');
+    await expect(init(fresh)).rejects.toMatchObject({
+      code: 1,
+      stdout: expect.stringContaining(`publish --restore-head ${revision}`),
+    });
+    expect(await state()).toEqual(interrupted);
+    await repairSource();
+    await cli(fresh, 'publish', '--restore-head', revision);
+    expect(await state()).toEqual({ ...interrupted, head: revision, rollups: ['ready'] });
+    expect(JSON.parse((await served())[RESOURCES]!)).toHaveProperty('resources.by_service.rollup');
+    expect(await requests()).toBe(21);
+  }, 180_000);
+
   it('attaches a fresh disk instance at generation 1 and preserves local conflicts', async () => {
+    await init(project);
     const initial = (await state()).head!;
     const path = '@frames/a.frame.json';
-    const remote = '{"title":"Remote"}';
+    const remote = JSON.stringify({ $schema: '../.data/schemas/frame.json', title: 'Remote' });
     await put(project, path, remote);
     await cli(project, 'publish', '--force');
     const published = await state();
+    const publishedFiles = await served();
+    const publishedHashes = await withProjectDB({ project, logger: SILENT_LOGGER }, (db) =>
+      withProjectDeployment({ db, reads: 'serving', signal }, async ({ history }) => {
+        const { content } = await history.snapshot(signal);
+        return Object.fromEntries(
+          [...content.entries]
+            .sort(([left], [right]) => left.localeCompare(right))
+            .map(([path, entry]) => [path, entry.hash]),
+        );
+      }),
+    );
     const fresh = await instance('fresh');
     await init(fresh);
     expect(await readFile(join(fresh.dir, path), 'utf8')).toBe(remote);
-    expect(Object.fromEntries((await new TrackedPaths(fresh.dir).read()).paths)).toEqual({
-      [path]: withHash({ path, contents: { string: remote } }).hash,
-    });
+    expect(
+      Object.fromEntries(
+        [...(await new TrackedPaths(fresh.dir).read()).paths].sort(([left], [right]) =>
+          left.localeCompare(right),
+        ),
+      ),
+    ).toEqual(publishedHashes);
     await init(fresh);
     expect(await state()).toEqual(published);
     await sql.command(`DROP TABLE ${database}.noemata_coordination SYNC`, signal);
@@ -283,11 +464,12 @@ describe.skipIf(isChDBEngine())('remote deployment with ClickHouse Keeper', () =
     expect(await state()).toEqual({ ...published, head: null });
     await cli(project, 'publish', '--restore-head', published.head!);
     expect(await state()).toEqual(published);
-    expect(await served()).toEqual({ [path]: remote });
+    expect(await served()).toEqual(publishedFiles);
     const edited = await instance('edited');
-    await put(edited, path, '{"title":"Local"}');
+    const local = JSON.stringify({ $schema: '../.data/schemas/frame.json', title: 'Local' });
+    await put(edited, path, local);
     await init(edited);
-    expect(await readFile(join(edited.dir, path), 'utf8')).toBe('{"title":"Local"}');
+    expect(await readFile(join(edited.dir, path), 'utf8')).toBe(local);
     const remoteOnly = await instance('remote-only', false);
     await init(remoteOnly);
     await expect(readFile(join(remoteOnly.dir, path))).rejects.toMatchObject({ code: 'ENOENT' });
@@ -298,8 +480,6 @@ describe.skipIf(isChDBEngine())('remote deployment with ClickHouse Keeper', () =
   }, 180_000);
 
   it('publishes a settings change after init without a fetch', async () => {
-    database = `cli_keeper_${randomUUID().replaceAll('-', '')}`;
-    await sql.command(`CREATE DATABASE ${database}`, signal);
     const remote = await instance('remote-settings', false);
     await init(remote);
     remote.config.collect = { schema: { noemata: { default_retention: '3d' } } };
@@ -314,6 +494,7 @@ describe.skipIf(isChDBEngine())('remote deployment with ClickHouse Keeper', () =
   }, 180_000);
 
   it('leaves a lost head absent until stored synchronous resources install successfully', async () => {
+    await init(project);
     await rollup(false);
     const initial = (await state()).head;
     const failure = await failedPublication();
@@ -371,6 +552,7 @@ describe.skipIf(isChDBEngine())('remote deployment with ClickHouse Keeper', () =
   }, 240_000);
 
   it('repairs asynchronous work at the served head without publishing draft changes', async () => {
+    await init(project);
     await rollup(true);
     const failure = await failedPublication();
     const failed = await state();

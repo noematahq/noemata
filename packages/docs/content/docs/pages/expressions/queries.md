@@ -933,6 +933,8 @@ The `{ grouping: {} }` placeholder in a select value lowers to a `CASE` over the
 
 The union of dimensions is prepended to the `select` so every dimension appears as a column; a row from a set that omits the dimension carries the column type's default (an empty string for `String`, zero for numerics). Use `Nullable(<T>)` on the source column when the omitted-set row should carry real NULLs, or filter by the projected `{ grouping: {} }` column rather than by dimension value.
 
+A grouping-sets query reads a rollup when one rollup declaration stores the keys of every set and every aggregate the query writes ([rollups](../../accelerators/database-resources.md#rollups)).
+
 To read one set inside the same statement, wrap the grouping-sets query as a CTE and filter on the label. The outer select then returns the shape a plain `group_by` returns:
 
 ```json

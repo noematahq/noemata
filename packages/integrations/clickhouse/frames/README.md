@@ -57,7 +57,10 @@ Two kinds of `system.*` tables feed the views:
    Run `noemata resource enable` on one entry and `noemata resource disable`
    on `<log>` to switch. Measured on the demo (ClickHouse 26.10, one replica,
    every older version empty), the `merge` entry adds 4–9 ms to a query that
-   reads no rows.
+   reads no rows. `metric_log` is the exception. ClickHouse keeps every
+   renamed version (8 on the demo, about 2,000 columns each).
+   A 4-hour `server_metrics` panel used 520 ms of CPU through `metric_log`
+   and 48 ms through `metric_log_current`.
    `opentelemetry_span_log` reads about 20 times as many rows through `merge`,
    because the older version has a different sorting key. A `ProfileEvent_*`
    alias of the bucketed `metric_log` reads the whole `metrics` map when the

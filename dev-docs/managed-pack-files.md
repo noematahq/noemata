@@ -4,7 +4,7 @@ Status: implemented; steps 1 to 5 of the implementation sequence are on
 `main`. Decisions recorded 2026-10-19. This document describes the design for the
 `noemata {workflow,resource,connector}
 {enable,disable}` commands and the PR sequence. The `+/manage` pages
-(noematahq/noemata#2261 on noematahq/noemata#2275) depend on these commands.
+(noematahq/noemata-internal#2261 on noematahq/noemata-internal#2275) depend on these commands.
 
 ## Problem
 
@@ -249,7 +249,7 @@ and `resource` legacy switch groups. The server adds them to
 ## Implementation sequence
 
 The implementation steps are stacked on this design doc's PR
-(noematahq/noemata#2286). Design changes are recorded here and carried up the
+(noematahq/noemata-internal#2286). Design changes are recorded here and carried up the
 stack.
 
 1. **Published pack manifest.** `pack_manifest.ts` in `@noemata/frames-store`;
@@ -289,8 +289,8 @@ stack.
    `provenance` the source pack carries. Changeset: `noemata` minor.
 
 Step 5 is independent of steps 2 to 4 and can land in any order after step 1.
-The `+/manage` pages (noematahq/noemata#2261) wire the commands through
-`@expr/command` (noematahq/noemata#2275) once step 4 is on `main`.
+The `+/manage` pages (noematahq/noemata-internal#2261) wire the commands through
+`@expr/command` (noematahq/noemata-internal#2275) once step 4 is on `main`.
 
 ## Open points
 

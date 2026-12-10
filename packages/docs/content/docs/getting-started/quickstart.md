@@ -10,6 +10,7 @@ This page walks from installing the CLI to exploring live telemetry in the brows
 - **Node.js 24.15 or newer**, and a terminal.
 - **macOS or Linux**, on arm64 or x64. When managing local services, the CLI downloads the ClickHouse and OpenTelemetry collector binaries for these platforms; on other platforms `noemata compose up` reports the services it cannot install. Windows is not supported — use WSL.
 - Outbound HTTPS to `github.com`, `api.github.com`, GitHub's release-asset download hosts, and `builds.clickhouse.com` when using the managed binaries, which are fetched on first run into `~/.noemata/bin` and `~/.clickhouse/versions`. Behind a proxy, set `NODE_USE_ENV_PROXY=1` alongside `HTTPS_PROXY` so Node honours it, and point `NODE_EXTRA_CA_CERTS` at your CA bundle if the proxy terminates TLS.
+- On Linux, install the `ca-certificates` package. The ClickHouse installer verifies downloads against the system CA certificates, which minimal container images omit.
 - Optional: Claude Code or Codex, if you want to drive Noemata from a coding agent.
 
 ## Install
@@ -31,13 +32,19 @@ noemata init
 This scaffolds a project and opens a short setup wizard, which asks you to:
 
 - **Pick a database** — an external ClickHouse server / ClickHouse Cloud you already run, or a managed local ClickHouse binary downloaded and supervised for you.
+- **Pick file storage** — the default local setup stores the deployment and drafts in this directory (`fs.local`). For a shared deployment in ClickHouse, choose **Database, drafted here** (`fs.remote.disk`) to keep files available to local agents, or **Database only** for browser-only drafts. An external ClickHouse used for `fs.remote` must support KeeperMap; the CLI configures Keeper coordination.
 - **Pick a TLS mode** — `mkcert` (a locally-trusted certificate), `self-signed`, or `none`.
 - **Install integrations** — Noemata detects software on your machine (for example the Claude Code binary) and offers to wire up telemetry collection and pages for it.
 - **Allow edits outside the repository** — Some integrations update files outside the repository this project lives in (for example, configuring Claude Code to export telemetry to the collector). The wizard lists the files it would write and asks once; declining records [`external_edits: false`](../reference/project-config.md#integrations) and keeps every write inside the repository.
 - **Install the agent skills** — when the project is a subdirectory of a repo, the skills that teach coding agents how to work in Noemata install at its root, shared by every project in it. The wizard names the directories and asks; declining records [`skills: false`](../reference/project-config.md#integrations).
-- **Pick an agent for the panel** — when a supported coding agent is installed, you can use it through the [agent panel](../reference/project-config.md#agents).
+- **Pick agents for the panel** — setup detects installed Codex and Claude Code executables and writes your selection to the machine's gitignored `noemata.local.json`. Sign in to each selected agent through its CLI before using the [agent panel](../reference/project-config.md#agents). Agent skills install under `.agents/skills/` and the detected hosts' skill directories.
 
 `noemata config` re-opens this wizard later if you want to change any setting.
+
+For a new, empty deployment, setup publishes the installed packs and creates
+their managed telemetry tables. With managed ClickHouse, this finishes when
+`noemata compose up` first starts the database. Attaching to an existing deployment
+preserves its served revision; review `noemata status` before publishing changes.
 
 ## Start the stack
 

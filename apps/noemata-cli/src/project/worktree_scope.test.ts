@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { ProjectConfig } from '@noemata/project-config/project_config.ts';
-import { scopeProjectConfig, worktreeScopedConfig } from './worktree_scope.ts';
+import {
+  scopeProjectConfig,
+  scratchDeploymentName,
+  worktreeScopedConfig,
+} from './worktree_scope.ts';
 
 describe('scopeProjectConfig', () => {
   it('uses the worktree name when the config omits a deployment name', () => {
@@ -49,4 +53,30 @@ describe('worktreeScopedConfig', () => {
 it('preserves the explicit worktree deployment variant', () => {
   const config: ProjectConfig = { deployment: { worktree: {} } };
   expect(scopeProjectConfig(config, 'legacy_scope')).toBe(config);
+});
+
+describe('scratchDeploymentName', () => {
+  const project = (dir: string, config: ProjectConfig, worktreeName: string | null = 'task') => ({
+    name: 'dev-ws',
+    dir,
+    config,
+    local: {},
+    worktreeName,
+  });
+
+  it('names the scratch deployment of projects/dev-ws in each checkout', () => {
+    expect({
+      worktree: scratchDeploymentName(project('/repo/projects/dev-ws', { fs: { local: {} } })),
+      main: scratchDeploymentName(project('/repo/projects/dev-ws', { fs: { local: {} } }, null)),
+    }).toEqual({ worktree: 'noemata_wt_task', main: 'noemata_dev_ws' });
+  });
+
+  it('returns null for another project or a configured deployment', () => {
+    expect({
+      other: scratchDeploymentName(project('/repo/projects/dev-remote', { fs: { local: {} } })),
+      named: scratchDeploymentName(
+        project('/repo/projects/dev-ws', { deployment: { name: 'noemata' } }),
+      ),
+    }).toEqual({ other: null, named: null });
+  });
 });

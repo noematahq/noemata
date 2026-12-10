@@ -92,8 +92,10 @@
   Activate the migration ID only with the successful revision; test retries after
   partial state writes. Keep ordinary publication strict about ledger formats.
 - For workflow hash changes, require `--confirm-workflows-stopped` after the plan is
-  shown, in a dry run too, and again on application. Check stored continuations before
-  preview and again under the installation lock.
+  shown, in a dry run too, and again on application. List workflows with saved
+  initialization progress in the plan. On application, clear that progress after
+  the storage upgrade and before publication. Initialization records nothing, so
+  each detector builds its baseline again.
   The flag confirms that all runs finished and every runner is stopped; it does not
   stop services. Do not treat a local config flag as proof that remote runners stopped.
 - Convert typed vocabulary fields only. Document the changes that users must
@@ -135,22 +137,40 @@
   Link actionable errors to the relevant recovery section. Keep exact input/output
   fixtures beside the script.
 
-## Historical rehearsal
+## Upgrade rehearsal
 
-- Run `node apps/dev-cli/checks/upgrade_history.mts <clickhouse-binary>`
-  from the repository root. Use an installed ClickHouse binary. The script starts
-  a private loopback server with embedded Keeper, allocates ports, and deletes its
-  temporary databases and files on exit. It does not connect to a configured deployment.
-- The fixed refs are `8c40926657`, `f6fc8986b6`, `f9b0c93f47`, `c1ddcc9ae3`, and `f5dd8db450`. Fetch their Git
-  objects if absent. Extract their integration sources and link both
-  `@noemata/integrations` and, from October 12 onward, `@noemata/integration-docker`; preserve each
-  installer's schema stamps and manifest layout. Seed the historical revision
-  through storage APIs, then relink packages to the target checkout. This tests
-  reconstructed stored inputs, not execution of the old binaries.
-- Check dry-run file hashes, head and DDL; apply and repeat; render a frame against
-  a seeded table; verify resource installation, data and workflow-state preservation,
-  publication of reviewed drafts, and a second checkout after the shared upgrade. Include custom
-  historical files outside pack directories so pack refresh cannot hide missing scripts.
-  Include package-prepared demo overrides and verify their effective versions.
+- Run `pnpm upgrade:history` from the repository root. It takes about 75 seconds.
+  The script uses the ClickHouse version configured for a new project and installs
+  that version when it is absent. Pass a binary path to use another version. The
+  script starts a private loopback server with embedded Keeper, allocates ports,
+  and deletes its temporary databases and files on exit. It does not connect to
+  a configured deployment.
+- `pnpm pre-push` runs the rehearsal when the diff touches a path in
+  `UPGRADE_HISTORY_INPUTS` (`apps/dev-cli/checks/upgrade_history_inputs.mts`).
+  The paths cover the upgrade command and migrations, schema version files, and
+  the rehearsal scripts. `pnpm version-packages` runs the rehearsal before
+  `changeset version`.
+- The sources are `sources` in `apps/noemata-cli/src/upgrade/testing/history_rehearsal.ts`:
+  commit `6368d78ae4`, published as the last canary before the first release, and
+  the tag of every minor release from `noemata@0.2.0`. Add the tag of a minor
+  release to `sources` after `pnpm release` creates it. Fetch a missing ref with
+  `git fetch origin --tags`. The canary commit exists only in the development
+  repository. A checkout without that commit, such as a clone of the public
+  repository, skips the canary source and rehearses the releases.
+- For each source, the script extracts the integration sources at the ref and
+  links `@noemata/integrations` and `@noemata/integration-docker`. It installs
+  the packs with that build's schema version, then seeds the revision through
+  storage APIs without recording migrations, as `noemata init` did at that
+  build. The script then relinks the packages to the target checkout. The
+  rehearsal reconstructs stored inputs; it does not execute old binaries.
+- The upgrade refuses an import that omits `tables`. The fixture supplies the
+  table list from the matching current integration import, as the upgrade guide
+  instructs operators to do.
+- Check dry-run file hashes, head, and DDL. Apply the upgrade and repeat it. Render
+  a frame against a seeded table. Verify resource installation, data and workflow
+  state preservation, the plan entry and discarded progress of an initializing
+  detector, publication of reviewed drafts, and a second checkout after the shared
+  upgrade. Include custom historical files outside pack directories so pack refresh
+  cannot hide missing scripts.
 - Keep explicit refusal tests for inline workflows and the legacy
   `@frames/@noemata/integration-docker/` directory. Both moves change durable workflow refs.

@@ -1,4 +1,5 @@
 import type { TimeBound } from './timerange_types.ts';
+import { wholeTimeInterval } from './timerange_utils.ts';
 import {
   DATE_MATH_PATTERN,
   SUFFIX_TO_UNIT,
@@ -21,8 +22,10 @@ export function formatTimeBound(bound: TimeBound): string {
   if (bound.value === 0) {
     return 'now';
   }
-  const sign = bound.value < 0 ? '-' : '+';
-  return `now${sign}${Math.abs(bound.value)}${UNIT_TO_SUFFIX[bound.unit]}`;
+  // The grammar takes whole magnitudes only, so `-0.5h` is written `now-30m`.
+  const { value, unit } = wholeTimeInterval(bound);
+  const sign = value < 0 ? '-' : '+';
+  return `now${sign}${Math.abs(value)}${UNIT_TO_SUFFIX[unit]}`;
 }
 
 /**

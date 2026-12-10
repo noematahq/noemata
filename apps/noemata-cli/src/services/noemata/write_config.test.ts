@@ -117,6 +117,20 @@ describe('writeNoemataConfig', () => {
     expect((await readConfig()).coordination).toEqual({ clickhouse_keeper: {} });
   });
 
+  it.each([false, true])(
+    'coordinates external fs.remote with disk=%s through Keeper',
+    async (disk) => {
+      const project: ProjectConfig = {
+        db: { clickhouse: { external: { hosts: 'https://ch.example.com:443' } } },
+        fs: { remote: { disk } },
+      };
+
+      await writeNoemataConfig(paths, project, null);
+
+      expect((await readConfig()).coordination).toEqual({ clickhouse_keeper: {} });
+    },
+  );
+
   it('materializes workflow enablement and retention verbatim', async () => {
     const project: ProjectConfig = {
       workflows: { enabled: true, run_retention_days: 7, schedule_state_retention_days: 365 },

@@ -5,7 +5,9 @@ import * as clack from '@clack/prompts';
 import { execa } from 'execa';
 import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ServiceUnsupportedError } from '../service_start.ts';
+import { MissingSystemCertificatesError } from './clickhouse_install_errors.ts';
 import { clickHouseCtlTarget, ensureClickHouseInstalled } from './install.ts';
+import { lacksSystemCertificates } from './system_certificates.ts';
 
 const home = vi.hoisted(() => ({ dir: '' }));
 
@@ -18,6 +20,7 @@ vi.mock('node:os', async (importOriginal) => {
 });
 
 vi.mock('execa', () => ({ execa: vi.fn() }));
+vi.mock('./system_certificates.ts', () => ({ lacksSystemCertificates: vi.fn() }));
 vi.mock('@clack/prompts', () => ({
   log: { warn: vi.fn() },
   spinner: () => ({ start: vi.fn(), stop: vi.fn() }),
@@ -82,6 +85,7 @@ describe('ensureClickHouseInstalled', () => {
     await fsp.mkdir(path.dirname(ctl), { recursive: true });
     await fsp.writeFile(ctl, '', { mode: 0o755 });
     vi.mocked(execa).mockReset();
+    vi.mocked(lacksSystemCertificates).mockReset().mockResolvedValue(false);
     vi.mocked(clack.log.warn).mockReset();
   });
 
@@ -116,6 +120,28 @@ describe('ensureClickHouseInstalled', () => {
       install: [['local', 'install', '26.10.2.103']],
       lock: { clickhouse: '26.10.2.103' },
       warned: 0,
+    });
+  });
+
+  it('names missing system CA certificates when the install fails without them', async () => {
+    const failure = new Error('Command failed with exit code 1');
+    vi.mocked(execa).mockRejectedValue(failure);
+    const outcome = async (lacking: boolean) => {
+      vi.mocked(lacksSystemCertificates).mockResolvedValue(lacking);
+      const error: unknown = await ensureClickHouseInstalled(
+        '26.10',
+        await projectLock(null),
+      ).catch((caught: unknown) => caught);
+      return {
+        missingCertificates: MissingSystemCertificatesError.is(error),
+        cause: MissingSystemCertificatesError.is(error) ? error.cause === failure : null,
+        same: error === failure,
+      };
+    };
+
+    expect({ lacking: await outcome(true), present: await outcome(false) }).toEqual({
+      lacking: { missingCertificates: true, cause: true, same: false },
+      present: { missingCertificates: false, cause: null, same: true },
     });
   });
 

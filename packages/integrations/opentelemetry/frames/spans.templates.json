@@ -18,10 +18,10 @@
               {
                 "as": {
                   "EntryOperation": "if(IsEntrySpan, SpanName, '')",
-                  "SpanMethod": "coalesce(nullif(SpanAttributes['http.request.method'], ''), nullif(SpanAttributes['http.method'], ''), SpanAttributes['rpc.method'])",
-                  "SpanTarget": "coalesce(nullif(SpanAttributes['http.route'], ''), nullif(SpanAttributes['url.path'], ''), nullif(SpanAttributes['http.target'], ''), nullif(SpanAttributes['db.query.text'], ''), nullif(SpanAttributes['db.statement'], ''), nullif(SpanAttributes['messaging.destination.name'], ''), SpanAttributes['rpc.service'])",
+                  "SpanMethod": "coalesce(nullif(SpanAttributes['http.request.method'], ''), nullif(SpanAttributes['http.method'], ''), if(coalesce(nullif(SpanAttributes['rpc.system.name'], ''), SpanAttributes['rpc.system']) IN ('grpc', 'connectrpc', 'connect_rpc', 'dubbo', 'apache_dubbo'), extract(SpanAttributes['rpc.method'], '[^/]*$'), SpanAttributes['rpc.method']))",
+                  "SpanTarget": "coalesce(nullif(SpanAttributes['http.route'], ''), nullif(SpanAttributes['url.path'], ''), nullif(SpanAttributes['http.target'], ''), nullif(SpanAttributes['db.query.text'], ''), nullif(SpanAttributes['db.statement'], ''), nullif(SpanAttributes['messaging.destination.name'], ''), nullif(SpanAttributes['rpc.service'], ''), if(coalesce(nullif(SpanAttributes['rpc.system.name'], ''), SpanAttributes['rpc.system']) IN ('grpc', 'connectrpc', 'connect_rpc', 'dubbo', 'apache_dubbo'), extract(SpanAttributes['rpc.method'], '^(.+)/[^/]*$'), ''))",
                   "SpanPeer": "coalesce(nullif(SpanAttributes['peer.service'], ''), nullif(SpanAttributes['server.address'], ''), nullif(SpanAttributes['db.system.name'], ''), nullif(SpanAttributes['db.system'], ''), SpanAttributes['net.peer.name'])",
-                  "SpanProtocolStatus": "coalesce(nullif(SpanAttributes['http.response.status_code'], ''), nullif(SpanAttributes['http.status_code'], ''), SpanAttributes['rpc.grpc.status_code'])",
+                  "SpanProtocolStatus": "coalesce(nullif(SpanAttributes['http.response.status_code'], ''), nullif(SpanAttributes['http.status_code'], ''), nullif(SpanAttributes['rpc.grpc.status_code'], ''), coalesce(nullif(SpanAttributes['rpc.status_code'], ''), SpanAttributes['rpc.response.status_code']))",
                   "Start": "toUnixTimestamp64Milli(Timestamp)",
                   "End": "toUnixTimestamp64Milli(Timestamp) + intDiv(Duration, 1000000)",
                   "EventCount": "toUInt32(length(Events.Timestamp))",

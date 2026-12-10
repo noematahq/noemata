@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { SILENT_LOGGER } from '@noemata/telemetry/logger';
+import { applyNonInteractiveConfig } from '../init/noninteractive_config.ts';
 import { chooseAgentIntegrations } from './agent_integrations.ts';
 import { findDemoProject } from './demo_project.ts';
 import { ensureDemoProject, type EnsureDemoProjectOptions } from './project.ts';
@@ -23,12 +24,13 @@ vi.mock('./agent_integrations.ts', () => ({
   chooseAgentIntegrations: vi.fn(async () => []),
 }));
 vi.mock('../init/noninteractive_config.ts', () => ({
-  applyNonInteractiveConfig: async () => {
+  applyNonInteractiveConfig: vi.fn(async () => {
     throw new Error('collector download failed');
-  },
+  }),
 }));
 
 beforeEach(async () => {
+  vi.clearAllMocks();
   root = await mkdtemp(path.join(os.tmpdir(), 'noemata-ensure-demo-'));
   dir = path.join(root, 'demo');
   await mkdir(path.join(root, 'frames'));
@@ -56,6 +58,9 @@ function options(): EnsureDemoProjectOptions {
 
 it('keeps the project and its frames discoverable by demo stop and rm when setup fails', async () => {
   await expect(ensureDemoProject(options())).rejects.toThrow('collector download failed');
+  expect(vi.mocked(applyNonInteractiveConfig).mock.calls[0]![1]).toMatchObject({
+    deferClickHouseCompatibility: true,
+  });
 
   const demo = await findDemoProject(dir);
   expect({ profile: demo.profile, ports: demo.ports, clusterName: demo.clusterName }).toEqual({

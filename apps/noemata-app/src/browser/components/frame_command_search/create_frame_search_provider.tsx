@@ -10,7 +10,7 @@ import {
 } from '@noemata/frames/shared/store/frame_store_types.ts';
 import type { FrameTitleRenderer } from '@noemata/frames/shared/document/render_frame_title.ts';
 import type { IconSource } from '@noemata/frames-store/icon_source.ts';
-import { buildRouteLink } from '../../pages/frame_detail/frame_url.ts';
+import { buildRouteHref } from '../../pages/frame_detail/frame_url.ts';
 import type { Command, CommandLink, CommandSearchProvider } from '../command/command_types.ts';
 
 /** Namespace prefix for every command produced by the frame search provider. */
@@ -99,7 +99,7 @@ function toCommandLink(
   titles: FrameTitleRenderer,
   renderIcon: (icon: IconSource) => ReactNode,
 ): CommandLink {
-  const href = buildRouteLink(entry.id, entry.params);
+  const href = buildRouteHref(entry.id, entry.params);
   const params = entry.params ?? {};
   // The fully-qualified concrete frame id (params substituted), shown beneath
   // the title so every result names its exact navigation target.
@@ -110,6 +110,7 @@ function toCommandLink(
     description: instanceId,
     icon: entry.icon ? renderIcon(entry.icon) : <LuLayoutDashboard />,
     href,
+    carriesAmbientSearch: true,
     // Instances of one parameterized frame share its route; direct frames
     // share one block of their own — either way the palette collapses the run.
     group: entry.params ? entry.id : DIRECT_FRAMES_GROUP,

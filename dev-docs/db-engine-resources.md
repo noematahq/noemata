@@ -680,19 +680,19 @@ In `packages/sql/src/shared/compile/`:
   aggregate scalars and inline aggregates (`rows`), the aggregate scalars it reads (`aggregates`),
   the inline aggregates (`inline`), the names bound above the table, each `GROUP BY` element and
   `WHERE` conjunct with the names it reads, and whether the level folds rows. An output alias read
-  in `GROUP BY`, `HAVING` or `ORDER BY` reads as its item. An inline aggregate is an aggregate call
-  (`aggregate_call`, or a `function_call` the dialect names an aggregate) in a select item,
-  `HAVING` or `ORDER BY`, keyed by its structural key, with the rows and the bindings its
-  arguments read; a call written several times is one entry. `unaliased` holds the first call that
-  a select item without an alias reads. The walk refuses a set operation or `VALUES`
-  (`set_operation`); a join, a second relation or a `WITH` (`relation`); an aggregate call in
-  `WHERE` or `GROUP BY`, a call whose arguments read an aggregate call, an aggregate scalar, a
-  binding that aggregates, a window, a subquery or unreadable text, text that calls an aggregate,
+  in `GROUP BY`, `HAVING`, `ORDER BY` or a `GROUPING(…)` argument reads as its item. An inline
+  aggregate is an aggregate call (`aggregate_call`, or a `function_call` the dialect names an
+  aggregate) in a select item, `HAVING` or `ORDER BY`, keyed by its structural key, with the rows
+  and the bindings its arguments read; a call written several times is one entry. `unaliased` holds
+  the first call that a select item without an alias reads. The walk refuses a set operation or a
+  `VALUES` node (`set_operation`); a join, a second relation or a `WITH` (`relation`); an aggregate
+  call in `WHERE` or `GROUP BY`, a call whose arguments read an aggregate call, an aggregate scalar,
+  a binding that aggregates, a window, a subquery or unreadable text, text that calls an aggregate,
   a measure written inline or a binding that aggregates (`inline_aggregate`); a window function or
   named window (`window`); text the dialect cannot read (`unreadable`); `*` or a column matcher
   (`dynamic_columns`); a subquery or a relation argument (`subquery`); and a column qualified by
-  another name than the alias (`qualified_name`). A refusal inside the arguments of a call names
-  the call.
+  another name than the alias (`qualified_name`). A refusal inside the arguments of a call names the
+  call.
 - **`CompileOptions.tableFacts`** (`compile_query.ts`) returns the facts of a physical table, whose
   `unnarrowable` columns the compile omits from scan predicates.
 

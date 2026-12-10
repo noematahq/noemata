@@ -1,6 +1,6 @@
 import path from 'node:path';
 import * as clack from '@clack/prompts';
-import { type Logger, SILENT_LOGGER } from '@noemata/telemetry/logger';
+import { SILENT_LOGGER } from '@noemata/telemetry/logger';
 import { GracefulExitError } from '@noemata/std/graceful_exit_error.ts';
 import { DEMO_PROFILE_NAMES, DEMO_PROFILES, type DemoProfileName } from '@noemata/demo/profiles.ts';
 import {
@@ -8,17 +8,10 @@ import {
   type ProjectAppTLS,
 } from '@noemata/project-config/app/app_config.ts';
 import type { Project } from '@noemata/project-config/project_config.ts';
-import { getWorktreePortOffset } from '@noemata/workspace/worktree.ts';
 import { isProjectAppTLS } from '../init/configure.ts';
 import { runCLICommand } from '../run_cli_command.ts';
 import { deriveDeploymentName } from '../project/deployment/deployment_name.ts';
-import {
-  assertDeploymentReady,
-  reportDeploymentReadiness,
-} from '../project/deployment/report_initialization.ts';
-import { runClickHouseCompatibilityStep } from '../init/steps/db/clickhouse_compatibility_step.ts';
-import { getProject, getProjectAt, updateProject } from '../project/project_files.ts';
-import { getProjectPaths } from '../project/project_paths.ts';
+import { getProject, getProjectAt } from '../project/project_files.ts';
 import { isPortAvailable } from '../services/process/check_ports.ts';
 import { resolveDevMode } from '../services/noemata/resolve_launch_mode.ts';
 import { isServiceUnsupportedError } from '../services/service_start.ts';
@@ -67,6 +60,7 @@ import { demoPackagePaths } from './package_dir.ts';
 import { type DemoPorts, findFreeDemoPorts } from './ports.ts';
 import type { AgentIntegrationChoice } from './agent_integrations.ts';
 import { demoDeploymentName, ensureDemoProject } from './project.ts';
+import { prepareDemoDeployment } from './prepare_deployment.ts';
 import { startToolLog } from './tool_output.ts';
 import { ensureDemoTools } from './tools.ts';
 
@@ -142,10 +136,6 @@ export async function runDemoStart(): Promise<void> {
             remoteClickHouse: remoteSetup?.remote.hosts ?? remoteHosts(existing),
           });
         }
-        if (recordedRemote === true && existing !== null) {
-          await recordCompatibility(existing, interactive && !yes);
-        }
-
         // The project records the deployment name, profile, and ports before
         // the cluster exists, so a failed first start resumes the same cluster.
         const agents = resolveAgentChoice(args.values.agents as boolean | undefined, {
@@ -153,7 +143,7 @@ export async function runDemoStart(): Promise<void> {
           yes,
         });
         const pkg = demoPackagePaths();
-        const project = await ensureDemoProject({
+        let project = await ensureDemoProject({
           dir,
           ports,
           remote: remoteSetup?.remote ?? null,
@@ -210,7 +200,7 @@ export async function runDemoStart(): Promise<void> {
           // the deployment is prepared before the platform is applied.
           remote = await remoteClickHouseOf(project);
           endpoint = remote.endpoint;
-          await prepareDeployment(project, logger);
+          project = await prepareDemoDeployment(project, logger, interactive && !yes);
           platform = await applyPlatform(kubectl, pkg, clusterName, remote.target);
         } else {
           // The platform collector's init container waits for the tables.
@@ -227,7 +217,7 @@ export async function runDemoStart(): Promise<void> {
             },
           );
           endpoint = inClusterEndpoint(clickhousePorts.http);
-          await prepareDeployment(project, logger);
+          project = await prepareDemoDeployment(project, logger, interactive && !yes);
         }
         await runPhase(
           {
@@ -337,20 +327,6 @@ export async function runDemoStart(): Promise<void> {
         ...SHIFT_PORTS_FLAG_OPTION,
       },
     },
-  );
-}
-
-/**
- * Prepares the project's deployment without asking, as `noemata compose up
- * --yes` does. A new deployment gets its storage and generation 0, and the
- * publication of generation 0 creates the telemetry tables. Exits with code 1
- * when the deployment is not ready afterwards.
- */
-async function prepareDeployment(project: Project, logger: Logger): Promise<void> {
-  assertDeploymentReady(
-    await reportDeploymentReadiness(project, logger, { consent: 'yes' }),
-    'noemata',
-    'noemata demo start',
   );
 }
 
@@ -521,17 +497,4 @@ function remoteHosts(project: Project | null): string | null {
   const hosts =
     clickhouse !== undefined && 'external' in clickhouse ? clickhouse.external.hosts : undefined;
   return hosts === undefined ? null : new URL(hosts).origin;
-}
-
-/** Updates the recorded ClickHouse release of a resumed demo with a remote ClickHouse. */
-async function recordCompatibility(project: Project, interactive: boolean): Promise<void> {
-  const config = await runClickHouseCompatibilityStep(project.config, {
-    envFile: getProjectPaths(project).envFile,
-    pendingEnv: null,
-    portOffset: getWorktreePortOffset(project.worktreeName),
-    interactive,
-  });
-  if (config !== project.config) {
-    await updateProject({ ...project, config });
-  }
 }

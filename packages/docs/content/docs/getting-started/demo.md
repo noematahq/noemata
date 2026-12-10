@@ -47,6 +47,8 @@ Each new demo project gets a generated [`deployment.name`](../reference/project-
 
 Each demo project has its own cluster. To run another demo, use `noemata demo start --project <another directory>`. Docker needs enough free memory to run both clusters.
 
+After the cluster's ClickHouse is reachable, setup records its release as `integrations.installed.clickhouse.compatibility` before preparing the deployment and telemetry tables. A start in a terminal asks before replacing a different recorded release.
+
 The demo project works with `noemata run`, `noemata validate`, and the editor against the cluster's data. Run `noemata compose up` in the project directory to start its services again.
 
 ## Remote ClickHouse

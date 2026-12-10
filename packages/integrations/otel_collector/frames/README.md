@@ -53,14 +53,18 @@ pipeline adds:
 
 ## Metric inventory (verified against live 0.151.0 data)
 
-Every name below still emits on 0.158.0, the shipped default — checked by
-running both versions over an identical self-telemetry loopback and diffing the
-emitted instrument names; nothing was dropped or renamed, and
-`otelcol_exporter_in_flight_requests` is the one addition (no surface uses it).
-The measured figures are 0.151.0's. **Compare names over OTLP, never the
-collector's own Prometheus endpoint**, whose exporter adds and (as of 0.158.0)
-drops `_total` and unit suffixes — a difference that reads as a rename and
-reaches nothing here, since self-telemetry arrives over OTLP.
+Every name below emits on collectors 0.158.0 and 0.166.0. Both versions were
+run over the same self-telemetry loopback, and their instrument names were
+compared. No names were dropped or renamed; `otelcol_exporter_in_flight_requests`
+was the only addition, and no surface uses it. The measured figures are from
+0.151.0.
+
+From 0.159.0, `otelcol_exporter_queue_batch_send_size` records batch sizes
+after batching when the exporter uses `sending_queue::batch`, as the generated
+config does. `otelcol_exporter_enqueue_size` records request sizes as they enter
+the queue and emits only at the `detailed` level. Compare names over OTLP
+because the collector's Prometheus exporter adds suffixes and, as of 0.158.0,
+drops `_total` and unit suffixes. Self-telemetry arrives over OTLP.
 
 All counters are **cumulative** (`AggregationTemporality = 2`); never plot raw
 `Value`. Every `*Delta` below is a `counter` measure and every `*Rate` a `rate`
