@@ -43,4 +43,4 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). To report a security vulnerability, foll
 
 Apache License 2.0. See [LICENSE](LICENSE) and [THIRD_PARTY_NOTICES](THIRD_PARTY_NOTICES).
 
-ClickHouse is a registered trademark of ClickHouse, Inc. (https://clickhouse.com/). OpenTelemetry and Kubernetes are registered trademarks of The Linux Foundation. Claude and Claude Code are trademarks of Anthropic, PBC. Codex and OpenAI are trademarks of OpenAI. Grafana is a trademark of Grafana Labs. Docker is a trademark of Docker, Inc. All other trademarks belong to their respective owners. Noemata is not affiliated with or endorsed by any of them.
+ClickHouse is a registered trademark of ClickHouse, Inc. (https://clickhouse.com/). OpenTelemetry and Kubernetes are registered trademarks of The Linux Foundation. Claude and Claude Code are trademarks of Anthropic, PBC. Codex and OpenAI are trademarks of OpenAI. Docker is a trademark of Docker, Inc. All other trademarks belong to their respective owners. Noemata is not affiliated with or endorsed by any of them.

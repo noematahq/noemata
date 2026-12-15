@@ -5,8 +5,9 @@ import { execOpts, rootDir } from './check_context.mts';
 
 /**
  * Installs integration content from this tree into development projects under
- * `projects/`, except those in {@link SKIPPED_PROJECTS}. Validates the frames
- * written by each installation.
+ * `projects/`, except those in {@link SKIPPED_PROJECTS}. The CLI validates
+ * frames written by each installation. This check also validates files that
+ * Git tracks under each project's `@frames/` directory.
  *
  * The command writes gitignored frame packs, data, and skills under
  * `.agents/skills/noemata-*` and `.claude/skills/noemata-*` at the repository
@@ -34,6 +35,26 @@ if (process.argv.includes('--check')) {
   process.exit(0);
 }
 
+/** Returns the existing, Git-tracked file paths under a project's `@frames/` directory. */
+function trackedFrameFiles(projectDir: string): string[] {
+  const cwd = path.join(rootDir, projectDir);
+  const result = spawnSync('git', ['ls-files', '-z', '--', '@frames'], { cwd, encoding: 'utf8' });
+  if (result.status !== 0) {
+    throw new Error(`Cannot list the tracked frame files of ${projectDir}: ${result.stderr}`, {
+      cause: result.error,
+    });
+  }
+  return result.stdout
+    .split('\0')
+    .filter((file) => file !== '' && fs.existsSync(path.join(cwd, file)));
+}
+
+/** Runs the CLI from source and returns whether it exited successfully. */
+function runCLI(args: string[]): boolean {
+  const main = path.join('apps', 'noemata-cli', 'src', 'main.ts');
+  return spawnSync('node', [main, ...args], execOpts).status === 0;
+}
+
 const projectsRoot = path.join(rootDir, PROJECTS_DIR);
 const projects = fs.existsSync(projectsRoot)
   ? fs
@@ -53,19 +74,17 @@ if (projects.length === 0) {
 // git root, so running them concurrently races two writers over one file.
 let failed = false;
 for (const name of projects) {
-  const result = spawnSync(
-    'node',
-    [
-      path.join('apps', 'noemata-cli', 'src', 'main.ts'),
-      'integration',
-      'reinstall',
-      '--project',
-      path.join(PROJECTS_DIR, name),
-      ...REINSTALL_ARGS,
-    ],
-    execOpts,
-  );
-  if (result.status !== 0) {
+  const projectDir = path.join(PROJECTS_DIR, name);
+  if (!runCLI(['integration', 'reinstall', '--project', projectDir, ...REINSTALL_ARGS])) {
+    failed = true;
+    continue;
+  }
+  const files = trackedFrameFiles(projectDir);
+  if (files.length === 0) {
+    continue;
+  }
+  const fileArgs = files.flatMap((file) => ['--files', file]);
+  if (!runCLI(['validate', '--project', projectDir, ...fileArgs])) {
     failed = true;
   }
 }

@@ -57,19 +57,19 @@ Tasks run as a dependency graph. Each task starts when its dependencies pass.
 Independent tasks overlap. Fix mode uses dependencies because checks mutate
 files. Check mode runs tasks concurrently except for `type`, which waits for `gen:types`.
 
-| Task              | Does (fix mode → check mode)                                                        | Waits for (fix → check)                      |
-| ----------------- | ----------------------------------------------------------------------------------- | -------------------------------------------- |
-| `dependencies`    | Knip production ownership and non-import task metadata                              | `prettier` → —                               |
-| `gen:schema`      | Regenerate schemas → verify them (drift detection)                                  | — → —                                        |
-| `schema-versions` | Sync the schema version snapshots → verify them                                     | — → —                                        |
-| `sync:ch-pins`    | Sync ClickHouse version pins from `packages/clickhouse-sql/scripts/pin.ts` → verify | — → —                                        |
-| `gen:skill-docs`  | Regenerate the `noemata-overview` docs hierarchy → verify it                        | — → —                                        |
-| `lint`            | ESLint --fix → ESLint (report)                                                      | `gen:schema` → —                             |
-| `integrations`    | Install integrations into the development projects except `dev-remote` → skipped    | `gen:skill-docs` → —                         |
-| `prettier`        | Prettier --write → Prettier (report)                                                | `lint`, `gen:skill-docs`, `integrations` → — |
-| `gen:types`       | Generate Chakra system typings                                                      | — → —                                        |
-| `type`            | `tsc -b` project build on the TypeScript 7 compiler                                 | `prettier`, `gen:types` → `gen:types`        |
-| `license`         | Third-party license allowlist                                                       | — → —                                        |
+| Task              | Does (fix mode → check mode)                                                                                            | Waits for (fix → check)                      |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `dependencies`    | Knip production ownership and non-import task metadata                                                                  | `prettier` → —                               |
+| `gen:schema`      | Regenerate schemas → verify them (drift detection)                                                                      | — → —                                        |
+| `schema-versions` | Sync the schema version snapshots → verify them                                                                         | — → —                                        |
+| `sync:ch-pins`    | Sync ClickHouse version pins from `packages/clickhouse-sql/scripts/pin.ts` → verify                                     | — → —                                        |
+| `gen:skill-docs`  | Regenerate the `noemata-overview` docs hierarchy → verify it                                                            | — → —                                        |
+| `lint`            | ESLint --fix → ESLint (report)                                                                                          | `gen:schema` → —                             |
+| `integrations`    | Install integration content and validate tracked `@frames/` files in development projects except `dev-remote` → skipped | `gen:skill-docs` → —                         |
+| `prettier`        | Prettier --write → Prettier (report)                                                                                    | `lint`, `gen:skill-docs`, `integrations` → — |
+| `gen:types`       | Generate Chakra system typings                                                                                          | — → —                                        |
+| `type`            | `tsc -b` project build on the TypeScript 7 compiler                                                                     | `prettier`, `gen:types` → `gen:types`        |
+| `license`         | Third-party license allowlist                                                                                           | — → —                                        |
 
 Why this shape:
 

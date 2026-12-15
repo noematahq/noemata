@@ -2,8 +2,8 @@
 title: 'Introducing Noemata: agent-native Observability'
 description: "Agents have progressed in a way that allows us to reshape the Observability experience. Noemata's agent-friendly, expressive API powers UIs and workflows that adjust to what you need."
 date: 2026-12-08
-thumbnail: ../../assets/blog/introducing.png
-hero: ../../assets/blog/introducing-hero.png
+thumbnail: ../../assets/blog/introducing-noemata/introducing.png
+hero: ../../assets/blog/introducing-noemata/introducing-hero.png
 ---
 
 When I joined [Elastic](https://www.elastic.co/) over seven years ago, I started out working on our APM app. It was the result of an acquisition (colloquially called "joining forces") of [Opbeat](https://www.elastic.co/blog/welcome-opbeat-to-the-elastic-family). One thing I remember is the tension between trying to provide a curated experience for users (the Opbeat way of thinking), and working for a company whose product _is_ the database (the Elastic way of thinking). Making things "just work" when you're building on top of a database is incredibly hard - there can be no assumptions about how data is stored, how it's collected, or what the current user can access. We spent much of those years trying to be less of a platform, and more of a product.

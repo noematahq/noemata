@@ -33,6 +33,11 @@ const config = defineConfig({
       fontFamily: 'body',
       fontSize: 'sm',
     },
+    // Multi-line text entry is written as prose. A textarea that must keep
+    // monospace metrics sets its own font family.
+    textarea: {
+      fontFamily: 'prose',
+    },
     // Round the default line height up to a 4px multiple.
     '*': {
       lineHeight: 'round(up, 1.5em, 4px)',
@@ -73,10 +78,12 @@ const config = defineConfig({
         },
       },
       fonts: {
-        /** Routes every Chakra font role through the active `@noemata/ui/fonts/*.css` font. */
+        /** UI text, headings, and code use the font selected by importing one monospace `@noemata/ui/fonts/*.css` file. */
         heading: { value: 'var(--font-mono), monospace' },
         body: { value: 'var(--font-mono), monospace' },
         mono: { value: 'var(--font-mono), monospace' },
+        /** Prose and multi-line text entry use the `--font-prose` font from `@noemata/ui/fonts/inter.css`. */
+        prose: { value: 'var(--font-prose), sans-serif' },
       },
       fontSizes: {
         /** Project font-size scale. `2xs` extends Chakra's scale. */

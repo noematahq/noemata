@@ -61,7 +61,40 @@ if (chunks.length === 0) {
 
 assertAcyclicChunkGraph(chunks);
 assertSingleModuleRoot();
+assertNoDisposalSyntax(chunks);
 assertNoTopLevelAwait(chunks);
+
+/**
+ * Fails if an emitted chunk retains a `using` declaration or constructs a
+ * disposable stack. The browser build must compile `using` declarations and
+ * avoid disposable stacks, which Safari does not support.
+ */
+function assertNoDisposalSyntax(files: string[]): void {
+  const offenders = files.filter((file) => {
+    const source = readFileSync(join(assetsDir, file), 'utf8');
+    if (/\bnew (?:Async)?DisposableStack\b/.test(source)) {
+      return true;
+    }
+    // Parsing megabytes is slow, and the word also occurs in strings and comments.
+    if (!/\busing\s+[\w$]/.test(source)) {
+      return false;
+    }
+    try {
+      // `using` is ECMAScript 2026 syntax, so the 2025 grammar rejects it.
+      parse(source, { ecmaVersion: 2025, sourceType: 'module' });
+      return false;
+    } catch {
+      return true;
+    }
+  });
+  if (offenders.length > 0) {
+    throw new Error(
+      `Syntax newer than ECMAScript 2025 or a disposable stack in emitted chunk(s): ${offenders.join(', ')}.\n` +
+        `Safari does not support \`using\` declarations or disposable stacks. Check ` +
+        `\`build.target\` in vite.config.ts, and replace a stack that browser code constructs.`,
+    );
+  }
+}
 
 /**
  * Fails if any emitted chunk has a top-level await.

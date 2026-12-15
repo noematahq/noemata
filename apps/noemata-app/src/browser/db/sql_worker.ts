@@ -1,3 +1,5 @@
+// Define the disposal symbols in this worker before importing modules that use them.
+import '@noemata/std/dispose_symbols.ts';
 import { CLICKHOUSE_IN_MEMORY_RULES } from '@noemata/clickhouse-sql/in_memory_rules.ts';
 import { CLICKHOUSE_STATEMENT_AST } from '@noemata/clickhouse-sql/statement_ast_dialect.ts';
 import { ASTRegionHolder } from '@noemata/sql/ast/ast_region_holder.ts';

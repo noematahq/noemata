@@ -115,8 +115,9 @@ export function NotebookBlockCard({
 
   const toggle = () => setExpanded((value) => !value);
 
+  // The card sits inside prose, so it resets to the UI font.
   return (
-    <Box contentEditable={false} my="lg">
+    <Box contentEditable={false} my="lg" fontFamily="body">
       <Box borderInlineStartWidth="2px" borderColor="border">
         {/* Header — one row: the collapse toggle, the frame/time controls, and the
             run button (right). Clicking empty space toggles; the controls and run

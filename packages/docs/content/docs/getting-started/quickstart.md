@@ -9,6 +9,7 @@ This page walks from installing the CLI to exploring live telemetry in the brows
 
 - **Node.js 24.15 or newer**, and a terminal.
 - **macOS or Linux**, on arm64 or x64. When managing local services, the CLI downloads the ClickHouse and OpenTelemetry collector binaries for these platforms; on other platforms `noemata compose up` reports the services it cannot install. Windows is not supported — use WSL.
+- A current version of Chrome, Edge, Firefox, or Safari to use the web app.
 - Outbound HTTPS to `github.com`, `api.github.com`, GitHub's release-asset download hosts, and `builds.clickhouse.com` when using the managed binaries, which are fetched on first run into `~/.noemata/bin` and `~/.clickhouse/versions`. Behind a proxy, set `NODE_USE_ENV_PROXY=1` alongside `HTTPS_PROXY` so Node honours it, and point `NODE_EXTRA_CA_CERTS` at your CA bundle if the proxy terminates TLS.
 - On Linux, install the `ca-certificates` package. The ClickHouse installer verifies downloads against the system CA certificates, which minimal container images omit.
 - Optional: Claude Code or Codex, if you want to drive Noemata from a coding agent.

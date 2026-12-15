@@ -51,6 +51,7 @@ const entry = join(repository, 'apps/noemata-cli/src/main.ts');
 const sources = [
   { name: 'canary', ref: '6368d78ae4', developmentOnly: true },
   { name: 'release_0_2_0', ref: 'noemata@0.2.0', developmentOnly: false },
+  { name: 'release_0_3_0', ref: 'noemata@0.3.0', developmentOnly: false },
 ];
 /** A shipped detector that builds a 30-day baseline, the longest initialization of the packs. */
 const initializingRef =

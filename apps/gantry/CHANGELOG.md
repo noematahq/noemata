@@ -1,5 +1,11 @@
 # @noemata/gantry
 
+## 0.0.5
+
+### Patch Changes
+
+- @noemata/noemata-app@0.0.4
+
 ## 0.0.4
 
 ### Patch Changes

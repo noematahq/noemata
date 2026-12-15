@@ -1,6 +1,8 @@
-// init browser telemetry before requiring any other module
 /* eslint-disable import/order */
 
+// Define the disposal symbols before importing modules that use them.
+import '@noemata/std/dispose_symbols.ts';
+// init browser telemetry before requiring any other module
 import { initBrowserTelemetry } from '@noemata/telemetry/browser';
 import { ATTR_NOEMATA_USER_ID } from '@noemata/telemetry/semconv';
 import { readBootstrapData } from './bootstrap/read_bootstrap_data.ts';

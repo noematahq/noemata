@@ -47,8 +47,9 @@ Deliberately dense (`md=12px`). `spacingToGap` was deleted; block components pas
 | lg   | 1rem     | 16  |
 | xl   | 1.125rem | 18  |
 
-All font roles (`heading`/`body`/`mono`) resolve to `var(--font-mono)`; the active
-mono font is chosen by importing one `@noemata/ui/fonts/*.css`.
+The `heading`, `body`, and `mono` roles resolve to `var(--font-mono)`. Import one
+monospace `@noemata/ui/fonts/*.css` file to select that font. The `prose` role
+resolves to `var(--font-prose)`, set by `@noemata/ui/fonts/inter.css`.
 
 ## Block Size / Spacing types
 

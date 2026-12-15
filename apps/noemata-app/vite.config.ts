@@ -73,7 +73,6 @@ export default defineConfig({
   build: {
     emptyOutDir: true,
     outDir: resolve(rootDir, '.build'),
-    target: 'esnext',
     rollupOptions: {
       output: {
         // The entry-aware groups below split the module graph by entry-set, which

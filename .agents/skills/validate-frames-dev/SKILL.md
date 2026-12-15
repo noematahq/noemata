@@ -193,7 +193,7 @@ through `@block/use` with a JSON pointer into a `*.templates.json`.
 ```jsonc
 {
   "title": "My Frame",
-  "view": { "tables": { "otel_logs": {} } },
+  "view": { "tables": { "logs": { "table": { "from": "otel_logs", "timestamp": "Timestamp" } } } },
   "page": {
     "@block/column": {
       "items": [

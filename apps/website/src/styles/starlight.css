@@ -1,9 +1,9 @@
 /*
  * Theme for the Starlight-powered `/docs` section, mapped to the marketing
- * brand (ink background, pink accent, Google Sans Code everywhere). The
- * `@astrojs/starlight-tailwind` layer wires Starlight's `--sl-*` variables to
- * the Tailwind `--color-accent-*` / `--color-gray-*` scales and fonts below;
- * we only override those scales.
+ * brand (ink background, pink accent, Google Sans Code for the shell, Inter for
+ * page content). The `@astrojs/starlight-tailwind` layer wires
+ * Starlight's `--sl-*` variables to the Tailwind `--color-accent-*` /
+ * `--color-gray-*` scales and fonts below; we only override those scales.
  *
  * Note: Tailwind is imported as split `theme.css` + `utilities.css` (no
  * Preflight) so it does not clobber Starlight's own reset.
@@ -19,7 +19,7 @@
      body font (`--sl-font`) maps from `--font-sans`, so set that to the mono
      too, and define the accent/gray ramps Starlight maps its `--sl-color-*`
      from. */
-  --font-sans: 'Google Sans Code', ui-monospace, 'SFMono-Regular', monospace;
+  --font-sans: var(--font-mono);
 
   /* Pink accent — brand `--color-pink` (#ff45a3) is `accent-600` (links). */
   --color-accent-50: #fff1f8;
@@ -100,9 +100,14 @@
   --sl-text-h5: 0.75rem;
 }
 
-/* Markdown body copy isn't sized by Starlight by default; set it to 14px. */
+/* Markdown body copy isn't sized by Starlight by default; set it to 14px.
+   Page content is set in the prose font; headings and code stay mono. */
 .sl-markdown-content {
+  font-family: var(--font-prose);
   font-size: var(--sl-text-base);
+}
+.sl-markdown-content :is(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--font-mono);
 }
 /* Inline code matches its surrounding text (stays on the 2px grid); Starlight's
    default 0.9375em lands on odd half-pixels. */

@@ -1,5 +1,20 @@
 # noemata
 
+## 0.3.1
+
+### Patch Changes
+
+- e1fbca8: The documentation home page describes Noemata and links to user guides without comparing products.
+- e1fbca8: Markdown, agent messages, and the agent message box use Inter. Headings, code, blocks rendered inside Markdown, and the rest of the interface stay in Google Sans Code.
+- e1fbca8: Fix the web app loading screen in Safari by compiling `using` declarations for supported browsers and defining `Symbol.dispose` and `Symbol.asyncDispose` when the browser lacks them.
+  - @noemata/integration-sdk@0.3.1
+  - @noemata/demo@0.3.1
+  - @noemata/integrations@0.3.0
+  - @noemata/noemata-app@0.0.4
+  - @noemata/clickhouse@1.0.4
+  - @noemata/deployment@1.0.4
+  - @noemata/noemata-api@1.0.4
+
 ## 0.3.0
 
 ### Minor Changes

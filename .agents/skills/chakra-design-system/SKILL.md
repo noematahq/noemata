@@ -151,8 +151,13 @@ the brand color, and `secondary` is the default. Render the box with
 
 ## Typography
 
-- Mono-first: every font role routes through `--font-mono`. `fontSizes` are
-  shifted down one step (default `md` = 14px), plus a `2xs` (8px).
+- The `heading`, `body`, and `mono` roles use `--font-mono`. The `prose` role
+  uses `--font-prose` for Markdown and textareas. Import
+  `@noemata/ui/fonts/inter.css` to set `--font-prose`. Set
+  `fontFamily="mono"` on a textarea that needs monospace metrics. Blocks
+  rendered inside prose use `body`; headings inside prose use `heading`.
+  `fontSizes` are shifted down one step (default `md` = 14px), plus a `2xs`
+  (8px).
 - Use `textStyle="label|caption|code"` (from `text_styles.ts`) for repeated
   size+weight+color combos instead of re-specifying them inline.
 

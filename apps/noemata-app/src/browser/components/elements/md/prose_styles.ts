@@ -87,10 +87,12 @@ const EXTERNAL_PROSE_LINK_ICON = EXTERNAL_HREF_PREFIXES.map(
 /** The per-element prose rules, keyed by island-excluding selector. */
 function createProseRules(size: Size): Record<string, SystemStyleObject> {
   return {
-    // Headings get more space above than below, so each starts a clearly
-    // separated section while staying close to the content it introduces.
-    // `2xl` is the scale's ceiling, so h1 and h2 share it and lean on size for
-    // the rest of the hierarchy.
+    // Headings use the UI heading font. Their spacing separates sections while
+    // keeping each heading close to its content. `2xl` is the scale ceiling,
+    // so h1 and h2 share it and use size for the remaining hierarchy.
+    [prose('h1, h2, h3, h4, h5, h6')]: {
+      fontFamily: 'heading',
+    },
     [prose('h1')]: {
       fontSize: '1.7em',
       fontWeight: 'bold',
@@ -189,6 +191,7 @@ function createProseRules(size: Size): Record<string, SystemStyleObject> {
       paddingBlock: 'xs',
     },
     [prose('pre')]: {
+      fontFamily: 'mono',
       bg: `var(${SURFACE_ACCENT_VAR}, {colors.bg.subtle})`,
       borderRadius: 'sm',
       padding: 'md',
@@ -231,6 +234,7 @@ function createProseRules(size: Size): Record<string, SystemStyleObject> {
  */
 function createProseStyles(size: Size): SystemStyleObject {
   return {
+    fontFamily: 'prose',
     fontSize: size,
     lineHeight: 'tall',
     // Inherit the text color so prose on a tinted surface takes the surface's
@@ -238,6 +242,10 @@ function createProseStyles(size: Size): SystemStyleObject {
     color: 'inherit',
     wordBreak: 'break-word',
     ...createProseRules(size),
+    // Blocks rendered inside prose use the UI body font.
+    [`& [${PROSE_ISLAND_ATTR}]`]: {
+      fontFamily: 'body',
+    },
     // The per-element rules carry a `:not([data-prose-island] *)` guard, which
     // outweighs a bare `& > :first-child` — so the edge reset repeats the guard
     // to match their specificity and actually win. Without it a leading

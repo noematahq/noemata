@@ -120,7 +120,7 @@ const tasks: Task[] = [
     name: 'integrations',
     description: checkOnly
       ? 'Install integrations into the development projects (skipped — writes)'
-      : 'Install integrations into development projects from source, except dev-remote',
+      : 'Install integration content and validate tracked frames in development projects except dev-remote',
     command: 'node',
     args: ['./apps/dev-cli/checks/integrations_check.mts', ...(checkOnly ? ['--check'] : [])],
     // Installs the skill packs from their source, so it must follow the
