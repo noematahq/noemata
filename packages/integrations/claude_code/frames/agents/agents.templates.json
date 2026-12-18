@@ -1,119 +1,53 @@
 {
   "templates": {
     "blocks": {
-      "subagent_tokens_over_time": {
-        "reference": {
-          "@block/context": {
-            "extend": {
-              "agents_by": {
-                "@expr/url_state": {
-                  "key": "agents_by",
-                  "schema": {
-                    "type": "string"
-                  },
-                  "defaults": "By agent"
-                }
-              }
-            },
-            "block": {
-              "@block/plot": {
-                "bar_y": {
-                  "id": "subagent_tokens_over_time",
-                  "from": {
-                    "@expr/timeseries_query": {
-                      "from": "subagent_runs",
-                      "select": {
-                        "@expr/case": {
-                          "lookup": {
-                            "from": { "@expr/get": "agents_by" },
-                            "cases": {
-                              "By source": [
-                                "AgentTokens",
-                                { "as": { "Key": "coalesce(nullif(AgentSource, ''), 'unknown')" } }
-                              ],
-                              "By mode": [
-                                "AgentTokens",
-                                { "as": { "Key": "if(IsAsyncAgent, 'async', 'sync')" } }
-                              ],
-                              "None": ["AgentTokens", { "as": { "Key": "'all agents'" } }]
-                            },
-                            "default": ["AgentTokens", { "as": { "Key": "SubagentLabel" } }]
-                          }
-                        }
-                      },
-                      "group_by": {
-                        "@expr/case": {
-                          "lookup": {
-                            "from": { "@expr/get": "agents_by" },
-                            "cases": { "None": "" },
-                            "default": "Key"
-                          }
-                        }
-                      }
-                    }
-                  },
-                  "y": "AgentTokens",
-                  "color": "Key",
-                  "scales": {
-                    "y": {
-                      "label": "Tokens",
-                      "format": {
-                        "number": {
-                          "compact": true
-                        }
-                      }
-                    }
-                  },
-                  "title": "Sub-agent token burn",
-                  "description": "Tokens attributed to delegated agents over time (from subagent_completed events), stacked by the selected breakdown.",
-                  "aside": {
-                    "@block/option": {
-                      "single": {
-                        "placeholder": "Breakdown",
-                        "options": [
-                          {
-                            "value": "By agent"
-                          },
-                          {
-                            "value": "By source"
-                          },
-                          {
-                            "value": "By mode"
-                          },
-                          {
-                            "value": "None"
-                          }
-                        ],
-                        "selected": {
-                          "@expr/context_state": "agents_by"
-                        }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      },
       "subagents_table": {
         "reference": {
           "@block/table": {
             "id": "subagents_table",
             "from": {
               "query": {
-                "from": "subagent_runs",
+                "from": {
+                  "query": {
+                    "from": "llm_requests",
+                    "where": "AgentName != ''",
+                    "select": ["AgentName", "ApiCostTotal", "ApiTokensTotal", "ApiRequestCount"],
+                    "group_by": "AgentName"
+                  }
+                },
+                "as": "r",
+                "left_join": {
+                  "from": {
+                    "query": {
+                      "from": "subagent_runs",
+                      "select": [
+                        "SubagentLabel",
+                        "SubagentCount",
+                        "AgentDurationP50",
+                        "AgentToolUseTotal"
+                      ],
+                      "group_by": "SubagentLabel"
+                    }
+                  },
+                  "as": "s",
+                  "on": "r.AgentName = s.SubagentLabel"
+                },
                 "select": [
-                  "SubagentLabel",
-                  "SubagentCount",
-                  "AgentDurationP50",
-                  "AgentTokens",
-                  "AgentToolUseTotal"
+                  {
+                    "as": {
+                      "SubagentLabel": "r.AgentName",
+                      "ApiCostTotal": "r.ApiCostTotal",
+                      "ApiTokensTotal": "r.ApiTokensTotal",
+                      "ApiRequestCount": "r.ApiRequestCount",
+                      "SubagentCount": "s.SubagentCount",
+                      "AgentDurationP50": "s.AgentDurationP50",
+                      "AgentToolUseTotal": "s.AgentToolUseTotal"
+                    }
+                  }
                 ],
-                "group_by": "SubagentLabel",
                 "order_by": {
                   "by": {
-                    "SubagentCount": "desc"
+                    "ApiCostTotal": "desc"
                   }
                 },
                 "limit": 25
@@ -138,6 +72,31 @@
                 }
               },
               {
+                "title": "Cost",
+                "value": "ApiCostTotal",
+                "format": {
+                  "currency": "USD"
+                }
+              },
+              {
+                "title": "Tokens",
+                "value": "ApiTokensTotal",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
+                "title": "Requests",
+                "value": "ApiRequestCount",
+                "format": {
+                  "number": {
+                    "compact": true
+                  }
+                }
+              },
+              {
                 "title": "Runs",
                 "value": "SubagentCount",
                 "format": {
@@ -148,14 +107,10 @@
               },
               {
                 "title": "p50 duration",
-                "value": "AgentDurationP50"
-              },
-              {
-                "title": "Tokens",
-                "value": "AgentTokens",
+                "value": "AgentDurationP50",
                 "format": {
-                  "number": {
-                    "compact": true
+                  "duration": {
+                    "input": "milliseconds"
                   }
                 }
               },
@@ -170,8 +125,96 @@
               }
             ],
             "compact": true,
-            "title": "Sub-agent runs",
-            "description": "Delegated agents (Task tool), with the tokens and tool calls each burned."
+            "title": "Sub-agents",
+            "description": "Sub-agents ranked by the cost of their API requests. Tokens include cache reads and writes. Runs, duration, and tool calls come from completed runs, so they are empty or zero for an agent whose first run has not finished."
+          }
+        }
+      },
+      "agent_spend_over_time": {
+        "reference": {
+          "@block/context": {
+            "extend": {
+              "agents_by": {
+                "@expr/url_state": {
+                  "key": "agents_by",
+                  "schema": {
+                    "type": "string"
+                  },
+                  "defaults": "By agent"
+                }
+              }
+            },
+            "block": {
+              "@block/plot": {
+                "bar_y": {
+                  "id": "agent_spend_over_time",
+                  "from": {
+                    "@expr/timeseries_query": {
+                      "from": "llm_requests",
+                      "where": "AgentName != ''",
+                      "select": {
+                        "@expr/case": {
+                          "lookup": {
+                            "from": {
+                              "@expr/get": "agents_by"
+                            },
+                            "cases": {
+                              "By model": [
+                                "ApiCostTotal",
+                                {
+                                  "as": {
+                                    "Key": "Model"
+                                  }
+                                }
+                              ]
+                            },
+                            "default": [
+                              "ApiCostTotal",
+                              {
+                                "as": {
+                                  "Key": "AgentName"
+                                }
+                              }
+                            ]
+                          }
+                        }
+                      },
+                      "group_by": "Key"
+                    }
+                  },
+                  "y": "ApiCostTotal",
+                  "color": "Key",
+                  "scales": {
+                    "y": {
+                      "label": "Cost",
+                      "format": {
+                        "currency": "USD"
+                      }
+                    }
+                  },
+                  "title": "Sub-agent cost",
+                  "description": "Cost of the API requests made inside sub-agents, stacked by the selected breakdown.",
+                  "aside": {
+                    "@block/option": {
+                      "single": {
+                        "placeholder": "Breakdown",
+                        "options": [
+                          {
+                            "value": "By agent"
+                          },
+                          {
+                            "value": "By model"
+                          }
+                        ],
+                        "selected": {
+                          "@expr/context_state": "agents_by"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       }

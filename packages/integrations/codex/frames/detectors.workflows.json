@@ -734,6 +734,54 @@
           }
         }
       }
+    },
+    "unpriced_model": {
+      "title": "Model without a price",
+      "description": "A model completed responses in the last day that the price table cannot price, so cost totals exclude them.",
+      "guide": "Counts the completed responses of each model (`codex.sse_event` with `response.completed`) over the last day whose model and requested service tier have no row in `llm_pricing.arrow`. Every Codex cost on the [Usage tab](frame:@codex/usage) and the `thread_cost_outlier` rule exclude these responses, so costs are too low while the recommendation is open.\n\n**Levels.** The recommendation opens at the first unpriced response and ends after a day without one.\n\n```block\n{\"@block/case\":{\"lookup\":{\"from\":{\"@expr/get\":\"instance_key\"},\"null\":{\"@block/fragment\":null},\"default\":{\"@block/context\":{\"extend\":{\"Model_row\":{\"@expr/use_lazy\":{\"ref\":\"@frames/@core/detections.templates.json#/expr/detection_group\",\"params\":{\"name\":\"Model\"}}},\"TurnModel\":{\"@expr/get\":\"Model_row.Value\"}},\"@block/frame\":{\"route\":\"@codex\",\"block\":{\"@block/use_lazy\":\"@frames/@codex/guides.templates.json#/block/model_threads\"}}}}}}}\n```\n\n**Next steps.** The table shows the threads that use the model. Upgrade `noemata` to a release whose price table includes the model. The **Unpriced** column of the Usage tab's cost tables shows how many responses are missing from each total.\n\n**Limits.** The thread table reads transcripts, so it is empty on deployments that collect only native telemetry.",
+      "enabled": true,
+      "schedule": {
+        "every": "1d",
+        "delay": "1m"
+      },
+      "execute": {
+        "threshold": {
+          "from": {
+            "@expr/query": {
+              "from": {
+                "@expr/use": "./codex.templates.json#/expr/response_costs"
+              },
+              "where": "Model != ''",
+              "group_by": "Model",
+              "select": {
+                "as": {
+                  "Model": "Model",
+                  "Unpriced": "sum(Responses) - sum(PricedResponses)"
+                }
+              }
+            }
+          },
+          "group_by": "Model",
+          "value": "any(Unpriced)",
+          "alert": {
+            "levels": {
+              "info": {
+                "above": 0
+              }
+            },
+            "limit": 20
+          },
+          "attributes": { "subject.type": { "literal": "model" } },
+          "recommend": {
+            "title": {
+              "literal": "Add a price for this model"
+            },
+            "body": {
+              "literal": "Codex costs exclude this model's responses. Upgrade noemata to a release whose price table includes the model."
+            }
+          }
+        }
+      }
     }
   }
 }

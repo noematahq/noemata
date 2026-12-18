@@ -1,5 +1,11 @@
 # @noemata/deployment
 
+## 1.0.5
+
+### Patch Changes
+
+- @noemata/clickhouse@1.0.5
+
 ## 1.0.4
 
 ### Patch Changes

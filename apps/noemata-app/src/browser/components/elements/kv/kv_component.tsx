@@ -11,6 +11,8 @@ import type { KVVariant } from '@noemata/frames-schema/blocks/nodes/blocks/kv/kv
 import { AccordionComponent } from '../accordion/accordion_component.tsx';
 import { PROGRESS_COLUMNS, trackChildStyles } from '../util/track_children.ts';
 import { outlineRule } from '../../../ui/rule.ts';
+import { OverflowTooltip } from '../../../ui/overflow_tooltip.tsx';
+import { SingleLineContext } from '../single_line_context.tsx';
 
 /**
  * Dotted rule along the bottom edge of a row.
@@ -21,6 +23,20 @@ const DOTTED_RULE = {
   backgroundPosition: 'bottom',
   backgroundRepeat: 'repeat-x',
 } as const;
+
+/**
+ * A row's label on one line. A long label truncates, and hovering it shows the
+ * full label in a tooltip.
+ */
+function KVLabel({ label, marginEnd }: { label: string; marginEnd?: 'sm' }) {
+  return (
+    <OverflowTooltip>
+      <Text color="fg.muted" minW="0" marginEnd={marginEnd} truncate>
+        {label}
+      </Text>
+    </OverflowTooltip>
+  );
+}
 
 function KVContainer({ variant, children }: { variant: KVVariant; children: ReactNode }) {
   const outlined = variant === 'outline';
@@ -41,6 +57,8 @@ function KVContainer({ variant, children }: { variant: KVVariant; children: Reac
  * A right-aligned record with dotted rules between label/value rows. A block
  * value's cell is a flex row as wide as the cell allows: a content-sized block
  * stays at the end, and a width-filling one (`@block/progress`) fills the cell.
+ * A value cell can use up to two thirds of the row. The label truncates when
+ * the value and label do not fit together.
  */
 function ColumnGrid({ columns, values }: { columns: ElementKVColumn[]; values: ReactNode[] }) {
   return (
@@ -54,31 +72,32 @@ function ColumnGrid({ columns, values }: { columns: ElementKVColumn[]; values: R
           paddingBottom={columnIdx < columns.length - 1 ? 'sm' : undefined}
           css={columnIdx < columns.length - 1 ? DOTTED_RULE : undefined}
         >
-          {column.label !== null && (
-            <Text color="fg.muted" flexShrink={0} truncate title={column.label}>
-              {column.label}
-            </Text>
-          )}
+          {column.label !== null && <KVLabel label={column.label} />}
           {!column.block && <Box flex="1" />}
-          <Box
-            minW="0"
-            maxW="2/3"
-            overflow="hidden"
-            textOverflow="ellipsis"
-            whiteSpace="nowrap"
-            textAlign="end"
-            {...(column.block && {
-              flex: '1',
-              marginStart: 'auto',
-              display: 'flex',
-              justifyContent: 'flex-end',
-              alignSelf: 'center',
-            })}
-            color={column.empty ? 'fg.subtle' : undefined}
-            data-empty={column.empty || undefined}
-          >
-            {values[columnIdx]}
-          </Box>
+          <OverflowTooltip>
+            <Box
+              minW="0"
+              maxW="2/3"
+              flexShrink={0}
+              overflow="hidden"
+              textOverflow="ellipsis"
+              whiteSpace="nowrap"
+              textAlign="end"
+              {...(column.block && {
+                flex: '1 0 auto',
+                marginStart: 'auto',
+                display: 'flex',
+                justifyContent: 'flex-end',
+                alignSelf: 'center',
+              })}
+              color={column.empty ? 'fg.subtle' : undefined}
+              data-empty={column.empty || undefined}
+            >
+              <SingleLineContext.Provider value={true}>
+                {values[columnIdx]}
+              </SingleLineContext.Provider>
+            </Box>
+          </OverflowTooltip>
         </Flex>
       ))}
     </Stack>
@@ -96,7 +115,7 @@ function TrackedColumnGrid({
   values: ReactNode[];
 }) {
   return (
-    <Grid templateColumns={`max-content ${PROGRESS_COLUMNS}`} rowGap="sm" minW="0">
+    <Grid templateColumns={`minmax(0, max-content) ${PROGRESS_COLUMNS}`} rowGap="sm" minW="0">
       {columns.map((column, columnIdx) => {
         const last = columnIdx === columns.length - 1;
         return (
@@ -109,28 +128,28 @@ function TrackedColumnGrid({
             paddingBottom={last ? undefined : 'sm'}
             css={last ? trackChildStyles(2) : { ...DOTTED_RULE, ...trackChildStyles(2) }}
           >
-            {column.label !== null && (
-              <Text color="fg.muted" marginEnd="sm" truncate title={column.label}>
-                {column.label}
-              </Text>
-            )}
+            {column.label !== null && <KVLabel label={column.label} marginEnd="sm" />}
             {column.tracks > 1 ? (
               values[columnIdx]
             ) : (
-              <Box
-                gridColumn="2 / -1"
-                minW="0"
-                justifySelf="end"
-                maxW="full"
-                overflow="hidden"
-                textOverflow="ellipsis"
-                whiteSpace="nowrap"
-                textAlign="end"
-                color={column.empty ? 'fg.subtle' : undefined}
-                data-empty={column.empty || undefined}
-              >
-                {values[columnIdx]}
-              </Box>
+              <OverflowTooltip>
+                <Box
+                  gridColumn="2 / -1"
+                  minW="0"
+                  justifySelf="end"
+                  maxW="full"
+                  overflow="hidden"
+                  textOverflow="ellipsis"
+                  whiteSpace="nowrap"
+                  textAlign="end"
+                  color={column.empty ? 'fg.subtle' : undefined}
+                  data-empty={column.empty || undefined}
+                >
+                  <SingleLineContext.Provider value={true}>
+                    {values[columnIdx]}
+                  </SingleLineContext.Provider>
+                </Box>
+              </OverflowTooltip>
             )}
           </Grid>
         );
@@ -142,7 +161,8 @@ function TrackedColumnGrid({
 /**
  * The `row`-direction layout for one section's columns: pairs flow
  * horizontally as pairs separated by vertical rules. The strip may wrap
- * between pairs, while each label and value stays on one line.
+ * between pairs, while each label and value stays on one line. Block values
+ * align to the center of their label row.
  */
 function RowFlow({ columns, values }: { columns: ElementKVColumn[]; values: ReactNode[] }) {
   return (
@@ -151,21 +171,23 @@ function RowFlow({ columns, values }: { columns: ElementKVColumn[]; values: Reac
         <Flex key={columnIdx} align="center" gap="md" minW="0" maxW="full" flexShrink={0}>
           {columnIdx > 0 && <Separator orientation="vertical" height="4" flexShrink={0} />}
           <Flex align="baseline" gap="sm" minW="0" maxW="full" flexShrink={1} fontSize="sm">
-            {column.label !== null && (
-              <Text color="fg.muted" flexShrink={0} truncate title={column.label}>
-                {column.label}
-              </Text>
-            )}
-            <Box
-              minW="0"
-              overflow="hidden"
-              textOverflow="ellipsis"
-              whiteSpace="nowrap"
-              color={column.empty ? 'fg.subtle' : undefined}
-              data-empty={column.empty || undefined}
-            >
-              {values[columnIdx]}
-            </Box>
+            {column.label !== null && <KVLabel label={column.label} />}
+            <OverflowTooltip>
+              <Box
+                minW="0"
+                overflow="hidden"
+                textOverflow="ellipsis"
+                whiteSpace="nowrap"
+                // Center block values vertically within their row.
+                {...(column.block && { display: 'flex', alignSelf: 'center' })}
+                color={column.empty ? 'fg.subtle' : undefined}
+                data-empty={column.empty || undefined}
+              >
+                <SingleLineContext.Provider value={true}>
+                  {values[columnIdx]}
+                </SingleLineContext.Provider>
+              </Box>
+            </OverflowTooltip>
           </Flex>
         </Flex>
       ))}
@@ -178,8 +200,9 @@ function RowFlow({ columns, values }: { columns: ElementKVColumn[]; values: Reac
  * section is a right-aligned record with dotted rules between label/value rows.
  * In `row` direction each section is a horizontal strip whose pairs are
  * divided by vertical rules ({@link RowFlow}). The strip wraps between complete
- * pairs. Long values truncate instead of wrapping within a pair. Empty scalar
- * values use a subdued em-dash placeholder in either direction. The `outline`
+ * pairs. Long labels and values truncate instead of wrapping within a pair,
+ * and hovering truncated text shows its full content. Empty scalar values use
+ * a subdued em-dash placeholder in either direction. The `outline`
  * variant adds a square border and padding around the complete record.
  *
  * A record whose sections are all titled renders through the house

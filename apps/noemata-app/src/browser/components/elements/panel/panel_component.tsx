@@ -1,5 +1,6 @@
 import { Box, Card } from '@chakra-ui/react';
 import { useContext } from 'react';
+import { HIDE_LINK_REST_UNDERLINE } from '@noemata/ui';
 import type { ComponentElement } from '@noemata/frames/browser/components/component.ts';
 import type { ElementPanel } from '@noemata/frames/shared/blocks/nodes/blocks/panel/panel_element.ts';
 import { ElevatedSurfaceContext } from '../elevated_surface_context.tsx';
@@ -46,12 +47,14 @@ export const PanelComponent: ComponentElement<ElementPanel> = (props) => {
   // A card paints its own neutral surface, so it drops a surrounding tint; a
   // plain panel paints nothing and keeps it.
   const tint = useContext(TintedSurfaceContext);
+  // Links on a painted panel drop their resting underline. A plain panel sits
+  // on the surrounding surface and inherits its link style.
   return (
     <ElevatedSurfaceContext.Provider value={true}>
       <TintedSurfaceContext.Provider value={plain ? tint : null}>
         <Card.Root
           variant={plain ? 'plain' : undefined}
-          css={plain ? undefined : UNTINTED_SURFACE_STYLES}
+          css={plain ? undefined : { ...UNTINTED_SURFACE_STYLES, ...HIDE_LINK_REST_UNDERLINE }}
           minW="0"
           {...dimensionStyles(width, height)}
           display="flex"

@@ -1489,162 +1489,155 @@
       },
       "timeline": {
         "reference": {
-          "@block/grid": {
-            "cols": 1,
-            "default_rows": 12,
-            "items": [
-              {
-                "@block/panel": {
-                  "title": "Trace",
-                  "description": "Span waterfall of prompts, model calls, tools, hooks, and permission checks, colored by kind. Failed spans are red. Select a span to view its status, timing, and attributes. Requires the traces beta.",
-                  "@block/waterfall": {
-                    "id": "session_timeline",
-                    "from": {
-                      "@expr/unbound_query": {
-                        "from": "traces",
-                        "select": [
-                          "SpanId",
-                          "ParentSpanId",
-                          "SpanName",
-                          {
-                            "as": {
-                              "Start": "toUnixTimestamp64Milli(Timestamp)",
-                              "End": "toUnixTimestamp64Milli(Timestamp) + intDiv(Duration, 1000000)",
-                              "Kind": "multiIf(StatusCode = 'Error', 'Error', SpanName = 'claude_code.interaction', 'Prompt', SpanName = 'claude_code.llm_request', 'Model', SpanName IN ('claude_code.tool', 'claude_code.tool.execution'), 'Tool', SpanName = 'claude_code.hook', 'Hook', SpanName = 'claude_code.tool.blocked_on_user', 'Permission', 'Other')",
-                              "Label": "multiIf(SpanName = 'claude_code.interaction', concat('Turn ', SpanAttributes['interaction.sequence']), SpanName = 'claude_code.llm_request', if(SpanAttributes['model'] = '', 'Model call', replaceRegexpOne(replaceRegexpOne(replaceAll(SpanAttributes['model'], '[1m]', ''), '^claude-', ''), '-[0-9]{8}$', '')), SpanName = 'claude_code.tool', SpanAttributes['tool_name'], SpanName = 'claude_code.hook', concat(SpanAttributes['hook_event'], ' hook'), SpanName = 'claude_code.tool.blocked_on_user', multiIf(SpanAttributes['decision'] = 'reject', 'Permission denied', SpanAttributes['source'] = 'config', 'Permission granted by config', 'Waiting for permission'), SpanName = 'claude_code.tool.execution', if(StatusCode = 'Error', 'Run failed', 'Run'), replaceRegexpOne(SpanName, '^claude_code[.]', ''))",
-                              "Detail": "multiIf(SpanName = 'claude_code.interaction', leftUTF8(trimBoth(replaceRegexpAll(replaceRegexpAll(SpanAttributes['user_prompt'], '(?s)<system-reminder>.*?</system-reminder>', ''), '\\\\s+', ' ')), 120), SpanName = 'claude_code.tool', multiIf(SpanAttributes['full_command'] != '', leftUTF8(replaceRegexpAll(SpanAttributes['full_command'], '\\\\s+', ' '), 160), SpanAttributes['file_path'] != '', SpanAttributes['file_path'], SpanAttributes['subagent_type'] != '', SpanAttributes['subagent_type'], SpanAttributes['skill_name']), SpanName = 'claude_code.hook', concat('for ', replaceRegexpOne(SpanAttributes['hook_name'], '^[^:]*:', '')), SpanName = 'claude_code.tool.blocked_on_user', concat(SpanAttributes['decision'], ' · ', SpanAttributes['source']), SpanName = 'claude_code.tool.execution' AND StatusCode = 'Error', SpanAttributes['error'], '')"
-                            }
-                          }
-                        ],
-                        "order_by": {
-                          "by": {
-                            "Timestamp": "asc"
-                          }
-                        },
-                        "limit": 500,
-                        "timerange": {
-                          "transform": {
-                            "expand": {
-                              "unit": "hours",
-                              "value": 4
-                            }
-                          }
-                        }
+          "@block/panel": {
+            "title": "Trace",
+            "description": "Span waterfall of prompts, model calls, tools, hooks, and permission checks, colored by kind. Failed spans are red. Select a span to view its status, timing, and attributes. Requires the traces beta.",
+            "height": "auto",
+            "@block/waterfall": {
+              "id": "session_timeline",
+              "from": {
+                "@expr/unbound_query": {
+                  "from": "traces",
+                  "select": [
+                    "SpanId",
+                    "ParentSpanId",
+                    "SpanName",
+                    {
+                      "as": {
+                        "Start": "toUnixTimestamp64Milli(Timestamp)",
+                        "End": "toUnixTimestamp64Milli(Timestamp) + intDiv(Duration, 1000000)",
+                        "Kind": "multiIf(StatusCode = 'Error', 'Error', SpanName = 'claude_code.interaction', 'Prompt', SpanName = 'claude_code.llm_request', 'Model', SpanName IN ('claude_code.tool', 'claude_code.tool.execution'), 'Tool', SpanName = 'claude_code.hook', 'Hook', SpanName = 'claude_code.tool.blocked_on_user', 'Permission', 'Other')",
+                        "Label": "multiIf(SpanName = 'claude_code.interaction', concat('Turn ', SpanAttributes['interaction.sequence']), SpanName = 'claude_code.llm_request', if(SpanAttributes['model'] = '', 'Model call', replaceRegexpOne(replaceRegexpOne(replaceAll(SpanAttributes['model'], '[1m]', ''), '^claude-', ''), '-[0-9]{8}$', '')), SpanName = 'claude_code.tool', SpanAttributes['tool_name'], SpanName = 'claude_code.hook', concat(SpanAttributes['hook_event'], ' hook'), SpanName = 'claude_code.tool.blocked_on_user', multiIf(SpanAttributes['decision'] = 'reject', 'Permission denied', SpanAttributes['source'] = 'config', 'Permission granted by config', 'Waiting for permission'), SpanName = 'claude_code.tool.execution', if(StatusCode = 'Error', 'Run failed', 'Run'), replaceRegexpOne(SpanName, '^claude_code[.]', ''))",
+                        "Detail": "multiIf(SpanName = 'claude_code.interaction', leftUTF8(trimBoth(replaceRegexpAll(replaceRegexpAll(SpanAttributes['user_prompt'], '(?s)<system-reminder>.*?</system-reminder>', ''), '\\\\s+', ' ')), 120), SpanName = 'claude_code.tool', multiIf(SpanAttributes['full_command'] != '', leftUTF8(replaceRegexpAll(SpanAttributes['full_command'], '\\\\s+', ' '), 160), SpanAttributes['file_path'] != '', SpanAttributes['file_path'], SpanAttributes['subagent_type'] != '', SpanAttributes['subagent_type'], SpanAttributes['skill_name']), SpanName = 'claude_code.hook', concat('for ', replaceRegexpOne(SpanAttributes['hook_name'], '^[^:]*:', '')), SpanName = 'claude_code.tool.blocked_on_user', concat(SpanAttributes['decision'], ' · ', SpanAttributes['source']), SpanName = 'claude_code.tool.execution' AND StatusCode = 'Error', SpanAttributes['error'], '')"
                       }
-                    },
-                    "x1": "Start",
-                    "x2": "End",
-                    "y": "SpanId",
-                    "label": "Label",
-                    "subtitle": "Detail",
-                    "color": "Kind",
-                    "scales": {
-                      "color": {
-                        "domain": ["Prompt", "Model", "Tool", "Hook", "Permission", "Error"],
-                        "range": [
-                          "var(--chakra-colors-purple-500)",
-                          "var(--chakra-colors-blue-500)",
-                          "var(--chakra-colors-teal-500)",
-                          "var(--chakra-colors-gray-500)",
-                          "var(--chakra-colors-chart-severity-warn)",
-                          "var(--chakra-colors-chart-outcome-error)"
-                        ]
-                      }
-                    },
-                    "parent_id": "ParentSpanId",
-                    "click": {
-                      "@block/drawer": {
-                        "title": {
-                          "@expr/handlebars": "{{Label}}"
-                        },
-                        "size": "lg",
-                        "@block/context": {
-                          "extend": {
-                            "span": {
-                              "@expr/unbound_query": {
-                                "from": "traces",
-                                "select": [
-                                  "SpanId",
-                                  "ParentSpanId",
-                                  "SpanName",
-                                  "StatusCode",
-                                  {
-                                    "as": {
-                                      "Started": "Timestamp",
-                                      "DurationMs": "Duration / 1000000",
-                                      "Attributes": "mapFilter((key, value) -> NOT match(key, '^(app|host|os|user|organization|process|service|claude)[.]') AND key NOT IN ('session.id', 'terminal.type', 'span.type'), SpanAttributes)"
-                                    }
-                                  }
-                                ],
-                                "where": "SpanId = {SpanId:String}",
-                                "limit": 1
-                              }
-                            }
-                          },
-                          "@block/column": {
-                            "items": [
-                              {
-                                "@block/kv": {
-                                  "from": "span",
-                                  "empty": "No record for this span in the trace window.",
-                                  "columns": [
-                                    {
-                                      "title": "Started",
-                                      "value": "Started",
-                                      "format": {
-                                        "date": {
-                                          "absolute": "MMM d, HH:mm:ss"
-                                        }
-                                      }
-                                    },
-                                    {
-                                      "title": "Duration",
-                                      "value": "DurationMs",
-                                      "format": {
-                                        "duration": {
-                                          "input": "milliseconds"
-                                        }
-                                      }
-                                    },
-                                    {
-                                      "title": "Status",
-                                      "value": "StatusCode"
-                                    },
-                                    {
-                                      "title": "Span ID",
-                                      "value": "SpanId"
-                                    },
-                                    {
-                                      "title": "Parent span ID",
-                                      "value": "ParentSpanId"
-                                    }
-                                  ],
-                                  "chrome": false
-                                }
-                              },
-                              {
-                                "@block/text": {
-                                  "text": "Attributes",
-                                  "size": "lg"
-                                }
-                              },
-                              {
-                                "@block/code": {
-                                  "code": {
-                                    "@expr/get": "span.Attributes"
-                                  },
-                                  "language": "json"
-                                }
-                              }
-                            ]
-                          }
-                        }
+                    }
+                  ],
+                  "order_by": {
+                    "by": {
+                      "Timestamp": "asc"
+                    }
+                  },
+                  "limit": 500,
+                  "timerange": {
+                    "transform": {
+                      "expand": {
+                        "unit": "hours",
+                        "value": 4
                       }
                     }
                   }
                 }
+              },
+              "x1": "Start",
+              "x2": "End",
+              "y": "SpanId",
+              "label": "Label",
+              "subtitle": "Detail",
+              "color": "Kind",
+              "scales": {
+                "color": {
+                  "domain": ["Prompt", "Model", "Tool", "Hook", "Permission", "Error"],
+                  "range": [
+                    "var(--chakra-colors-purple-500)",
+                    "var(--chakra-colors-blue-500)",
+                    "var(--chakra-colors-teal-500)",
+                    "var(--chakra-colors-gray-500)",
+                    "var(--chakra-colors-chart-severity-warn)",
+                    "var(--chakra-colors-chart-outcome-error)"
+                  ]
+                }
+              },
+              "parent_id": "ParentSpanId",
+              "click": {
+                "@block/drawer": {
+                  "title": {
+                    "@expr/handlebars": "{{Label}}"
+                  },
+                  "size": "lg",
+                  "@block/context": {
+                    "extend": {
+                      "span": {
+                        "@expr/unbound_query": {
+                          "from": "traces",
+                          "select": [
+                            "SpanId",
+                            "ParentSpanId",
+                            "SpanName",
+                            "StatusCode",
+                            {
+                              "as": {
+                                "Started": "Timestamp",
+                                "DurationMs": "Duration / 1000000",
+                                "Attributes": "mapFilter((key, value) -> NOT match(key, '^(app|host|os|user|organization|process|service|claude)[.]') AND key NOT IN ('session.id', 'terminal.type', 'span.type'), SpanAttributes)"
+                              }
+                            }
+                          ],
+                          "where": "SpanId = {SpanId:String}",
+                          "limit": 1
+                        }
+                      }
+                    },
+                    "@block/column": {
+                      "items": [
+                        {
+                          "@block/kv": {
+                            "from": "span",
+                            "empty": "No record for this span in the trace window.",
+                            "columns": [
+                              {
+                                "title": "Started",
+                                "value": "Started",
+                                "format": {
+                                  "date": {
+                                    "absolute": "MMM d, HH:mm:ss"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Duration",
+                                "value": "DurationMs",
+                                "format": {
+                                  "duration": {
+                                    "input": "milliseconds"
+                                  }
+                                }
+                              },
+                              {
+                                "title": "Status",
+                                "value": "StatusCode"
+                              },
+                              {
+                                "title": "Span ID",
+                                "value": "SpanId"
+                              },
+                              {
+                                "title": "Parent span ID",
+                                "value": "ParentSpanId"
+                              }
+                            ],
+                            "chrome": false
+                          }
+                        },
+                        {
+                          "@block/text": {
+                            "text": "Attributes",
+                            "size": "lg"
+                          }
+                        },
+                        {
+                          "@block/code": {
+                            "code": {
+                              "@expr/get": "span.Attributes"
+                            },
+                            "language": "json"
+                          }
+                        }
+                      ]
+                    }
+                  }
+                }
               }
-            ]
+            }
           }
         }
       },

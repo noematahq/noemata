@@ -12,7 +12,7 @@ Use `emit.log.body` for custom event bodies and `recommend.body` for advice.
 Detector `emit` and `alert.emit` independently replace or disable their defaults.
 Identity-change properties use `change: { name, of, from, to }`.
 
-The frame pack is verified against Codex 0.142.5 data from CLI, desktop, IDE, exec, SDK, child-agent, MCP, skill, app, and automated-reviewer flows. Codex schemas change without a compatibility guarantee; verify new fields against live data before adding them here.
+The frame pack is verified against Codex 0.142.5 and 0.160.0 data from CLI, desktop, IDE, exec, SDK, child-agent, MCP, skill, app, and automated-reviewer flows. Codex schemas change without a compatibility guarantee; verify new fields against live data before adding them here.
 
 ## Collected sources
 
@@ -61,7 +61,7 @@ The collector tails new records from `CODEX_HOME/sessions/**/rollout-*.jsonl` an
 
 `HostName` is the Kubernetes node name when set and `host.name` otherwise; the version workflows and the `host_versions` rollup read `HostName`. `IsFailedRequest` marks a native event with `success = 'false'` or a non-2xx `ApiStatusCode`; `ModelRequestFailureCount` and the failure table on `@codex/reliability` read it. `token_updates` carries `MaxRateLimitUsed`, the highest primary rate-limit use.
 
-Current rollout record types include `event_msg`, `response_item`, `session_meta`, `turn_context`, `world_state`, and `compacted`. Current completed work-item types include `CommandExecution`, `Reasoning`, `McpToolCall`, `AgentMessage`, `FileChange`, `Extension`, `UserMessage`, and `ContextCompaction`.
+Current rollout record types include `event_msg`, `response_item`, `session_meta`, `turn_context`, `world_state`, `compacted`, and `token_usage_record`. A `token_usage_record` holds the turn ID, response ID, model, and token usage of one response; no table reads it. Current completed work-item types include `CommandExecution`, `Reasoning`, `McpToolCall`, `AgentMessage`, `FileChange`, `Extension`, `UserMessage`, and `ContextCompaction`.
 
 ## Metric semantic layer
 
@@ -88,7 +88,7 @@ The base counter table retains feature state, WebSocket, SQLite, and shell-snaps
 - `model_performance` for Responses API inference and client-overhead latency. Codex defines these metrics, but Codex 0.142.5 and 0.160.0 did not emit them on the surfaces observed in live data, so the chart is usually empty.
 - `review_performance` for automated reviewer duration and token usage.
 - `startup_performance` for startup-phase duration.
-- `skill_selection` for selection latency, catalog size, and selected entries.
+- `skill_selection` for selection latency, catalog size, and selected entries. Codex 0.177 removed the `codex.skills.shadow_selection` metrics these measures read, so they are empty for newer versions.
 - `app_performance` for installed-app duration and connector/tool counts.
 
 Common metric dimensions include surface, originator, session source, model, app version, auth mode, tool, command category, sandbox, MCP server and tool, status, reviewer action and decision, risk, approval source, skill, invocation type, selection method, startup phase, app operation outcome, and trigger.
@@ -101,10 +101,10 @@ Common metric dimensions include surface, originator, session source, model, app
 - Transcript compactions use explicit `compacted` records. The native compaction measure uses `codex.task.compact`; `codex.rollout_compression.materialize` describes rollout storage materialization.
 - Native metric rows currently have no reliable thread ID. Use them for aggregate model, surface, tool, MCP, skill, reviewer, startup, and reliability analysis. Use transcript tables for a specific thread.
 - Desktop transcripts can record injected plugin recommendations, `AGENTS.md` instructions, and environment context as separate user-role messages. The conversation view hides records whose content kinds contain only injected context; `response_items` retains them for ad hoc queries.
-- The pack estimates each completed response (`codex.sse_event` with `response.completed`) from the model, requested service tier, and date in `llm_pricing.arrow`. Live data from Codex 0.142.5 and 0.160.0 contained no `codex.turn_cost` events. Cached input and cache-write tokens are subsets of input tokens; reasoning tokens are a subset of output tokens. Models with long-context rates in the table (GPT-5.4, GPT-5.5, GPT-5.6, and GPT-6) use those rates above 272,000 input tokens. Estimates exclude regional processing and data-residency surcharges.
+- The pack estimates each completed response (`codex.sse_event` with `response.completed`) from the model, requested service tier, and date in `llm_pricing.arrow`. Live data from Codex 0.142.5 to 0.178.0-alpha.5 contained no `codex.turn_cost` events. Cached input and cache-write tokens are subsets of input tokens; reasoning tokens are a subset of output tokens. Models with long-context rates in the table (GPT-5.4, GPT-5.5, GPT-5.6, and GPT-6) use those rates above 272,000 input tokens. Estimates exclude regional processing and data-residency surcharges.
 - Codex reports cache writes in `cache_write_token_count` and provides no cache lifetime. The estimate uses the 30-minute rate for every cache write. OpenAI's 12-hour cache-write rate is twice the 30-minute rate, so the estimate understates those costs by half.
 - `service_tier` records the requested tier. Codex 0.162 sends `priority` for Fast mode, `flex`, `ultrafast` (from 0.162.0, for gpt-6-astra and gpt-6.1-sol), or no tier for standard processing. A Fast request downgraded by the API is still priced at Fast rates. The observed live data contained only empty and `priority` values.
-- All responses in the observed live data had `auth_mode = 'Chatgpt'`. ChatGPT sign-ins use plan limits and credits rather than per-token billing; their estimates show API-equivalent costs. Responses without a matching price row count as unpriced and are excluded from cost totals.
+- All responses in the observed live data had `auth_mode = 'Chatgpt'`. ChatGPT sign-ins use plan limits and credits rather than per-token billing; their estimates show API-equivalent costs. Responses without a matching price row count as unpriced and are excluded from cost totals. The Usage tab shows the unpriced count beside each total, and `unpriced_model` records a recommendation for each model without a price.
 - The managed integration exports native logs and metrics. It does not enable a trace exporter, and the pack has no trace view.
 - Session-index titles are sparse. A valid thread can appear as `Untitled thread`, especially for child agents.
 - A sandbox policy without `network_access` uses the Codex policy default: disabled for `read-only` and `workspace-write`, enabled for `danger-full-access`. Unknown policy types remain `unknown`.
@@ -235,11 +235,11 @@ No rollup can store these queries:
 
 ## Detection rules (`detectors.workflows.json`)
 
-All 19 rule guides include evidence cells between **Levels** and **Next steps**.
+All 20 rule guides include evidence cells between **Levels** and **Next steps**.
 Thread rules show context use or estimated response cost alongside the thread page's activity
 and configuration panels. Other cells show evidence on the hub for MCP servers,
 rate-limit plans, app versions, hosts, deployment request and command failures,
-turn aborts, or models. Where relevant, the cells reuse the hub's Reliability
+turn aborts, or models (`new_model` and `unpriced_model`). Where relevant, the cells reuse the hub's Reliability
 charts, failures table, and Work breakdowns. Templates filter by the instance's
 groups through `detection_group` and shade firing windows. Thread and MCP
 server guides bind `SessionId` or `McpServer` in `extend` and link to the thread
@@ -296,6 +296,7 @@ Detection records set `noemata.frame_id` when their group columns identify a fra
 | `approval_policy_never`       | on · change    | change         | appears   | A thread uses the never approval policy; warning severity.                                                 |
 | `thread_cost_outlier`         | on · fault     | fault          | threshold | Estimated thread cost exceeds $1 and ten times the cohort median; tracks at most 20 threads.               |
 | `ttft_change`                 | on · change    | change         | changes   | Hourly p95 time to first token changes over 24 hours; joins completed turns to their model context.        |
+| `unpriced_model`              | on · recommend | recommendation | threshold | A model completed responses in the last day that have no price row; daily, one per model.                  |
 | `codex_outdated`              | on · recommend | recommendation | threshold | Latest app version per host trails the newest observed version for seven days.                             |
 | `credit_balance_low`          | off · site     | fault          | threshold | Latest credit balance falls below minimum_credits (default 10); disabled until configured.                 |
 

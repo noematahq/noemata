@@ -1,5 +1,6 @@
 import { Box, Combobox, Portal, createListCollection } from '@chakra-ui/react';
 import { useMemo, useState } from 'react';
+import { LuChevronDown } from 'react-icons/lu';
 import castArray from 'lodash-es/castArray.js';
 import type { ComponentElement } from '@noemata/frames/browser/components/component.ts';
 import type {
@@ -245,7 +246,9 @@ export const OptionComponent: ComponentElement<ElementOption> = (props) => {
           <Combobox.IndicatorGroup>
             <TypeaheadLoadingIndicator visible={loading} />
             {clearable && <Combobox.ClearTrigger />}
-            <Combobox.Trigger />
+            <Combobox.Trigger>
+              <LuChevronDown />
+            </Combobox.Trigger>
           </Combobox.IndicatorGroup>
         )}
       </Combobox.Control>

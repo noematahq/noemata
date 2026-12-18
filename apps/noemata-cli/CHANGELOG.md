@@ -1,5 +1,37 @@
 # noemata
 
+## 0.3.2
+
+### Patch Changes
+
+- 07d3c5a: Claude Code and Codex packs: correct costs, token counts, and broken panels.
+
+  - The Codex price table includes `gpt-6.3-astra` and the healthcare variants of `gpt-6-luna` and `gpt-6.1-terra`. Costs previously excluded responses from these models.
+  - The Codex table of most expensive threads shows how many responses have no price. The new `unpriced_model` workflow records a recommendation for each model without a price.
+  - The Claude Code Agents page ranks sub-agents by cost, and its token counts include cache reads and writes.
+  - The Claude Code tool page draws its Calls over time chart, and Commits and PRs draws its commit bars. Top tools shows full tool names.
+  - Codex chart legends show readable names.
+
+- 37ee0de: Links on a panel with a background and border show their underline on hover or active; links elsewhere and in Markdown text keep the resting underline. `@block/kv` labels and values stay on one line. When text does not fit, it ends in an ellipsis and its full content appears in a tooltip on hover. Block values in a `row`-direction `@block/kv` are centered on their labels.
+- 37ee0de: Dropdowns such as `@block/field_filter`, `@block/option`, the time range picker,
+  and the time range compare menu share one look: a pointer cursor over the whole
+  field, a border that darkens on hover and while open, an outlined list, and the
+  same chevron.
+- 37ee0de: The Trace tab of a Claude Code session page sizes its card to the whole span
+  waterfall, so the page scrolls once instead of the card scrolling inside it.
+- 37ee0de: A `@block/waterfall` in an auto-height panel renders only rows near the visible
+  part of the page, rather than rendering every row.
+- Updated dependencies [07d3c5a]
+- Updated dependencies [37ee0de]
+- Updated dependencies [37ee0de]
+  - @noemata/integrations@0.3.1
+  - @noemata/demo@0.3.2
+  - @noemata/noemata-app@0.0.5
+  - @noemata/integration-sdk@0.3.2
+  - @noemata/clickhouse@1.0.5
+  - @noemata/deployment@1.0.5
+  - @noemata/noemata-api@1.0.5
+
 ## 0.3.1
 
 ### Patch Changes

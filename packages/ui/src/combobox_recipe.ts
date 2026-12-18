@@ -26,6 +26,28 @@ export const comboboxRecipe = defineSlotRecipe({
   base: {
     control: {
       borderRadius: 'none',
+      // Hovering anywhere on the control, the indicators included, darkens the
+      // input's border to the color it takes while open.
+      '&:hover:not([data-readonly], [data-disabled]) [data-part=input]': {
+        borderColor: 'border.emphasized',
+      },
+    },
+    // The indicator group overlays the input's end padding. Letting clicks
+    // through its padding reaches the input, which opens the list and shows
+    // its pointer cursor; the triggers inside stay clickable.
+    indicatorGroup: {
+      pointerEvents: 'none',
+    },
+    // The chevron matches the timerange picker's and the compare menu's:
+    // the same glyph at input-icon size, in `fg.subtle`.
+    trigger: {
+      pointerEvents: 'auto',
+      cursor: 'pointer',
+      color: 'fg.subtle',
+      '& svg': { boxSize: '3.5' },
+    },
+    clearTrigger: {
+      cursor: 'pointer',
     },
     input: {
       borderRadius: 'none',

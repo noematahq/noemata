@@ -256,7 +256,7 @@ A `@block/text` that links somewhere. Use it to connect dashboards: a service na
 
 The target is one of the arms below. Put `text` and the link's other props inside that arm. A link takes the props of `@block/text`. The box props (`width`, `height`, `max_width`, `max_height`, `padding`, `background_color`, `border`, `overflow`) apply to the anchor, and the others apply to the text inside it.
 
-`display` is `inline` (the default) or `button`. `size` means the same as on `@block/text` and `@block/button`, and defaults to `sm`: a link, a button, and a text of the same size have the same text size. An `inline` link is as tall as its text, and a `button` link is as tall as a button of its size. A `button` link takes the `variant` of `@block/button`: `secondary` (the default) or `primary`. In a row with the default `align_items`, an `inline` link stretches to the height of the controls beside it, with its text centered.
+`display` is `inline` (the default) or `button`. The `size` prop matches `@block/text` and `@block/button`, and defaults to `sm`; equal sizes use equal text sizes. An `inline` link is as tall as its text. A `button` link is as tall as a button of its size. Inline links have an underline at rest, except on panels with a background and border, where it appears on hover or active. A `button` link takes the `variant` of `@block/button`, defaulting to `secondary`; it also accepts `primary`. In a row with the default `align_items`, an `inline` link stretches to the height of the adjacent controls and centers its text.
 
 An `inline` link ends with a chevron, or an external-link icon for an external URL. Set `"icon": false` to hide that icon, or set `icon` as on `@block/text` to replace it:
 

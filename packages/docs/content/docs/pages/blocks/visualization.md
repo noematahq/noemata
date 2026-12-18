@@ -1035,7 +1035,11 @@ Rail captions can use a separate `labels.trigger`, resolved against the label's 
 
 ## `@block/kv`
 
-A detail record: one row rendered as label · value pairs — the natural body for a drawer opened from a table or waterfall click. Point `from` at a one-row table and list `columns` (the same column shapes as `@block/table`, except that a string `value` names a field of the record rather than being SQL: a field, a format, a template, or a block). To group the pairs under headings, use `sections` instead of `columns` — each section takes a `title` and its own column list. The default direction aligns values right and separates adjacent pairs with emphasized dotted rules. A block value gets up to two thirds of the row: a content-sized block such as a badge stays at the right edge, and a width-filling block such as `@block/progress` fills that space, so a column of progress rows starts and ends on the same lines. `"direction": "row"` lays the pairs out as a horizontal header strip with vertical separators. The strip wraps between complete pairs when needed; pair text stays on one line, and long values truncate. `"variant": "outline"` adds a square border and internal padding around the complete record.
+A `@block/kv` renders a one-row table as label/value pairs, often in a drawer opened from a table or waterfall click. Set `from` to the one-row table and list the pairs in `columns`. Column definitions use the same shapes as `@block/table`, except a string `value` names a field in the record rather than SQL; a value can be a field, format, template, or block. Use `sections` instead of `columns` to group pairs under headings. Each section takes a `title` and its own column list.
+
+In the default direction, values align right and dotted rules separate adjacent pairs. A block value can use up to two thirds of the row. Content-sized blocks such as badges stay at the right edge, while width-filling blocks such as `@block/progress` fill the available value space. The shared value width keeps progress rows aligned. Labels and values stay on one line. Text that does not fit ends in an ellipsis; hovering it shows the full text in a tooltip. A long label truncates before its value.
+
+Set `"direction": "row"` to render a horizontal strip with vertical separators. The strip wraps between complete pairs, and block values such as badges center on their labels. Set `"variant": "outline"` to add a square border and internal padding around the record.
 
 ```json
 {

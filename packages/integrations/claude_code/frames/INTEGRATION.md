@@ -231,13 +231,13 @@ frames can show. These are Claude Code's own gates; transcript content does not
 depend on them at all (it arrives via the `filelog` receiver), which is why
 Noemata's `redact_content` enforces in the collector rather than here.
 
-| Variable                       | Effect (default off)                                                                                                                                                                                                                                  |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `OTEL_LOG_USER_PROMPTS=1`      | Log user prompt text; otherwise `<REDACTED>` (only `user_prompt_length` is kept). Also gates the `system_prompt` event, `system_prompt_preview`, `user_system_prompt`, `new_context`, `system_reminders` and `response.model_output`.                 |
-| `OTEL_LOG_ASSISTANT_RESPONSES` | Assistant response text on `assistant_response`. **Tri-state**: unset it follows `OTEL_LOG_USER_PROMPTS`, so an explicit `1` keeps responses flowing even with prompts off.                                                                           |
-| `OTEL_LOG_TOOL_DETAILS=1`      | Tool params/input on tool events and span attributes — Bash commands, file paths, `tool_input`, and the custom MCP server / skill / subagent / plugin **names** (they collapse to `custom` / `mcp_tool` when off).                                    |
-| `OTEL_LOG_TOOL_CONTENT=1`      | Tool input **and** output content in span events. Requires traces (beta); truncated at 60 KB.                                                                                                                                                         |
-| `OTEL_LOG_RAW_API_BODIES=1`    | Full Messages API request/response JSON as `api_request_body` / `api_response_body` log events — the entire conversation history. Implies consent to the three gates above. `file:<dir>` writes untruncated bodies to disk with a `body_ref` pointer. |
+| Variable                       | Effect (default off)                                                                                                                                                                                                                                                                                                              |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `OTEL_LOG_USER_PROMPTS=1`      | Log user prompt text; otherwise `<REDACTED>` (only `user_prompt_length` is kept). Also gates the `system_prompt` event, `system_prompt_preview`, `user_system_prompt`, `new_context`, `system_reminders` and `response.model_output`.                                                                                             |
+| `OTEL_LOG_ASSISTANT_RESPONSES` | Assistant response text on `assistant_response`. **Tri-state**: unset it follows `OTEL_LOG_USER_PROMPTS`, so an explicit `1` keeps responses flowing even with prompts off.                                                                                                                                                       |
+| `OTEL_LOG_TOOL_DETAILS=1`      | Tool params/input on tool events and span attributes — Bash commands, file paths, `tool_input`, and custom names. When off, custom subagents become `custom`, MCP tools become `mcp_tool`, and plugins from other marketplaces become `third-party`. Built-in agents keep their names, and metrics keep the names of user skills. |
+| `OTEL_LOG_TOOL_CONTENT=1`      | Tool input **and** output content in span events. Requires traces (beta); truncated at 60 KB.                                                                                                                                                                                                                                     |
+| `OTEL_LOG_RAW_API_BODIES=1`    | Full Messages API request/response JSON as `api_request_body` / `api_response_body` log events — the entire conversation history. Implies consent to the three gates above. `file:<dir>` writes untruncated bodies to disk with a `body_ref` pointer.                                                                             |
 
 ### Metrics cardinality
 
@@ -252,6 +252,7 @@ struggles with the series count.
 | `OTEL_METRICS_INCLUDE_RESOURCE_ATTRIBUTES` | `true`  | keys from `OTEL_RESOURCE_ATTRIBUTES` as datapoint labels      |
 | `OTEL_METRICS_INCLUDE_VERSION`             | `false` | `app.version`                                                 |
 | `OTEL_METRICS_INCLUDE_ENTRYPOINT`          | `false` | `app.entrypoint`                                              |
+| `OTEL_METRICS_INCLUDE_REPOSITORY`          | `false` | `vcs.*` repository attributes (Claude Code ≥ 2.1.269)         |
 | `OTEL_RESOURCE_ATTRIBUTES`                 | —       | custom `key=value` resource attributes (team, cost center, …) |
 
 ### Auth & mTLS
@@ -291,12 +292,16 @@ so filelog ingestion works even with native OTLP disabled.
 
 ### Resource attributes
 
-`service.name=claude-code`, `terminal.type` (TTY / non-TTY), `user.id` (opaque
-hashed subject id).
+`service.name=claude-code`, `service.version`, `os.type`, `os.version`,
+`host.arch`. `terminal.type` (TTY / non-TTY) and `user.id` (opaque hashed
+subject id) are attributes of each datapoint, span, and event.
 
 ### Metrics
 
-All sums. Scope: `claude-code`.
+All sums. Scope: `com.anthropic.claude_code`. Cost and token datapoints also
+carry `speed`, `agent.name`, `skill.name`, `plugin.name`, `marketplace.name`,
+`mcp_server.name`, and `mcp_tool.name` when they apply. All signals carry
+`anthropic.plan` and `anthropic.provider`.
 
 | Name                                  | Unit     | Key dimensions                                                                                                                                   | Meaning                                                      |
 | ------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------ |
@@ -327,7 +332,7 @@ beta flag (see _Enabling telemetry_). All spans carry `session.id`,
 
 Two distinct shapes arrive:
 
-**Native OTLP event logs** (scope: `claude-code`) carry an `event.name`
+**Native OTLP event logs** (scope: `com.anthropic.claude_code.events`) carry an `event.name`
 attribute. Observed values include `api_request`, `user_prompt`,
 `tool_decision`, `tool_result`, `tool_use_permission_decision`,
 `mcp_server_connection`, `internal_error`. Common attributes: `model`,

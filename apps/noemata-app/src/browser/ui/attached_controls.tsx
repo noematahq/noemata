@@ -24,6 +24,17 @@ const ATTACHED_SEGMENT_PROPS = {
   _hover: { bg: 'colorPalette.subtle' },
 } as const;
 
+/**
+ * The look plus the affordances of a select, such as the timerange compare
+ * menu: hovered or open, the border takes the `border.emphasized` color of an
+ * input that opens a popup, and the fill stays.
+ */
+const ATTACHED_SELECT_PROPS = {
+  ...ATTACHED_SEGMENT_LOOK,
+  _hover: { bg: 'bg.panel', borderColor: 'border.emphasized' },
+  _expanded: { bg: 'bg.panel', borderColor: 'border.emphasized' },
+} as const;
+
 /** The look with no affordances, for a segment that isn't a control. */
 const ATTACHED_LABEL_PROPS = {
   ...ATTACHED_SEGMENT_LOOK,
@@ -73,6 +84,16 @@ export const AttachedIconButton = forwardRef<HTMLButtonElement, IconButtonProps>
 export const AttachedButton = forwardRef<HTMLButtonElement, ButtonProps>(
   function AttachedButton(props, ref) {
     return <Button ref={ref} {...ATTACHED_SEGMENT_PROPS} {...props} />;
+  },
+);
+
+/**
+ * A segment that opens a list of options, styled like the inputs that open a
+ * popup (see {@link ATTACHED_SELECT_PROPS}).
+ */
+export const AttachedSelectButton = forwardRef<HTMLButtonElement, ButtonProps>(
+  function AttachedSelectButton(props, ref) {
+    return <Button ref={ref} {...ATTACHED_SELECT_PROPS} {...props} />;
   },
 );
 

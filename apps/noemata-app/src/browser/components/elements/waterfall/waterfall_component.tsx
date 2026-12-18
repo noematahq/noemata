@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Box, Flex, HStack, Input } from '@chakra-ui/react';
-import { useVirtualizer } from '@tanstack/react-virtual';
+import { observeElementOffset, useVirtualizer } from '@tanstack/react-virtual';
 import type { ComponentElement } from '@noemata/frames/browser/components/component.ts';
 import type { ElementWaterfall } from '@noemata/frames/shared/blocks/nodes/blocks/waterfall/waterfall_element.ts';
 import { STEP_PX } from '@noemata/frames/shared/blocks/nodes/blocks/steps.ts';
@@ -18,6 +18,7 @@ import { useWaterfallViewport } from './use_waterfall_viewport.ts';
 import { WaterfallMinimap } from './waterfall_minimap.tsx';
 import { WaterfallAxis } from './waterfall_axis.tsx';
 import { WaterfallTableRow } from './waterfall_table_row.tsx';
+import { rowsScrollElement, rowsScrollOffset } from './rows_scroll_element.ts';
 
 const MIN_HEADER_WIDTH = 100;
 const MAX_HEADER_WIDTH = 800;
@@ -247,13 +248,41 @@ export const WaterfallComponent: ComponentElement<ElementWaterfall> = (props) =>
   }, [zoomAt]);
 
   const scrollRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const [rowsScroller, setRowsScroller] = useState<HTMLElement | null>(null);
+
+  // Whether the row box scrolls depends on the container and the row count, so
+  // pick the scroll element again whenever the row box or the list resizes.
+  useLayoutEffect(() => {
+    const rowBox = scrollRef.current;
+    const list = listRef.current;
+    if (!rowBox || !list) return;
+    const update = () => setRowsScroller(rowsScrollElement(rowBox));
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(rowBox);
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [children?.empty]);
 
   // eslint-disable-next-line react-hooks/incompatible-library
   const virtualizer = useVirtualizer({
     count: rows.length,
-    getScrollElement: () => scrollRef.current,
+    getScrollElement: () => rowsScroller,
     estimateSize: () => rowHeight,
     overscan: 20,
+    // Measure the offset from the list's position rather than `scrollTop`, so
+    // the same reading works for the row box and for a scrolling ancestor with
+    // other content above the waterfall.
+    observeElementOffset: (instance, onOffset) => {
+      const scroller = instance.scrollElement;
+      const list = listRef.current;
+      if (!scroller || !list) return;
+      onOffset(rowsScrollOffset(scroller, list), false);
+      return observeElementOffset(instance, (_scrollTop, isScrolling) => {
+        onOffset(rowsScrollOffset(scroller, list), isScrolling);
+      });
+    },
   });
 
   const virtualRows = virtualizer.getVirtualItems();
@@ -413,7 +442,7 @@ export const WaterfallComponent: ComponentElement<ElementWaterfall> = (props) =>
           minH={0}
           maxH={wholeRowsHeight('100%', stepsLength(rowHeight / STEP_PX))}
         >
-          <Box position="relative" h={`${totalSize}px`} w="100%">
+          <Box ref={listRef} position="relative" h={`${totalSize}px`} w="100%">
             {virtualRows.map((vr) => {
               const row = rows[vr.index];
               if (!row) return null;

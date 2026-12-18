@@ -5,6 +5,7 @@ import { Box, ChakraProvider } from '@chakra-ui/react';
 import { system } from '@noemata/ui';
 import type { ComponentProps } from '@noemata/frames/browser/components/component.ts';
 import type { ElementTextInput } from '@noemata/frames/shared/blocks/nodes/blocks/text/text_element.ts';
+import { SingleLineContext } from '../single_line_context.tsx';
 import { TextComponent } from './text_component.tsx';
 
 afterEach(() => {
@@ -76,6 +77,22 @@ describe('TextComponent', () => {
 
     renderInHeading({ text: 'Clip', whiteSpace: 'nowrap', textOverflow: 'clip' });
     expect(stylesFor(screen.getByText('Clip'))).toContain('text-overflow:clip');
+  });
+
+  it('keeps to one line and ellipsizes inside a single-line context unless white_space is authored', () => {
+    render(
+      <ChakraProvider value={system}>
+        <SingleLineContext.Provider value={true}>
+          <TextComponent text="Single" />
+          <TextComponent text="Authored" whiteSpace="normal" />
+        </SingleLineContext.Provider>
+      </ChakraProvider>,
+    );
+
+    const single = stylesFor(screen.getByText('Single'));
+    expect(single).toContain('white-space:nowrap');
+    expect(single).toContain('text-overflow:ellipsis');
+    expect(stylesFor(screen.getByText('Authored'))).not.toContain('text-overflow');
   });
 
   it('renders the icon on the authored side of the text, in a flex row at the text size', () => {

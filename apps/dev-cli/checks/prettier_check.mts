@@ -3,6 +3,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { changedCheckFiles } from './changed_check_files.mts';
 import { execOpts, rootDir } from './check_context.mts';
+import { prettierFullRunTargets } from './prettier_targets.mts';
 
 const fix = process.argv.includes('--fix');
 
@@ -16,18 +17,24 @@ mkdirSync(cacheDir, { recursive: true });
 const cacheFile = fix ? 'experimental_cli_fix.json' : 'experimental_cli_check.json';
 
 const selection = changedCheckFiles('Formatting');
-const targets = 'all' in selection ? ['.'] : selection.files;
-// The cache file describes a run over every file, so a run over listed files
-// skips it. `--ignore-unknown` passes over files Prettier has no parser for.
+const targets = 'all' in selection ? prettierFullRunTargets() : selection.files;
+// The cache file describes a run over every file, so a run over changed files
+// skips it. `--ignore-unknown` passes over listed files Prettier has no parser for.
 const scope =
-  'all' in selection
-    ? ['--cache-location', path.join(cacheDir, cacheFile)]
-    : ['--no-cache', '--ignore-unknown'];
+  'all' in selection ? ['--cache-location', path.join(cacheDir, cacheFile)] : ['--no-cache'];
 
 if (targets.length > 0) {
   execFileSync(
     'prettier',
-    [...targets, ...scope, '--experimental-cli', fix ? '-w' : '-c', '--log-level', 'warn'],
+    [
+      ...targets,
+      ...scope,
+      '--ignore-unknown',
+      '--experimental-cli',
+      fix ? '-w' : '-c',
+      '--log-level',
+      'warn',
+    ],
     execOpts,
   );
 }

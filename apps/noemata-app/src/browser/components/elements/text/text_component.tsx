@@ -1,4 +1,5 @@
 import { Flex, Text } from '@chakra-ui/react';
+import { useContext } from 'react';
 import type { ReactNode } from 'react';
 import { iconTextStyle } from '@noemata/ui';
 import type { WhiteSpace } from '@noemata/frames-schema/blocks/nodes/blocks/constants.ts';
@@ -7,6 +8,7 @@ import type {
   ElementText,
   ElementTextSpan,
 } from '@noemata/frames/shared/blocks/nodes/blocks/text/text_element.ts';
+import { SingleLineContext } from '../single_line_context.tsx';
 import { BoxView } from '../util/box_view.tsx';
 import { dimensionStyles } from '../util/dimension.ts';
 import { IconText } from '../util/icon_text.tsx';
@@ -43,13 +45,14 @@ const NOT_WRAPPING: ReadonlySet<WhiteSpace> = new Set(['nowrap', 'pre']);
  *
  * `minW="0"` lets text in a flex row shrink below its longest word. The global
  * `overflow-wrap: break-word` rule can then wrap paths, refs, and JSON strings
- * with no spaces inside the row.
+ * with no spaces inside the row. Inside {@link SingleLineContext}, a text
+ * without an authored `whiteSpace` stays on one line and ends in an ellipsis.
  */
 export const TextComponent: ComponentElement<ElementText> = ({
   text,
   size,
   weight,
-  whiteSpace,
+  whiteSpace: authoredWhiteSpace,
   textOverflow,
   icon,
   subtitle,
@@ -57,6 +60,8 @@ export const TextComponent: ComponentElement<ElementText> = ({
   children,
   ...box
 }) => {
+  const singleLine = useContext(SingleLineContext);
+  const whiteSpace = authoredWhiteSpace ?? (singleLine ? 'nowrap' : undefined);
   const hasSpans = Array.isArray(text);
   const spans: ReactNode = Array.isArray(text) ? renderSpans(text) : text;
   const color = hasSpans ? undefined : box.color;

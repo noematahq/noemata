@@ -154,6 +154,7 @@
                         "TurnNonReasoningOutputTokens",
                         "TurnReasoningOutputTokens"
                       ],
+                      "label": ["uncached input", "cached input", "output", "reasoning output"],
                       "scales": {
                         "y": {
                           "label": "Tokens",
@@ -449,7 +450,8 @@
                           {
                             "as": {
                               "EstimatedCost": "sum(EstimatedCostUsd)",
-                              "ResponseCount": "sum(Responses)"
+                              "ResponseCount": "sum(Responses)",
+                              "UnpricedResponses": "sum(Responses) - sum(PricedResponses)"
                             }
                           }
                         ],
@@ -538,10 +540,15 @@
                         "format": {
                           "currency": "USD"
                         }
+                      },
+                      {
+                        "title": "Unpriced",
+                        "value": "UnpricedResponses",
+                        "format": { "number": { "compact": true } }
                       }
                     ],
                     "title": "Most expensive threads",
-                    "description": "Threads ranked by estimated cost from completed responses with matching price rows."
+                    "description": "Threads ranked by estimated cost. Unpriced counts responses whose model and service tier have no price row. Those responses are excluded, so the estimated cost may be understated."
                   }
                 }
               ]

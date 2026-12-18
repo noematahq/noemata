@@ -207,7 +207,7 @@ describe('KvComponent', () => {
 
     const grid = getByText('5xx').parentElement!.parentElement!;
     expect(/grid-template-columns:([^;}]*)/.exec(stylesFor(grid))?.[1]).toBe(
-      'max-content minmax(0, max-content) minmax(1.5rem, 2fr) minmax(0, max-content)',
+      'minmax(0, max-content) minmax(0, max-content) minmax(1.5rem, 2fr) minmax(0, max-content)',
     );
     expect(
       /grid-template-columns:([^;}]*)/.exec(stylesFor(getByText('5xx').parentElement!))?.[1],

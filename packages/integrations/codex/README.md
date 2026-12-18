@@ -29,7 +29,7 @@ The file reader starts at the end, accepts complete records up to 4 MiB, and wai
 
 ## Data handling
 
-Rollout transcripts and prompt events can contain prompts, responses, reasoning summaries, source code, file changes, commands, tool arguments, and tool results. The Codex integration has no content-redaction setting. Use a trusted collector and storage destination for this integration.
+Rollout transcripts and prompt events can contain prompts, responses, reasoning summaries, source code, file changes, commands, tool arguments, and tool results. Native tool-result events carry full tool arguments even when `log_user_prompt` is `false`. The Codex integration has no content-redaction setting. Use a trusted collector and storage destination for this integration.
 
 When Noemata writes the collector configuration, it reads available identity claims from `CODEX_HOME/auth.json` and adds `user.id`, `user.account_id`, `user.email`, and default `organization.id` to transcript records. It never copies tokens or API keys into collector configuration. The identity values remain in the generated, gitignored collector configuration until Noemata writes that configuration again.
 

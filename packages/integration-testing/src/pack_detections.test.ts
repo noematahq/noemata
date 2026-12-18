@@ -590,6 +590,7 @@ describe('shipped pack detections', () => {
         'startup_failures',
         'ttft_change',
         'turn_abort_rate',
+        'unpriced_model',
       ],
       noemata: ['ingestion_stopped_logs', 'ingestion_stopped_metrics', 'ingestion_stopped_traces'],
       opentelemetry: [
@@ -901,6 +902,7 @@ describe('shipped pack detections', () => {
         'codex/startup_failures (agent)',
         'codex/ttft_change (agent)',
         'codex/turn_abort_rate (agent)',
+        'codex/unpriced_model (model)',
         'docker/container_cpu_limit_low (container)',
         'docker/container_cpu_throttled (container)',
         'docker/container_gone (container)',
@@ -1145,7 +1147,7 @@ describe('shipped pack detections', () => {
         count: 52,
         disabled: ['async_insert_failures', 'server_crashed', 'slow_selects', 'view_failures'],
       },
-      codex: { count: 19, disabled: ['credit_balance_low'] },
+      codex: { count: 20, disabled: ['credit_balance_low'] },
       docker: { count: 13, disabled: ['container_no_memory_limit', 'container_pids_unlimited'] },
       hosts: {
         count: 33,

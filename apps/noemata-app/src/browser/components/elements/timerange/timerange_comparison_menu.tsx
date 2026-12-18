@@ -5,7 +5,7 @@ import type { TimeInterval } from '@noemata/std/timerange/timerange_types.ts';
 import { formatTimeInterval } from '@noemata/std/resolution.ts';
 import { parseComparison } from '@noemata/std/timerange/timerange_comparison.ts';
 import type { ElementTimerangeComparison } from '@noemata/frames/shared/blocks/nodes/blocks/timerange/timerange_element.ts';
-import { AttachedButton } from '../../../ui/attached_controls.tsx';
+import { AttachedSelectButton } from '../../../ui/attached_controls.tsx';
 import { formatComparisonOptionLabel } from './timerange_format.ts';
 
 const OFF = 'off';
@@ -50,9 +50,9 @@ export function TimerangeComparisonMenu({
   );
 
   return (
-    <Menu.Root positioning={{ placement: 'bottom-start' }}>
+    <Menu.Root trigger="select" positioning={{ placement: 'bottom-start' }}>
       <Menu.Trigger asChild>
-        <AttachedButton
+        <AttachedSelectButton
           size="sm"
           gap="sm"
           tabIndex={open ? -1 : undefined}
@@ -66,7 +66,7 @@ export function TimerangeComparisonMenu({
           <Box as="span" display="flex" color="fg.subtle">
             <LuChevronDown />
           </Box>
-        </AttachedButton>
+        </AttachedSelectButton>
       </Menu.Trigger>
       <Portal>
         <Menu.Positioner>

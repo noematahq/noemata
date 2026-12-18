@@ -66,13 +66,13 @@ test('all shipped fragment declarations have a specific SQL role', () => {
   expect(missing).toEqual([]);
   expect(Object.fromEntries(Object.entries(counts).sort())).toEqual({
     data_type: 192,
-    expression: 8158,
-    group_by: 1578,
+    expression: 8163,
+    group_by: 1580,
     identifier: 2167,
     order_by: 6,
-    predicate: 1874,
-    relation: 2778,
-    select_item: 6613,
+    predicate: 1878,
+    relation: 2779,
+    select_item: 6622,
     statement: 82,
   });
 });

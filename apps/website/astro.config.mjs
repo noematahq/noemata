@@ -3,6 +3,8 @@ import { unified } from '@astrojs/markdown-remark';
 import starlight from '@astrojs/starlight';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'astro/config';
+import { noemataDarkTheme } from './src/lib/noemata_code_theme.ts';
+import { rehypeWrapTables } from './src/lib/rehype_wrap_tables.ts';
 import { remarkRewriteMdLinks } from './src/lib/remark_rewrite_md_links.ts';
 import { requireStarfieldNotice } from './src/lib/require_starfield_notice.ts';
 
@@ -26,16 +28,47 @@ export default defineConfig({
   },
   markdown: {
     // Rewrite relative `.md` links (authored for the raw source / agent pack) to
-    // their rendered routes so the site doesn't 404 on them.
-    processor: unified({ remarkPlugins: [remarkRewriteMdLinks] }),
+    // their rendered routes so the site doesn't 404 on them, and wrap tables so
+    // wide tables scroll inside a framed container instead of overflowing.
+    processor: unified({
+      remarkPlugins: [remarkRewriteMdLinks],
+      rehypePlugins: [rehypeWrapTables],
+    }),
   },
   integrations: [
     requireStarfieldNotice(),
     starlight({
       title: 'Noemata',
       customCss: ['./src/styles/starlight.css'],
-      // Sharp-cornered code blocks, matching the rest of the shell.
-      expressiveCode: { styleOverrides: { borderRadius: '0' } },
+      // Dark-only brand code theme with sharp corners, shared by `/docs` and `/blog`.
+      expressiveCode: {
+        themes: [noemataDarkTheme],
+        styleOverrides: {
+          borderRadius: '0',
+          borderColor: 'rgb(255 255 255 / 0.1)',
+          codeBackground: 'rgb(0 0 0 / 0.25)',
+          codeFontFamily: 'var(--font-mono)',
+          codeFontSize: '0.8125rem',
+          codeLineHeight: '1.65',
+          codePaddingBlock: '0.875rem',
+          codePaddingInline: '1rem',
+          uiFontFamily: 'var(--font-mono)',
+          frames: {
+            frameBoxShadowCssValue: 'none',
+            editorBackground: 'rgb(0 0 0 / 0.25)',
+            terminalBackground: 'rgb(0 0 0 / 0.25)',
+            editorTabBarBackground: 'rgb(255 255 255 / 0.04)',
+            terminalTitlebarBackground: 'rgb(255 255 255 / 0.04)',
+            editorTabBarBorderBottomColor: 'rgb(255 255 255 / 0.1)',
+            terminalTitlebarBorderBottomColor: 'rgb(255 255 255 / 0.1)',
+            inlineButtonForeground: '#e5e5e5',
+            inlineButtonBackground: '#e5e5e5',
+            inlineButtonBorder: 'rgb(255 255 255 / 0.2)',
+            tooltipSuccessBackground: '#158744',
+            tooltipSuccessForeground: '#ffffff',
+          },
+        },
+      },
       components: {
         Head: './src/components/starlight/Head.astro',
         Header: './src/components/starlight/Header.astro',

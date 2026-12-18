@@ -1,5 +1,11 @@
 # @noemata/demo
 
+## 0.3.2
+
+### Patch Changes
+
+- 37ee0de: The GKE overlay adds the `collector-internal` Service, which exposes the central collector's OTLP/HTTP port inside the VPC. The Service admits traffic from the `noemata-ci` pod range and uses the regional internal address reserved as `collector-internal`.
+
 ## 0.3.1
 
 ## 0.3.0

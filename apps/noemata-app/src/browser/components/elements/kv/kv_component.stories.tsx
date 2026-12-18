@@ -147,6 +147,78 @@ export const RowDirection = meta.story({
   ),
 });
 
+/**
+ * Long labels and values on a panel: each stays on one line, truncates, and
+ * shows its full text in a tooltip on hover. Links on the panel show their
+ * underline on hover only.
+ */
+export const LongValues = meta.story({
+  name: 'Long labels and values',
+  render: () => (
+    <Drawer>
+      <ElementStory
+        block={{
+          '@block/kv': {
+            from: { '@expr/data_table': [{ Detector: 'appears' }] },
+            title: 'Workload image changed',
+            columns: [
+              {
+                title: 'Frame',
+                block: {
+                  '@block/link': {
+                    to: {
+                      url: '/frames/k8s',
+                      text: '@opentelemetry/k8s/noemata-otel-demo/namespaces/otel-demo/workloads/CronJob/shop-smoke-29959915-8tg8f',
+                    },
+                  },
+                },
+              },
+              { value: 'Detector', title: 'A detector label too long to fit in its row' },
+              {
+                title: 'Kind',
+                block: { '@block/badge': { title: 'Deployment', variant: 'outline' } },
+              },
+            ],
+          },
+        }}
+      />
+    </Drawer>
+  ),
+});
+
+/** A row-direction strip off a panel: links keep their underline, badges sit centered. */
+export const RowDirectionLinksAndBadges = meta.story({
+  name: 'Row direction (links and badges)',
+  render: () => (
+    <div style={{ width: 720 }}>
+      <ElementStory
+        block={{
+          '@block/kv': {
+            from: { '@expr/data_table': [{ Phase: 'Running' }] },
+            chrome: false,
+            direction: 'row',
+            columns: [
+              { value: 'Phase', title: 'Phase' },
+              {
+                title: 'Workload',
+                block: {
+                  '@block/link': {
+                    to: { url: '/frames/workload', text: 'noemata-workflow-runner' },
+                  },
+                },
+              },
+              {
+                title: 'Kind',
+                block: { '@block/badge': { title: 'Deployment', variant: 'outline' } },
+              },
+            ],
+          },
+        }}
+      />
+    </div>
+  ),
+});
+
 /** The horizontal strip can use the same padded outline as the column layout. */
 export const RowDirectionOutline = meta.story({
   name: 'Row direction (outline)',

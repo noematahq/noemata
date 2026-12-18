@@ -17,7 +17,7 @@ import { CONTROL_HEIGHT, type ControlSize } from './control_height.ts';
  * Focus recolors the existing 1px border rather than adding Chakra's inset
  * focus ring (`focusVisibleRing: inside`), so a field keeps its weight instead
  * of appearing to thicken when focused. An expanded input takes the
- * `border.emphasized` color of the popover it opened.
+ * `border.emphasized` color of the popover it opened, and takes it on hover too.
  *
  * Each size takes its height from `CONTROL_HEIGHT`, so an input matches a
  * button of the same size, and its text style. Padding comes from Chakra's
@@ -39,6 +39,8 @@ export const inputRecipe = defineRecipe({
         // An input that opens a listbox or popover matches the outline of the
         // surface it opened while open.
         _expanded: { borderColor: 'border.emphasized' },
+        // Hovering such an input previews that outline, as the combobox does.
+        '&[aria-haspopup]:not([disabled]):hover': { borderColor: 'border.emphasized' },
       },
     },
   },

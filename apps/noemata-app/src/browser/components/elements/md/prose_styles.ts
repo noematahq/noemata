@@ -1,5 +1,5 @@
 import type { SystemStyleObject } from '@chakra-ui/react';
-import { LINK_STYLE } from '@noemata/ui';
+import { LINK_STYLE, SHOW_LINK_REST_UNDERLINE } from '@noemata/ui';
 import type { Size } from '@noemata/frames-schema/blocks/nodes/blocks/constants.ts';
 import { DEFAULT_MD_SIZE } from '@noemata/frames-schema/blocks/nodes/blocks/md/md_schema.ts';
 import { EXTERNAL_HREF_PREFIXES } from '../link/external_href.ts';
@@ -149,6 +149,7 @@ function createProseRules(size: Size): Record<string, SystemStyleObject> {
 
     [prose('a')]: {
       ...LINK_STYLE,
+      ...SHOW_LINK_REST_UNDERLINE,
       textDecoration: 'none',
       transitionProperty: 'box-shadow',
       transitionDuration: 'moderate',

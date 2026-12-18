@@ -1,0 +1,23 @@
+# Exposes the central collector's OTLP/HTTP port through an internal passthrough
+# load balancer for the CI collector in the noemata-ci cluster. The regional
+# address is reserved as `collector-internal` in europe-west4 (noemata-demo
+# `ci/ci.sh cluster`). The source range is the noemata-ci pod range.
+apiVersion: v1
+kind: Service
+metadata:
+  name: collector-internal
+  labels:
+    app: otel-collector
+  annotations:
+    networking.gke.io/load-balancer-type: Internal
+    networking.gke.io/load-balancer-ip-addresses: collector-internal
+spec:
+  type: LoadBalancer
+  loadBalancerSourceRanges:
+    - 10.108.0.0/16
+  ports:
+    - port: 4318
+      targetPort: 4318
+      name: otlp-http
+  selector:
+    app: otel-collector

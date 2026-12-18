@@ -9,8 +9,8 @@ Keep those surfaces separate until a stable session identifier exists on both. C
 
 ## Source ownership
 
-- `../codex.ts` defines detection, filelog collection, identity enrichment, service normalization, and the installed frame pack.
-- `../codex_otel_config.ts` owns the `[otel]` table in `config.toml`. It enables native logs and metrics and leaves the trace exporter unset.
+- `../src/index.ts` defines detection, filelog collection, identity enrichment, service normalization, and the installed frame pack.
+- `../src/codex_otel_config.ts` owns the `[otel]` table in `config.toml`. It enables native logs and metrics and leaves the trace exporter unset.
 - `views/logs.frame.json` owns native-event and transcript vocabulary.
 - `views/metrics_sum.frame.json` owns counters and their dimensions.
 - `views/metrics_histogram.frame.json` owns distributions and their dimensions.
@@ -26,14 +26,15 @@ Keep those surfaces separate until a stable session identifier exists on both. C
 - Read identity claims from `auth.json` only when writing the collector configuration. Never copy an API key or token into collector configuration.
 - Normalize Codex service names to `service.name = "codex"` and retain the launch surface in `codex.surface`.
 - Normalize `conversation.id` to `session.id` on native records. Normalize the filename or session-index `id` to `session.id` on transcript records.
-- Set transcript scope to `com.openai.codex.transcript`. Native Codex events currently use `codex_otel.log_only`.
+- Set transcript scope to `com.openai.codex.transcript`. Native Codex events use `codex_otel.log_only`. Rows with other `codex_otel::*` scopes are internal diagnostics without an `event.name`.
 
 ## Metric rules
 
 - Treat Codex sums and histograms as delta-temporality instruments. A missing `temporality: "delta"` causes repeated exports to be overcounted.
 - Use the `token_type = "total"` distribution for total tokens and tokens per turn.
 - Use the non-total token types only for composition. Cached input is included in input, and reasoning output is included in output.
-- Do not derive spend. Codex currently emits token usage without a price or cost measure.
+- Estimate cost only from completed responses through `response_costs` in `codex.templates.json`, never from the token histograms: they carry no service tier and no per-response input size, which the long-context rates need. Show the count of unpriced responses beside every cost total.
+- `codex.turn_cost` and `codex.turn.cost_microusd` carry OpenAI's own cost per turn. No live deployment has received them, so no view reads them.
 - Do not add a trace view until the managed configuration exports traces and a live schema has been verified.
 
 ## Transcript rules

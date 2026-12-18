@@ -1,6 +1,6 @@
 # Codex source research
 
-This reference records source-owned behavior needed to maintain collection. The current live verification target is Codex 0.142.5.
+This reference records source-owned behavior needed to maintain collection. Collection was verified live with Codex 0.142.5 and 0.160.0.
 
 ## Detection and state
 
@@ -14,7 +14,7 @@ This reference records source-owned behavior needed to maintain collection. The 
 
 ## Native OpenTelemetry
 
-Codex configures OpenTelemetry through the `[otel]` table in `config.toml`. The managed Noemata section uses per-signal OTLP/HTTP paths or the shared OTLP/gRPC endpoint. Codex ignores standard OTel SDK environment variables for this configuration.
+Codex configures OpenTelemetry through the `[otel]` table in `config.toml`. The managed Noemata section uses per-signal OTLP/HTTP paths or the shared OTLP/gRPC endpoint. A configured endpoint takes precedence over the standard OTel SDK environment variables.
 
 Noemata configures:
 
@@ -50,7 +50,7 @@ Live Codex 0.142.5 sums and histograms use delta aggregation temporality. Metric
 
 ## Rollout JSONL
 
-Each line has a source timestamp, a top-level record type, and a payload. Verified record types are `event_msg`, `response_item`, `session_meta`, `turn_context`, `world_state`, and `compacted`.
+Each line has a source timestamp, a top-level record type, and a payload. Verified record types are `event_msg`, `response_item`, `session_meta`, `turn_context`, `world_state`, `compacted`, and `token_usage_record`.
 
 Verified `event_msg` payloads include task start and completion, aborts, token counts, item completion, agent messages, user messages, plans, reasoning updates, and context-compaction updates. Verified completed item types include `CommandExecution`, `Reasoning`, `McpToolCall`, `AgentMessage`, `FileChange`, `Extension`, `UserMessage`, and `ContextCompaction`.
 
@@ -61,7 +61,7 @@ The rollout format has no stable public telemetry contract. Keep unknown records
 ## Privacy and retention
 
 - Transcript records can include the full conversation, instructions, reasoning summaries, source code, commands, tool arguments, and tool results.
-- `log_user_prompt = true` also sends user prompts on the native log channel.
+- `log_user_prompt = true` also sends user prompts on the native log channel. `codex.tool_result` events carry full tool arguments regardless of this setting.
 - The integration has no Codex-side or collector-side redaction setting.
 - Filelog starts at the end. It collects appended records and does not ingest existing history on first startup.
 - A single JSONL record larger than 4 MiB is not collected.

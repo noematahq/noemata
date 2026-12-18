@@ -1,5 +1,11 @@
 # @noemata/integration-testing
 
+## 0.1.5
+
+### Patch Changes
+
+- @noemata/integration-sdk@0.3.2
+
 ## 0.1.4
 
 ### Patch Changes

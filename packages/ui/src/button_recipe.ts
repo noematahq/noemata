@@ -65,6 +65,7 @@ export const buttonRecipe = defineRecipe({
       link: {
         h: 'auto',
         minW: '0',
+        maxW: 'full',
         px: 'xs',
         verticalAlign: 'baseline',
         whiteSpace: 'normal',

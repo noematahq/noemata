@@ -1,5 +1,20 @@
 # @noemata/integrations
 
+## 0.3.1
+
+### Patch Changes
+
+- 07d3c5a: Claude Code and Codex packs: correct costs, token counts, and broken panels.
+
+  - The Codex price table includes `gpt-6.3-astra` and the healthcare variants of `gpt-6-luna` and `gpt-6.1-terra`. Costs previously excluded responses from these models.
+  - The Codex table of most expensive threads shows how many responses have no price. The new `unpriced_model` workflow records a recommendation for each model without a price.
+  - The Claude Code Agents page ranks sub-agents by cost, and its token counts include cache reads and writes.
+  - The Claude Code tool page draws its Calls over time chart, and Commits and PRs draws its commit bars. Top tools shows full tool names.
+  - Codex chart legends show readable names.
+
+- 37ee0de: The Trace tab of a Claude Code session page sizes its card to the whole span
+  waterfall, so the page scrolls once instead of the card scrolling inside it.
+
 ## 0.3.0
 
 ### Minor Changes
